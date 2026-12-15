@@ -1,6 +1,6 @@
 # Asset formats
 
-This page describes the files that `tools/mg_bake.c` writes and that the
+This page describes the asset files that `mg_bake` (`tools/mg_bake.c`) writes and that the
 library reads. Use it if you write your own tool or check assets by hand.
 
 All numbers are little-endian.
@@ -39,7 +39,7 @@ The image header is 28 bytes, followed by the palette, if any, and the payload.
 
 | Type | Value | Contents |
 |---|---|---|
-| `MG_IMG_NATIVE` | 0 | Pixels in the display format. |
+| `MG_IMG_NATIVE` | 0 | Pixels in the pixel format of the build. |
 | `MG_IMG_A1`, `A2`, `A4`, `A8` | 1, 2, 4, 8 | A coverage mask that you tint when you draw it. |
 | `MG_IMG_ARGB` | 32 | 32-bit ARGB pixels. |
 | `MG_IMG_NATIVE_A` | 33 | For each row, the native pixels, and then one alpha byte for each pixel. |
@@ -89,3 +89,6 @@ use, and the linker drops their code: `MG_CFG_IMG_ARGB`, `MG_CFG_IMG_PALETTE`,
 - A palette in external storage is copied into RAM while the image draws.
 - Indexed and alpha images are drawn in software. The accelerator hooks don't
   cover them.
+
+For the terms on this page, see the [glossary](PORTING.md#glossary) in the
+porting guide.
