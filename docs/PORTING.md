@@ -480,7 +480,7 @@ mg_chart_push(plot, 0, sample);                       /* scrolls left, like a sc
 
 Arc angles are in degrees. Zero is at the right, at 3 o'clock, and the angle
 grows clockwise. The ring is drawn from integer geometry, one row at a time,
-and its edges aren't smoothed. A mono display can't tell the track from the
+and `MG_CFG_AA` smooths its edges. A mono display can't tell the track from the
 value, because both use black, so give an arc a read-only value and draw it with
 the style's colors on a color display.
 
