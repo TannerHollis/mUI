@@ -9,6 +9,9 @@ typedef struct {
     uint16_t count;
     int16_t selected, scroll;       /* scroll in pixels */
     int16_t dragged;
+#if MG_CFG_KINETIC
+    mg_kinetic_t kin;
+#endif
 } list_t;
 
 static void scroll_to(mg_obj_t *o, int y)
@@ -59,13 +62,22 @@ static bool input(mg_obj_t *o, const mg_input_t *in)
     list_t *l = (list_t *)o;
     switch (in->type) {
     case MG_IN_PRESS:
+#if MG_CFG_KINETIC
+        mg_kin_press(&l->kin);
+#endif
         l->dragged = 0;
         return true;
     case MG_IN_DRAG:
         l->dragged = mg_clamp16(l->dragged + (in->dy < 0 ? -in->dy : in->dy), 0, 1000);
+#if MG_CFG_KINETIC
+        mg_kin_drag(&l->kin, in->dy);
+#endif
         scroll_to(o, l->scroll - in->dy);
         return true;
     case MG_IN_RELEASE:
+#if MG_CFG_KINETIC
+        if (l->dragged >= 4) mg_kin_release(&l->kin);
+#endif
         if (in->inside && l->dragged < 4) {
             mg_rect_t r = mg_obj_screen_rect(o);
             int index = (in->y - r.y - 1 + l->scroll) / mg_row_height();
@@ -91,8 +103,23 @@ static bool input(mg_obj_t *o, const mg_input_t *in)
         return false;
     }
 }
+#if MG_CFG_KINETIC
+static void tick(mg_obj_t *o, uint32_t ms)
+{
+    list_t *l = (list_t *)o;
+    int d = mg_kin_step(&l->kin, ms);
+    if (!d) return;
+    int16_t before = l->scroll;
+    scroll_to(o, l->scroll - d);
+    if (l->scroll == before) mg_kin_stop(&l->kin);  /* it hit an end */
+}
+#endif
 static const mg_class_t cls = { .draw = draw, .input = input, .focus = MG_FOCUS_ADJUST,
-                                .font_offset = offsetof(list_t, font) };
+                                .font_offset = offsetof(list_t, font)
+#if MG_CFG_KINETIC
+                                , .tick = tick
+#endif
+                              };
 
 bool mg_is_listbox(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
 

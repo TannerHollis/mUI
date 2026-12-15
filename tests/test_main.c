@@ -659,6 +659,350 @@ static void test_text_boxes(void)
     mg_deinit();
 }
 
+/* ------------------------------------------------------------------ animation */
+
+#if MG_CFG_ANIM
+
+static int32_t rec_value[64];
+static int rec_n, done_n;
+static void rec_set(void *t, int32_t v) { (void)t; if (rec_n < 64) rec_value[rec_n++] = v; }
+static void rec_done(void *t, void *u) { (void)t; (void)u; done_n++; }
+static void other_set(void *t, int32_t v) { (void)t; (void)v; }
+
+static void run_ticks(int n, uint32_t ms) { while (n--) mg_tick(ms); }
+
+static void test_easing(void)
+{
+    for (int e = MG_EASE_LINEAR; e <= MG_EASE_IN_OUT; e++) {
+        CHECK(mg_ease((mg_ease_t)e, 10, 110, 0, 100) == 10);
+        CHECK(mg_ease((mg_ease_t)e, 10, 110, 100, 100) == 110);
+        int32_t prev = 10;
+        for (uint32_t t = 0; t <= 100; t += 5) {
+            int32_t v = mg_ease((mg_ease_t)e, 10, 110, t, 100);
+            CHECK(v >= prev);                           /* never goes backwards */
+            prev = v;
+        }
+    }
+    CHECK(mg_ease(MG_EASE_LINEAR, 0, 100, 50, 100) == 50);
+    CHECK(mg_ease(MG_EASE_IN, 0, 100, 50, 100) < 50);
+    CHECK(mg_ease(MG_EASE_OUT, 0, 100, 50, 100) > 50);
+    CHECK(mg_ease(MG_EASE_IN_OUT, 0, 100, 50, 100) == 50);
+    CHECK(mg_ease(MG_EASE_LINEAR, 100, 0, 25, 100) == 75);     /* downwards */
+    CHECK(mg_ease(MG_EASE_LINEAR, 0, 100, 5, 0) == 100);       /* no duration */
+    CHECK(mg_ease(MG_EASE_LINEAR, 0, 100, 500, 100) == 100);   /* past the end */
+#if MG_CFG_EASING_EXTRA
+    int32_t peak = 0;
+    for (uint32_t t = 0; t <= 100; t++) {
+        int32_t v = mg_ease(MG_EASE_OVERSHOOT, 0, 1000, t, 100);
+        if (v > peak) peak = v;
+        v = mg_ease(MG_EASE_BOUNCE, 0, 1000, t, 100);
+        CHECK(v >= 0 && v <= 1010);
+    }
+    CHECK(peak > 1000 && peak < 1200);
+    CHECK(mg_ease(MG_EASE_BOUNCE, 0, 1000, 100, 100) == 1000);
+    CHECK(mg_ease(MG_EASE_BOUNCE, 0, 1000, 99, 100) > 950);
+#endif
+}
+
+static void test_animator(void)
+{
+    int target1, target2;
+    start(16, false, false, 256);
+
+    /* a plain animation reaches its end value, and calls done once */
+    rec_n = done_n = 0;
+    mg_anim_t a = { .target = &target1, .set = rec_set, .from = 0, .to = 100, .duration_ms = 100,
+                    .done = rec_done };
+    CHECK(mg_anim_start(&a));
+    CHECK(mg_anim_running(&target1) && rec_n == 1 && rec_value[0] == 0);
+    run_ticks(4, 25);
+    CHECK(rec_value[rec_n - 1] == 100 && done_n == 1 && !mg_anim_running(&target1));
+    run_ticks(4, 25);
+    CHECK(done_n == 1);
+
+    /* a delay, then a yoyo with one extra play */
+    rec_n = done_n = 0;
+    a.delay_ms = 50; a.yoyo = true; a.repeat = 1; a.duration_ms = 40;
+    CHECK(mg_anim_start(&a));
+    CHECK(rec_n == 0);                                  /* waiting */
+    run_ticks(1, 40);
+    CHECK(rec_n == 0);
+    run_ticks(100, 10);
+    CHECK(done_n == 1 && rec_value[rec_n - 1] == 0);    /* it ended on the way back */
+    int hit_end = 0;
+    for (int i = 0; i < rec_n; i++) hit_end += rec_value[i] == 100;
+    CHECK(hit_end == 2);                                /* once for each play */
+
+    /* cancel stops it without done; a new start with the same key replaces it */
+    rec_n = done_n = 0;
+    a.delay_ms = 0; a.yoyo = false; a.repeat = 0; a.duration_ms = 100;
+    CHECK(mg_anim_start(&a));
+    run_ticks(1, 20);
+    mg_anim_cancel(&target1);
+    run_ticks(10, 20);
+    CHECK(done_n == 0 && !mg_anim_running(&target1));
+    CHECK(mg_anim_start(&a));
+    a.to = 50;
+    CHECK(mg_anim_start(&a));
+    run_ticks(10, 20);
+    CHECK(rec_value[rec_n - 1] == 50 && done_n == 1);   /* only the second one finished */
+
+    /* repeating forever keeps running until cancelled */
+    a.repeat = -1; a.duration_ms = 20;
+    CHECK(mg_anim_start(&a));
+    run_ticks(50, 20);
+    CHECK(mg_anim_running(&target1));
+    mg_anim_cancel(&target1);
+
+    /* the pool is finite, and a full pool says so */
+    static int targets[MG_CFG_ANIM_MAX + 1];
+    a.repeat = 0; a.duration_ms = 1000;
+    int started = 0;
+    for (int i = 0; i <= MG_CFG_ANIM_MAX; i++) {
+        a.target = &targets[i];
+        started += mg_anim_start(&a);
+    }
+    CHECK(started == MG_CFG_ANIM_MAX);
+    mg_anim_cancel(&targets[0]);
+    a.target = &targets[MG_CFG_ANIM_MAX];
+    CHECK(mg_anim_start(&a));                           /* a slot is free again */
+    for (int i = 0; i <= MG_CFG_ANIM_MAX; i++) mg_anim_cancel(&targets[i]);
+
+    /* two different setters for one target are different animations */
+    a.target = &target2; a.set = rec_set;
+    mg_anim_t b = a;
+    b.set = other_set;
+    CHECK(mg_anim_start(&a) && mg_anim_start(&b));
+    mg_anim_cancel(&target2);
+    CHECK(!mg_anim_running(&target2));
+
+    CHECK(!mg_anim_start(NULL));
+    mg_anim_t bad = { 0 };
+    CHECK(!mg_anim_start(&bad));                        /* no setter */
+    mg_deinit();
+}
+
+static int16_t x_of(mg_obj_t *o) { return mg_obj_screen_rect(o).x; }
+
+static void test_property_animation(void)
+{
+    start(16, false, false, 256);
+    mg_obj_t *p = mg_panel_create(mg_screen());
+    mg_obj_set_pos(p, 10, 10);
+    mg_obj_set_size(p, 20, 20);
+
+    /* position moves in steps and ends exactly on the target */
+    CHECK(mg_obj_animate(p, MG_PROP_X, 90, 200, MG_EASE_LINEAR));
+    int16_t prev = x_of(p);
+    for (int i = 0; i < 10; i++) {
+        mg_tick(20);
+        CHECK(x_of(p) >= prev);
+        prev = x_of(p);
+    }
+    CHECK(x_of(p) == 90 && !mg_anim_running(p));
+    CHECK(mg_obj_animate(p, MG_PROP_Y, 50, 100, MG_EASE_OUT));
+    CHECK(mg_obj_animate(p, MG_PROP_WIDTH, 40, 100, MG_EASE_IN_OUT));
+    CHECK(mg_obj_animate(p, MG_PROP_HEIGHT, 30, 100, MG_EASE_OVERSHOOT));
+    run_ticks(10, 20);
+    mg_rect_t r = mg_obj_screen_rect(p);
+    CHECK(r.y == 50 && r.w == 40 && r.h == 30);
+    CHECK(mg_obj_animate(p, MG_PROP_X, 90, 100, MG_EASE_LINEAR));     /* already there */
+    CHECK(!mg_anim_running(p));
+    CHECK(!mg_obj_animate(NULL, MG_PROP_X, 1, 1, MG_EASE_LINEAR));
+
+    /* the screen shows each step, and it is the same when drawn in bands */
+    mg_refresh();
+    uint32_t sum = checksum(panel, sizeof panel);
+    mg_deinit();
+    memset(panel, 0, sizeof panel);
+    start(1, true, false, 256);
+    p = mg_panel_create(mg_screen());
+    mg_obj_set_pos(p, 90, 50);
+    mg_obj_set_size(p, 40, 30);
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) == sum);
+    mg_deinit();
+
+#if MG_CFG_OPACITY
+    mg_style_t saved_style = *mg_style();               /* a black background shows a white panel */
+    start(16, false, false, 256);
+    mg_style()->background = MG_RGB(0, 0, 0);
+    p = mg_panel_create(mg_screen());
+    mg_obj_set_pos(p, 10, 10);
+    mg_obj_set_size(p, 40, 40);
+    mg_refresh();
+    uint32_t solid = checksum(panel, sizeof panel);
+    CHECK(mg_obj_animate(p, MG_PROP_OPACITY, 0, 100, MG_EASE_LINEAR));
+    run_ticks(2, 20);
+    mg_refresh();
+#if MG_CFG_FORMAT != MG_FMT_MONO1                       /* 60% white is still white on 1 bit */
+    CHECK(checksum(panel, sizeof panel) != solid);
+#endif
+    run_ticks(10, 20);
+    mg_refresh();
+    memset(panel, 0, sizeof panel);
+    mg_invalidate_all();
+    mg_refresh();
+    uint32_t gone = checksum(panel, sizeof panel);
+    mg_obj_set_opacity(p, 255);
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) == solid && gone != solid);
+    mg_deinit();
+    *mg_style() = saved_style;
+#endif
+
+    /* deleting an object stops its animations */
+    start(16, false, false, 256);
+    p = mg_panel_create(mg_screen());
+    mg_obj_t *child = mg_panel_create(p);
+    CHECK(mg_obj_animate(child, MG_PROP_X, 50, 100, MG_EASE_LINEAR));
+    CHECK(mg_anim_running(child));
+    mg_obj_delete(p);
+    CHECK(!mg_anim_running(child));
+    run_ticks(10, 20);
+    mg_obj_t *q = mg_panel_create(mg_screen());
+    CHECK(mg_obj_animate(q, MG_PROP_X, 50, 100, MG_EASE_LINEAR));
+    mg_deinit();                                        /* the animation must not outlive it */
+    start(16, false, false, 256);
+    run_ticks(5, 20);                                   /* a stale animation would write to freed memory */
+    mg_deinit();
+    CHECK(live_allocs == 0);
+}
+
+#if MG_CFG_STATE_ANIM
+static void test_state_fade(void)
+{
+    memset(panel, 0, sizeof panel);
+    start(16, false, false, 256);
+    mg_obj_t *b = mg_button_create(mg_screen(), "Go");
+    mg_obj_set_pos(b, 10, 10);
+    mg_tick(1);                                         /* the fade needs a running clock */
+    mg_refresh();
+    uint32_t idle = checksum(panel, sizeof panel);
+
+    mg_input_pointer(15, 15, false);                    /* hover */
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) == idle);       /* it has barely started */
+    mg_tick(MG_CFG_STATE_ANIM_MS / 2);
+    mg_refresh();
+    uint32_t half = checksum(panel, sizeof panel);
+    (void)half;
+    mg_tick(MG_CFG_STATE_ANIM_MS);
+    mg_refresh();
+    uint32_t full = checksum(panel, sizeof panel);
+#if MG_CFG_FORMAT != MG_FMT_MONO1                       /* the mono style has no hover color */
+    CHECK(full != idle);
+#if MG_BPP >= 8                                         /* 4 bits can't tell the steps apart */
+    CHECK(half != idle && half != full);                /* a color between the two */
+#endif
+#else
+    (void)full;
+#endif
+
+    mg_input_pointer(180, 100, false);                  /* the pointer leaves */
+    mg_tick(MG_CFG_STATE_ANIM_MS * 2);
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) == idle);
+    mg_deinit();
+}
+#endif
+
+#endif
+
+#if MG_CFG_KINETIC
+static int16_t view_y(mg_obj_t *v)
+{
+    int16_t y;
+    mg_scrollview_offset(v, NULL, &y);
+    return y;
+}
+
+/* Drags down the screen by `step` pixels each `ms`, `n` times, and lets go */
+static void flick(int x, int y0, int step, int n, uint32_t ms, uint32_t rest)
+{
+    int y = y0;
+    mg_input_pointer((int16_t)x, (int16_t)y, true);
+    for (int i = 0; i < n; i++) {
+        mg_tick(ms);
+        y += step;
+        mg_input_pointer((int16_t)x, (int16_t)y, true);
+    }
+    mg_tick(rest);
+    mg_input_pointer((int16_t)x, (int16_t)y, false);
+}
+
+static void test_kinetic(void)
+{
+    start(16, false, false, 256);
+    mg_obj_t *view = mg_scrollview_create(mg_screen());
+    mg_obj_set_size(view, 100, 80);
+    mg_obj_t *tall = mg_panel_create(view);
+    mg_obj_set_size(tall, 100, 2000);
+    mg_refresh();
+
+    /* a flick keeps moving after the finger lifts, and then stops */
+    flick(50, 70, -8, 8, 16, 0);                        /* about 500 pixels a second */
+    int16_t lifted = view_y(view);
+    CHECK(lifted > 0);
+    mg_tick(16);
+    CHECK(view_y(view) > lifted);
+    run_ticks(100, 16);
+    int16_t rested = view_y(view);
+    CHECK(rested > lifted + 20);
+    run_ticks(20, 16);
+    CHECK(view_y(view) == rested);                      /* it stopped */
+
+    /* a finger that rests before it lifts doesn't fling */
+    flick(50, 70, -8, 8, 16, 300);
+    int16_t slow = view_y(view);
+    run_ticks(50, 16);
+    CHECK(view_y(view) == slow);
+
+    /* a press stops a fling */
+    flick(50, 70, -8, 8, 16, 0);
+    mg_tick(16);
+    mg_input_pointer(50, 40, true);
+    int16_t caught = view_y(view);
+    run_ticks(20, 16);
+    CHECK(view_y(view) == caught);
+    mg_input_pointer(50, 40, false);
+
+    /* the content stops at the end instead of going past it */
+    for (int i = 0; i < 8; i++) {
+        flick(50, 75, -9, 6, 16, 0);
+        run_ticks(200, 16);
+    }
+    CHECK(view_y(view) == 2000 - 80);
+    run_ticks(20, 16);
+    CHECK(view_y(view) == 2000 - 80);
+
+    /* a flick back toward the top works the same way */
+    flick(50, 5, 8, 8, 16, 0);
+    run_ticks(100, 16);
+    CHECK(view_y(view) < 2000 - 80 - 40);
+    mg_deinit();
+
+    /* the list box flings too, and a fling doesn't select an item */
+    static const char *const items[] = { "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o",
+                                         "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z" };
+    start(16, false, false, 256);
+    mg_obj_t *list = mg_listbox_create(mg_screen());
+    mg_listbox_set_items(list, items, 26);
+    mg_obj_set_size(list, 100, 60);
+    mg_refresh();
+    mg_refresh();
+    int selected_before = mg_listbox_selected(list);
+    flick(50, 55, -7, 8, 16, 0);
+    mg_refresh();
+    uint32_t at_lift = checksum(panel, sizeof panel);
+    run_ticks(30, 16);
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) != at_lift);    /* it moved after the lift */
+    CHECK(mg_listbox_selected(list) == selected_before);
+    mg_deinit();
+}
+#endif
+
 /* ---------------------------------------------------------- shapes and styles */
 
 static mg_style_t fancy, plain_style;
@@ -975,6 +1319,17 @@ int main(void)
     test_fonts();
     test_text_boxes();
     test_shapes();
+#if MG_CFG_ANIM
+    test_easing();
+    test_animator();
+    test_property_animation();
+#if MG_CFG_STATE_ANIM
+    test_state_fade();
+#endif
+#endif
+#if MG_CFG_KINETIC
+    test_kinetic();
+#endif
     test_display_options();
     test_focus_outline();
     test_widgets();

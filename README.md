@@ -68,6 +68,12 @@ To bring the library up on your hardware, see [Porting mgui](docs/PORTING.md).
 - **Transfers can time out.** If you set `timeout_ms` in a driver, the library
   gives up on a lost transfer, reports it to your error handler, and carries on.
 
+## Serve documents at run time
+
+The core is small and statically linked. For products with room to spare, the
+runtime in `rt/` builds a widget tree from an XML document, and it is the
+foundation for serving applications dynamically. See [the runtime guide](docs/RUNTIME.md).
+
 ## Run the tests
 
 `scripts\configure_and_build.bat` builds everything and runs `ctest`. The test
@@ -98,7 +104,8 @@ tools/          asset converter (runs on your PC)
 sim/            SDL2 simulator with fake DMA and interrupts
 tests/          behavior tests, golden checksums, fuzzer, size check
 examples/       a bare-metal build for an Arm Cortex-M
-docs/           porting guide
+rt/             XML parser and widget builder for documents loaded at run time
+docs/           porting guide, asset formats, runtime guide
 ```
 
 The earlier C++ implementation is in the git history.

@@ -72,6 +72,40 @@ void mg_stream_begin(mg_stream_t *s, const mg_asset_t *a, uint32_t offset, uint3
 const uint8_t *mg_stream_next(mg_stream_t *s, int *rows, uint32_t *pitch);
 uint32_t mg_stream_capacity(void);      /* largest row_len that can be streamed */
 
+
+/* time, in milliseconds added up by mg_tick() */
+uint32_t mg_ticks(void);
+void mg_time_add(uint32_t ms);
+
+/* colors */
+mg_color_t mg_color_mix(mg_color_t a, mg_color_t b, uint32_t t);    /* t is 0 to 255 */
+
+#if MG_CFG_ANIM
+void mg_anim_tick(uint32_t ms);
+void mg_anim_reset(void);
+#endif
+
+#if MG_CFG_KINETIC
+/* Flick scrolling. Call `mg_kin_press()` when a press starts, and
+ * `mg_kin_drag()` with the finger's movement on each drag. When the finger
+ * lifts, `mg_kin_release()` returns true if the content keeps moving. Then
+ * `mg_kin_step()` returns how many pixels to move on each tick, with the same
+ * sign as the finger's movement. Call `mg_kin_stop()` when the content hits an
+ * end. */
+typedef struct {
+    int32_t v;                  /* pixels per second, times 256 */
+    int32_t rem;
+    uint32_t t_last;
+    int16_t acc;
+    bool flinging;
+} mg_kinetic_t;
+void mg_kin_press(mg_kinetic_t *k);
+void mg_kin_drag(mg_kinetic_t *k, int dy);
+bool mg_kin_release(mg_kinetic_t *k);
+int mg_kin_step(mg_kinetic_t *k, uint32_t ms);
+void mg_kin_stop(mg_kinetic_t *k);
+#endif
+
 /* font cache (mg_image.c) */
 void mg_font_cache_release(void);
 

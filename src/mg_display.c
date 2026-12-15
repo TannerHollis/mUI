@@ -88,6 +88,9 @@ void mg_deinit(void)
     mg_display_wait();
     mg_2d_sync();
     if (d.buf[0]) mg_obj_delete(mg_screen());
+#if MG_CFG_ANIM
+    mg_anim_reset();
+#endif
     mg_storage_deinit();
     mg_font_cache_release();
     if (d.owns_buffers) {

@@ -84,15 +84,20 @@ static uint32_t cov(const shape_t *s, int x, int y)
     return 255;
 }
 
-static mg_color_t lerp_color(mg_color_t a, mg_color_t b, int pos, int span)
+mg_color_t mg_color_mix(mg_color_t a, mg_color_t b, uint32_t t)
 {
-    if (span <= 0 || a == b) return a;
-    uint32_t t = (uint32_t)pos * 255u / (uint32_t)span, ch[3];
+    uint32_t ch[3];
     for (int i = 0; i < 3; i++) {
         uint32_t s = (a >> (16 - 8 * i)) & 255u, d = (b >> (16 - 8 * i)) & 255u;
         ch[i] = (s * (255u - t) + d * t + 127u) / 255u;
     }
     return MG_RGB(ch[0], ch[1], ch[2]);
+}
+
+static mg_color_t lerp_color(mg_color_t a, mg_color_t b, int pos, int span)
+{
+    if (span <= 0 || a == b) return a;
+    return mg_color_mix(a, b, (uint32_t)pos * 255u / (uint32_t)span);
 }
 
 /* Draws a shape row by row. `bw` is 0 to fill it, or the width of a border

@@ -91,11 +91,14 @@ bool mg_is_disabled(const mg_obj_t *o)
 
 mg_color_t mg_widget_color(const mg_obj_t *o, mg_color_t normal)
 {
-    if (mg_is_disabled(o)) return g_style.disabled;
-    if (o->flags & (MG_F_HOVERED | MG_F_FOCUSED | MG_F_PRESSED)) {
-        if (normal == g_style.accent) return g_style.accent_hover;
-    }
-    return normal;
+    const mg_style_t *s = mg_obj_style(o);
+    if (mg_is_disabled(o)) return s->disabled;
+    if (normal != s->accent) return normal;
+#if MG_CFG_STATE_ANIM
+    return o->blend ? mg_color_mix(normal, s->accent_hover, o->blend) : normal;
+#else
+    return (o->flags & (MG_F_HOVERED | MG_F_FOCUSED | MG_F_PRESSED)) ? s->accent_hover : normal;
+#endif
 }
 
 int16_t mg_row_height(void) { return (int16_t)(mg_font_height(g_style.font) + 6); }
@@ -227,12 +230,41 @@ void mg_obj_set_size(mg_obj_t *o, int16_t w, int16_t h)
     set_rect(o, mg_rect(o->rect.x, o->rect.y, w, h));
 }
 
+#if MG_CFG_STATE_ANIM
+#define MG_F_STATE (MG_F_HOVERED | MG_F_FOCUSED | MG_F_PRESSED)
+
+static void set_blend(void *o, int32_t v)
+{
+    ((mg_obj_t *)o)->blend = (uint8_t)v;
+    mg_obj_invalidate((mg_obj_t *)o);
+}
+
+/* Fades the hover color in or out. Without any call to mg_tick(), nothing could
+ * ever finish a fade, so the color changes at once. */
+static void fade_state(mg_obj_t *o)
+{
+    mg_anim_t a;
+    int32_t want = (o->flags & MG_F_STATE) ? 255 : 0;
+    memset(&a, 0, sizeof a);
+    a.target = o;
+    a.set = set_blend;
+    a.from = o->blend;
+    a.to = want;
+    a.duration_ms = MG_CFG_STATE_ANIM_MS;
+    a.ease = MG_EASE_OUT;
+    if (mg_ticks() == 0 || !mg_anim_start(&a)) set_blend(o, want);
+}
+#endif
+
 static void set_flag(mg_obj_t *o, uint8_t flag, bool on)
 {
     if (!o || !!(o->flags & flag) == on) return;
     mg_obj_invalidate(o);
     o->flags = (uint8_t)(on ? o->flags | flag : o->flags & ~flag);
     mg_obj_invalidate(o);
+#if MG_CFG_STATE_ANIM
+    if (flag & MG_F_STATE) fade_state(o);
+#endif
 }
 
 void mg_obj_set_font(mg_obj_t *o, const mg_font_t *font)
@@ -270,6 +302,9 @@ static void forget_in(mg_obj_t *o, const mg_obj_t *dead)
 static void mark_dead(mg_obj_t *o)
 {
     for (mg_obj_t *ch = o->child; ch; ch = ch->next) mark_dead(ch);
+#if MG_CFG_ANIM
+    mg_anim_cancel(o);
+#endif
     o->flags = (uint8_t)((o->flags | MG_F_DEAD) & ~(MG_F_PRESSED | MG_F_HOVERED | MG_F_FOCUSED));
     if (o == g_popup) g_popup = NULL;
     if (o == g_focus) { g_focus = NULL; g_editing = false; }
@@ -285,6 +320,9 @@ static void free_tree(mg_obj_t *o)
         o->child = ch->next;
         free_tree(ch);
     }
+#if MG_CFG_ANIM
+    mg_anim_cancel(o);
+#endif
     if (o->cls->destroy) o->cls->destroy(o);
     mg_free(o);
 }
@@ -401,6 +439,10 @@ static void tick(mg_obj_t *o, uint32_t ms)
 void mg_tick(uint32_t ms)
 {
     enter();
+    mg_time_add(ms);
+#if MG_CFG_ANIM
+    mg_anim_tick(ms);
+#endif
     tick(&g_screen, ms);
     leave();
 }

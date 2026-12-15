@@ -1,0 +1,262 @@
+/* Tests for the XML parser and the runtime. Built for every pixel format. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <mgui/mg_rt.h>
+
+extern const uint8_t test_font[];
+static const mg_font_t font_mem = MG_FONT_MEM(test_font);
+static int failures;
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
+
+/* --------------------------------------------------------------- the parser */
+
+static char log_buf[1024];
+static void add(const char *s) { strncat(log_buf, s, sizeof log_buf - strlen(log_buf) - 1); }
+
+static bool on_start(void *u, const char *tag, const mg_xml_attr_t *a, uint8_t n)
+{
+    (void)u;
+    add("<"); add(tag);
+    for (uint8_t i = 0; i < n; i++) { add(" "); add(a[i].name); add("="); add(a[i].value); }
+    add(">");
+    return true;
+}
+static bool on_end(void *u, const char *tag) { (void)u; add("</"); add(tag); add(">"); return true; }
+static bool on_text(void *u, const char *t, uint16_t n)
+{
+    char tmp[200];
+    (void)u;
+    memcpy(tmp, t, n);
+    tmp[n] = 0;
+    add("["); add(tmp); add("]");
+    return true;
+}
+static const mg_xml_handler_t log_handler = { on_start, on_end, on_text };
+
+/* Parses in chunks of `step` bytes. A step of 0 means everything at once. */
+static bool parse(const char *xml, size_t step, mg_xml_t *x)
+{
+    size_t len = strlen(xml);
+    log_buf[0] = 0;
+    mg_xml_init(x, &log_handler, NULL);
+    if (!step) step = len ? len : 1;
+    for (size_t i = 0; i < len; i += step)
+        if (!mg_xml_feed(x, xml + i, len - i < step ? len - i : step)) return false;
+    return mg_xml_finish(x);
+}
+
+/* Text pieces can be split differently by chunking, so compare without the
+ * boundaries between them. */
+static void squash(char *s)
+{
+    char *w = s;
+    for (char *r = s; *r; r++) {
+        if (*r == ']' && r[1] == '[') { r++; continue; }
+        *w++ = *r;
+    }
+    *w = 0;
+}
+
+static void test_parser(void)
+{
+    static mg_xml_t x;
+    char whole[1024];
+
+    const char *doc =
+        "<?xml version=\"1.0\"?><!DOCTYPE a><!-- note --><a id=\"1\" b='two' flag>"
+        "text &lt;&amp;&gt;&quot;&apos; &#65;&#x42;&#x20AC;<b/><![CDATA[<raw>]]> tail</a>";
+    CHECK(parse(doc, 0, &x));
+    squash(log_buf);
+    strcpy(whole, log_buf);
+    CHECK(strstr(whole, "<a id=1 b=two flag=>") == whole);
+    CHECK(strstr(whole, "[text <&>\"' AB\xE2\x82\xAC]"));
+    CHECK(strstr(whole, "<b></b>"));
+    CHECK(strstr(whole, "[<raw> tail]"));
+    CHECK(strstr(whole, "</a>"));
+
+    /* the same result for any chunk size, down to one byte */
+    for (size_t step = 1; step <= 7; step++) {
+        CHECK(parse(doc, step, &x));
+        squash(log_buf);
+        CHECK(!strcmp(log_buf, whole));
+    }
+
+    /* errors */
+    CHECK(!parse("<a><b></a>", 0, &x) && x.error == MG_XML_E_MISMATCH);
+    CHECK(!parse("<a>", 0, &x) && x.error == MG_XML_E_INCOMPLETE);
+    CHECK(!parse("<a b=c/>", 0, &x) && x.error == MG_XML_E_SYNTAX);
+    CHECK(!parse("<a>&bogus;</a>", 0, &x) && x.error == MG_XML_E_SYNTAX);
+    CHECK(!parse("<a>\n\n</b>", 0, &x) && x.line == 3);
+    CHECK(!parse("<>", 0, &x));
+    CHECK(!parse("</a>", 0, &x) && x.error == MG_XML_E_MISMATCH);
+    CHECK(!parse("<a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a>", 0, &x) && x.error == MG_XML_E_TOO_DEEP);
+
+    char big[600] = "<a x=\"";
+    memset(big + 6, 'v', 500);
+    strcpy(big + 506, "\"/>");
+    CHECK(!parse(big, 0, &x) && x.error == MG_XML_E_TOO_BIG);
+
+    char many[400] = "<a";
+    for (int i = 0; i < 20; i++) strcat(many, " a=\"\"");
+    strcat(many, "/>");
+    CHECK(!parse(many, 0, &x) && x.error == MG_XML_E_TOO_MANY_ATTRS);
+
+    /* input after an error is ignored */
+    CHECK(!mg_xml_feed(&x, "<ok/>", 5));
+    CHECK(mg_xml_error_text(MG_XML_E_SYNTAX)[0] != 0);
+
+    /* long text arrives in pieces, and none is lost */
+    char longtext[300] = "<a>";
+    memset(longtext + 3, 'z', 200);
+    strcpy(longtext + 203, "</a>");
+    CHECK(parse(longtext, 0, &x));
+    squash(log_buf);
+    CHECK(strlen(log_buf) >= 200);
+}
+
+/* ------------------------------------------------------------- the runtime */
+
+#define W 160
+#define H 120
+static uint8_t panel[MG_STRIDE(W) * H];
+static int live;
+
+static void *count_alloc(size_t n, void *c) { (void)c; live++; return malloc(n); }
+static void count_free(void *p, void *c) { (void)c; if (p) live--; free(p); }
+
+static void flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
+{
+    (void)c; (void)len;
+    for (int y = 0; y < a->h; y++)
+        memcpy(panel + (size_t)(a->y + y) * MG_STRIDE(W), p + (size_t)y * MG_STRIDE(a->w),
+               MG_STRIDE(a->w) <= MG_STRIDE(W) ? MG_STRIDE(a->w) : 0);
+    mg_display_flush_done();
+}
+
+static int clicks, changes;
+static char last_name[32];
+static void on_ok(mg_obj_t *o, mg_event_t ev, void *u) { (void)o; (void)u; if (ev == MG_EV_CLICKED) clicks++; }
+static void on_chg(mg_obj_t *o, mg_event_t ev, void *u) { (void)o; (void)u; if (ev == MG_EV_CHANGED) changes++; }
+static const mg_rt_handler_entry_t handlers[] = { { "on_ok", on_ok }, { "on_chg", on_chg } };
+
+static const mg_rt_tag_t *const all_tags[] = {
+    &mg_rt_tag_mgui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
+    &mg_rt_tag_toggle, &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_separator,
+    &mg_rt_tag_textfield,
+};
+
+static void start(void)
+{
+    mg_display_t d = { 0 };
+    d.width = W; d.height = H; d.band_lines = 16; d.flush = flush;
+    CHECK(mg_init(&d));
+    mg_rt_register(all_tags, sizeof all_tags / sizeof all_tags[0]);
+    mg_rt_set_handlers(handlers, 2);
+    mg_style()->font = &font_mem;
+}
+
+static const char app[] =
+    "<mgui>\n"
+    "  <panel id=\"card\" x=\"10\" y=\"10\" w=\"50%\" h=\"80\" bg=\"#223344\" radius=\"6\" border=\"1\" border-color=\"red\">\n"
+    "    <label id=\"title\" x=\"4\" y=\"4\" color=\"white\">  Hello,\n   <![CDATA[<world>]]>  </label>\n"
+    "    <button id=\"ok\" x=\"4\" y=\"30\" onclick=\"on_ok\">OK</button>\n"
+    "    <checkbox id=\"cb\" x=\"4\" y=\"56\" text=\"Remember\" checked onchange=\"on_chg\"/>\n"
+    "  </panel>\n"
+    "  <slider id=\"vol\" x=\"10\" y=\"96\" w=\"100\" h=\"16\" min=\"0\" max=\"10\" value=\"4\"/>\n"
+    "  <label id=\"gone\" hidden>x</label>\n"
+    "</mgui>\n";
+
+static void check_app(const mg_rt_doc_t *doc)
+{
+    CHECK(doc);
+    if (!doc) return;
+    mg_obj_t *title = mg_rt_find(doc, "title"), *ok = mg_rt_find(doc, "ok"), *card = mg_rt_find(doc, "card");
+    CHECK(title && mg_is_label(title) && !strcmp(mg_label_text(title), "Hello, <world>"));
+    CHECK(ok && mg_is_button(ok));
+    CHECK(card && mg_is_panel(card));
+    CHECK(mg_obj_screen_rect(card).w == W / 2 && mg_obj_screen_rect(card).x == 10);
+    CHECK(mg_checkbox_checked(mg_rt_find(doc, "cb")));
+    CHECK(mg_slider_value(mg_rt_find(doc, "vol")) == 4);
+    CHECK(mg_obj_screen_rect(title).w > 0 && mg_obj_screen_rect(title).h > 0);   /* sized to its text */
+    CHECK(mg_obj_screen_rect(ok).w > 16);
+    CHECK(!mg_rt_find(doc, "nope") && !mg_rt_find(doc, NULL));
+    CHECK(mg_rt_root(doc) != NULL);
+}
+
+static void test_runtime(void)
+{
+    mg_rt_error_t err;
+    mg_set_allocator(count_alloc, count_free, NULL);
+    start();
+    mg_rt_doc_t *doc = mg_rt_load(mg_screen(), app, sizeof app - 1, &err);
+    CHECK(err.status == MG_RT_OK);
+    check_app(doc);
+    mg_refresh();
+
+    /* a click reaches the named handler, and a change reaches another */
+    mg_rect_t r = mg_obj_screen_rect(mg_rt_find(doc, "ok"));
+    mg_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), true);
+    mg_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), false);
+    CHECK(clicks == 1);
+    r = mg_obj_screen_rect(mg_rt_find(doc, "cb"));
+    mg_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), true);
+    mg_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), false);
+    CHECK(changes == 1 && !mg_checkbox_checked(mg_rt_find(doc, "cb")));
+    mg_refresh();
+
+    /* feeding the document one byte at a time builds the same tree */
+    mg_rt_load_t *L = mg_rt_begin(mg_screen());
+    CHECK(L);
+    for (size_t i = 0; i < sizeof app - 1; i++) CHECK(mg_rt_feed(L, app + i, 1));
+    mg_rt_doc_t *doc2 = mg_rt_end(L, &err);
+    check_app(doc2);
+
+    /* and so does loading from an asset in memory */
+    mg_asset_t a = MG_ASSET_MEM((const uint8_t *)app);
+    mg_rt_doc_t *doc3 = mg_rt_load_asset(mg_screen(), &a, (uint32_t)sizeof app - 1, &err);
+    check_app(doc3);
+
+    mg_rt_unload(doc3);
+    mg_rt_unload(doc2);
+    mg_rt_unload(doc);
+    mg_refresh();
+    mg_deinit();
+    CHECK(live == 0);                   /* nothing leaked */
+}
+
+static void test_runtime_errors(void)
+{
+    mg_rt_error_t err;
+    start();
+    int before = live;
+    CHECK(!mg_rt_load(mg_screen(), "<mgui><bogus/></mgui>", 21, &err) && err.status == MG_RT_E_TAG && !strcmp(err.tag, "bogus"));
+    CHECK(!mg_rt_load(mg_screen(), "<mgui><label>x</mgui>", 21, &err) && err.status == MG_RT_E_XML && err.xml == MG_XML_E_MISMATCH);
+    CHECK(!mg_rt_load(mg_screen(), "<mgui><slider min=\"5\" max=\"1\"/></mgui>", 38, &err) && err.status == MG_RT_E_ATTR);
+    CHECK(mg_rt_error_text(&err)[0] != 0);
+    CHECK(live == before);              /* a failed load frees everything */
+    CHECK(!mg_rt_load(NULL, "<mgui/>", 7, &err));
+
+    /* a half-fed document can be dropped */
+    mg_rt_load_t *L = mg_rt_begin(mg_screen());
+    mg_rt_feed(L, "<mgui><label>half", 17);
+    mg_rt_abort(L);
+    mg_refresh();
+    CHECK(live == before);
+
+    /* nothing registered: every tag is unknown */
+    mg_rt_register(NULL, 0);
+    CHECK(!mg_rt_load(mg_screen(), "<mgui/>", 7, &err) && err.status == MG_RT_E_TAG);
+    mg_deinit();
+}
+
+int main(void)
+{
+    test_parser();
+    test_runtime();
+    test_runtime_errors();
+    if (failures) { printf("%d failure(s)\n", failures); return 1; }
+    puts("all runtime tests passed");
+    return 0;
+}

@@ -24,6 +24,21 @@ endfunction()
 
 mgui_add_library(mgui ${MGUI_FORMAT})
 
+# The runtime layer: an XML parser and a widget builder on top of the core. Link
+# it only into products that serve documents.
+file(GLOB MGUI_RT_SOURCES CONFIGURE_DEPENDS rt/src/*.c)
+function(mgui_add_rt name core)
+    add_library(${name} STATIC ${MGUI_RT_SOURCES})
+    target_include_directories(${name} PUBLIC ${PROJECT_SOURCE_DIR}/rt/include)
+    target_link_libraries(${name} PUBLIC ${core})
+    if(MSVC)
+        target_compile_options(${name} PRIVATE /W4 /WX)
+    else()
+        target_compile_options(${name} PRIVATE -Wall -Wextra -Werror)
+    endif()
+endfunction()
+mgui_add_rt(mgui_rt mgui)
+
 # The tools run on the build machine; turn them off when cross compiling and
 # bake assets with a separate host build.
 if(MGUI_BUILD_TOOLS)

@@ -132,6 +132,50 @@
 #define MG_CFG_OBJ_STYLE 1
 #endif
 
+/* Animation. Each part has its own switch. */
+
+/* Set to 1 for the animator: `mg_anim_start()`, `mg_obj_animate()`, and the
+ * easing curves. `MG_CFG_ANIM_MAX` is how many animations can run at once, and
+ * each one takes about 40 bytes of RAM. */
+#ifndef MG_CFG_ANIM
+#define MG_CFG_ANIM 1
+#endif
+#ifndef MG_CFG_ANIM_MAX
+#define MG_CFG_ANIM_MAX 8
+#endif
+
+/* Set to 1 for the overshoot and bounce curves. The basic curves are always
+ * there when `MG_CFG_ANIM` is on. */
+#ifndef MG_CFG_EASING_EXTRA
+#define MG_CFG_EASING_EXTRA 1
+#endif
+
+/* Set to 1 to fade widget colors when the pointer enters, the focus moves, or a
+ * press starts. It turns itself off when `MG_CFG_ANIM` is 0, and it costs one byte of RAM for
+ * each object. `MG_CFG_STATE_ANIM_MS` is how long a fade takes. */
+#ifndef MG_CFG_STATE_ANIM
+#define MG_CFG_STATE_ANIM 1
+#endif
+#ifndef MG_CFG_STATE_ANIM_MS
+#define MG_CFG_STATE_ANIM_MS 120
+#endif
+
+/* Set to 1 so that the scroll view and list box keep moving after a flick.
+ * `MG_CFG_KINETIC_DECAY_MS` is the time that the speed takes to fall by about
+ * two thirds. It needs `mg_tick()`, and it costs 16 bytes of RAM for each
+ * scroll view and list box. */
+#ifndef MG_CFG_KINETIC
+#define MG_CFG_KINETIC 1
+#endif
+#ifndef MG_CFG_KINETIC_DECAY_MS
+#define MG_CFG_KINETIC_DECAY_MS 300
+#endif
+
+#if MG_CFG_STATE_ANIM && !MG_CFG_ANIM          /* state fades need the animator */
+#undef MG_CFG_STATE_ANIM
+#define MG_CFG_STATE_ANIM 0
+#endif
+
 #ifndef MG_USE_LABEL
 #define MG_USE_LABEL 1
 #endif

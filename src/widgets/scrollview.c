@@ -7,6 +7,9 @@ typedef struct {
     mg_obj_t *bar;
     int16_t x, y;
     bool scrolling;
+#if MG_CFG_KINETIC
+    mg_kinetic_t kin;
+#endif
 } view_t;
 
 /* furthest child edge, in unscrolled coordinates */
@@ -65,30 +68,54 @@ static bool input(mg_obj_t *o, const mg_input_t *in)
     view_t *v = (view_t *)o;
     switch (in->type) {
     case MG_IN_PRESS:
+#if MG_CFG_KINETIC
+        mg_kin_press(&v->kin);
+#endif
         v->scrolling = false;
         return true;
     case MG_IN_DRAG:
         /* small jitter must not steal a press from a child */
         if (in->travel >= 6) v->scrolling = true;
         if (!v->scrolling) return false;
+#if MG_CFG_KINETIC
+        mg_kin_drag(&v->kin, in->dy);
+#endif
         mg_scrollview_set_offset(o, (int16_t)(v->x - in->dx), (int16_t)(v->y - in->dy));
         return true;
     case MG_IN_WHEEL:
         mg_scrollview_set_offset(o, v->x, (int16_t)(v->y - in->dy * 20));
         return true;
     case MG_IN_RELEASE:
+#if MG_CFG_KINETIC
+        if (v->scrolling) mg_kin_release(&v->kin);
+#endif
         v->scrolling = false;
         return true;
     default:
         return false;
     }
 }
+#if MG_CFG_KINETIC
+static void tick(mg_obj_t *o, uint32_t ms)
+{
+    view_t *v = (view_t *)o;
+    int d = mg_kin_step(&v->kin, ms);
+    if (!d) return;
+    int16_t before = v->y;
+    mg_scrollview_set_offset(o, v->x, (int16_t)(v->y - d));
+    if (v->y == before) mg_kin_stop(&v->kin);      /* it hit an end */
+}
+#endif
 static void layout(mg_obj_t *o) { mg_scrollview_set_offset(o, ((view_t *)o)->x, ((view_t *)o)->y); }
 static void forget(mg_obj_t *o, const mg_obj_t *dead)
 {
     if (((view_t *)o)->bar == dead) ((view_t *)o)->bar = NULL;
 }
-static const mg_class_t cls = { .input = input, .layout = layout, .forget = forget };
+static const mg_class_t cls = { .input = input, .layout = layout, .forget = forget
+#if MG_CFG_KINETIC
+                                , .tick = tick
+#endif
+                              };
 
 bool mg_is_scrollview(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
 

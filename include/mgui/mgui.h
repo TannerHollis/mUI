@@ -206,6 +206,10 @@ typedef struct {
  * in external storage. Returns true if the asset is intact. */
 bool mg_asset_verify(const mg_asset_t *asset);
 
+/* Reads `len` bytes at `offset` into `dst`, waiting for external storage. This
+ * blocks, so call it from the main loop and not from an interrupt. */
+void mg_asset_read(const mg_asset_t *a, uint32_t offset, void *dst, uint32_t len);
+
 /* -------------------------------------------------------------------- display */
 
 typedef struct {
@@ -473,6 +477,9 @@ struct mg_obj {
 #if MG_CFG_OPACITY
     uint8_t fade;               /* 255 minus the opacity, so that 0 is opaque. */
 #endif
+#if MG_CFG_STATE_ANIM
+    uint8_t blend;              /* 0 to 255: how far the hover color has faded in. */
+#endif
 };
 
 extern const mg_class_t mg_plain_class;
@@ -571,6 +578,64 @@ void mg_input_encoder(int16_t steps, bool button_clicked);
 /* Advances animations and timers. Call it once per loop with the milliseconds
  * since the previous call. */
 void mg_tick(uint32_t ms);
+
+/* ------------------------------------------------------------------ animation */
+
+#if MG_CFG_ANIM
+
+typedef enum {
+    MG_EASE_LINEAR,
+    MG_EASE_IN,                 /* Starts slowly. */
+    MG_EASE_OUT,                /* Ends slowly. */
+    MG_EASE_IN_OUT
+#if MG_CFG_EASING_EXTRA
+    , MG_EASE_OVERSHOOT         /* Goes past the end, and then settles back. */
+    , MG_EASE_BOUNCE            /* Bounces at the end. */
+#endif
+} mg_ease_t;
+
+/* Returns the value at time `t` of an animation that lasts `d` milliseconds
+ * and goes from `from` to `to`. */
+int32_t mg_ease(mg_ease_t ease, int32_t from, int32_t to, uint32_t t, uint32_t d);
+
+/* Receives the animated value. For example, it can set a property of `target`. */
+typedef void (*mg_anim_set_t)(void *target, int32_t value);
+typedef void (*mg_anim_done_t)(void *target, void *user);
+
+typedef struct {
+    void *target;               /* Passed to `set` and `done`. Also the key for cancelling. */
+    mg_anim_set_t set;
+    int32_t from, to;
+    uint16_t duration_ms;
+    uint16_t delay_ms;          /* The time to wait before it starts. */
+    mg_ease_t ease;
+    bool yoyo;                  /* Goes back to `from` after it reaches `to`. */
+    int16_t repeat;             /* Extra plays after the first. -1 repeats forever. */
+    mg_anim_done_t done;        /* Optional. Runs after the last play. */
+    void *user;
+} mg_anim_t;
+
+/* Starts an animation. It replaces a running animation that has the same
+ * `target` and `set`. Returns false if all `MG_CFG_ANIM_MAX` slots are busy.
+ * The animator runs from `mg_tick()`. Call this from the main context. */
+bool mg_anim_start(const mg_anim_t *anim);
+
+/* Stops every animation for `target`. The `done` callbacks don't run.
+ * The library calls this for you when an object is deleted. */
+void mg_anim_cancel(void *target);
+
+/* Returns true if an animation for `target` is running. */
+bool mg_anim_running(const void *target);
+
+typedef enum { MG_PROP_X, MG_PROP_Y, MG_PROP_WIDTH, MG_PROP_HEIGHT, MG_PROP_OPACITY } mg_prop_t;
+
+/* Animates one property of an object from its current value to `to`.
+ * `MG_PROP_OPACITY` needs `MG_CFG_OPACITY`. Returns false if the property
+ * isn't available or the animator is full. */
+bool mg_obj_animate(mg_obj_t *o, mg_prop_t prop, int32_t to, uint16_t duration_ms, mg_ease_t ease);
+
+#endif
+
 
 /* --------------------------------------------------------------------- widgets */
 

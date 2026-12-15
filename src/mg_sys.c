@@ -58,3 +58,9 @@ bool mg_timed_out(uint32_t start, uint32_t timeout_ms)
 {
     return timeout_ms != 0 && (uint32_t)(mg_now() - start) >= timeout_ms;
 }
+
+/* The time that mg_tick() has been given, for features that need a clock even
+ * when the port has none */
+static uint32_t g_ticks;
+uint32_t mg_ticks(void) { return g_ticks; }
+void mg_time_add(uint32_t ms) { g_ticks += ms; }

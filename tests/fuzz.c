@@ -98,7 +98,7 @@ static void step(void)
 {
     mg_obj_t *o = any(), *parent = o ? o : mg_screen();
     int k = o ? cur_kind : -1;
-    switch (pick(32)) {
+    switch (pick(36)) {
     case 0: note(mg_label_create(parent, texts[pick(6)]), K_LABEL); break;
     case 1: note(mg_button_create(parent, texts[pick(6)]), K_BUTTON); break;
     case 2: note(mg_image_create(parent, pick(2) ? &image_mem : &image_ext), K_IMAGE); break;
@@ -140,6 +140,24 @@ static void step(void)
              if (k == K_RADIO) mg_radio_select(o);
              if (k == K_TOGGLE) mg_toggle_set(o, pick(2));
              if (k == K_CHECK) mg_checkbox_set(o, pick(2)); break;
+    case 32:
+#if MG_CFG_ANIM
+        if (o) mg_obj_animate(o, (mg_prop_t)pick(5), range(-200, 300), (uint16_t)pick(300), (mg_ease_t)pick(MG_CFG_EASING_EXTRA ? 6 : 4));
+#endif
+        break;
+    case 33:
+#if MG_CFG_OPACITY
+        if (o) mg_obj_set_opacity(o, (uint8_t)pick(256));
+#endif
+        break;
+    case 34:
+#if MG_CFG_OBJ_STYLE
+        if (o) { static mg_style_t st; st = *mg_style(); st.radius = (uint8_t)pick(40); st.border = (uint8_t)pick(6); st.shadow = (uint8_t)pick(10); st.shadow_dx = (int8_t)range(-9, 9); st.gradient = pick(2) != 0; st.corners = (uint8_t)pick(16); mg_obj_set_style(o, pick(5) ? &st : NULL); }
+#endif
+        break;
+    case 35:        /* a flick: the pointer moves while time passes */
+        { int x = range(0, W), y = range(0, H); mg_input_pointer((int16_t)x, (int16_t)y, true); for (int i = 0; i < 6; i++) { mg_tick(16); y += range(-12, 12); mg_input_pointer((int16_t)x, (int16_t)y, true); } mg_input_pointer((int16_t)x, (int16_t)y, false); mg_tick((uint32_t)pick(500)); }
+        break;
     case 31: if (o) { mg_focus(o); if (k == K_LIST || k == K_PANEL) mg_popup_set(pick(3) ? NULL : o); } break;
     }
 }

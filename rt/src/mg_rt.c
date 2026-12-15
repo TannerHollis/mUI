@@ -1,0 +1,501 @@
+/* Builds widgets from XML events, and owns what a document allocates. */
+#include <string.h>
+
+#include "mgui/mg_rt.h"
+
+#ifndef MG_RT_COLOR_NAMES
+#define MG_RT_COLOR_NAMES 1
+#endif
+
+/* ----------------------------------------------------------------- registry */
+
+static const mg_rt_tag_t *const *g_tags;
+static uint8_t g_ntags;
+static mg_rt_resolve_t g_resolve;
+static void *g_resolve_user;
+
+void mg_rt_register(const mg_rt_tag_t *const *tags, uint8_t count) { g_tags = tags; g_ntags = count; }
+void mg_rt_set_resolver(mg_rt_resolve_t resolve, void *user) { g_resolve = resolve; g_resolve_user = user; }
+const void *mg_rt_resolve(char kind, const char *name)
+{
+    return g_resolve && name ? g_resolve(kind, name, g_resolve_user) : NULL;
+}
+
+static const mg_rt_tag_t *find_tag(const char *name)
+{
+    for (uint8_t i = 0; i < g_ntags; i++)
+        if (g_tags[i] && !strcmp(g_tags[i]->name, name)) return g_tags[i];
+    return NULL;
+}
+
+/* --------------------------------------------------------------- attributes */
+
+const char *mg_rt_attr(const mg_rt_attrs_t *a, const char *name)
+{
+    for (uint8_t i = 0; i < a->count; i++)
+        if (!strcmp(a->list[i].name, name)) return a->list[i].value;
+    return NULL;
+}
+
+static bool parse_int(const char *s, int32_t *out)
+{
+    bool neg = false, any = false;
+    int32_t v = 0;
+    if (*s == '-') { neg = true; s++; }
+    for (; *s >= '0' && *s <= '9'; s++) { v = v * 10 + (*s - '0'); any = true; if (v > 1000000) return false; }
+    if (!any || *s) return false;
+    *out = neg ? -v : v;
+    return true;
+}
+
+int32_t mg_rt_attr_int(const mg_rt_attrs_t *a, const char *name, int32_t fallback)
+{
+    const char *v = mg_rt_attr(a, name);
+    int32_t n;
+    return v && parse_int(v, &n) ? n : fallback;
+}
+
+bool mg_rt_attr_bool(const mg_rt_attrs_t *a, const char *name, bool fallback)
+{
+    const char *v = mg_rt_attr(a, name);
+    if (!v) return fallback;
+    if (!*v || !strcmp(v, "true") || !strcmp(v, "1") || !strcmp(v, "yes")) return true;
+    if (!strcmp(v, "false") || !strcmp(v, "0") || !strcmp(v, "no")) return false;
+    return fallback;
+}
+
+static int hex_digit(char c)
+{
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+}
+
+bool mg_rt_parse_color(const char *s, mg_color_t *out)
+{
+    if (!s) return false;
+    if (*s == '#') {
+        size_t n = strlen(s + 1);
+        uint32_t v = 0;
+        for (const char *p = s + 1; *p; p++) {
+            int d = hex_digit(*p);
+            if (d < 0) return false;
+            v = v * 16u + (uint32_t)d;
+        }
+        if (n == 6) { *out = v & 0xFFFFFFu; return true; }
+        if (n == 3) { *out = MG_RGB(((v >> 8) & 15u) * 17u, ((v >> 4) & 15u) * 17u, (v & 15u) * 17u); return true; }
+        return false;
+    }
+#if MG_RT_COLOR_NAMES
+    static const struct { const char *name; mg_color_t color; } names[] = {
+        { "black", 0x000000 }, { "white", 0xFFFFFF }, { "red", 0xD32F2F }, { "green", 0x388E3C },
+        { "blue", 0x1976D2 }, { "yellow", 0xFBC02D }, { "orange", 0xF57C00 }, { "purple", 0x7B1FA2 },
+        { "gray", 0x808080 }, { "grey", 0x808080 }, { "cyan", 0x00ACC1 }, { "magenta", 0xC2185B },
+    };
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+        if (!strcmp(s, names[i].name)) { *out = names[i].color; return true; }
+#endif
+    return false;
+}
+
+mg_color_t mg_rt_attr_color(const mg_rt_attrs_t *a, const char *name, mg_color_t fallback)
+{
+    mg_color_t c;
+    return mg_rt_parse_color(mg_rt_attr(a, name), &c) ? c : fallback;
+}
+
+/* A position or size: a number, or a percentage of the parent's extent */
+static bool dimension(const char *s, int extent, int *out)
+{
+    int32_t n;
+    size_t len = strlen(s);
+#if MG_RT_PERCENT
+    if (len && s[len - 1] == '%') {
+        char tmp[12];
+        if (len >= sizeof tmp) return false;
+        memcpy(tmp, s, len - 1);
+        tmp[len - 1] = 0;
+        if (!parse_int(tmp, &n)) return false;
+        *out = (int)((int32_t)extent * n / 100);
+        return true;
+    }
+#else
+    (void)extent; (void)len;
+#endif
+    if (!parse_int(s, &n)) return false;
+    *out = (int)n;
+    return true;
+}
+
+/* ----------------------------------------------------------------- documents */
+
+/* Copies at most `cap - 1` bytes and ends the string. Returns the length. */
+static size_t copy_str(char *dst, const char *src, size_t cap)
+{
+    size_t n = strlen(src);
+    if (n >= cap) n = cap - 1;
+    memcpy(dst, src, n);
+    dst[n] = 0;
+    return n;
+}
+
+typedef struct blk { struct blk *next; } blk_t;
+typedef struct id_blk { struct id_blk *next; mg_obj_t *obj; char id[1]; } id_blk_t;
+typedef struct { blk_t b; const char *name[3]; char text[1]; } handler_blk_t;
+typedef struct { blk_t b; mg_style_t style; } style_blk_t;
+
+struct mg_rt_doc {
+    mg_obj_t *root;
+    blk_t *blocks;          /* styles and handler records */
+    id_blk_t *ids;
+};
+
+static void *doc_alloc(mg_rt_doc_t *d, size_t size)
+{
+    blk_t *b = (blk_t *)mg_malloc(size);
+    if (!b) return NULL;
+    b->next = d->blocks;
+    d->blocks = b;
+    return b;
+}
+
+static mg_rt_doc_t *g_creating;      /* the document whose tag is running `create` */
+
+const char *mg_rt_keep(const char *text)
+{
+    if (!g_creating || !text) return NULL;
+    size_t n = strlen(text) + 1;
+    blk_t *b = (blk_t *)doc_alloc(g_creating, sizeof *b + n);
+    if (!b) return NULL;
+    memcpy(b + 1, text, n);
+    return (const char *)(b + 1);
+}
+
+mg_obj_t *mg_rt_root(const mg_rt_doc_t *doc) { return doc ? doc->root : NULL; }
+
+#if MG_RT_IDS
+mg_obj_t *mg_rt_find(const mg_rt_doc_t *doc, const char *id)
+{
+    if (!doc || !id) return NULL;
+    for (const id_blk_t *e = doc->ids; e; e = e->next)
+        if (!strcmp(e->id, id)) return e->obj;
+    return NULL;
+}
+#endif
+
+void mg_rt_unload(mg_rt_doc_t *doc)
+{
+    if (!doc) return;
+    mg_obj_delete(doc->root);
+    while (doc->ids) { id_blk_t *n = doc->ids->next; mg_free(doc->ids); doc->ids = n; }
+    while (doc->blocks) { blk_t *n = doc->blocks->next; mg_free(doc->blocks); doc->blocks = n; }
+    mg_free(doc);
+}
+
+/* ------------------------------------------------------------------ handlers */
+
+#if MG_RT_HANDLERS
+static mg_rt_handler_t g_dispatch;
+static void *g_dispatch_user;
+static const mg_rt_handler_entry_t *g_table;
+static uint8_t g_table_count;
+
+void mg_rt_set_dispatch(mg_rt_handler_t dispatch, void *user) { g_dispatch = dispatch; g_dispatch_user = user; }
+
+static void table_dispatch(mg_obj_t *obj, mg_event_t ev, const char *name, void *user)
+{
+    (void)user;
+    for (uint8_t i = 0; i < g_table_count; i++)
+        if (!strcmp(g_table[i].name, name)) { g_table[i].cb(obj, ev, NULL); return; }
+}
+
+void mg_rt_set_handlers(const mg_rt_handler_entry_t *table, uint8_t count)
+{
+    g_table = table;
+    g_table_count = count;
+    mg_rt_set_dispatch(table_dispatch, NULL);
+}
+
+static void trampoline(mg_obj_t *obj, mg_event_t ev, void *user)
+{
+    const handler_blk_t *h = (const handler_blk_t *)user;
+    if (ev < 3 && h->name[ev] && g_dispatch) g_dispatch(obj, ev, h->name[ev], g_dispatch_user);
+}
+
+static bool attach_handlers(mg_rt_doc_t *doc, mg_obj_t *obj, const mg_rt_attrs_t *a)
+{
+    /* MG_EV_CLICKED, MG_EV_CHANGED, MG_EV_SUBMIT in order */
+    static const char *const attr[3] = { "onclick", "onchange", "onsubmit" };
+    const char *v[3];
+    size_t total = 0;
+    bool any = false;
+    for (int i = 0; i < 3; i++) {
+        v[i] = mg_rt_attr(a, attr[i]);
+        if (v[i] && *v[i]) { total += strlen(v[i]) + 1; any = true; } else v[i] = NULL;
+    }
+    if (!any) return true;
+    handler_blk_t *h = (handler_blk_t *)doc_alloc(doc, sizeof *h + total);
+    if (!h) return false;
+    char *p = h->text;
+    for (int i = 0; i < 3; i++) {
+        h->name[i] = NULL;
+        if (v[i]) { h->name[i] = p; p += copy_str(p, v[i], strlen(v[i]) + 1) + 1; }
+    }
+    mg_obj_set_callback(obj, trampoline, h);
+    return true;
+}
+#endif
+
+/* ------------------------------------------------------------ the load state */
+
+typedef struct { mg_obj_t *obj; const mg_rt_tag_t *tag; uint8_t fixed; } frame_t;
+
+struct mg_rt_load {
+    mg_xml_t xml;
+    mg_rt_doc_t *doc;
+    mg_rt_error_t error;
+    frame_t stack[MG_XML_DEPTH_MAX];
+    uint8_t depth;
+    uint16_t text_len;
+    char text[MG_RT_TEXT_MAX];
+};
+
+static bool set_error(struct mg_rt_load *L, mg_rt_status_t status, const char *tag)
+{
+    if (L->error.status == MG_RT_OK) {
+        L->error.status = status;
+        if (tag) copy_str(L->error.tag, tag, sizeof L->error.tag);
+    }
+    return false;
+}
+
+#if MG_RT_STYLE_ATTRS && MG_CFG_OBJ_STYLE
+static bool apply_style(mg_rt_doc_t *doc, mg_obj_t *obj, const mg_rt_attrs_t *a)
+{
+    static const char *const keys[] = { "bg", "color", "radius", "border", "border-color", "shadow" };
+    bool any = false;
+    for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++) any = any || mg_rt_attr(a, keys[i]);
+    if (!any) return true;
+
+    style_blk_t *s = (style_blk_t *)doc_alloc(doc, sizeof *s);
+    if (!s) return false;
+    s->style = *mg_obj_style(obj);          /* inherit, then change */
+    mg_color_t c;
+    if (mg_rt_parse_color(mg_rt_attr(a, "bg"), &c)) {
+        s->style.surface = s->style.accent = s->style.accent_hover = c;
+#if MG_USE_PANEL
+        if (mg_is_panel(obj)) mg_panel_set_color(obj, c);
+#endif
+    }
+    if (mg_rt_parse_color(mg_rt_attr(a, "color"), &c)) s->style.text = c;
+    s->style.radius = (uint8_t)mg_rt_attr_int(a, "radius", s->style.radius);
+#if MG_CFG_BORDER
+    s->style.border = (uint8_t)mg_rt_attr_int(a, "border", s->style.border);
+    s->style.border_color = mg_rt_attr_color(a, "border-color", s->style.border ? s->style.text : 0);
+#endif
+#if MG_CFG_SHADOW
+    if (mg_rt_attr(a, "shadow")) {
+        s->style.shadow = (uint8_t)mg_rt_attr_int(a, "shadow", 0);
+        s->style.shadow_dy = 2;
+        s->style.shadow_alpha = 90;
+        s->style.shadow_color = 0;
+    }
+#endif
+    mg_obj_set_style(obj, &s->style);
+    return true;
+}
+#endif
+
+/* Position, size, and the properties that every element has */
+static bool apply_common(struct mg_rt_load *L, mg_obj_t *obj, mg_obj_t *parent, const mg_rt_attrs_t *a,
+                         uint8_t *fixed)
+{
+    mg_rect_t pr = mg_obj_screen_rect(parent);
+    mg_rect_t r = mg_obj_screen_rect(obj);
+    int v;
+    const char *s;
+    int x = obj->rect.x, y = obj->rect.y, w = r.w, h = r.h;
+    *fixed = 0;
+    if ((s = mg_rt_attr(a, "x")) && dimension(s, pr.w, &v)) x = v;
+    if ((s = mg_rt_attr(a, "y")) && dimension(s, pr.h, &v)) y = v;
+    if ((s = mg_rt_attr(a, "w")) && dimension(s, pr.w, &v)) { w = v; *fixed |= MG_RT_FIXED_W; }
+    if ((s = mg_rt_attr(a, "h")) && dimension(s, pr.h, &v)) { h = v; *fixed |= MG_RT_FIXED_H; }
+    mg_obj_set_pos(obj, (int16_t)x, (int16_t)y);
+    mg_obj_set_size(obj, (int16_t)w, (int16_t)h);
+
+    if (mg_rt_attr_bool(a, "hidden", false)) mg_obj_set_hidden(obj, true);
+    if (mg_rt_attr_bool(a, "disabled", false)) mg_obj_set_enabled(obj, false);
+#if MG_CFG_OPACITY
+    if ((s = mg_rt_attr(a, "opacity")) && dimension(s, 255, &v)) mg_obj_set_opacity(obj, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v));
+#endif
+    if (g_resolve && (s = mg_rt_attr(a, "font"))) {
+        const mg_font_t *f = (const mg_font_t *)g_resolve('f', s, g_resolve_user);
+        if (f) mg_obj_set_font(obj, f);
+    }
+#if MG_RT_IDS
+    if ((s = mg_rt_attr(a, "id")) && *s) {
+        id_blk_t *e = (id_blk_t *)mg_malloc(sizeof *e + strlen(s));
+        if (!e) return set_error(L, MG_RT_E_MEMORY, "id");
+        e->obj = obj;
+        copy_str(e->id, s, strlen(s) + 1);
+        e->next = L->doc->ids;
+        L->doc->ids = e;
+    }
+#endif
+#if MG_RT_HANDLERS
+    if (!attach_handlers(L->doc, obj, a)) return set_error(L, MG_RT_E_MEMORY, "handler");
+#endif
+#if MG_RT_STYLE_ATTRS && MG_CFG_OBJ_STYLE
+    if (!apply_style(L->doc, obj, a)) return set_error(L, MG_RT_E_MEMORY, "style");
+#endif
+    return true;
+}
+
+static bool on_start(void *user, const char *name, const mg_xml_attr_t *attrs, uint8_t count)
+{
+    struct mg_rt_load *L = (struct mg_rt_load *)user;
+    const mg_rt_tag_t *tag = find_tag(name);
+    mg_rt_attrs_t a = { attrs, count };
+    if (!tag) return set_error(L, MG_RT_E_TAG, name);
+    mg_obj_t *parent = L->depth ? L->stack[L->depth - 1].obj : L->doc->root;
+    g_creating = L->doc;
+    mg_obj_t *obj = tag->create(parent, &a);
+    g_creating = NULL;
+    if (!obj) return set_error(L, MG_RT_E_ATTR, name);
+    uint8_t fixed;
+    if (!apply_common(L, obj, parent, &a, &fixed)) return false;
+    L->stack[L->depth].obj = obj;
+    L->stack[L->depth].tag = tag;
+    L->stack[L->depth].fixed = fixed;
+    L->depth++;
+    L->text_len = 0;
+    return true;
+}
+
+static bool on_text(void *user, const char *text, uint16_t len)
+{
+    struct mg_rt_load *L = (struct mg_rt_load *)user;
+    if (!L->depth || !L->stack[L->depth - 1].tag->text) return true;
+    for (uint16_t i = 0; i < len; i++) {
+        char c = text[i];
+        bool space = c == ' ' || c == '\t' || c == '\r' || c == '\n';
+        if (space && (!L->text_len || L->text[L->text_len - 1] == ' ')) continue;
+        if (L->text_len < MG_RT_TEXT_MAX - 1) L->text[L->text_len++] = space ? ' ' : c;
+    }
+    return true;
+}
+
+static bool on_end(void *user, const char *name)
+{
+    struct mg_rt_load *L = (struct mg_rt_load *)user;
+    (void)name;
+    if (!L->depth) return true;
+    const frame_t *f = &L->stack[--L->depth];
+    if (f->tag->text && L->text_len) {
+        if (L->text[L->text_len - 1] == ' ') L->text_len--;
+        L->text[L->text_len] = 0;
+        f->tag->text(f->obj, L->text, f->fixed);
+    }
+    L->text_len = 0;
+    return true;
+}
+
+static const mg_xml_handler_t k_handler = { on_start, on_end, on_text };
+
+/* ------------------------------------------------------------------ loading */
+
+mg_rt_load_t *mg_rt_begin(mg_obj_t *parent)
+{
+    mg_rect_t pr;
+    if (!parent) return NULL;
+    struct mg_rt_load *L = (struct mg_rt_load *)mg_malloc(sizeof *L);
+    if (!L) return NULL;
+    memset(L, 0, sizeof *L);
+    L->doc = (mg_rt_doc_t *)mg_malloc(sizeof *L->doc);
+    if (!L->doc) { mg_free(L); return NULL; }
+    memset(L->doc, 0, sizeof *L->doc);
+    L->doc->root = mg_obj_new(parent, &mg_plain_class, sizeof(mg_obj_t));
+    if (!L->doc->root) { mg_free(L->doc); mg_free(L); return NULL; }
+    pr = mg_obj_screen_rect(parent);
+    mg_obj_set_size(L->doc->root, pr.w, pr.h);
+    mg_xml_init(&L->xml, &k_handler, L);
+    return L;
+}
+
+bool mg_rt_feed(mg_rt_load_t *L, const char *data, size_t len)
+{
+    if (!L || L->error.status) return false;
+    if (!mg_xml_feed(&L->xml, data, len)) {
+        if (!L->error.status) L->error.status = MG_RT_E_XML;     /* a handler's own error wins */
+        L->error.xml = L->xml.error;
+        L->error.line = L->xml.line;
+        return false;
+    }
+    return true;
+}
+
+void mg_rt_abort(mg_rt_load_t *L)
+{
+    if (!L) return;
+    mg_rt_unload(L->doc);
+    mg_free(L);
+}
+
+mg_rt_doc_t *mg_rt_end(mg_rt_load_t *L, mg_rt_error_t *error)
+{
+    mg_rt_doc_t *doc = NULL;
+    if (!L) return NULL;
+    if (!L->error.status && !mg_xml_finish(&L->xml)) {
+        L->error.status = MG_RT_E_XML;
+        L->error.xml = L->xml.error;
+        L->error.line = L->xml.line;
+    }
+    if (error) *error = L->error;
+    if (L->error.status) {
+        mg_rt_unload(L->doc);
+    } else {
+        doc = L->doc;
+        mg_obj_invalidate(doc->root);
+    }
+    mg_free(L);
+    return doc;
+}
+
+mg_rt_doc_t *mg_rt_load(mg_obj_t *parent, const char *xml, size_t len, mg_rt_error_t *error)
+{
+    mg_rt_load_t *L = mg_rt_begin(parent);
+    if (!L) {
+        if (error) { memset(error, 0, sizeof *error); error->status = MG_RT_E_MEMORY; }
+        return NULL;
+    }
+    mg_rt_feed(L, xml, len);
+    return mg_rt_end(L, error);
+}
+
+mg_rt_doc_t *mg_rt_load_asset(mg_obj_t *parent, const mg_asset_t *asset, uint32_t size, mg_rt_error_t *error)
+{
+    char chunk[64];
+    mg_rt_load_t *L = mg_rt_begin(parent);
+    if (!L || !asset) {
+        if (L) mg_rt_abort(L);
+        if (error) { memset(error, 0, sizeof *error); error->status = MG_RT_E_MEMORY; }
+        return NULL;
+    }
+    for (uint32_t off = 0; off < size; off += sizeof chunk) {
+        uint32_t n = size - off < sizeof chunk ? size - off : (uint32_t)sizeof chunk;
+        mg_asset_read(asset, off, chunk, n);
+        if (!mg_rt_feed(L, chunk, n)) break;
+    }
+    return mg_rt_end(L, error);
+}
+
+const char *mg_rt_error_text(const mg_rt_error_t *e)
+{
+    switch (e->status) {
+    case MG_RT_OK: return "ok";
+    case MG_RT_E_XML: return mg_xml_error_text(e->xml);
+    case MG_RT_E_TAG: return "unknown element";
+    case MG_RT_E_MEMORY: return "out of memory";
+    case MG_RT_E_ATTR: return "an attribute is missing or not usable";
+    case MG_RT_E_READ: return "storage failed";
+    }
+    return "unknown error";
+}

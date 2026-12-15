@@ -1,0 +1,172 @@
+/* The runtime: it turns an XML document into a live widget tree, and serves it.
+ *
+ * The document is the application. Its elements are widgets, its attributes
+ * are properties, and `onclick="name"` attributes connect events to handlers
+ * that you register, or, with a script engine, to functions in the document.
+ *
+ *   <mgui>
+ *     <label id="title" x="10" y="8" color="#336699">Hello</label>
+ *     <button id="ok" x="10" y="40" w="80" h="28" onclick="on_ok">OK</button>
+ *   </mgui>
+ *
+ * You choose what is in your product. Every tag is a `const mg_rt_tag_t`
+ * that you pass to `mg_rt_register()`. A tag that you never mention is never
+ * linked, so a firmware that serves only labels and buttons carries only
+ * those. Link with section garbage collection to get this. */
+#ifndef MG_RT_H
+#define MG_RT_H
+
+#include "mgui/mg_xml.h"
+#include "mgui/mgui.h"
+
+/* ------------------------------------------------------------------- config */
+
+/* Set a switch to 0 to leave a feature out of the runtime. */
+#ifndef MG_RT_IDS
+#define MG_RT_IDS 1                 /* `id` attributes and `mg_rt_find()`. */
+#endif
+#ifndef MG_RT_HANDLERS
+#define MG_RT_HANDLERS 1            /* `onclick`, `onchange` and `onsubmit`. */
+#endif
+#ifndef MG_RT_STYLE_ATTRS
+#define MG_RT_STYLE_ATTRS 1         /* `bg`, `color`, `radius`, `border`, `shadow`. Needs `MG_CFG_OBJ_STYLE`. */
+#endif
+#ifndef MG_RT_PERCENT
+#define MG_RT_PERCENT 1             /* Sizes and positions such as `w="50%"`. */
+#endif
+#ifndef MG_RT_TEXT_MAX
+#define MG_RT_TEXT_MAX 256          /* The longest text inside one element. */
+#endif
+
+/* ------------------------------------------------------------------ results */
+
+typedef enum {
+    MG_RT_OK,
+    MG_RT_E_XML,                    /* The document isn't well-formed. See `mg_rt_error_t.xml`. */
+    MG_RT_E_TAG,                    /* An element that no registered tag handles. */
+    MG_RT_E_MEMORY,
+    MG_RT_E_ATTR,                   /* A value that the tag can't use. */
+    MG_RT_E_READ                    /* Storage failed while loading. */
+} mg_rt_status_t;
+
+typedef struct {
+    mg_rt_status_t status;
+    mg_xml_error_t xml;
+    uint16_t line;
+    char tag[24];                   /* The element involved, cut short if it is long. */
+} mg_rt_error_t;
+
+const char *mg_rt_error_text(const mg_rt_error_t *error);
+
+/* --------------------------------------------------------------------- tags */
+
+typedef struct mg_rt_attrs {
+    const mg_xml_attr_t *list;
+    uint8_t count;
+} mg_rt_attrs_t;
+
+#define MG_RT_FIXED_W 1
+#define MG_RT_FIXED_H 2
+
+/* Returns an attribute's value, or NULL if it isn't there. */
+const char *mg_rt_attr(const mg_rt_attrs_t *a, const char *name);
+int32_t mg_rt_attr_int(const mg_rt_attrs_t *a, const char *name, int32_t fallback);
+bool mg_rt_attr_bool(const mg_rt_attrs_t *a, const char *name, bool fallback);
+/* Reads "#rgb", "#rrggbb", or a name such as "red". */
+mg_color_t mg_rt_attr_color(const mg_rt_attrs_t *a, const char *name, mg_color_t fallback);
+/* Converts a value such as "#336699" to a color. Returns false if it can't. */
+bool mg_rt_parse_color(const char *text, mg_color_t *out);
+
+typedef struct {
+    const char *name;
+    /* Creates the widget. Return NULL to report `MG_RT_E_ATTR`. */
+    mg_obj_t *(*create)(mg_obj_t *parent, const mg_rt_attrs_t *attrs);
+    /* Optional. Gives the widget the text that is inside its element, with
+     * runs of white space reduced to one space and the ends trimmed. `fixed`
+     * has `MG_RT_FIXED_W` and `MG_RT_FIXED_H` set for each size that the
+     * document gave, so the tag can size the rest to fit the text. */
+    void (*text)(mg_obj_t *obj, const char *text, uint8_t fixed);
+} mg_rt_tag_t;
+
+/* The tags that the library provides. Each exists only if its widget is
+ * enabled with `MG_USE_*`. The root tag `mgui` makes an invisible container
+ * that fills its parent. */
+extern const mg_rt_tag_t mg_rt_tag_mgui, mg_rt_tag_panel, mg_rt_tag_label, mg_rt_tag_button,
+    mg_rt_tag_checkbox, mg_rt_tag_toggle, mg_rt_tag_slider, mg_rt_tag_progress, mg_rt_tag_separator,
+    mg_rt_tag_textfield, mg_rt_tag_image;
+
+/* Chooses the tags that documents may use. The table must stay valid. Call it
+ * again to replace the table. You can put your own tags in it. */
+void mg_rt_register(const mg_rt_tag_t *const *tags, uint8_t count);
+
+/* ----------------------------------------------------------------- resources */
+
+/* Looks up a font ('f') or an image ('i') by the name that a document uses,
+ * as in `<image src="logo"/>`. Return NULL if you don't have it. */
+typedef const void *(*mg_rt_resolve_t)(char kind, const char *name, void *user);
+void mg_rt_set_resolver(mg_rt_resolve_t resolve, void *user);
+
+/* Copies a string into memory that lives as long as the document. Use it in a
+ * tag's `create` for any widget that keeps the pointer it is given, such as a
+ * checkbox. Attribute values are only valid during the call. Returns NULL if
+ * memory runs out, or if you call it outside `create`. */
+const char *mg_rt_keep(const char *text);
+
+/* Asks the resolver for a resource. Custom tags use it. Returns NULL if there
+ * is no resolver or it has no such name. */
+const void *mg_rt_resolve(char kind, const char *name);
+
+/* ------------------------------------------------------------------ handlers */
+
+#if MG_RT_HANDLERS
+/* A handler runs when an element's event fires. `name` is the attribute's
+ * value, for example "on_ok". */
+typedef void (*mg_rt_handler_t)(mg_obj_t *obj, mg_event_t event, const char *name, void *user);
+
+/* Receives every event of every element that names a handler. A script engine
+ * installs itself here. */
+void mg_rt_set_dispatch(mg_rt_handler_t dispatch, void *user);
+
+typedef struct { const char *name; mg_event_cb_t cb; } mg_rt_handler_entry_t;
+
+/* Installs a simple dispatcher that looks the name up in a table, and calls the
+ * matching callback with `obj`, the event, and a NULL `user`. */
+void mg_rt_set_handlers(const mg_rt_handler_entry_t *table, uint8_t count);
+#endif
+
+/* ----------------------------------------------------------------- documents */
+
+typedef struct mg_rt_doc mg_rt_doc_t;
+
+/* Loads a complete document from memory into a new container under `parent`.
+ * Returns NULL on failure, and fills `error` if it isn't NULL. */
+mg_rt_doc_t *mg_rt_load(mg_obj_t *parent, const char *xml, size_t len, mg_rt_error_t *error);
+
+/* Loads a document as it arrives. Feed it any chunk size, and call
+ * `mg_rt_end()` after the last chunk, which returns the document. The widgets
+ * appear in the tree as their elements arrive, so they draw while a long page
+ * is still coming in. `mg_rt_abort()` throws a partial document away. */
+typedef struct mg_rt_load mg_rt_load_t;
+mg_rt_load_t *mg_rt_begin(mg_obj_t *parent);
+bool mg_rt_feed(mg_rt_load_t *load, const char *data, size_t len);
+mg_rt_doc_t *mg_rt_end(mg_rt_load_t *load, mg_rt_error_t *error);
+void mg_rt_abort(mg_rt_load_t *load);
+
+/* Loads a document of `size` bytes from an asset, in memory or in external
+ * storage, in pieces that fit in a small buffer. */
+mg_rt_doc_t *mg_rt_load_asset(mg_obj_t *parent, const mg_asset_t *asset, uint32_t size,
+                              mg_rt_error_t *error);
+
+/* The container that holds the document's widgets. */
+mg_obj_t *mg_rt_root(const mg_rt_doc_t *doc);
+
+#if MG_RT_IDS
+/* Returns the element with this `id`, or NULL. */
+mg_obj_t *mg_rt_find(const mg_rt_doc_t *doc, const char *id);
+#endif
+
+/* Deletes the document's widgets and frees what the runtime allocated for it.
+ * Do not call it from one of the document's own event handlers. */
+void mg_rt_unload(mg_rt_doc_t *doc);
+
+#endif
