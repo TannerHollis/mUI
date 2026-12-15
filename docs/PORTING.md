@@ -48,6 +48,28 @@ Monochrome panels with vertical pages, such as the SSD1306, need the rows
 converted in `flush`. The library always sends areas that are byte aligned
 horizontally.
 
+### Match your controller's window rules
+
+Some controllers accept only windows that start and end on a multiple of a
+number of pixels. Set `x_align` and `y_align` to those multiples, for example
+`y_align = 8` for an SSD1306. The library grows every window to match, and
+keeps each band aligned. Use powers of two, and set `band_lines` to at least
+`y_align`.
+
+### Synchronize with the panel
+
+Set `frame_start` to wait for the vertical blank or the tearing-effect line. The
+library calls it before the first band of each frame, and it can block. Set
+`frame_done` to run code after the last band reaches the display, for example to
+swap buffers.
+
+### Draw into a framebuffer
+
+If your MCU has enough RAM, or a display controller that scans a framebuffer,
+set `framebuffer` to a buffer of `MG_STRIDE(width) * height` bytes. The library
+then draws directly into it and never calls `flush`. Use `frame_done` to learn
+that a frame is complete.
+
 ## Handle lost interrupts
 
 A missed transfer interrupt would stop the library forever, so the display and
@@ -103,8 +125,25 @@ The library reads an image or font that you declare with `MG_IMAGE_EXT(addr)` or
 draws. If the flash and the display share a bus, set `shared_bus` in the display
 driver.
 
-Larger buffers mean fewer transfers. Text from external storage needs two small
-reads for each glyph, so keep fonts in internal flash when you can.
+Larger buffers mean fewer transfers.
+
+### Cache fonts in RAM
+
+Text from external storage needs small reads for each glyph. To remove nearly
+all of them, give the library a font cache after `mg_init()`:
+
+```c
+static uint8_t font_ram[2048];
+mg_font_cache_init(font_ram, sizeof font_ram);
+```
+
+The cache keeps font headers, glyph descriptors, and glyph bitmaps. When the
+buffer is full, the library clears it and starts again, so size it for the
+glyphs that your screens use. Two kilobytes holds roughly 30 glyphs of a 14-pixel
+font, at 4 bits per pixel. Fonts in internal flash never use the cache. To leave the cache out of the
+build, set `MG_CFG_FONT_CACHE` to 0.
+
+Call `mg_font_cache_flush()` if the font data in storage changes.
 
 ## Connect a 2D accelerator
 
@@ -141,6 +180,12 @@ Every widget function checks the type of the object that you pass. A call with
 the wrong kind of object, with a deleted object, or with `NULL` does nothing.
 To check a type yourself, call the function for that widget, such as
 `mg_is_slider()`.
+
+## Show the focus
+
+The library draws an outline around the focused widget, and a double outline
+while an encoder adjusts it. Set `MG_CFG_FOCUS_OUTLINE` to 0 for a touch-only
+product.
 
 ## Choose a style
 

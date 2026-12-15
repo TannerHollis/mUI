@@ -212,6 +212,26 @@ typedef struct {
     void (*abort)(void *ctx);
     void *ctx;
     uint32_t timeout_ms;        /* 0 waits forever. Needs `mg_set_clock()`. */
+
+    /* Some controllers accept only windows that start and end on a multiple of
+     * a number of pixels, for example 8 rows on an SSD1306. The library grows
+     * every band to these multiples. 0 and 1 mean no restriction. Use powers
+     * of two. In 1-bit and 4-bit builds, `x_align` is at least one byte. */
+    uint8_t x_align, y_align;
+
+    /* Optional. The library calls this before the first band of each frame, so
+     * you can wait for the vertical blank or the tearing-effect line. It may
+     * block. */
+    void (*frame_start)(void *ctx);
+    /* Optional. The library calls this after the last band of a frame reaches
+     * the display, so you can, for example, swap buffers or release a lock. */
+    void (*frame_done)(void *ctx);
+
+    /* Optional. Direct mode: if this isn't NULL, it points to a framebuffer of
+     * `MG_STRIDE(width) * height` bytes. The library draws into it and never
+     * calls `flush`. `band_lines`, `double_buffer`, and `flush` are ignored,
+     * and `frame_done` tells you that a frame is complete. */
+    uint8_t *framebuffer;
 } mg_display_t;
 
 /* Initializes the library and sizes the screen object. Returns false if the
@@ -270,6 +290,21 @@ int16_t mg_draw_text(mg_canvas_t *c, int16_t x, int16_t y, const mg_font_t *font
 int16_t mg_text_width(const mg_font_t *font, const char *text);
 int16_t mg_font_height(const mg_font_t *font);
 bool mg_image_size(const mg_image_t *img, int16_t *w, int16_t *h);
+
+#if MG_CFG_FONT_CACHE
+/* Gives the font cache a RAM buffer. Call this after `mg_init()`, because
+ * `mg_deinit()` releases the cache. The cache stores the descriptor and bitmap
+ * of every glyph that the library draws from an external font. When the buffer
+ * is full, the library clears it and starts again, so a buffer that holds your
+ * most used glyphs, typically 1 to 4 KB, removes almost every font read.
+ *
+ * The buffer must stay valid until `mg_deinit()` or `mg_font_cache_init(NULL, 0)`.
+ * Returns false if the buffer is too small to hold a single glyph. */
+bool mg_font_cache_init(void *buffer, uint32_t size);
+
+/* Forgets every cached item. Call this if the font data in storage changed. */
+void mg_font_cache_flush(void);
+#endif
 
 /* ---------------------------------------------------------------------- style */
 

@@ -79,11 +79,111 @@ typedef struct {
     uint16_t first, count;
 } font_info_t;
 
+#if MG_CFG_FONT_CACHE
+/* The cache holds font headers in a small table, and glyphs in a pool. Each
+ * glyph record is its descriptor followed by its bitmap. When the pool is full,
+ * the cache clears it, which keeps the code small and needs no bookkeeping. */
+typedef struct {
+    uint32_t addr, cp;
+    uint16_t total;             /* record size in bytes, a multiple of 4 */
+    uint8_t g[GLYPH_SIZE];
+} glyph_rec_t;
+
+#define REC_SIZE ((uint32_t)((sizeof(glyph_rec_t) + 3u) & ~3u))
+
+static struct { uint32_t addr; uint8_t h[FONT_HEADER]; bool used; } g_hdr[MG_CFG_FONT_CACHE_FONTS];
+static uint8_t g_hdr_next;
+static uint8_t *g_pool;
+static uint32_t g_pool_size, g_pool_used;
+
+void mg_font_cache_flush(void)
+{
+    memset(g_hdr, 0, sizeof g_hdr);
+    g_pool_used = 0;
+}
+
+void mg_font_cache_release(void)
+{
+    mg_font_cache_flush();
+    g_pool = NULL;
+    g_pool_size = 0;
+}
+
+bool mg_font_cache_init(void *buffer, uint32_t size)
+{
+    mg_font_cache_release();
+    uintptr_t start = ((uintptr_t)buffer + 3u) & ~(uintptr_t)3u;
+    if (!buffer) return true;
+    if (size < (uint32_t)(start - (uintptr_t)buffer)) return false;
+    size -= (uint32_t)(start - (uintptr_t)buffer);
+    if (size < REC_SIZE + 4u) return false;
+    g_pool = (uint8_t *)start;
+    g_pool_size = size & ~3u;
+    return true;
+}
+
+static const glyph_rec_t *cache_find(uint32_t addr, uint32_t cp)
+{
+    for (uint32_t o = 0; o < g_pool_used;) {
+        const glyph_rec_t *r = (const glyph_rec_t *)(g_pool + o);
+        if (r->addr == addr && r->cp == cp) return r;
+        o += r->total;
+    }
+    return NULL;
+}
+
+/* Reads a glyph's descriptor and, if it fits, its bitmap into the pool. */
+static const glyph_rec_t *cache_add(const mg_font_t *f, uint8_t bpp, uint32_t cp, uint32_t index)
+{
+    uint8_t g[GLYPH_SIZE];
+    mg_asset_read(&f->asset, FONT_HEADER + index * GLYPH_SIZE, g, GLYPH_SIZE);
+    uint32_t len = (uint32_t)g[5] * (((uint32_t)g[4] * bpp + 7u) / 8u);
+    uint32_t total = REC_SIZE + ((len + 3u) & ~3u);
+    if (total > g_pool_size || total > 0xFFFFu) {
+        len = 0;                        /* too big: keep the descriptor only */
+        total = REC_SIZE;
+    }
+    if (g_pool_used + total > g_pool_size) g_pool_used = 0;
+    glyph_rec_t *r = (glyph_rec_t *)(g_pool + g_pool_used);
+    r->addr = f->asset.addr;
+    r->cp = cp;
+    r->total = (uint16_t)total;
+    memcpy(r->g, g, GLYPH_SIZE);
+    if (len) mg_asset_read(&f->asset, mg_rd32(g), (uint8_t *)r + REC_SIZE, len);
+    g_pool_used += total;
+    return r;
+}
+#else
+void mg_font_cache_release(void) {}
+#endif
+
+static void font_header(const mg_font_t *f, uint8_t *h)
+{
+#if MG_CFG_FONT_CACHE
+    if (!f->asset.mem && g_pool) {
+        for (int n = 0; n < MG_CFG_FONT_CACHE_FONTS; n++)
+            if (g_hdr[n].used && g_hdr[n].addr == f->asset.addr) {
+                memcpy(h, g_hdr[n].h, FONT_HEADER);
+                return;
+            }
+        mg_asset_read(&f->asset, 0, h, FONT_HEADER);
+        if (h[0] == 'M' && h[1] == 'F') {
+            g_hdr[g_hdr_next].addr = f->asset.addr;
+            memcpy(g_hdr[g_hdr_next].h, h, FONT_HEADER);
+            g_hdr[g_hdr_next].used = true;
+            g_hdr_next = (uint8_t)((g_hdr_next + 1) % MG_CFG_FONT_CACHE_FONTS);
+        }
+        return;
+    }
+#endif
+    mg_asset_read(&f->asset, 0, h, FONT_HEADER);
+}
+
 static bool font_info(const mg_font_t *f, font_info_t *i)
 {
     uint8_t h[FONT_HEADER];
     if (!f) return false;
-    mg_asset_read(&f->asset, 0, h, FONT_HEADER);
+    font_header(f, h);
     if (h[0] != 'M' || h[1] != 'F') return false;
     i->bpp = h[2];
     i->height = (int16_t)mg_rd16(h + 4);
@@ -103,10 +203,23 @@ static uint32_t utf8_next(const char **s)
     return cp;
 }
 
-static bool glyph_read(const mg_font_t *f, const font_info_t *i, uint32_t cp, uint8_t *g)
+/* Reads a glyph descriptor. If the glyph's bitmap is in the cache, *bits points
+ * to it, and otherwise *bits is NULL and the caller streams it. */
+static bool glyph_read(const mg_font_t *f, const font_info_t *i, uint32_t cp, uint8_t *g,
+                       const uint8_t **bits)
 {
     if (cp < i->first || cp >= (uint32_t)i->first + i->count) cp = '?';
     if (cp < i->first || cp >= (uint32_t)i->first + i->count) return false;
+    *bits = NULL;
+#if MG_CFG_FONT_CACHE
+    if (!f->asset.mem && g_pool) {
+        const glyph_rec_t *r = cache_find(f->asset.addr, cp);
+        if (!r) r = cache_add(f, i->bpp, cp, cp - i->first);
+        memcpy(g, r->g, GLYPH_SIZE);
+        if (r->total > REC_SIZE) *bits = (const uint8_t *)r + REC_SIZE;
+        return true;
+    }
+#endif
     mg_asset_read(&f->asset, FONT_HEADER + (cp - i->first) * GLYPH_SIZE, g, GLYPH_SIZE);
     return true;
 }
@@ -121,10 +234,11 @@ int16_t mg_text_width(const mg_font_t *font, const char *text)
 {
     font_info_t i;
     uint8_t g[GLYPH_SIZE];
+    const uint8_t *bits;
     int w = 0;
     if (!text || !font_info(font, &i)) return 0;
     while (*text)
-        if (glyph_read(font, &i, utf8_next(&text), g)) w += g[8];
+        if (glyph_read(font, &i, utf8_next(&text), g, &bits)) w += g[8];
     return (int16_t)w;
 }
 
@@ -133,16 +247,19 @@ int16_t mg_draw_text(mg_canvas_t *c, int16_t x, int16_t y, const mg_font_t *font
 {
     font_info_t i;
     uint8_t g[GLYPH_SIZE];
+    const uint8_t *bits;
     int pen = x;
     if (!text || !font_info(font, &i)) return 0;
     /* skip the whole line when it is outside the current band */
     if (y >= c->clip.y + c->clip.h || y + i.height <= c->clip.y) return 0;
     while (*text && pen < c->clip.x + c->clip.w) {
-        if (!glyph_read(font, &i, utf8_next(&text), g)) continue;
+        if (!glyph_read(font, &i, utf8_next(&text), g, &bits)) continue;
         int w = g[4], h = g[5];
-        if (w && h)
-            blit(c, pen + (int8_t)g[6], y + (int8_t)g[7], w, h, &font->asset, mg_rd32(g),
-                 ((uint32_t)w * i.bpp + 7u) / 8u, i.bpp, color);
+        if (w && h) {
+            mg_asset_t cached = MG_ASSET_MEM(bits);
+            blit(c, pen + (int8_t)g[6], y + (int8_t)g[7], w, h, bits ? &cached : &font->asset,
+                 bits ? 0u : mg_rd32(g), ((uint32_t)w * i.bpp + 7u) / 8u, i.bpp, color);
+        }
         pen += g[8];
     }
     return (int16_t)(pen - x);

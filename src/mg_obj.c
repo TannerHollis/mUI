@@ -302,6 +302,13 @@ static void draw(mg_obj_t *o, mg_canvas_t *c, int ox, int oy)
     if (o->cls->draw) o->cls->draw(o, c, r);
     for (mg_obj_t *ch = o->child; ch; ch = ch->next)
         if (!(ch->flags & MG_F_OVERLAY)) draw(ch, c, r.x, r.y);
+#if MG_CFG_FOCUS_OUTLINE
+    if ((o->flags & MG_F_FOCUSED) && o->cls->focus && r.w > 4 && r.h > 4) {
+        mg_draw_frame(c, r, g_style.text);
+        if (o == g_focus && g_editing)      /* an encoder is adjusting it */
+            mg_draw_frame(c, mg_rect(r.x + 1, r.y + 1, r.w - 2, r.h - 2), g_style.text);
+    }
+#endif
     c->clip = saved;
 }
 
@@ -496,7 +503,10 @@ void mg_input_key(uint32_t key)
 void mg_input_encoder(int16_t steps, bool button_clicked)
 {
     if (button_clicked) {
-        if (g_focus && g_focus->cls->focus == MG_FOCUS_ADJUST) g_editing = !g_editing;
+        if (g_focus && g_focus->cls->focus == MG_FOCUS_ADJUST) {
+            g_editing = !g_editing;
+            mg_obj_invalidate(g_focus);     /* the outline changes */
+        }
         else mg_input_key(MG_KEY_ENTER);
     }
     for (; steps > 0; steps--) mg_input_key(g_editing ? MG_KEY_RIGHT : MG_KEY_NEXT);

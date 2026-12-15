@@ -12,6 +12,9 @@ static struct {
     uint8_t ndirty, nframe, area;
     int16_t line;                       /* next row within the current area */
     uint8_t next_buf;
+    uint8_t x_align, y_align;           /* in pixels, powers of two */
+    bool owns_buffers;                  /* false in direct mode */
+    bool frame_open;                    /* frame_done is still due */
 } d;
 
 static volatile bool g_flushing, g_flush_failed;
@@ -52,13 +55,25 @@ void mg_display_wait(void)
 bool mg_init(const mg_display_t *display)
 {
     mg_deinit();
-    if (!display || !display->flush || display->width <= 0 || display->height <= 0 || !display->band_lines)
-        return false;
+    if (!display || display->width <= 0 || display->height <= 0) return false;
+    if (!display->framebuffer && (!display->flush || !display->band_lines)) return false;
     if (display->timeout_ms && !mg_has_clock()) return false;
     d.drv = *display;
-    d.buf_size = MG_STRIDE(display->width) * display->band_lines;
-    d.buf[0] = (uint8_t *)mg_malloc(d.buf_size);
-    d.buf[1] = display->double_buffer ? (uint8_t *)mg_malloc(d.buf_size) : d.buf[0];
+    d.x_align = display->x_align ? display->x_align : 1;
+    d.y_align = display->y_align ? display->y_align : 1;
+#if MG_BPP < 8
+    if (d.x_align < 8 / MG_BPP) d.x_align = 8 / MG_BPP;      /* whole bytes */
+#endif
+    if (display->framebuffer) {
+        d.buf[0] = d.buf[1] = display->framebuffer;
+        d.buf_size = MG_STRIDE(display->width) * (uint32_t)display->height;
+    } else {
+        if (display->band_lines < d.y_align) { memset(&d, 0, sizeof d); return false; }
+        d.owns_buffers = true;
+        d.buf_size = MG_STRIDE(display->width) * display->band_lines;
+        d.buf[0] = (uint8_t *)mg_malloc(d.buf_size);
+        d.buf[1] = display->double_buffer ? (uint8_t *)mg_malloc(d.buf_size) : d.buf[0];
+    }
     if (!d.buf[0] || !d.buf[1] || !mg_screen()) {
         mg_deinit();
         return false;
@@ -74,8 +89,11 @@ void mg_deinit(void)
     mg_2d_sync();
     if (d.buf[0]) mg_obj_delete(mg_screen());
     mg_storage_deinit();
-    if (d.buf[1] != d.buf[0]) mg_free(d.buf[1]);
-    mg_free(d.buf[0]);
+    mg_font_cache_release();
+    if (d.owns_buffers) {
+        if (d.buf[1] != d.buf[0]) mg_free(d.buf[1]);
+        mg_free(d.buf[0]);
+    }
     memset(&d, 0, sizeof d);
 }
 
@@ -91,16 +109,17 @@ static mg_rect_t rect_union(mg_rect_t a, mg_rect_t b)
 void mg_invalidate(mg_rect_t r)
 {
     if (!mg_rect_intersect(&r, mg_rect(0, 0, d.drv.width, d.drv.height))) return;
-#if MG_BPP < 8
-    /* display windows must start and end on a byte boundary */
+    /* Grow the area to the display's window alignment. In 1-bit and 4-bit
+     * builds this also keeps windows on byte boundaries. */
     {
-        int align = 8 / MG_BPP;
-        int x0 = r.x - r.x % align;
-        int x1 = (r.x + r.w + align - 1) / align * align;
+        int ax = d.x_align ? d.x_align : 1, ay = d.y_align ? d.y_align : 1;
+        int x0 = r.x - r.x % ax, y0 = r.y - r.y % ay;
+        int x1 = (r.x + r.w + ax - 1) / ax * ax, y1 = (r.y + r.h + ay - 1) / ay * ay;
         r.x = (int16_t)x0;
+        r.y = (int16_t)y0;
         r.w = (int16_t)((x1 < d.drv.width ? x1 : d.drv.width) - x0);
+        r.h = (int16_t)((y1 < d.drv.height ? y1 : d.drv.height) - y0);
     }
-#endif
     for (int i = 0; i < d.ndirty; i++) {
         mg_rect_t overlap = r;
         if (mg_rect_intersect(&overlap, d.dirty[i])) {
@@ -127,14 +146,36 @@ bool mg_refresh_step(void)
         mg_display_wait();
 
     if (d.area >= d.nframe) {
+        /* the last band has gone out: the frame is complete */
+        if (d.frame_open && !g_flushing) {
+            d.frame_open = false;
+            if (d.drv.frame_done) d.drv.frame_done(d.drv.ctx);
+        }
         /* start a new frame */
         mg_tree_layout();
-        if (!d.ndirty) return g_flushing;
+        if (!d.ndirty) return g_flushing || d.frame_open;
         memcpy(d.frame, d.dirty, sizeof d.dirty);
         d.nframe = d.ndirty;
         d.ndirty = 0;
         d.area = 0;
         d.line = 0;
+        d.frame_open = true;
+        if (d.drv.frame_start) d.drv.frame_start(d.drv.ctx);
+    }
+
+    if (d.drv.framebuffer) {
+        /* direct mode: draw the whole area into the framebuffer */
+        mg_rect_t a = d.frame[d.area++];
+        mg_canvas_t c;
+        c.surf.pixels = d.buf[0];
+        c.surf.stride = MG_STRIDE(d.drv.width);
+        c.surf.w = d.drv.width;
+        c.surf.h = d.drv.height;
+        c.ox = c.oy = 0;
+        c.clip = a;
+        mg_tree_draw(&c);
+        mg_2d_sync();
+        return true;
     }
 
     /* with one buffer we must not draw into it while it is being sent */
@@ -144,6 +185,8 @@ bool mg_refresh_step(void)
     uint32_t stride = MG_STRIDE(a.w);
     int lines = (int)(d.buf_size / stride);
     if (lines > a.h - d.line) lines = a.h - d.line;
+    /* every band but the last must keep the window alignment */
+    if (lines < a.h - d.line && lines > d.y_align) lines -= lines % d.y_align;
 
     mg_canvas_t c;
     c.surf.pixels = d.buf[d.next_buf];

@@ -61,6 +61,9 @@ void mg_stream_begin(mg_stream_t *s, const mg_asset_t *a, uint32_t offset, uint3
 const uint8_t *mg_stream_next(mg_stream_t *s, int *rows, uint32_t *pitch);
 uint32_t mg_stream_capacity(void);      /* largest row_len that can be streamed */
 
+/* font cache (mg_image.c) */
+void mg_font_cache_release(void);
+
 /* display */
 void mg_display_wait(void);
 bool mg_display_busy(void);

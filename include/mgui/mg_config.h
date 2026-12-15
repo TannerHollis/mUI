@@ -45,6 +45,27 @@
 #define MG_CFG_GRID_MAX 8
 #endif
 
+/* Set to 1 to draw an outline around the focused widget, and a double outline
+ * while an encoder adjusts it. The outline is visible in every pixel format.
+ * Set it to 0 for touch-only products. */
+#ifndef MG_CFG_FOCUS_OUTLINE
+#define MG_CFG_FOCUS_OUTLINE 1
+#endif
+
+/* Font cache. Fonts in external storage cost many small reads, so the library
+ * can keep font headers, glyph descriptors, and recent glyph bitmaps in RAM.
+ * Set MG_CFG_FONT_CACHE to 0 to leave the cache out. When it is on, you give
+ * the library a RAM buffer with mg_font_cache_init(). Fonts in addressable
+ * memory never use the cache. */
+#ifndef MG_CFG_FONT_CACHE
+#define MG_CFG_FONT_CACHE 1
+#endif
+
+/* The number of external fonts whose headers the cache remembers. */
+#ifndef MG_CFG_FONT_CACHE_FONTS
+#define MG_CFG_FONT_CACHE_FONTS 2
+#endif
+
 /* Widgets. Set a value to 0 to leave that widget out of the build. */
 #ifndef MG_USE_LABEL
 #define MG_USE_LABEL 1

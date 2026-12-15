@@ -8,6 +8,7 @@
 extern const uint8_t test_font[];
 extern const uint8_t test_image[];
 extern const size_t test_image_size;
+extern const size_t test_font_size;
 
 static int failures;
 #define CHECK(x) do { if (!(x)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #x); failures++; } } while (0)
@@ -21,6 +22,7 @@ static struct { bool on; mg_rect_t a; const uint8_t *p; } tx;
 static struct { bool on; uint32_t addr, len; void *dst; } rx;
 static bool shared_violation, buffer_violation;
 static uint32_t tx_sum;
+static int reads;
 
 static void *count_alloc(size_t n, void *c) { (void)c; live_allocs++; return malloc(n); }
 static void count_free(void *p, void *c) { (void)c; live_allocs--; free(p); }
@@ -58,6 +60,7 @@ static void read_async(void *c, uint32_t addr, void *dst, uint32_t len)
     CHECK(!rx.on);
     if (g_shared && tx.on) shared_violation = true;
     rx.on = true; rx.addr = addr; rx.dst = dst; rx.len = len;
+    reads++;
 }
 static void read_irq(void *c)
 {
@@ -336,6 +339,116 @@ static void test_hook_threshold(void)
     mg_set_gfx_ops(NULL);
 }
 
+/* ------------------------------------------------------------- hardware fit */
+
+#define FONT_ADDR 0x10000u
+static const mg_font_t font_ext = MG_FONT_EXT(FONT_ADDR);
+static uint8_t cache_buf[4096];
+
+/* Draws two labels twice, and counts the storage reads of the second frame */
+static uint32_t text_frames(const mg_font_t *f, void *cache, uint32_t cache_size, int *second_reads)
+{
+    memset(panel, 0, sizeof panel);
+    start(16, false, false, 256);
+    if (cache) CHECK(mg_font_cache_init(cache, cache_size));
+    mg_style()->font = f;
+    mg_obj_set_pos(mg_label_create(mg_screen(), "Hello, mgui 123"), 3, 2);
+    mg_obj_set_pos(mg_label_create(mg_screen(), "Second line"), 3, 30);
+    mg_refresh();
+    reads = 0;
+    mg_invalidate_all();
+    mg_refresh();
+    *second_reads = reads;
+    uint32_t sum = checksum(panel, sizeof panel);
+    mg_deinit();
+    return sum;
+}
+
+static void test_font_cache(void)
+{
+    int plain, cached, tiny;
+    memcpy(ext + FONT_ADDR, test_font, test_font_size);
+    uint32_t want = text_frames(&font_mem, NULL, 0, &plain);
+    CHECK(text_frames(&font_ext, NULL, 0, &plain) == want && plain > 0);
+    /* an unaligned buffer works, and removes every read of the second frame */
+    CHECK(text_frames(&font_ext, cache_buf + 1, sizeof cache_buf - 1, &cached) == want);
+    CHECK(cached == 0);
+    /* a buffer that holds only a few glyphs still draws correctly */
+    CHECK(text_frames(&font_ext, cache_buf, 160, &tiny) == want);
+    CHECK(!mg_font_cache_init(cache_buf, 8));           /* too small for one glyph */
+}
+
+static int frame_starts, frame_dones, align_violations;
+static void count_start(void *c) { (void)c; frame_starts++; }
+static void count_done(void *c)
+{
+    (void)c;
+    frame_dones++;
+    if (tx.on) align_violations++;                      /* the last band must be gone */
+}
+static void aligned_flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
+{
+    if (a->x % 8 || a->y % 8 || (a->w % 8 && a->x + a->w != W) || (a->h % 8 && a->y + a->h != H))
+        align_violations++;
+    flush(c, a, p, len);
+}
+
+static void test_display_options(void)
+{
+    uint32_t whole = render(H, false, false, 4096, &image_mem);
+    mg_display_t d = { 0 };
+
+    /* window alignment and frame hooks, with a band height that isn't a multiple */
+    memset(panel, 0, sizeof panel);
+    d.width = W; d.height = H; d.band_lines = 12; d.double_buffer = true;
+    d.flush = aligned_flush; d.idle = flush_irq;
+    d.x_align = 8; d.y_align = 8;
+    d.frame_start = count_start; d.frame_done = count_done;
+    CHECK(mg_init(&d));
+    mg_style()->font = &font_mem;
+    scene(&image_mem);
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) == whole);
+    CHECK(frame_starts == 1 && frame_dones == 1 && align_violations == 0);
+    mg_refresh();                                       /* nothing changed */
+    CHECK(frame_starts == 1 && frame_dones == 1);
+    mg_deinit();
+    d.band_lines = 4;                                   /* smaller than y_align */
+    CHECK(!mg_init(&d));
+
+    /* direct mode draws straight into the caller's framebuffer */
+    static uint8_t fb[sizeof panel];
+    memset(&d, 0, sizeof d);
+    d.width = W; d.height = H; d.framebuffer = fb;
+    d.frame_start = count_start; d.frame_done = count_done;
+    frame_starts = frame_dones = 0;
+    CHECK(mg_init(&d));
+    mg_style()->font = &font_mem;
+    scene(&image_mem);
+    mg_refresh();
+    CHECK(checksum(fb, sizeof fb) == whole);
+    CHECK(frame_starts == 1 && frame_dones == 1);
+    mg_deinit();
+    CHECK(live_allocs == 0);
+}
+
+static void test_focus_outline(void)
+{
+    start(16, false, false, 256);
+    mg_obj_t *slider = mg_slider_create(mg_screen(), 0, 10);
+    mg_obj_set_pos(slider, 10, 10);
+    mg_refresh();
+    uint32_t plain = checksum(panel, sizeof panel);
+    mg_focus(slider);
+    mg_refresh();
+    uint32_t focused = checksum(panel, sizeof panel);
+    mg_input_encoder(0, true);                          /* the encoder starts adjusting */
+    mg_refresh();
+    uint32_t editing = checksum(panel, sizeof panel);
+    CHECK(focused != plain && editing != focused);
+    mg_deinit();
+}
+
 /* ------------------------------------------------- safety: callbacks, types */
 
 static void delete_target(mg_obj_t *o, mg_event_t ev, void *target)
@@ -521,6 +634,9 @@ int main(void)
     test_overlap();
     test_hook_threshold();
     test_pipeline();
+    test_font_cache();
+    test_display_options();
+    test_focus_outline();
     test_widgets();
     test_deferred_delete();
     test_type_checks();
