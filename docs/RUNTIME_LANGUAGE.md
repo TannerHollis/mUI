@@ -1,0 +1,183 @@
+# Script language reference
+
+This page describes the language that `<script type="tinyscript">` elements use, the methods and functions that scripts call, and the table that tools read. To load and run a script, see [Runtime guide](RUNTIME.md#script-a-document).
+
+## The language
+
+Variables hold integers. A string literal, in double quotes or in braces, is a
+value that you pass to a function. Braces nest and can hold quotes, so they suit
+XML:
+
+```
+var n = 0
+array hits[4] = 10, 20, 30          # the length is hits[-1], and hits[3] is 0
+func bump(by) {
+  n = n + by
+  hits[n % 4] = hits[n % 4] + 1
+  if n > 9 { log("big") } else { log(n) }
+}
+```
+
+* A statement ends at a newline or a `;`. A function body, and the body of
+  an `if` or a `while`, is a string in braces.
+* `if`, `elseif`, `else`, `while`, `return`, `print`, `var`, `func`, and `array`
+  are the statements. The operators are `+ - * / %`, `& | ^ << >>`, and the
+  comparisons `= <> < > <= >=`.
+* Equal string literals are the same value, so `if mode = "dark" {...}` compares
+  strings. A string is valid until the engine stops.
+* Arrays use brackets, as in C: `array a[4]`, `a[i]`, `a[i] = 5`. Index `-1` is
+  the length. To pass an array to a function, write `array v` in the function.
+* Variables use dynamic scope. A function sees the variables of its caller.
+* A function returns the value of `return`, or 0 if it ends without one. A 0 that
+  you write to a text member is the text "0", because the language can't tell
+  it from a number.
+* A script can't crash the device. Dividing by zero, or taking a remainder by zero,
+  gives 0. Arithmetic wraps. A shift by too many places gives 0. A `while` loop
+  stops the script with the error "stopped" after `TS_LOOP_LIMIT` laps, which
+  is 5000 by default. Set it to 0 for no limit.
+* A string literal takes room in a pool of `TS_STRING_POOL` bytes, 512 by default.
+  An equal literal reuses its room.
+
+## Methods, templates, bindings, handlers, and the store
+
+An element has methods, and `add` builds new elements from a template. In a
+template, `$1` to `$9` stand for the arguments, and `$$` is a dollar sign:
+
+```
+var row = {<button id="r$1" class="danger" onclick="on_del">Delete item $1</button>}
+func on_add(who, event) {
+  n = n + 1
+  items.add(row, n)
+}
+func on_del(who, event) { who.remove() }
+```
+
+| Method | Does |
+|---|---|
+| `show()`, `hide()` | Sets `hidden` to 0 or 1. |
+| `enable()`, `disable()` | Sets `enabled` to 1 or 0. |
+| `remove()` | Deletes the element and everything under it. |
+| `clear()` | Deletes everything under the element. |
+| `add(template, a, b, c)` | Adds the elements of the filled-in template. Returns 1, or 0 if the XML is wrong. |
+| `animate("property", to, ms, ease)` | Animates `x`, `y`, `w`, `h`, or `opacity`. `ease` is optional: `"linear"`, `"in"`, `"out"`, `"inout"`, `"overshoot"`, or `"bounce"`. |
+
+A **binding** says that a member follows an expression. You write it once, and
+the engine keeps it true:
+
+```
+bind progress.value = slider.value
+bind clock.text = label.text
+bind panel.w = slider.value * 2 + 20
+```
+
+Every `MG_RT_TS_BIND_MS` (50 ms by default), the engine evaluates each
+expression and writes the result to the member if it changed. A binding sees the
+global variables and the elements, and not the locals of a function. A binding
+that fails, or whose element is gone, is dropped, and the log says so. Up to
+`MG_RT_TS_BINDS` (8) can be live. A page change drops them all.
+
+An **`on` handler** attaches code to an element without an `onclick` attribute.
+The events are `click`, `change`, and `submit`. The body is a function with the
+parameters `who` and `event`:
+
+```
+on toggle.change { panel.hidden = 1 - toggle.checked }
+```
+
+It replaces the handler that the element's attribute names for that event. Each
+`on` takes a few dozen bytes until the page unloads.
+
+The **store** keeps numbers that outlive a page. A page change throws away every
+script variable, so keep settings here:
+
+```
+store.volume = 30
+slider.value = store.get("volume", 50)     # 50 if there is no volume yet
+```
+
+You provide the storage with `mg_rt_ts_set_store()`: a table in RAM, or flash.
+A key that isn't there reads as 0. The store holds numbers only. Without a
+store, the name `store` doesn't exist.
+
+### Leave out what you don't use
+
+Each feature has a switch. A firmware that doesn't use a feature turns it off,
+and the code goes away. The sizes are for a Cortex-M0+, with the runtime and two
+tags:
+
+| Switch | Turns off | Flash it saves |
+|---|---|---|
+| `TS_METHODS=0` | Methods and templates | about 1 KB |
+| `TS_BIND=0` | `bind` | about 0.6 KB |
+| `TS_ON=0` | `on` | about 0.5 KB |
+| `MG_RT_TS_STORE=0` | `store` | about 0.3 KB |
+
+With every switch off, the firmware is 41.5 KB of flash and 4.8 KB of RAM. With
+every switch on, it is 44.1 KB and 5.0 KB (commit `11a485b`). `rt_ts` tests the features, and
+`size_ts_m0` and `size_ts_lean_m0` check both sizes.
+
+## The script functions
+
+An element is a value with members. A name that no variable has is looked up as
+an element `id`, so `title` in the script above is `<label id="title">`. Read and
+write the properties with a dot:
+
+```
+title.text = "Hello"
+if slider.value > 50 { warning.hidden = 0 }
+box.x = box.x + 8
+```
+
+A handler's first parameter is the element that sent the event, so
+`func on_tap(who, event) { who.hidden = 1 }` hides the button that you tapped.
+For an element that the script creates later, call `find("id")`. The element is a
+pointer, and every use checks that it is still in the tree, so a deleted element
+is an error, not a crash. A deleted element's memory can belong to a new element
+later, so don't keep an element in a variable across a `remove()`.
+
+| Function | Does |
+|---|---|
+| `get(element, "property")` | Returns a number property, like `element.property`. Use it when the property name is a variable. |
+| `set(element, "property", value)` | Sets a property, like `element.property = value`. |
+| `find("id")` | Returns an element, or 0. |
+| `animate(element, "property", to, ms)` | Animates `"x"`, `"y"`, `"w"`, `"h"`, or `"opacity"`. |
+| `append("parentId", xml)` | Adds the elements of an XML fragment to an element. An empty `parentId` means the root of the newest page. |
+| `remove(element)` | Deletes an element and everything under it. `element.remove()` does the same. |
+| `navigate("page")` | Shows another page after the handler returns. |
+| `back()` | Returns to the previous page. |
+| `after(ms, "function")` | Calls a function once after a delay. Returns a timer id. |
+| `every(ms, "function")` | Calls a function again and again. Returns a timer id. |
+| `cancel(timer)` | Stops a timer. |
+| `call("native", argument)` | Calls a function in your C code, and returns its number. The argument is a number or a string. |
+| `log(value)` | Sends a number or a string to the firmware's log. |
+| `begin()` and `text()` | Build a string. `print` writes into a buffer after `begin()`, and `text()` returns what it wrote. Pass it to a function at once, because the next `begin()` replaces it. |
+| `CLICK`, `CHANGE`, `SUBMIT` | The event numbers that a handler receives. |
+
+The properties are `text` (label, button, text field; reading it fills one buffer, so use it before you read another), `x`, `y`, `w`, `h`,
+`hidden`, `enabled`, `opacity`, `checked` (checkbox, toggle), and `value`
+(slider, progress bar). A property that an element lacks is an error, and the
+function returns 0 and writes to the log.
+
+A handler is a function that takes the element and the event number. An error in
+a script or a handler is reported through `mg_rt_ts_last_error()` and the log,
+and doesn't stop the program. Outside `begin()`, `print` writes to the log.
+
+
+## The table of the script language
+
+`mg_rt_lang.h` describes the script language as plain C data: the keywords, the
+built-in functions, the element methods, and the events. A tool reads it to
+offer completion and help. Each function and method has parameter names and
+kinds, how many parameters are required, a result kind, a one-line
+description, and a flag for whether the static C export supports it. The
+members of an element are in the [table of tags and properties](RUNTIME_TAGS.md#the-table-of-tags-and-properties), the rows of kind
+`MG_RT_SCHEMA_MEMBER`.
+
+To use it, add `rt/include` to your include path and compile
+`rt/src/mg_rt_lang.c`. Call `mg_rt_lang_keyword_count()` and
+`mg_rt_lang_keyword()`, and the matching functions for functions, methods, and
+events. A test in `test_rt_ts.c` reads the engine's source and checks that
+every keyword, function, and method is in the table, and that the table has
+nothing the engine lacks, so a new builtin fails the build until you add its
+row. Set `MG_RT_LANG` to 0 to leave the table out. A firmware doesn't link the
+table unless it calls it.
