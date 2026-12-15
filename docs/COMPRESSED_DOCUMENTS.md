@@ -26,7 +26,7 @@ A pre-loaded dictionary of the XML words (1,088 B, built from the names in
 `mg_rt_schema.c`) lowers LZSS with a 4 KB window from 0.64 to 0.47 on single
 documents. The dictionary lives in flash, so it costs 1,088 B and pays back only
 above about 6 KB of documents. With a 1 KB window and one large document it
-gains only 5%. This proposal leaves the dictionary out.
+gains only 5%. The format leaves the dictionary out.
 
 A larger document compresses better, because it repeats more. The six
 documents together compress to 0.48, against 0.64 one by one.
@@ -49,14 +49,14 @@ Use **LZSS with a window of up to 1 KB**.
 
 The loader, with its decoder, checksum, header checks, and the glue that feeds
 the parser, is **922 B of flash** on Cortex-M0+ (`arm-none-eabi-gcc` 13.3,
-`-Os`). A firmware that never calls `mg_rt_load_packed()` doesn't link it. The
-saving is 36% of the documents at the size of the examples, and up to 52% for a
+`-Os`, measured at commit `63bf502`). A firmware that never calls `mg_rt_load_packed()` doesn't link it. The
+saving is 35% of the documents at the size of the examples, and up to 52% for a
 large document.
 
 | Documents in the firmware | Saved | Net of the 922 B loader |
 |---|---|---|
 | 2.6 KB | 920 B | 0 B, the break-even point |
-| 5.6 KB, the repo's examples | 2.0 KB | 1.1 KB |
+| 5.6 KB, the repo's examples | 2.0 KB | 1.0 KB |
 | 20 KB | 7.2 to 10 KB | 6.3 to 9.5 KB |
 
 The reference encoder packs the six example documents, 5,568 B in all, into
@@ -151,7 +151,7 @@ and it still has the checksum.
 
 The reference encoder is `rt/tools/mg_rt_pack.c`, with the header
 `rt/tools/mg_rt_pack.h`. It needs only the C library. A tool such as Studio
-links it, or ports it, which is about 40 lines:
+links it, or ports it, which is about 50 lines:
 
 ```c
 #include "mg_rt_pack.h"

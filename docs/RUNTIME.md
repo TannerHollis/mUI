@@ -2,7 +2,7 @@
 
 The runtime turns an XML document into a live widget tree. The document is the
 application: you load it at run time, the widgets appear, and your code or a
-script reacts to events. It sits on top of the core library, and it is for
+script reacts to events. It sits on top of the core library (see the [glossary](PORTING.md#glossary) for terms such as band and main context), and it is for
 products that have the memory for it.
 
 The core stays small. A firmware that doesn't link the runtime pays nothing for
@@ -202,8 +202,9 @@ int main(void)
 }
 ```
 
-Scripts and handlers run on the thread that calls `mg_rt_load()`, `mg_rt_tick()`,
-or the input functions. Don't call into the engine from an interrupt.
+Scripts and handlers run in the main context, the one place that calls the
+library, when it calls `mg_rt_load()`, `mg_rt_tick()`, or the input functions.
+Don't call into the engine from an interrupt.
 `rt/include/mgui/mg_rt_ts.h` is the reference for the C side.
 
 ### Add and remove elements
@@ -329,5 +330,5 @@ and saves the screen.
   `MG_XML_DEPTH_MAX`, and `MG_XML_TEXT_MAX`.
 - The tests include a mutation fuzzer that loads thousands of damaged
   documents under the sanitizers.
-- Scripts run on the thread that drives the UI, and timers run from `mg_rt_tick()`.
-  There are no threads.
+- Scripts run in the main context, and timers run from `mg_rt_tick()`. The
+  runtime starts no threads.

@@ -102,19 +102,23 @@ store, the name `store` doesn't exist.
 ### Leave out what you don't use
 
 Each feature has a switch. A firmware that doesn't use a feature turns it off,
-and the code goes away. The sizes are for a Cortex-M0+, with the runtime and two
-tags:
+and the code goes away. The sizes are for a Cortex-M0+ with GCC 13 and `-Os`,
+with the runtime, two tags, and the engine. They are exact figures that the
+`size_engine_m0.cmake` script measured at commit `e616ce8`, with one switch off
+at a time:
 
-| Switch | Turns off | Flash it saves |
-|---|---|---|
-| `TS_METHODS=0` | Methods and templates | about 1 KB |
-| `TS_BIND=0` | `bind` | about 0.6 KB |
-| `TS_ON=0` | `on` | about 0.5 KB |
-| `MG_RT_TS_STORE=0` | `store` | about 0.3 KB |
+| Switch | Turns off | Flash it saves | RAM it saves |
+|---|---|---|---|
+| `TS_METHODS=0` | Methods and templates | 892 B | 0 B |
+| `TS_BIND=0` | `bind` | 732 B | 164 B |
+| `TS_ON=0` | `on` | 616 B | 4 B |
+| `MG_RT_TS_STORE=0` | `store` | 232 B | 8 B |
 
-With every switch off, the firmware is 41.5 KB of flash and 4.8 KB of RAM. With
-every switch on, it is 44.1 KB and 5.0 KB (commit `11a485b`). `rt_ts` tests the features, and
-`size_ts_m0` and `size_ts_lean_m0` check both sizes.
+With every feature on, the firmware is 44,050 B of flash and 4,960 B of RAM.
+With the four switches off, it is 41,638 B and 4,784 B. The size check
+`size_ts_lean_m0` also sets `MG_RT_PROPS_EXTRA=0`, which saves another 152 B, and
+it measures 41,486 B. The test `rt_ts` tests the features, and `size_ts_m0` and
+`size_ts_lean_m0` check both sizes against a budget.
 
 ## The script functions
 
