@@ -190,6 +190,44 @@ void mg_2d_blend_mask(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, 
     }
 }
 
+void mg_2d_blit_indexed(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, uint32_t stride,
+                        int16_t src_x, uint8_t index_bpp, const uint8_t *pal, int transparent)
+{
+    int sx, sy;
+    if (!src || !pal || !index_bpp || index_bpp > 8 || !clip_to(dst, &r, &sx, &sy)) return;
+    src += (uint32_t)sy * stride;
+    src_x = (int16_t)(src_x + sx);
+    mg_2d_sync();
+
+    uint32_t max = (1u << index_bpp) - 1u;
+    for (int y = 0; y < r.h; y++) {
+        const uint8_t *s = src + (uint32_t)y * stride;
+        uint8_t *d = dst->pixels + (uint32_t)(r.y + y) * dst->stride;
+        for (int x = 0; x < r.w; x++) {
+            uint32_t bit = (uint32_t)(src_x + x) * index_bpp;
+            uint32_t index = (s[bit >> 3] >> (8u - index_bpp - (bit & 7u))) & max;
+            if ((int)index != transparent) px_write(d, r.x + x, mg_rd32(pal + index * 4u) & 0xFFFFFFu);
+        }
+    }
+}
+
+void mg_2d_blend_native_a(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, uint32_t stride,
+                          int16_t src_x, uint32_t px_stride)
+{
+    int sx, sy;
+    if (!src || !clip_to(dst, &r, &sx, &sy)) return;
+    src += (uint32_t)sy * stride;
+    src_x = (int16_t)(src_x + sx);
+    mg_2d_sync();
+
+    for (int y = 0; y < r.h; y++) {
+        const uint8_t *s = src + (uint32_t)y * stride, *alpha = s + px_stride;
+        uint8_t *d = dst->pixels + (uint32_t)(r.y + y) * dst->stride;
+        for (int x = 0; x < r.w; x++)
+            px_blend(d, r.x + x, px_read(s, src_x + x), alpha[src_x + x]);
+    }
+}
+
 void mg_2d_blend_argb(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, uint32_t src_stride, int16_t src_x)
 {
     int sx, sy;

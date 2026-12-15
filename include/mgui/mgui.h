@@ -185,13 +185,26 @@ typedef struct {
 #define MG_ASSET_MEM(p)  { (p), 0u }
 #define MG_ASSET_EXT(a)  { NULL, (a) }
 
-/* Image formats that `mg_bake` produces. */
-#define MG_IMG_NATIVE 0
-#define MG_IMG_A1     1
-#define MG_IMG_A2     2
-#define MG_IMG_A4     4
-#define MG_IMG_A8     8
-#define MG_IMG_ARGB   32
+/* Image types that `mg_bake` produces. */
+#define MG_IMG_NATIVE   0       /* Pixels in the build's format. */
+#define MG_IMG_A1       1       /* Coverage masks, tinted when drawn. */
+#define MG_IMG_A2       2
+#define MG_IMG_A4       4
+#define MG_IMG_A8       8
+#define MG_IMG_ARGB     32      /* 32-bit ARGB. */
+#define MG_IMG_NATIVE_A 33      /* Native pixels plus an 8-bit alpha plane. */
+#define MG_IMG_P1       0x41    /* Indexed colors with a palette. */
+#define MG_IMG_P2       0x42
+#define MG_IMG_P4       0x44
+#define MG_IMG_P8       0x48
+
+/* Checks an asset's size and CRC-32. The library already checks the header of
+ * every asset that it draws, which catches a wrong pixel format, a wrong RGB565
+ * byte order, and a wrong kind of asset. This function reads the whole asset,
+ * so it also catches truncation and flipped bits. Call it once at start-up, or
+ * after you update the flash. Call it after `mg_storage_init()` if the asset is
+ * in external storage. Returns true if the asset is intact. */
+bool mg_asset_verify(const mg_asset_t *asset);
 
 /* -------------------------------------------------------------------- display */
 
@@ -288,6 +301,24 @@ void mg_draw_image(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, 
 int16_t mg_draw_text(mg_canvas_t *c, int16_t x, int16_t y, const mg_font_t *font,
                      const char *text, mg_color_t color);
 int16_t mg_text_width(const mg_font_t *font, const char *text);
+
+typedef enum { MG_TEXT_LEFT, MG_TEXT_CENTER, MG_TEXT_RIGHT } mg_text_align_t;
+
+typedef enum {
+    MG_WRAP_NONE,               /* One line. The box clips the text. */
+    MG_WRAP_ELLIPSIS,           /* One line. Text that doesn't fit ends in "...". */
+    MG_WRAP_WORDS               /* Several lines. Breaks at spaces and at '\n'. */
+} mg_wrap_t;
+
+/* Draws text inside `box` and returns the height that it used. A NULL `font`
+ * means the style's font. In the one-line modes the text is centered
+ * vertically, and in `MG_WRAP_WORDS` it starts at the top of the box. */
+int16_t mg_draw_text_box(mg_canvas_t *c, mg_rect_t box, const mg_font_t *font, const char *text,
+                         mg_color_t color, mg_text_align_t align, mg_wrap_t wrap);
+
+/* Returns the height that `mg_draw_text_box()` needs to show `text` in
+ * `MG_WRAP_WORDS` mode at the given width. */
+int16_t mg_text_box_height(const mg_font_t *font, const char *text, int16_t width);
 int16_t mg_font_height(const mg_font_t *font);
 bool mg_image_size(const mg_image_t *img, int16_t *w, int16_t *h);
 
@@ -364,6 +395,10 @@ typedef struct {
     void (*destroy)(mg_obj_t *o);
     uint8_t focus;              /* One of MG_FOCUS_*. */
     void (*forget)(mg_obj_t *o, const mg_obj_t *dead);  /* Drops references to `dead`. */
+    /* Optional. The offset of a `const mg_font_t *` member in your widget
+     * structure, found with offsetof(). It lets `mg_obj_set_font()` set the
+     * font of your widget. 0 means the widget has no font. */
+    size_t font_offset;
 } mg_class_t;
 
 #define MG_F_HIDDEN   0x01u
@@ -403,6 +438,12 @@ bool mg_obj_is(const mg_obj_t *o, const mg_class_t *cls);
  * running. You can call this from any callback, including the callback of the
  * object itself. Don't use the pointer afterward. */
 void mg_obj_delete(mg_obj_t *o);
+
+/* Sets the font of a widget that has text: label, button, checkbox, radio
+ * button, text field, list box, and combo box. A NULL font means the style's
+ * font. A widget that sizes itself to its text does so when you create it, so
+ * set the size yourself, or let a grid do it, after you change the font. */
+void mg_obj_set_font(mg_obj_t *o, const mg_font_t *font);
 
 /* Sets the position, relative to the parent. */
 void mg_obj_set_pos(mg_obj_t *o, int16_t x, int16_t y);
@@ -465,7 +506,6 @@ void mg_tick(uint32_t ms);
  * type yourself. */
 
 #if MG_USE_LABEL
-typedef enum { MG_TEXT_LEFT, MG_TEXT_CENTER, MG_TEXT_RIGHT } mg_text_align_t;
 bool mg_is_label(const mg_obj_t *o);
 /* Creates a label that copies `text`, and sizes it to the text. Later text
  * changes keep the size. */
@@ -476,6 +516,12 @@ void mg_label_set_text_static(mg_obj_t *o, const char *text);
 const char *mg_label_text(const mg_obj_t *o);
 void mg_label_set_font(mg_obj_t *o, const mg_font_t *font);
 void mg_label_set_align(mg_obj_t *o, mg_text_align_t align);
+/* Sets the text color. The default is the style's text color. */
+void mg_label_set_color(mg_obj_t *o, mg_color_t color);
+/* Sets how the label shows text that is longer than the label. With
+ * `MG_WRAP_WORDS` the label also sets its own height to fit the text at its
+ * current width, and again whenever you change the text. */
+void mg_label_set_wrap(mg_obj_t *o, mg_wrap_t wrap);
 #endif
 
 #if MG_USE_BUTTON

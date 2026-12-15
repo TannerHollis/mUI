@@ -4,6 +4,7 @@
 
 typedef struct {
     mg_obj_t o;
+    const mg_font_t *font;
     const char *text;
     const mg_image_t *frames;
     uint16_t frame_ms, elapsed;
@@ -30,7 +31,7 @@ static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
                              (int16_t)(x + size * 4 / 5), (int16_t)(y + size / 4 + i), s->text);
             }
     }
-    mg_draw_text_in(c, mg_rect(x + size + 6, r.y, r.w - size - 8, r.h), NULL, b->text, s->text, 0);
+    mg_draw_text_in(c, mg_rect(x + size + 6, r.y, r.w - size - 8, r.h), b->font, b->text, s->text, 0);
 }
 static bool input(mg_obj_t *o, const mg_input_t *in)
 {
@@ -57,7 +58,8 @@ static void tick(mg_obj_t *o, uint32_t ms)
     }
     b->elapsed = (uint16_t)t;
 }
-static const mg_class_t cls = { .draw = draw, .input = input, .tick = tick, .focus = MG_FOCUS_CLICK };
+static const mg_class_t cls = { .draw = draw, .input = input, .tick = tick, .focus = MG_FOCUS_CLICK,
+                                .font_offset = offsetof(checkbox_t, font) };
 
 bool mg_is_checkbox(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
 

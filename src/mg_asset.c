@@ -137,3 +137,52 @@ const uint8_t *mg_stream_next(mg_stream_t *s, int *rows, uint32_t *pitch)
     read_ahead(s);
     return chunk;
 }
+
+/* ------------------------------------------------------------ verification */
+
+/* CRC-32 (the zlib polynomial), computed bit by bit to save flash. Pass 0 to
+ * start, and the previous result to continue. */
+uint32_t mg_crc32(uint32_t crc, const uint8_t *p, uint32_t n)
+{
+    crc = ~crc;
+    while (n--) {
+        crc ^= *p++;
+        for (int k = 0; k < 8; k++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    }
+    return ~crc;
+}
+
+bool mg_asset_verify(const mg_asset_t *a)
+{
+    uint8_t h[12];
+    if (!a || (!a->mem && !g_buf)) return false;
+    mg_asset_read(a, 0, h, sizeof h);
+    if (h[0] != 'M' || (h[1] != 'I' && h[1] != 'F') || h[2] != 1) return false;
+    uint32_t size = mg_rd32(h + 4), want = mg_rd32(h + 8);
+    if (size < sizeof h) return false;
+    if (a->mem) return mg_crc32(0, a->mem + sizeof h, size - (uint32_t)sizeof h) == want;
+
+    /* whole chunks stream with read-ahead, and the tail is one more read */
+    uint32_t crc = 0, pos = sizeof h, chunk = g_half;
+    uint32_t whole = (size - pos) / chunk;
+    if (whole) {
+        mg_stream_t s;
+        int rows;
+        uint32_t pitch;
+        const uint8_t *data;
+        mg_stream_begin(&s, a, pos, chunk, chunk, (int)whole);
+        while ((data = mg_stream_next(&s, &rows, &pitch)) != NULL)
+            for (int r = 0; r < rows; r++) crc = mg_crc32(crc, data + (uint32_t)r * pitch, chunk);
+        pos += whole * chunk;
+    }
+    if (pos < size) {
+        mg_stream_t s;
+        int rows;
+        uint32_t pitch;
+        mg_stream_begin(&s, a, pos, size - pos, size - pos, 1);
+        const uint8_t *data = mg_stream_next(&s, &rows, &pitch);
+        if (!data) return false;
+        crc = mg_crc32(crc, data, size - pos);
+    }
+    return crc == want;
+}

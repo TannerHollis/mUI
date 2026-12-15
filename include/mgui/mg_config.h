@@ -45,6 +45,31 @@
 #define MG_CFG_GRID_MAX 8
 #endif
 
+/* Image and font features. Set a value to 0 to leave a decoder out of the
+ * build. An asset that needs a decoder you left out isn't drawn. Fonts and
+ * mask images (a1, a2, a4, a8) are always available. */
+#ifndef MG_CFG_IMG_ARGB
+#define MG_CFG_IMG_ARGB 1       /* 32-bit ARGB images. */
+#endif
+#ifndef MG_CFG_IMG_PALETTE
+#define MG_CFG_IMG_PALETTE 1    /* 1-, 2-, 4-, and 8-bit indexed images. */
+#endif
+#ifndef MG_CFG_IMG_ALPHA
+#define MG_CFG_IMG_ALPHA 1      /* Native pixels with an 8-bit alpha plane. */
+#endif
+#ifndef MG_CFG_IMG_RLE
+#define MG_CFG_IMG_RLE 1        /* Run-length compressed images. */
+#endif
+#ifndef MG_CFG_FONT_KERNING
+#define MG_CFG_FONT_KERNING 1   /* Kerning pairs in fonts. */
+#endif
+
+/* The most glyph ranges that the library reads from a font. A font with more
+ * ranges still works, but the extra ranges are ignored. */
+#ifndef MG_CFG_FONT_RANGES_MAX
+#define MG_CFG_FONT_RANGES_MAX 4
+#endif
+
 /* Set to 1 to draw an outline around the focused widget, and a double outline
  * while an encoder adjusts it. The outline is visible in every pixel format.
  * Set it to 0 for touch-only products. */

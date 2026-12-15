@@ -11,7 +11,8 @@ Key features:
 - Sends bands to the display and reads assets from external memory by using
   interrupts or DMA.
 - Calls optional hooks that you can connect to a 2D accelerator.
-- Draws pre-baked bitmap fonts and images. A PC tool, `tools/mg_bake.c`,
+- Draws pre-baked bitmap fonts and images, including palette, alpha, and
+  compressed images, with glyph ranges and kerning. A PC tool, `tools/mg_bake.c`,
   produces them.
 - Includes these widgets: label, button, image, panel, separator, progress bar,
   slider, toggle, checkbox, radio button, text field, list box, combo box,

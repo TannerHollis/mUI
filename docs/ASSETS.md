@@ -1,0 +1,91 @@
+# Asset formats
+
+This page describes the files that `tools/mg_bake.c` writes and that the
+library reads. Use it if you write your own tool or check assets by hand.
+
+All numbers are little-endian.
+
+## Common prefix
+
+Every asset starts with a 12-byte prefix.
+
+| Offset | Size | Field | Notes |
+|---|---|---|---|
+| 0 | 1 | Magic | The letter `M`. |
+| 1 | 1 | Kind | `I` for an image, `F` for a font. |
+| 2 | 1 | Version | `1`. |
+| 3 | 1 | Flags | Bit 0 is set when RGB565 pixels are byte-swapped. |
+| 4 | 4 | Size | The total size of the asset, including the prefix. |
+| 8 | 4 | CRC-32 | Covers the bytes from offset 12 to the end. |
+
+The library rejects a native-format asset whose pixel format or byte order
+doesn't match the build. Call `mg_asset_verify()` to check the size and the CRC
+of an asset. It reads the whole asset, so call it at start-up, not each frame.
+
+## Images
+
+The image header is 28 bytes, followed by the palette, if any, and the payload.
+
+| Offset | Size | Field |
+|---|---|---|
+| 12 | 1 | Type. See the table below. |
+| 13 | 1 | Native pixel format, for the native types. |
+| 14 | 2 | Width. |
+| 16 | 2 | Height. |
+| 18 | 1 | Flags. Bit 0 is RLE, and bit 1 means a transparent index. |
+| 19 | 1 | Palette entry count minus one. |
+| 20 | 1 | Transparent palette index. |
+| 24 | 4 | Payload size in bytes. |
+
+| Type | Value | Contents |
+|---|---|---|
+| `MG_IMG_NATIVE` | 0 | Pixels in the display format. |
+| `MG_IMG_A1`, `A2`, `A4`, `A8` | 1, 2, 4, 8 | A coverage mask that you tint when you draw it. |
+| `MG_IMG_ARGB` | 32 | 32-bit ARGB pixels. |
+| `MG_IMG_NATIVE_A` | 33 | For each row, the native pixels, and then one alpha byte for each pixel. |
+| `MG_IMG_P1`, `P2`, `P4`, `P8` | 0x41, 0x42, 0x44, 0x48 | Palette indexes. The palette has 4-byte `0x00RRGGBB` entries. |
+
+Rows are padded to whole bytes. Compressed payloads use a PackBits-style
+scheme over the whole payload. A control byte below 128 is followed by
+`control + 1` literal bytes. A control byte of 128 or more is followed by one
+byte that repeats `control - 125` times.
+
+## Fonts
+
+The font header is 28 bytes, and then come the ranges, the glyph table, the
+kerning table, and the glyph bitmaps.
+
+| Offset | Size | Field |
+|---|---|---|
+| 12 | 1 | Bits per pixel. |
+| 13 | 1 | Flags. Bit 0 means the font has kerning. |
+| 14 | 2 | Line height. |
+| 16 | 2 | Ascent. |
+| 18 | 1 | Number of ranges. |
+| 20 | 2 | Total number of glyphs. |
+| 22 | 2 | Number of kerning pairs. |
+| 24 | 4 | Offset of the kerning table. |
+
+A range is 8 bytes: the first code point (4 bytes), the count (2 bytes), and
+the index of its first glyph (2 bytes). A glyph entry is 12 bytes: the bitmap
+offset (4 bytes), width, height, x offset, y offset, advance, and 3 bytes of
+padding. A kerning entry is 6 bytes: the left glyph index (2 bytes), the right
+glyph index (2 bytes), a signed adjustment in pixels, and 1 byte of padding.
+Kerning entries are sorted by left and then right index.
+
+## Choose features
+
+Each decoder has a switch in `mg_config.h`. Turn off the ones that you don't
+use, and the linker drops their code: `MG_CFG_IMG_ARGB`, `MG_CFG_IMG_PALETTE`,
+`MG_CFG_IMG_ALPHA`, `MG_CFG_IMG_RLE`, and `MG_CFG_FONT_KERNING`.
+`MG_CFG_FONT_RANGES_MAX` sets how many ranges a font can have.
+
+## Limits
+
+- A native image with alpha, read from external storage, needs a row of pixels
+  and alpha to fit in half of the stream buffer.
+- A compressed image decodes one row at a time into a buffer that the library
+  gets from `mg_malloc()`.
+- A palette in external storage is copied into RAM while the image draws.
+- Indexed and alpha images are drawn in software. The accelerator hooks don't
+  cover them.

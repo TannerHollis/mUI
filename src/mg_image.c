@@ -1,32 +1,84 @@
-/* Baked images and bitmap fonts. Formats are written by tools/mg_bake.c */
+/* Baked images and bitmap fonts. The formats are written by tools/mg_bake.c
+ * and described in docs/ASSETS.md. */
 #include "mg_internal.h"
 
-#define IMG_HEADER 8u       /* 'M' 'I' format native_format w16 h16 */
-#define FONT_HEADER 12u     /* 'M' 'F' bpp 0 height16 ascent16 first16 count16 */
+#define ASSET_VERSION 1u
+#define PREFIX 12u          /* 'M' kind version flags size32 crc32 */
+#define IMG_HEADER 28u
+#define FONT_FIXED 28u      /* the prefix and the fixed part of a font header */
+#define FONT_RANGE 8u       /* first32 count16 base16 */
+#define FONT_HDR_MAX (FONT_FIXED + FONT_RANGE * MG_CFG_FONT_RANGES_MAX)
 #define GLYPH_SIZE 12u      /* offset32 w h xoff yoff advance pad[3] */
+#define KERN_SIZE 6u        /* left16 right16 adjust8 pad8 */
 
-/* Blit a w*h source whose rows are stride bytes apart to screen position x,y.
- * Only the visible part is read, one stream chunk at a time. */
+static bool prefix_ok(const uint8_t *h, char kind)
+{
+    return h[0] == 'M' && h[1] == (uint8_t)kind && h[2] == ASSET_VERSION;
+}
+
+/* ------------------------------------------------------------------ drawing */
+
+/* How the rows of a source are put on the canvas */
+typedef enum { K_NATIVE, K_MASK, K_ARGB, K_INDEXED, K_ALPHA } kind_t;
+
+typedef struct {
+    kind_t kind;
+    uint8_t bpp;                /* bits per source pixel, or mask or index depth */
+    int tindex;                 /* transparent index, or -1 */
+    mg_color_t color;           /* masks */
+    const uint8_t *pal;         /* indexed */
+    uint32_t px_stride;         /* alpha: bytes of pixels in each row */
+} job_t;
+
+static void apply(mg_canvas_t *c, const job_t *j, mg_rect_t r, const uint8_t *data, uint32_t pitch, int16_t src_x)
+{
+    switch (j->kind) {
+    case K_NATIVE: mg_2d_copy(&c->surf, r, data, pitch, src_x); break;
+    case K_MASK: mg_2d_blend_mask(&c->surf, r, data, pitch, src_x, j->bpp, j->color); break;
+#if MG_CFG_IMG_ARGB
+    case K_ARGB: mg_2d_blend_argb(&c->surf, r, data, pitch, src_x); break;
+#endif
+#if MG_CFG_IMG_PALETTE
+    case K_INDEXED: mg_2d_blit_indexed(&c->surf, r, data, pitch, src_x, j->bpp, j->pal, j->tindex); break;
+#endif
+#if MG_CFG_IMG_ALPHA
+    case K_ALPHA: mg_2d_blend_native_a(&c->surf, r, data, pitch, src_x, j->px_stride); break;
+#endif
+    default: break;
+    }
+}
+
+/* Draws a w*h source whose rows are `stride` bytes apart at screen position
+ * x,y. Only the visible part is read, one stream chunk at a time. */
 static void blit(mg_canvas_t *c, int x, int y, int w, int h, const mg_asset_t *a, uint32_t offset,
-                 uint32_t stride, int format, mg_color_t color)
+                 uint32_t stride, const job_t *j)
 {
     mg_rect_t vis = mg_rect(x, y, w, h);
     if (!mg_rect_intersect(&vis, c->clip)) return;
 
-    int bpp = format == MG_IMG_NATIVE ? MG_BPP : format;
+    int bpp = j->bpp;
+    bool whole_rows = j->kind == K_ALPHA;       /* pixels and alpha can't be sliced */
     int piece = vis.w;
     if (!a->mem) {
-        int fit = (int)((mg_stream_capacity() * 8u - 7u) / (uint32_t)bpp);
-        if (piece > fit) piece = fit;
+        if (whole_rows) {
+            if (stride > mg_stream_capacity()) return;
+        } else {
+            int fit = (int)((mg_stream_capacity() * 8u - 7u) / (uint32_t)bpp);
+            if (piece > fit) piece = fit;
+        }
     }
     if (piece <= 0) return;
 
     for (int px = vis.x; px < vis.x + vis.w; px += piece) {
         int pw = vis.x + vis.w - px < piece ? vis.x + vis.w - px : piece;
-        uint32_t first_bit = (uint32_t)(px - x) * (uint32_t)bpp;
-        uint32_t byte0 = first_bit / 8u;
-        uint32_t len = (first_bit + (uint32_t)pw * (uint32_t)bpp + 7u) / 8u - byte0;
-        int16_t src_x = (int16_t)((first_bit % 8u) / (uint32_t)bpp);
+        uint32_t byte0 = 0, len = stride;
+        int16_t src_x = (int16_t)(px - x);
+        if (!whole_rows) {
+            uint32_t first_bit = (uint32_t)(px - x) * (uint32_t)bpp;
+            byte0 = first_bit / 8u;
+            len = (first_bit + (uint32_t)pw * (uint32_t)bpp + 7u) / 8u - byte0;
+            src_x = (int16_t)((first_bit % 8u) / (uint32_t)bpp);
+        }
 
         mg_stream_t s;
         mg_stream_begin(&s, a, offset + (uint32_t)(vis.y - y) * stride + byte0, stride, len, vis.h);
@@ -34,49 +86,196 @@ static void blit(mg_canvas_t *c, int x, int y, int w, int h, const mg_asset_t *a
         uint32_t pitch;
         const uint8_t *data;
         while ((data = mg_stream_next(&s, &rows, &pitch)) != NULL) {
-            mg_rect_t r = mg_rect(px - c->ox, dy - c->oy, pw, rows);
-            if (format == MG_IMG_NATIVE) mg_2d_copy(&c->surf, r, data, pitch, src_x);
-            else if (format == MG_IMG_ARGB) mg_2d_blend_argb(&c->surf, r, data, pitch, src_x);
-            else mg_2d_blend_mask(&c->surf, r, data, pitch, src_x, (uint8_t)format, color);
+            apply(c, j, mg_rect(px - c->ox, dy - c->oy, pw, rows), data, pitch, src_x);
             dy += rows;
         }
     }
 }
 
-/* -------------------------------------------------------------------- image */
+#if MG_CFG_IMG_RLE
+/* Reads run-length coded bytes from an asset, a few at a time */
+typedef struct {
+    const mg_asset_t *a;
+    uint32_t pos, end;
+    uint8_t buf[32], have, next;
+    int literal, run;
+    uint8_t value;
+} rle_t;
 
-static bool image_header(const mg_image_t *img, uint8_t *h)
+static uint8_t rle_raw(rle_t *d)
 {
+    if (d->next == d->have) {
+        uint32_t n = d->end - d->pos;
+        if (n > sizeof d->buf) n = sizeof d->buf;
+        if (!n) return 0;               /* damaged data: stop with zeros */
+        mg_asset_read(d->a, d->pos, d->buf, n);
+        d->pos += n;
+        d->have = (uint8_t)n;
+        d->next = 0;
+    }
+    return d->buf[d->next++];
+}
+
+/* Decodes n bytes into dst, or skips them if dst is NULL */
+static void rle_read(rle_t *d, uint8_t *dst, uint32_t n)
+{
+    while (n--) {
+        uint8_t v;
+        if (!d->literal && !d->run) {
+            uint8_t control = rle_raw(d);
+            if (control < 128) d->literal = control + 1;
+            else { d->run = control - 125; d->value = rle_raw(d); }
+        }
+        if (d->literal) { v = rle_raw(d); d->literal--; }
+        else { v = d->value; d->run--; }
+        if (dst) *dst++ = v;
+    }
+}
+
+/* Draws a compressed image one row at a time. The decoded row needs a buffer. */
+static void blit_rle(mg_canvas_t *c, int x, int y, int w, int h, const mg_asset_t *a, uint32_t offset,
+                     uint32_t size, uint32_t row_bytes, const job_t *j)
+{
+    mg_rect_t vis = mg_rect(x, y, w, h);
+    if (!mg_rect_intersect(&vis, c->clip)) return;
+    uint8_t *row = (uint8_t *)mg_malloc(row_bytes);
+    if (!row) return;
+
+    rle_t d;
+    memset(&d, 0, sizeof d);
+    d.a = a;
+    d.pos = offset;
+    d.end = offset + size;
+    rle_read(&d, NULL, (uint32_t)(vis.y - y) * row_bytes);      /* rows above the clip */
+    for (int dy = vis.y; dy < vis.y + vis.h; dy++) {
+        rle_read(&d, row, row_bytes);
+        apply(c, j, mg_rect(vis.x - c->ox, dy - c->oy, vis.w, 1), row, row_bytes, (int16_t)(vis.x - x));
+    }
+    mg_free(row);
+}
+#endif
+
+/* ------------------------------------------------------------------- images */
+
+typedef struct {
+    uint8_t type, flags, tindex;
+    int16_t w, h;
+    uint16_t pal_count;
+    uint32_t data_off, payload;
+} img_t;
+
+#define IMG_RLE 1u
+#define IMG_TRANSPARENT 2u
+
+static bool image_parse(const mg_image_t *img, img_t *m)
+{
+    uint8_t h[IMG_HEADER];
     if (!img) return false;
     mg_asset_read(&img->asset, 0, h, IMG_HEADER);
-    if (h[0] != 'M' || h[1] != 'I') return false;
-    return h[2] != MG_IMG_NATIVE || h[3] == MG_CFG_FORMAT;
+    if (!prefix_ok(h, 'I')) return false;
+    m->type = h[12];
+    m->w = (int16_t)mg_rd16(h + 14);
+    m->h = (int16_t)mg_rd16(h + 16);
+    m->flags = h[18];
+    m->pal_count = (uint16_t)(h[19] + 1u);
+    m->tindex = h[20];
+    m->payload = mg_rd32(h + 24);
+    m->data_off = IMG_HEADER;
+
+    bool native = m->type == MG_IMG_NATIVE || m->type == MG_IMG_NATIVE_A;
+    if (native) {
+        /* pixels must be in this build's format and byte order */
+        if (h[13] != MG_CFG_FORMAT) return false;
+#if MG_CFG_FORMAT == MG_FMT_RGB565
+        if ((h[3] & 1u) != (uint8_t)MG_CFG_RGB565_SWAP) return false;
+#else
+        if (h[3] & 1u) return false;
+#endif
+    }
+    if (m->flags & IMG_RLE) {
+#if !MG_CFG_IMG_RLE
+        return false;
+#endif
+    }
+    switch (m->type) {
+    case MG_IMG_NATIVE: case MG_IMG_A1: case MG_IMG_A2: case MG_IMG_A4: case MG_IMG_A8:
+        return true;
+#if MG_CFG_IMG_ARGB
+    case MG_IMG_ARGB: return true;
+#endif
+#if MG_CFG_IMG_ALPHA
+    case MG_IMG_NATIVE_A: return true;
+#endif
+#if MG_CFG_IMG_PALETTE
+    case MG_IMG_P1: case MG_IMG_P2: case MG_IMG_P4: case MG_IMG_P8:
+        m->data_off += (uint32_t)m->pal_count * 4u;
+        return true;
+#endif
+    default: return false;
+    }
 }
 
 bool mg_image_size(const mg_image_t *img, int16_t *w, int16_t *h)
 {
-    uint8_t hdr[IMG_HEADER];
-    if (!image_header(img, hdr)) return false;
-    if (w) *w = (int16_t)mg_rd16(hdr + 4);
-    if (h) *h = (int16_t)mg_rd16(hdr + 6);
+    img_t m;
+    if (!image_parse(img, &m)) return false;
+    if (w) *w = m.w;
+    if (h) *h = m.h;
     return true;
 }
 
 void mg_draw_image(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, mg_color_t tint)
 {
-    uint8_t h[IMG_HEADER];
-    if (!image_header(img, h)) return;
-    int w = mg_rd16(h + 4), rows = mg_rd16(h + 6);
-    int bpp = h[2] == MG_IMG_NATIVE ? MG_BPP : h[2];
-    blit(c, x, y, w, rows, &img->asset, IMG_HEADER, ((uint32_t)w * (uint32_t)bpp + 7u) / 8u, h[2], tint);
+    img_t m;
+    job_t j;
+    uint32_t row;
+    if (!image_parse(img, &m)) return;
+    memset(&j, 0, sizeof j);
+    j.tindex = (m.flags & IMG_TRANSPARENT) ? m.tindex : -1;
+    j.color = tint;
+
+    switch (m.type) {
+    case MG_IMG_NATIVE: j.kind = K_NATIVE; j.bpp = MG_BPP; row = MG_STRIDE(m.w); break;
+    case MG_IMG_ARGB: j.kind = K_ARGB; j.bpp = 32; row = (uint32_t)m.w * 4u; break;
+    case MG_IMG_NATIVE_A:
+        j.kind = K_ALPHA; j.bpp = MG_BPP; j.px_stride = MG_STRIDE(m.w);
+        row = j.px_stride + (uint32_t)m.w;
+        break;
+    case MG_IMG_P1: case MG_IMG_P2: case MG_IMG_P4: case MG_IMG_P8:
+        j.kind = K_INDEXED; j.bpp = (uint8_t)(m.type & 15u); row = ((uint32_t)m.w * j.bpp + 7u) / 8u;
+        break;
+    default: j.kind = K_MASK; j.bpp = m.type; row = ((uint32_t)m.w * j.bpp + 7u) / 8u; break;
+    }
+
+    /* a palette in external storage is copied to RAM for the draw */
+    uint8_t *pal_copy = NULL;
+    if (j.kind == K_INDEXED) {
+        if (img->asset.mem) {
+            j.pal = img->asset.mem + IMG_HEADER;
+        } else {
+            pal_copy = (uint8_t *)mg_malloc((uint32_t)m.pal_count * 4u);
+            if (!pal_copy) return;
+            mg_asset_read(&img->asset, IMG_HEADER, pal_copy, (uint32_t)m.pal_count * 4u);
+            j.pal = pal_copy;
+        }
+    }
+#if MG_CFG_IMG_RLE
+    if (m.flags & IMG_RLE)
+        blit_rle(c, x, y, m.w, m.h, &img->asset, m.data_off, m.payload, row, &j);
+    else
+#endif
+        blit(c, x, y, m.w, m.h, &img->asset, m.data_off, row, &j);
+    mg_free(pal_copy);
 }
 
-/* --------------------------------------------------------------------- text */
+/* --------------------------------------------------------------------- fonts */
 
 typedef struct {
-    uint8_t bpp;
+    uint8_t bpp, flags, nranges;
     int16_t height;
-    uint16_t first, count;
+    uint16_t total, kerns;
+    uint32_t kern_off, table_off;
+    struct { uint32_t first; uint16_t count, base; } range[MG_CFG_FONT_RANGES_MAX];
 } font_info_t;
 
 #if MG_CFG_FONT_CACHE
@@ -91,7 +290,7 @@ typedef struct {
 
 #define REC_SIZE ((uint32_t)((sizeof(glyph_rec_t) + 3u) & ~3u))
 
-static struct { uint32_t addr; uint8_t h[FONT_HEADER]; bool used; } g_hdr[MG_CFG_FONT_CACHE_FONTS];
+static struct { uint32_t addr; uint8_t h[FONT_HDR_MAX]; bool used; } g_hdr[MG_CFG_FONT_CACHE_FONTS];
 static uint8_t g_hdr_next;
 static uint8_t *g_pool;
 static uint32_t g_pool_size, g_pool_used;
@@ -133,11 +332,11 @@ static const glyph_rec_t *cache_find(uint32_t addr, uint32_t cp)
 }
 
 /* Reads a glyph's descriptor and, if it fits, its bitmap into the pool. */
-static const glyph_rec_t *cache_add(const mg_font_t *f, uint8_t bpp, uint32_t cp, uint32_t index)
+static const glyph_rec_t *cache_add(const mg_font_t *f, const font_info_t *i, uint32_t cp, uint32_t index)
 {
     uint8_t g[GLYPH_SIZE];
-    mg_asset_read(&f->asset, FONT_HEADER + index * GLYPH_SIZE, g, GLYPH_SIZE);
-    uint32_t len = (uint32_t)g[5] * (((uint32_t)g[4] * bpp + 7u) / 8u);
+    mg_asset_read(&f->asset, i->table_off + index * GLYPH_SIZE, g, GLYPH_SIZE);
+    uint32_t len = (uint32_t)g[5] * (((uint32_t)g[4] * i->bpp + 7u) / 8u);
     uint32_t total = REC_SIZE + ((len + 3u) & ~3u);
     if (total > g_pool_size || total > 0xFFFFu) {
         len = 0;                        /* too big: keep the descriptor only */
@@ -163,32 +362,42 @@ static void font_header(const mg_font_t *f, uint8_t *h)
     if (!f->asset.mem && g_pool) {
         for (int n = 0; n < MG_CFG_FONT_CACHE_FONTS; n++)
             if (g_hdr[n].used && g_hdr[n].addr == f->asset.addr) {
-                memcpy(h, g_hdr[n].h, FONT_HEADER);
+                memcpy(h, g_hdr[n].h, FONT_HDR_MAX);
                 return;
             }
-        mg_asset_read(&f->asset, 0, h, FONT_HEADER);
-        if (h[0] == 'M' && h[1] == 'F') {
+        mg_asset_read(&f->asset, 0, h, FONT_HDR_MAX);
+        if (prefix_ok(h, 'F')) {
             g_hdr[g_hdr_next].addr = f->asset.addr;
-            memcpy(g_hdr[g_hdr_next].h, h, FONT_HEADER);
+            memcpy(g_hdr[g_hdr_next].h, h, FONT_HDR_MAX);
             g_hdr[g_hdr_next].used = true;
             g_hdr_next = (uint8_t)((g_hdr_next + 1) % MG_CFG_FONT_CACHE_FONTS);
         }
         return;
     }
 #endif
-    mg_asset_read(&f->asset, 0, h, FONT_HEADER);
+    mg_asset_read(&f->asset, 0, h, FONT_HDR_MAX);
 }
 
 static bool font_info(const mg_font_t *f, font_info_t *i)
 {
-    uint8_t h[FONT_HEADER];
+    uint8_t h[FONT_HDR_MAX];
     if (!f) return false;
     font_header(f, h);
-    if (h[0] != 'M' || h[1] != 'F') return false;
-    i->bpp = h[2];
-    i->height = (int16_t)mg_rd16(h + 4);
-    i->first = mg_rd16(h + 8);
-    i->count = mg_rd16(h + 10);
+    if (!prefix_ok(h, 'F')) return false;
+    i->bpp = h[12];
+    i->flags = h[13];
+    i->height = (int16_t)mg_rd16(h + 14);
+    i->nranges = h[18] < MG_CFG_FONT_RANGES_MAX ? h[18] : MG_CFG_FONT_RANGES_MAX;
+    i->total = mg_rd16(h + 20);
+    i->kerns = mg_rd16(h + 22);
+    i->kern_off = mg_rd32(h + 24);
+    i->table_off = FONT_FIXED + FONT_RANGE * h[18];
+    for (int r = 0; r < i->nranges; r++) {
+        const uint8_t *p = h + FONT_FIXED + FONT_RANGE * (unsigned)r;
+        i->range[r].first = mg_rd32(p);
+        i->range[r].count = mg_rd16(p + 4);
+        i->range[r].base = mg_rd16(p + 6);
+    }
     return true;
 }
 
@@ -203,25 +412,63 @@ static uint32_t utf8_next(const char **s)
     return cp;
 }
 
-/* Reads a glyph descriptor. If the glyph's bitmap is in the cache, *bits points
- * to it, and otherwise *bits is NULL and the caller streams it. */
-static bool glyph_read(const mg_font_t *f, const font_info_t *i, uint32_t cp, uint8_t *g,
-                       const uint8_t **bits)
+#define NO_GLYPH 0xFFFFFFFFu
+
+static uint32_t glyph_index(const font_info_t *i, uint32_t cp)
 {
-    if (cp < i->first || cp >= (uint32_t)i->first + i->count) cp = '?';
-    if (cp < i->first || cp >= (uint32_t)i->first + i->count) return false;
+    for (int r = 0; r < i->nranges; r++)
+        if (cp >= i->range[r].first && cp - i->range[r].first < i->range[r].count)
+            return (uint32_t)i->range[r].base + (cp - i->range[r].first);
+    return NO_GLYPH;
+}
+
+/* Reads a glyph descriptor. A code point that the font lacks is drawn as '?'.
+ * If the glyph's bitmap is in the cache, *bits points to it, and otherwise
+ * *bits is NULL and the caller streams it. *index is the glyph's number. */
+static bool glyph_read(const mg_font_t *f, const font_info_t *i, uint32_t cp, uint8_t *g,
+                       const uint8_t **bits, uint32_t *index)
+{
+    uint32_t n = glyph_index(i, cp);
+    if (n == NO_GLYPH) {
+        cp = '?';
+        n = glyph_index(i, cp);
+    }
+    if (n == NO_GLYPH || n >= i->total) return false;
     *bits = NULL;
+    *index = n;
 #if MG_CFG_FONT_CACHE
     if (!f->asset.mem && g_pool) {
         const glyph_rec_t *r = cache_find(f->asset.addr, cp);
-        if (!r) r = cache_add(f, i->bpp, cp, cp - i->first);
+        if (!r) r = cache_add(f, i, cp, n);
         memcpy(g, r->g, GLYPH_SIZE);
         if (r->total > REC_SIZE) *bits = (const uint8_t *)r + REC_SIZE;
         return true;
     }
 #endif
-    mg_asset_read(&f->asset, FONT_HEADER + (cp - i->first) * GLYPH_SIZE, g, GLYPH_SIZE);
+    mg_asset_read(&f->asset, i->table_off + n * GLYPH_SIZE, g, GLYPH_SIZE);
     return true;
+}
+
+/* Returns the kerning between two glyphs in pixels: the pairs are sorted, so
+ * this is a binary search. */
+static int kerning(const mg_font_t *f, const font_info_t *i, uint32_t left, uint32_t right)
+{
+#if MG_CFG_FONT_KERNING
+    if (!(i->flags & 1u) || !i->kerns || left == NO_GLYPH) return 0;
+    uint32_t key = (left << 16) | right, lo = 0, hi = i->kerns;
+    while (lo < hi) {
+        uint8_t e[KERN_SIZE];
+        uint32_t mid = (lo + hi) / 2u;
+        mg_asset_read(&f->asset, i->kern_off + mid * KERN_SIZE, e, KERN_SIZE);
+        uint32_t k = ((uint32_t)mg_rd16(e) << 16) | mg_rd16(e + 2);
+        if (k == key) return (int8_t)e[4];
+        if (k < key) lo = mid + 1u;
+        else hi = mid;
+    }
+#else
+    (void)f; (void)i; (void)left; (void)right;
+#endif
+    return 0;
 }
 
 int16_t mg_font_height(const mg_font_t *font)
@@ -230,37 +477,154 @@ int16_t mg_font_height(const mg_font_t *font)
     return font_info(font, &i) ? i.height : 0;
 }
 
-int16_t mg_text_width(const mg_font_t *font, const char *text)
+/* Measures a string, or the part of it before `end`. */
+static int16_t width_to(const mg_font_t *font, const char *text, const char *end)
 {
     font_info_t i;
     uint8_t g[GLYPH_SIZE];
     const uint8_t *bits;
+    uint32_t idx, prev = NO_GLYPH;
     int w = 0;
     if (!text || !font_info(font, &i)) return 0;
-    while (*text)
-        if (glyph_read(font, &i, utf8_next(&text), g, &bits)) w += g[8];
+    while (end ? text < end : *text)
+        if (glyph_read(font, &i, utf8_next(&text), g, &bits, &idx)) {
+            w += g[8] + kerning(font, &i, prev, idx);
+            prev = idx;
+        }
     return (int16_t)w;
+}
+
+int16_t mg_text_width(const mg_font_t *font, const char *text) { return width_to(font, text, NULL); }
+
+/* Draws a string, or the part of it before `end`. */
+static int16_t draw_to(mg_canvas_t *c, int16_t x, int16_t y, const mg_font_t *font,
+                       const char *text, const char *end, mg_color_t color)
+{
+    font_info_t i;
+    uint8_t g[GLYPH_SIZE];
+    const uint8_t *bits;
+    uint32_t idx, prev = NO_GLYPH;
+    int pen = x;
+    if (!text || !font_info(font, &i)) return 0;
+    /* skip the whole line when it is outside the current band */
+    if (y >= c->clip.y + c->clip.h || y + i.height <= c->clip.y) return width_to(font, text, end);
+    job_t j;
+    memset(&j, 0, sizeof j);
+    j.kind = K_MASK;
+    j.bpp = i.bpp;
+    j.color = color;
+    j.tindex = -1;
+    while ((end ? text < end : *text) && pen < c->clip.x + c->clip.w) {
+        if (!glyph_read(font, &i, utf8_next(&text), g, &bits, &idx)) continue;
+        pen += kerning(font, &i, prev, idx);
+        prev = idx;
+        int w = g[4], h = g[5];
+        if (w && h) {
+            mg_asset_t cached = MG_ASSET_MEM(bits);
+            blit(c, pen + (int8_t)g[6], y + (int8_t)g[7], w, h, bits ? &cached : &font->asset,
+                 bits ? 0u : mg_rd32(g), ((uint32_t)w * i.bpp + 7u) / 8u, &j);
+        }
+        pen += g[8];
+    }
+    return (int16_t)(pen - x);
 }
 
 int16_t mg_draw_text(mg_canvas_t *c, int16_t x, int16_t y, const mg_font_t *font,
                      const char *text, mg_color_t color)
 {
-    font_info_t i;
+    return draw_to(c, x, y, font, text, NULL, color);
+}
+
+/* ---------------------------------------------------------------- text boxes */
+
+static int align_x(mg_text_align_t align, int box_w, int line_w)
+{
+    int spare = box_w - line_w;
+    return align == MG_TEXT_CENTER ? spare / 2 : align == MG_TEXT_RIGHT ? spare : 0;
+}
+
+/* Breaks text into lines at spaces and newlines, and draws them if c isn't
+ * NULL. Returns the number of lines. */
+static int wrap_lines(mg_canvas_t *c, mg_rect_t box, const mg_font_t *font, const char *text,
+                      mg_color_t color, mg_text_align_t align)
+{
+    font_info_t info;
     uint8_t g[GLYPH_SIZE];
     const uint8_t *bits;
-    int pen = x;
-    if (!text || !font_info(font, &i)) return 0;
-    /* skip the whole line when it is outside the current band */
-    if (y >= c->clip.y + c->clip.h || y + i.height <= c->clip.y) return 0;
-    while (*text && pen < c->clip.x + c->clip.w) {
-        if (!glyph_read(font, &i, utf8_next(&text), g, &bits)) continue;
-        int w = g[4], h = g[5];
-        if (w && h) {
-            mg_asset_t cached = MG_ASSET_MEM(bits);
-            blit(c, pen + (int8_t)g[6], y + (int8_t)g[7], w, h, bits ? &cached : &font->asset,
-                 bits ? 0u : mg_rd32(g), ((uint32_t)w * i.bpp + 7u) / 8u, i.bpp, color);
+    int lines = 0;
+    if (!text || !font_info(font, &info)) return 0;
+
+    for (const char *s = text; *s;) {
+        const char *p = s, *end, *next, *brk_end = NULL, *brk_next = NULL;
+        int w = 0, w_brk = 0;
+        uint32_t idx, prev = NO_GLYPH;
+        for (;; ) {
+            if (!*p) { end = next = p; break; }
+            const char *q = p;
+            uint32_t cp = utf8_next(&q);
+            if (cp == '\n') { end = p; next = q; break; }
+            int a = 0;
+            if (glyph_read(font, &info, cp, g, &bits, &idx)) {
+                a = g[8] + kerning(font, &info, prev, idx);
+                prev = idx;
+            }
+            if (w + a > box.w && p > s) {
+                if (brk_end) { end = brk_end; next = brk_next; w = w_brk; }
+                else { end = next = p; }
+                break;
+            }
+            if (cp == ' ') { brk_end = p; brk_next = q; w_brk = w; }
+            w += a;
+            p = q;
         }
-        pen += g[8];
+        if (c)
+            draw_to(c, (int16_t)(box.x + align_x(align, box.w, w)), (int16_t)(box.y + lines * info.height),
+                    font, s, end, color);
+        lines++;
+        while (*next == ' ') next++;
+        s = next;
     }
-    return (int16_t)(pen - x);
+    return lines;
+}
+
+int16_t mg_text_box_height(const mg_font_t *font, const char *text, int16_t width)
+{
+    if (!font) font = mg_style()->font;
+    return (int16_t)(wrap_lines(NULL, mg_rect(0, 0, width, 0), font, text, 0, MG_TEXT_LEFT) * mg_font_height(font));
+}
+
+int16_t mg_draw_text_box(mg_canvas_t *c, mg_rect_t box, const mg_font_t *font, const char *text,
+                         mg_color_t color, mg_text_align_t align, mg_wrap_t wrap)
+{
+    mg_rect_t saved = c->clip, clip = box;
+    int height;
+    if (!font) font = mg_style()->font;
+    height = mg_font_height(font);
+    if (!text || !mg_rect_intersect(&clip, saved)) return 0;
+    c->clip = clip;
+
+    if (wrap == MG_WRAP_WORDS) {
+        height = wrap_lines(c, box, font, text, color, align) * height;
+    } else {
+        int y = box.y + (box.h - height) / 2, w = mg_text_width(font, text);
+        if (wrap == MG_WRAP_ELLIPSIS && w > box.w) {
+            /* keep the longest start of the text that leaves room for "..." */
+            const char *p = text, *keep = text;
+            int dots = mg_text_width(font, "..."), pen = 0;
+            while (*p) {
+                const char *q = p;
+                utf8_next(&q);
+                int next_w = width_to(font, text, q);
+                if (next_w + dots > box.w) break;
+                pen = next_w;
+                keep = p = q;
+            }
+            draw_to(c, box.x, (int16_t)y, font, text, keep, color);
+            draw_to(c, (int16_t)(box.x + pen), (int16_t)y, font, "...", NULL, color);
+        } else {
+            draw_to(c, (int16_t)(box.x + align_x(align, box.w, w)), (int16_t)y, font, text, NULL, color);
+        }
+    }
+    c->clip = saved;
+    return (int16_t)height;
 }

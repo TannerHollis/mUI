@@ -184,6 +184,13 @@ static void set_flag(mg_obj_t *o, uint8_t flag, bool on)
     mg_obj_invalidate(o);
 }
 
+void mg_obj_set_font(mg_obj_t *o, const mg_font_t *font)
+{
+    if (!o || (o->flags & MG_F_DEAD) || !o->cls->font_offset) return;
+    *(const mg_font_t **)((uint8_t *)o + o->cls->font_offset) = font;
+    mg_obj_invalidate(o);
+}
+
 void mg_obj_set_hidden(mg_obj_t *o, bool hidden) { set_flag(o, MG_F_HIDDEN, hidden); }
 void mg_obj_set_enabled(mg_obj_t *o, bool enabled) { set_flag(o, MG_F_DISABLED, !enabled); }
 

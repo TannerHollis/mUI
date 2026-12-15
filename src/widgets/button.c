@@ -2,14 +2,14 @@
 
 #if MG_USE_BUTTON
 
-typedef struct { mg_obj_t o; char *text; } button_t;
+typedef struct { mg_obj_t o; const mg_font_t *font; char *text; } button_t;
 
 static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
 {
     const mg_style_t *s = mg_style();
     mg_color_t fill = mg_widget_color(o, (o->flags & MG_F_PRESSED) ? s->control : s->accent);
     mg_draw_round(c, r, s->radius, fill);
-    mg_draw_text_in(c, r, NULL, ((button_t *)o)->text, s->surface, 1);
+    mg_draw_text_in(c, r, ((button_t *)o)->font, ((button_t *)o)->text, s->surface, 1);
 }
 static bool input(mg_obj_t *o, const mg_input_t *in)
 {
@@ -21,7 +21,8 @@ static bool input(mg_obj_t *o, const mg_input_t *in)
     return false;
 }
 static void destroy(mg_obj_t *o) { mg_free(((button_t *)o)->text); }
-static const mg_class_t cls = { .draw = draw, .input = input, .destroy = destroy, .focus = MG_FOCUS_CLICK };
+static const mg_class_t cls = { .draw = draw, .input = input, .destroy = destroy, .focus = MG_FOCUS_CLICK,
+                                .font_offset = offsetof(button_t, font) };
 
 bool mg_is_button(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
 

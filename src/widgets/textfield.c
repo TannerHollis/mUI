@@ -4,6 +4,7 @@
 
 typedef struct {
     mg_obj_t o;
+    const mg_font_t *font;
     char *text;
     uint16_t cap, len, blink;
     bool cursor;
@@ -16,9 +17,9 @@ static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
     mg_draw_fill(c, r, s->surface);
     mg_draw_frame(c, r, mg_widget_color(o, (o->flags & MG_F_FOCUSED) ? s->accent : s->control));
     mg_rect_t in = mg_rect(r.x + 4, r.y + 1, r.w - 8, r.h - 2);
-    int w = mg_text_width(s->font, f->text);
+    int w = mg_text_width(f->font ? f->font : s->font, f->text);
     int align = w > in.w - 2 ? 2 : 0;      /* keep the end visible */
-    mg_draw_text_in(c, in, NULL, f->text, mg_is_disabled(o) ? s->disabled : s->text, align);
+    mg_draw_text_in(c, in, f->font, f->text, mg_is_disabled(o) ? s->disabled : s->text, align);
     if ((o->flags & MG_F_FOCUSED) && f->cursor)
         mg_draw_fill(c, mg_rect(align ? in.x + in.w - 1 : in.x + w, r.y + 3, 1, r.h - 6), s->text);
 }
@@ -62,7 +63,8 @@ static void tick(mg_obj_t *o, uint32_t ms)
     }
 }
 static void destroy(mg_obj_t *o) { mg_free(((field_t *)o)->text); }
-static const mg_class_t cls = { .draw = draw, .input = input, .tick = tick, .destroy = destroy, .focus = MG_FOCUS_CLICK };
+static const mg_class_t cls = { .draw = draw, .input = input, .tick = tick, .destroy = destroy, .focus = MG_FOCUS_CLICK,
+                                .font_offset = offsetof(field_t, font) };
 
 bool mg_is_textfield(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
 

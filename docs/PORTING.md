@@ -199,13 +199,41 @@ structure that `mg_style()` returns, and then call `mg_invalidate_all()`.
 Build `mg_bake` on your PC, and then run it:
 
 ```text
-mg_bake font  Ubuntu-Regular.ttf 14 4 ui_font ui_font.c ui_font.bin
+mg_bake font  Ubuntu-Regular.ttf 14 4 ui_font ui_font.c ui_font.bin --ranges ascii,latin1 --kern
 mg_bake image logo.png native rgb565 logo logo.c logo.bin
+mg_bake image icon.png p4 rgb565 icon icon.c icon.bin --rle
 ```
 
 Put the `.c` file in internal flash. The `.bin` file holds the same bytes for
-external flash. Fonts contain printable ASCII only. Use `rgb565swap` when
-`MG_CFG_RGB565_SWAP` is 1.
+external flash. Use `rgb565swap` when `MG_CFG_RGB565_SWAP` is 1. The tool also
+accepts these options:
+
+- `--ranges` selects glyphs: `ascii`, `latin1`, and hex ranges such as
+  `0xE000-0xE0FF`.
+- `--kern` adds kerning pairs.
+- `--rle` compresses an image.
+- Image types are `native`, `native-alpha`, `argb`, `a1` to `a8`, and `p1` to
+  `p8`. The `p` types are palette images.
+
+To place several assets in one external flash image, list them in a manifest,
+one `name file.bin` pair on each line, and pack them:
+
+```text
+mg_bake pack assets.txt assets.bin assets.h --align 256 --base 0x00000000
+```
+
+The header `assets.h` defines `MG_ASSET_<NAME>_ADDR`, `MG_ASSET_<NAME>_SIZE`,
+and `MG_ASSETS_TOTAL_SIZE`. Call `mg_asset_verify()` on each asset at start-up
+to check its CRC. See [asset formats](ASSETS.md) for the file layout.
+
+## Draw text
+
+`mg_draw_text_box()` draws text in a box with an alignment and a wrap mode:
+`MG_WRAP_NONE`, `MG_WRAP_ELLIPSIS`, or `MG_WRAP_WORDS`. A label can use it
+through `mg_label_set_wrap()`. You can set the color of a label with
+`mg_label_set_color()`, and the font of any text widget with
+`mg_obj_set_font()`. The row height of lists and fields still follows the
+style's font.
 
 ## Manage memory
 

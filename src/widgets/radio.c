@@ -2,7 +2,7 @@
 
 #if MG_USE_RADIO
 
-typedef struct { mg_obj_t o; const char *text; uint8_t group; bool on; } radio_t;
+typedef struct { mg_obj_t o; const mg_font_t *font; const char *text; uint8_t group; bool on; } radio_t;
 
 static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
 {
@@ -14,7 +14,7 @@ static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
     mg_draw_round(c, mg_rect(x + 2, y + 2, size - 4, size - 4), (int16_t)(size / 2), s->surface);
     if (b->on)
         mg_draw_round(c, mg_rect(x + 4, y + 4, size - 8, size - 8), (int16_t)(size / 2), mg_widget_color(o, s->accent));
-    mg_draw_text_in(c, mg_rect(x + size + 6, r.y, r.w - size - 8, r.h), NULL, b->text, s->text, 0);
+    mg_draw_text_in(c, mg_rect(x + size + 6, r.y, r.w - size - 8, r.h), b->font, b->text, s->text, 0);
 }
 
 static void choose(mg_obj_t *o)
@@ -41,7 +41,8 @@ static bool input(mg_obj_t *o, const mg_input_t *in)
     }
     return false;
 }
-static const mg_class_t cls = { .draw = draw, .input = input, .focus = MG_FOCUS_CLICK };
+static const mg_class_t cls = { .draw = draw, .input = input, .focus = MG_FOCUS_CLICK,
+                                .font_offset = offsetof(radio_t, font) };
 
 bool mg_is_radio(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
 

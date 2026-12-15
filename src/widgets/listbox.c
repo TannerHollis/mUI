@@ -4,6 +4,7 @@
 
 typedef struct {
     mg_obj_t o;
+    const mg_font_t *font;
     const char *const *items;
     uint16_t count;
     int16_t selected, scroll;       /* scroll in pixels */
@@ -36,7 +37,7 @@ static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
         if (row.y >= r.y + r.h) break;
         if (i == l->selected) mg_draw_fill(c, row, s->accent);
         row.x = (int16_t)(row.x + 4);
-        mg_draw_text_in(c, row, NULL, l->items[i], i == l->selected ? s->surface : s->text, 0);
+        mg_draw_text_in(c, row, l->font, l->items[i], i == l->selected ? s->surface : s->text, 0);
     }
     c->clip = saved;
 }
@@ -90,7 +91,8 @@ static bool input(mg_obj_t *o, const mg_input_t *in)
         return false;
     }
 }
-static const mg_class_t cls = { .draw = draw, .input = input, .focus = MG_FOCUS_ADJUST };
+static const mg_class_t cls = { .draw = draw, .input = input, .focus = MG_FOCUS_ADJUST,
+                                .font_offset = offsetof(list_t, font) };
 
 bool mg_is_listbox(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
 

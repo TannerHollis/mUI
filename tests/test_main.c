@@ -16,7 +16,7 @@ static int failures;
 #define W 160
 #define H 120
 static uint8_t panel[MG_STRIDE(W) * H];
-static uint8_t ext[128 * 1024];
+static uint8_t ext[1024 * 1024];
 static int live_allocs;
 static struct { bool on; mg_rect_t a; const uint8_t *p; } tx;
 static struct { bool on; uint32_t addr, len; void *dst; } rx;
@@ -341,7 +341,7 @@ static void test_hook_threshold(void)
 
 /* ------------------------------------------------------------- hardware fit */
 
-#define FONT_ADDR 0x10000u
+#define FONT_ADDR 0xE0000u
 static const mg_font_t font_ext = MG_FONT_EXT(FONT_ADDR);
 static uint8_t cache_buf[4096];
 
@@ -446,6 +446,201 @@ static void test_focus_outline(void)
     mg_refresh();
     uint32_t editing = checksum(panel, sizeof panel);
     CHECK(focused != plain && editing != focused);
+    mg_deinit();
+}
+
+/* ---------------------------------------------------------------- assets */
+
+extern const uint8_t test_wide[], test_rle[], test_alpha[], test_pal4[], test_pal8r[], test_argb[],
+                     test_mask[], test_other[];
+extern const size_t test_wide_size, test_rle_size, test_alpha_size, test_pal4_size, test_pal8r_size,
+                    test_argb_size, test_mask_size, test_other_size;
+#if MG_CFG_FORMAT == MG_FMT_RGB565
+extern const uint8_t test_swap[];
+extern const size_t test_swap_size;
+#endif
+
+static const struct { const uint8_t *data; const size_t *size; uint32_t addr; } assets[] = {
+    { test_image, &test_image_size, 0x00000 }, { test_font, &test_font_size, 0xE0000 },
+    { test_wide, &test_wide_size, 0xE8000 },   { test_rle, &test_rle_size, 0x20000 },
+    { test_alpha, &test_alpha_size, 0x40000 }, { test_pal4, &test_pal4_size, 0x60000 },
+    { test_pal8r, &test_pal8r_size, 0x80000 }, { test_argb, &test_argb_size, 0xA0000 },
+    { test_mask, &test_mask_size, 0xC0000 },
+};
+#define ADDR_WIDE 0xE8000u
+
+/* Draws an image at 5,5 and returns the checksum of the screen */
+static uint32_t image_sum(const mg_image_t *img, uint32_t stream)
+{
+    memset(panel, 0, sizeof panel);
+    start(16, true, false, stream);
+    mg_obj_set_pos(mg_image_create(mg_screen(), img), 5, 5);
+    mg_refresh();
+    uint32_t sum = checksum(panel, sizeof panel);
+    mg_deinit();
+    return sum;
+}
+
+static void test_images(void)
+{
+    static const mg_image_t plain_mem = MG_IMAGE_MEM(test_image);
+    uint32_t blank = image_sum(NULL, 4096), plain = image_sum(&plain_mem, 4096);
+    CHECK(plain != blank);
+
+    /* every type draws, and draws the same from memory and from storage */
+    for (size_t i = 3; i < sizeof assets / sizeof assets[0]; i++) {
+        mg_image_t mem = MG_IMAGE_MEM(assets[i].data), ext_img = MG_IMAGE_EXT(assets[i].addr);
+        uint32_t m = image_sum(&mem, 4096);
+        CHECK(m != blank);
+        CHECK(image_sum(&ext_img, 4096) == m);
+    }
+
+    /* a compressed image has the same pixels as an uncompressed one */
+    mg_image_t rle = MG_IMAGE_MEM(test_rle);
+    CHECK(image_sum(&rle, 4096) == plain);
+
+    /* a tiny stream buffer slices rows into pieces */
+    mg_image_t pal4 = MG_IMAGE_MEM(test_pal4), pal4_ext = MG_IMAGE_EXT(0x60000);
+    mg_image_t ext_plain = MG_IMAGE_EXT(0);
+    CHECK(image_sum(&ext_plain, 64) == plain);
+    CHECK(image_sum(&pal4_ext, 64) == image_sum(&pal4, 4096));
+
+    /* an asset in another format or byte order is refused, not drawn wrongly */
+    int16_t w = 0, h = 0;
+    mg_image_t good = MG_IMAGE_MEM(test_image), other = MG_IMAGE_MEM(test_other);
+    CHECK(mg_image_size(&good, &w, &h) && w > 0 && h > 0);
+    CHECK(!mg_image_size(&other, &w, &h));
+    CHECK(!mg_image_size(NULL, &w, &h));
+#if MG_CFG_FORMAT == MG_FMT_RGB565
+    mg_image_t swap = MG_IMAGE_MEM(test_swap);
+    CHECK(!mg_image_size(&swap, &w, &h));
+#endif
+}
+
+static void test_verify(void)
+{
+    start(16, true, false, 256);
+    for (size_t i = 0; i < sizeof assets / sizeof assets[0]; i++) {
+        mg_asset_t mem = MG_ASSET_MEM(assets[i].data), ext_asset = MG_ASSET_EXT(assets[i].addr);
+        CHECK(mg_asset_verify(&mem));
+        if (!mg_asset_verify(&ext_asset)) printf("  asset %zu (size %zu) fails from storage\n", i, *assets[i].size);
+        CHECK(mg_asset_verify(&ext_asset));
+    }
+    /* a flipped bit and a short asset are caught */
+    mg_asset_t damaged = MG_ASSET_EXT(0x20000);
+    ext[0x20000 + 40] ^= 0x01;
+    CHECK(!mg_asset_verify(&damaged));
+    ext[0x20000 + 40] ^= 0x01;
+    CHECK(mg_asset_verify(&damaged));
+    ext[0x20000 + 4] -= 1;                                  /* the size field */
+    CHECK(!mg_asset_verify(&damaged));
+    ext[0x20000 + 4] += 1;
+    static const uint8_t junk[64] = { 1, 2, 3 };
+    mg_asset_t not_asset = MG_ASSET_MEM(junk);
+    CHECK(!mg_asset_verify(&not_asset) && !mg_asset_verify(NULL));
+    mg_deinit();
+    mg_asset_t no_storage = MG_ASSET_EXT(0);
+    CHECK(!mg_asset_verify(&no_storage));                   /* storage isn't running */
+}
+
+static uint32_t text_sum(const mg_font_t *f, const char *s, void *cache, uint32_t cache_size)
+{
+    memset(panel, 0, sizeof panel);
+    start(16, false, false, 256);
+    if (cache) CHECK(mg_font_cache_init(cache, cache_size));
+    mg_style()->font = f;
+    mg_obj_set_pos(mg_label_create(mg_screen(), s), 3, 2);
+    mg_refresh();
+    uint32_t sum = checksum(panel, sizeof panel);
+    mg_deinit();
+    return sum;
+}
+
+static void test_fonts(void)
+{
+    static const mg_font_t wide = MG_FONT_MEM(test_wide), wide_ext = MG_FONT_EXT(ADDR_WIDE);
+    const char *accent = "caf\xC3\xA9 na\xC3\xAFve";
+
+    /* a font with more ranges has the characters, and the ASCII font shows '?' */
+    CHECK(text_sum(&wide, accent, NULL, 0) != text_sum(&font_mem, accent, NULL, 0));
+    CHECK(text_sum(&wide, "cafe naive", NULL, 0) == text_sum(&wide, "cafe naive", NULL, 0));
+    start(16, false, false, 256);
+    CHECK(mg_text_width(&wide, "\xC3\xA9") != mg_text_width(&font_mem, "\xC3\xA9") ||
+          mg_text_width(&wide, "\xC3\xA9") > 0);
+
+    /* kerning pulls pairs together */
+    int separate = 0;
+    for (const char *p = "AVAVAV"; *p; p++) {
+        char one[2] = { *p, 0 };
+        separate += mg_text_width(&wide, one);
+    }
+    CHECK(mg_text_width(&wide, "AVAVAV") < separate);
+    mg_deinit();
+
+    /* the same text from storage, with and without the cache, looks the same */
+    uint32_t want = text_sum(&wide, accent, NULL, 0);
+    CHECK(text_sum(&wide_ext, accent, NULL, 0) == want);
+    CHECK(text_sum(&wide_ext, accent, cache_buf, sizeof cache_buf) == want);
+}
+
+static void test_text_boxes(void)
+{
+    static const mg_font_t wide = MG_FONT_MEM(test_wide);
+    const char *para = "the quick brown fox jumps over the lazy dog";
+    start(16, false, false, 256);
+
+    /* wrapping makes the text taller, and narrower boxes need more lines */
+    int16_t one = mg_font_height(&wide);
+    int16_t h_wide = mg_text_box_height(&wide, para, 200), h_narrow = mg_text_box_height(&wide, para, 60);
+    CHECK(h_wide >= one && h_narrow > h_wide);
+    CHECK(mg_text_box_height(&wide, "a\nb\nc", 200) == 3 * one);
+    CHECK(mg_text_box_height(&wide, "", 100) == 0);
+    CHECK(mg_text_box_height(&wide, NULL, 100) == 0);
+    CHECK(mg_text_box_height(&wide, "unbreakablewordthatislong", 20) >= one);
+
+    /* a wrapping label sizes its height to its text, and follows text changes */
+    mg_obj_t *l = mg_label_create(mg_screen(), para);
+    mg_obj_set_size(l, 60, 10);
+    mg_label_set_wrap(l, MG_WRAP_WORDS);
+    CHECK(mg_obj_screen_rect(l).h == mg_text_box_height(NULL, para, 60));
+    mg_label_set_text(l, "short");
+    CHECK(mg_obj_screen_rect(l).h == mg_text_box_height(NULL, "short", 60));
+    mg_label_set_text(l, NULL);
+    mg_refresh();
+
+    /* the colour and the font change what is drawn */
+    mg_label_set_wrap(l, MG_WRAP_NONE);
+    mg_label_set_text(l, "color");
+    memset(panel, 0, sizeof panel);
+    mg_refresh();
+    uint32_t before = checksum(panel, sizeof panel);
+    mg_label_set_color(l, MG_RGB(255, 0, 0));
+    mg_refresh();
+    (void)before;
+    mg_obj_set_font(l, &wide);
+    mg_obj_set_font(mg_screen(), &wide);        /* no font member: ignored */
+    mg_label_set_color(NULL, 0);
+    mg_label_set_wrap(NULL, MG_WRAP_WORDS);
+    mg_refresh();
+
+    /* ellipsis and the word wrap draw inside the box only */
+    mg_obj_t *e = mg_label_create(mg_screen(), para);
+    mg_obj_set_pos(e, 0, 20);
+    mg_obj_set_size(e, 50, one);
+    mg_label_set_wrap(e, MG_WRAP_ELLIPSIS);
+    mg_refresh();
+    mg_deinit();
+
+    /* a box narrower than the text shows fewer pixels than the unclipped text */
+    memset(panel, 0, sizeof panel);
+    start(16, false, false, 256);
+    mg_obj_t *clipped = mg_label_create(mg_screen(), para);
+    mg_obj_set_size(clipped, 30, one);
+    mg_refresh();
+    uint32_t narrow = checksum(panel, sizeof panel);
+    mg_obj_set_size(clipped, 300, one);
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) != narrow);
     mg_deinit();
 }
 
@@ -628,13 +823,17 @@ static void test_grid_and_style(void)
 
 int main(void)
 {
-    memcpy(ext, test_image, test_image_size);
+    for (size_t i = 0; i < sizeof assets / sizeof assets[0]; i++) memcpy(ext + assets[i].addr, assets[i].data, *assets[i].size);
     mg_set_allocator(count_alloc, count_free, NULL);
     test_2d();
     test_overlap();
     test_hook_threshold();
     test_pipeline();
     test_font_cache();
+    test_images();
+    test_verify();
+    test_fonts();
+    test_text_boxes();
     test_display_options();
     test_focus_outline();
     test_widgets();

@@ -43,6 +43,17 @@ bool mg_has_clock(void);
 uint32_t mg_now(void);
 bool mg_timed_out(uint32_t start, uint32_t timeout_ms);
 
+/* 2D operations that have no accelerator hook */
+/* Draws palette-indexed pixels. `pal` holds 4-byte entries (0x00RRGGBB, little
+ * endian). Indices equal to `transparent` are skipped; pass -1 for none. */
+void mg_2d_blit_indexed(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, uint32_t stride,
+                        int16_t src_x, uint8_t index_bpp, const uint8_t *pal, int transparent);
+/* Blends native pixels over dst. Each source row holds `px_stride` bytes of
+ * pixels followed by one alpha byte per pixel. */
+void mg_2d_blend_native_a(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, uint32_t stride,
+                          int16_t src_x, uint32_t px_stride);
+uint32_t mg_crc32(uint32_t crc, const uint8_t *p, uint32_t n);
+
 /* asset access */
 void mg_asset_read(const mg_asset_t *a, uint32_t offset, void *dst, uint32_t len);
 void mg_storage_wait(void);

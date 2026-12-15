@@ -6,6 +6,7 @@
 
 typedef struct {
     mg_obj_t o;
+    const mg_font_t *font;
     const char *const *items;
     uint16_t count;
     int16_t selected;
@@ -19,7 +20,7 @@ static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
     mg_draw_fill(c, r, s->surface);
     mg_draw_frame(c, r, mg_widget_color(o, (o->flags & MG_F_FOCUSED) ? s->accent : s->control));
     if (b->selected >= 0)
-        mg_draw_text_in(c, mg_rect(r.x + 4, r.y, r.w - r.h - 4, r.h), NULL, b->items[b->selected], s->text, 0);
+        mg_draw_text_in(c, mg_rect(r.x + 4, r.y, r.w - r.h - 4, r.h), b->font, b->items[b->selected], s->text, 0);
     mg_draw_arrow(c, mg_rect(r.x + r.w - r.h, r.y, r.h, r.h), 2, mg_widget_color(o, s->accent));
 }
 
@@ -75,7 +76,7 @@ static void forget(mg_obj_t *o, const mg_obj_t *dead)
  * subtree and has to be deleted with it. */
 static void destroy(mg_obj_t *o) { mg_obj_delete(((combo_t *)o)->list); }
 static const mg_class_t cls = { .draw = draw, .input = input, .destroy = destroy, .forget = forget,
-                                .focus = MG_FOCUS_CLICK };
+                                .focus = MG_FOCUS_CLICK, .font_offset = offsetof(combo_t, font) };
 
 bool mg_is_combobox(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
 

@@ -35,6 +35,7 @@ namespace mgui
 
         Obj& pos(int16_t x, int16_t y) { mg_obj_set_pos(h_, x, y); return *this; }
         Obj& size(int16_t w, int16_t h) { mg_obj_set_size(h_, w, h); return *this; }
+        Obj& font(const mg_font_t& f) { mg_obj_set_font(h_, &f); return *this; }
         Obj& hidden(bool v) { mg_obj_set_hidden(h_, v); return *this; }
         Obj& enabled(bool v) { mg_obj_set_enabled(h_, v); return *this; }
         // Deletes the widget. This is safe inside an event callback. The
@@ -81,6 +82,8 @@ namespace mgui
         const char* text() const { return mg_label_text(h_); }
         Label& font(const mg_font_t& f) { mg_label_set_font(h_, &f); return *this; }
         Label& align(mg_text_align_t a) { mg_label_set_align(h_, a); return *this; }
+        Label& color(mg_color_t c) { mg_label_set_color(h_, c); return *this; }
+        Label& wrap(mg_wrap_t w) { mg_label_set_wrap(h_, w); return *this; }
     };
 #endif
 #if MG_USE_BUTTON
