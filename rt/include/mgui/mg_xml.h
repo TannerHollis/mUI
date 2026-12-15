@@ -72,6 +72,7 @@ bool mg_xml_feed(mg_xml_t *x, const char *data, size_t len);
 /* Call it after the last chunk. Returns false if the document is unfinished. */
 bool mg_xml_finish(mg_xml_t *x);
 
+/* Returns a short description of a parse error. Call it from any context. */
 const char *mg_xml_error_text(mg_xml_error_t error);
 
 #endif

@@ -104,6 +104,8 @@ typedef struct {
     char tag[24];                   /* The element involved, cut short if it is long. */
 } mg_rt_error_t;
 
+/* Returns a short description of an error, such as "bad attribute". The string
+ * is constant. Call it from any context. */
 const char *mg_rt_error_text(const mg_rt_error_t *error);
 
 /* --------------------------------------------------------------------- tags */
@@ -118,7 +120,11 @@ typedef struct mg_rt_attrs {
 
 /* Returns an attribute's value, or NULL if it isn't there. */
 const char *mg_rt_attr(const mg_rt_attrs_t *a, const char *name);
+/* Returns an attribute as a number, or `fallback` if it is missing or isn't a
+ * number. */
 int32_t mg_rt_attr_int(const mg_rt_attrs_t *a, const char *name, int32_t fallback);
+/* Returns an attribute as a boolean, or `fallback` if it is missing. A bare
+ * attribute, "true", and "1" are true. */
 bool mg_rt_attr_bool(const mg_rt_attrs_t *a, const char *name, bool fallback);
 /* Reads "#rgb", "#rrggbb", or a name such as "red". */
 mg_color_t mg_rt_attr_color(const mg_rt_attrs_t *a, const char *name, mg_color_t fallback);
@@ -163,6 +169,7 @@ void mg_rt_register(const mg_rt_tag_t *const *tags, uint8_t count);
 /* Looks up a font ('f') or an image ('i') by the name that a document uses,
  * as in `<image src="logo"/>`. Return NULL if you don't have it. */
 typedef const void *(*mg_rt_resolve_t)(char kind, const char *name, void *user);
+/* Sets the resolver. Call it before you load a document. Pass NULL to remove it. */
 void mg_rt_set_resolver(mg_rt_resolve_t resolve, void *user);
 
 /* Copies a string into memory that lives as long as the document. Use it in a
@@ -225,6 +232,8 @@ typedef struct {
     void (*tick)(void *user, uint32_t ms);
 } mg_rt_script_engine_t;
 
+/* Installs the script engine. `mg_rt_ts_init()` calls this for you. Call it from
+ * the main loop, before you load a document. */
 void mg_rt_set_script_engine(const mg_rt_script_engine_t *engine, void *user);
 #endif
 
@@ -244,7 +253,9 @@ void mg_rt_reset_scripts(void);
 /* Receives the text that scripts log, and the errors that they raise. Call it
  * with NULL to turn the log off. */
 typedef void (*mg_rt_log_t)(const char *text);
+/* Sets the log function. Call it from the main loop. */
 void mg_rt_set_log(mg_rt_log_t log);
+/* Sends a line to the log function, if there is one. Call it from the main loop. */
 void mg_rt_log(const char *text);
 
 /* A function in C that scripts can call by name. It takes one string, and a
@@ -255,6 +266,8 @@ typedef struct {
     int32_t (*fn)(const char *arg);
 } mg_rt_native_t;
 
+/* Sets the table of native functions. The table must stay valid. Call it from
+ * the main loop, before you load a document. */
 void mg_rt_set_natives(const mg_rt_native_t *const *natives, size_t count);
 /* Returns false if no native has this name. */
 bool mg_rt_call_native(const char *name, const char *arg, int32_t *result);
@@ -264,7 +277,9 @@ bool mg_rt_call_native(const char *name, const char *arg, int32_t *result);
  * `mg_rt_timer_start()` returns an id above 0, or 0 if every slot is busy or
  * the name is too long. A one-shot timer frees its slot when it fires. */
 int mg_rt_timer_start(uint32_t ms, bool repeat, const char *handler);
+/* Stops the timer with this id. Returns false if there is no such timer. */
 bool mg_rt_timer_cancel(int id);
+/* Stops every timer. */
 void mg_rt_timer_cancel_all(void);
 
 /* Advances the timers. `mg_rt_tick()` does this for you. */
@@ -322,6 +337,8 @@ void mg_rt_tick(uint32_t ms);
 /* Returns the XML of a page by name, and its length in `*len`, or NULL if you
  * don't have it. The text must stay valid until the page loads. */
 typedef const char *(*mg_rt_page_t)(const char *name, size_t *len, void *user);
+/* Sets the function that returns the XML of a page. Call it from the main loop,
+ * before you call `mg_rt_navigate()`. */
 void mg_rt_set_pages(mg_rt_page_t pages, void *user);
 
 /* Sets the object that the pages load into. The default is `mg_screen()`. */
@@ -347,7 +364,10 @@ mg_rt_doc_t *mg_rt_page(void);
 /* ----------------------------------------------------------------- documents */
 
 
-/* Loads a complete document from memory into a new container under `parent`.
+/* Call the loaders from the main loop, and not from an event handler of an
+ * element that the call unloads.
+ *
+ * Loads a complete document from memory into a new container under `parent`.
  * Returns NULL on failure, and fills `error` if it isn't NULL. */
 mg_rt_doc_t *mg_rt_load(mg_obj_t *parent, const char *xml, size_t len, mg_rt_error_t *error);
 
@@ -356,10 +376,17 @@ mg_rt_doc_t *mg_rt_load(mg_obj_t *parent, const char *xml, size_t len, mg_rt_err
  * appear in the tree as their elements arrive, so they draw while a long page
  * is still coming in. `mg_rt_abort()` throws a partial document away. */
 typedef struct mg_rt_load mg_rt_load_t;
+/* Starts a load under `parent`. Returns NULL if memory runs out. */
 mg_rt_load_t *mg_rt_begin(mg_obj_t *parent);
+/* Gives the parser the next chunk. Returns false if the document is wrong, and
+ * then you call `mg_rt_end()` to get the error. */
 bool mg_rt_feed(mg_rt_load_t *load, const char *data, size_t len);
+/* Finishes the load. Returns the document, or NULL on failure, with `error`
+ * filled in if it isn't NULL. It frees `load`. */
 mg_rt_doc_t *mg_rt_end(mg_rt_load_t *load, mg_rt_error_t *error);
+/* Stops a load and removes the widgets that it made. It frees `load`. */
 void mg_rt_abort(mg_rt_load_t *load);
+/* Call all four functions from the main loop. */
 
 /* Loads a document of `size` bytes from an asset, in memory or in external
  * storage, in pieces that fit in a small buffer. */

@@ -108,6 +108,8 @@ typedef struct {
     bool (*set)(const char *key, int32_t value);
 } mg_rt_ts_store_t;
 
+/* Sets the storage for `store`. Call it from the main loop, before you load a
+ * document. */
 void mg_rt_ts_set_store(const mg_rt_ts_store_t *store);
 
 /* Stops the engine. Unload the documents first. */

@@ -61,6 +61,9 @@ typedef struct {
     const char *doc;
 } mg_rt_lang_event_t;
 
+/* Each list has a `_count()` function and an accessor that takes an index below
+ * the count and returns NULL beyond it. The data is constant, and you can call
+ * these functions from any context. */
 size_t mg_rt_lang_keyword_count(void);
 const mg_rt_lang_keyword_t *mg_rt_lang_keyword(size_t index);     /* NULL if out of range */
 size_t mg_rt_lang_function_count(void);
