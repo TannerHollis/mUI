@@ -117,3 +117,18 @@ if(MGUI_RT_PYTHON)
     target_link_libraries(test_rt_py mgui_rt_py_rgb565)
     add_test(NAME rt_py COMMAND test_rt_py)
 endif()
+
+# The size of a Cortex-M0+ firmware with MicroPython, with arm-none-eabi-gcc.
+# Set MGUI_ARM_GCC if the compiler isn't on the PATH.
+if(MGUI_RT_PYTHON)
+    find_program(MGUI_ARM_GCC arm-none-eabi-gcc)
+    find_program(MGUI_ARM_SIZE arm-none-eabi-size HINTS ${MGUI_ARM_GCC}/..)
+    set(MGUI_PY_FLASH_BUDGET 200000 CACHE STRING "Largest allowed flash use, in bytes, for the MicroPython firmware")
+    set(MGUI_PY_RAM_BUDGET 32000 CACHE STRING "Largest allowed RAM use, in bytes, for the MicroPython firmware")
+    if(MGUI_ARM_GCC AND MGUI_ARM_SIZE)
+        add_test(NAME size_py_m0 COMMAND ${CMAKE_COMMAND}
+            -DGCC=${MGUI_ARM_GCC} -DSIZE_TOOL=${MGUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/py_m0 -DFLASH_BUDGET=${MGUI_PY_FLASH_BUDGET}
+            -DRAM_BUDGET=${MGUI_PY_RAM_BUDGET} -P ${CMAKE_CURRENT_SOURCE_DIR}/size_py_m0.cmake)
+    endif()
+endif()
