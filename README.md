@@ -187,13 +187,18 @@ and Ninja.
 builds the library, the runtime, `mg_bake`, the simulator, and the tests, and
 then runs `ctest`. It prints `BUILD_OK` when everything passes.
 
-With another toolchain, use CMake directly:
+To use CMake directly, open a Developer PowerShell for Visual Studio, so that
+`cmake` is on the path, and run:
 
 ```text
 cmake -S . -B out/build/default
 cmake --build out/build/default
-ctest --test-dir out/build/default
+ctest --test-dir out/build/default -C Debug
 ```
+
+The default generator on Windows is Visual Studio, which builds several
+configurations, so `ctest` needs `-C Debug`. With a single-configuration
+generator, such as `-G Ninja`, leave `-C Debug` out.
 
 The test suite includes these checks:
 
