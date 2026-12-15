@@ -905,6 +905,9 @@ ParsePrimary0(Val *vp)
       NextToken();
       return err;
     } else if (c == TOK_VAR) {
+#if TS_BIND
+        TinyScript_var_reads++;
+#endif
         *vp = tokenVal;
         NextToken();
         return TS_ERR_OK;
@@ -1292,6 +1295,9 @@ ParseArrayGet(Val *vp)
 {
     Val* ary = (Val*)tokenVal;
     int c = NextToken();
+#if TS_BIND
+    TinyScript_var_reads++;
+#endif
     if (c == '[') {
         Val ix;
         int err = ParseIndex(&ix);
@@ -1618,6 +1624,10 @@ ParseOn(int saveStrings)
         return TS_ERR_OK;
     }
 }
+#endif
+
+#if TS_BIND
+int TinyScript_var_reads;
 #endif
 
 // mgui: evaluates one expression, such as the text that a bind statement kept

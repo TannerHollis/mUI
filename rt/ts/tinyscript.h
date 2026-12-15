@@ -180,6 +180,12 @@ void TinyScript_SetHost(const TinyScript_Host *host);
 // sees the global variables and the host's names.
 int TinyScript_Eval(const char *text, Val *out);
 
+#if TS_BIND
+// Counts every read of a variable or an array. A host compares it before and
+// after TinyScript_Eval() to learn whether the expression reads variables.
+extern int TinyScript_var_reads;
+#endif
+
 // Returns the text of a string value, or NULL if the value isn't one. A
 // builtin must call this before it reads a value as a string.
 const char *TinyScript_String(Val v);

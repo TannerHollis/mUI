@@ -19,7 +19,7 @@ static const mg_rt_lang_keyword_t keywords[] = {
     { "else", "The block that runs when no condition held.", 1 },
     { "while", "Repeats a block while the condition is not 0. It stops after a fixed number of laps.", 1 },
     { "print", "Adds numbers and strings to the text that `text()` returns.", 1 },
-    { "bind", "Keeps a member equal to an expression: `bind bar.value = vol.value`.", 0 },
+    { "bind", "Keeps a member equal to an expression, and runs it again when something that it reads changes: `bind bar.value = vol.value`.", 0 },
     { "on", "Attaches a handler to an event: `on toggle.change { ... }`.", 0 },
 };
 

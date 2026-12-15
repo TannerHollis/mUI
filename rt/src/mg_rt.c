@@ -332,7 +332,7 @@ void mg_rt_set_handlers(const mg_rt_handler_entry_t *table, uint8_t count)
     mg_rt_set_dispatch(table_dispatch, NULL);
 }
 
-static void trampoline(mg_obj_t *obj, mg_event_t ev, void *user)
+static void run_handler(mg_obj_t *obj, mg_event_t ev, void *user)
 {
     const handler_blk_t *h = (const handler_blk_t *)user;
     if (ev >= 3 || !h->name[ev]) return;
@@ -346,6 +346,22 @@ static void trampoline(mg_obj_t *obj, mg_event_t ev, void *user)
 #endif
     if (g_dispatch) g_dispatch(obj, ev, h->name[ev], g_dispatch_user);
 }
+
+#if MG_RT_WATCH
+static mg_rt_watch_t g_watch;
+
+/* Runs the element's handler, and then tells the watcher about a change */
+static void trampoline(mg_obj_t *obj, mg_event_t ev, void *user)
+{
+    run_handler(obj, ev, user);
+    if (ev == MG_EV_CHANGED && g_watch) g_watch(obj);
+}
+
+void mg_rt_set_watch(mg_rt_watch_t fn) { g_watch = fn; }
+void mg_rt_changed(mg_obj_t *obj) { if (g_watch && obj) g_watch(obj); }
+#else
+#define trampoline run_handler
+#endif
 
 static bool attach_handlers(mg_rt_doc_t *doc, mg_obj_t *obj, const mg_rt_attrs_t *a)
 {
@@ -1029,6 +1045,22 @@ bool mg_rt_remove(const char *id)
 }
 
 #if MG_RT_HANDLERS
+#if MG_RT_WATCH
+bool mg_rt_watch(mg_obj_t *obj)
+{
+    mg_rt_doc_t *doc = owner_of(obj);
+    handler_blk_t *h;
+    if (!doc) return false;
+    if (obj->cb == trampoline) return true;                 /* it has handlers already */
+    if (obj->cb) return false;                              /* the firmware's own callback */
+    h = (handler_blk_t *)doc_alloc(doc, sizeof *h);
+    if (!h) return false;
+    h->name[0] = h->name[1] = h->name[2] = NULL;
+    mg_obj_set_callback(obj, trampoline, h);
+    return true;
+}
+#endif
+
 bool mg_rt_on(mg_obj_t *obj, mg_event_t ev, const char *function)
 {
     mg_rt_doc_t *doc = owner_of(obj);

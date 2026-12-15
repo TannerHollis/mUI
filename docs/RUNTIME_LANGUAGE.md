@@ -70,11 +70,48 @@ bind clock.text = label.text
 bind panel.w = slider.value * 2 + 20
 ```
 
-Every `MG_RT_TS_BIND_MS` (50 ms by default), the engine evaluates each
-expression and writes the result to the member if it changed. A binding sees the
-global variables and the elements, and not the locals of a function. A binding
-that fails, or whose element is gone, is dropped, and the log says so. Up to
-`MG_RT_TS_BINDS` (8) can be live. A page change drops them all.
+The engine evaluates an expression again when something that it reads has
+changed, and writes the result to the member if the result changed. Nothing runs
+while nothing changes, and there is no timer. A binding re-evaluates when:
+
+- **The user changes an element that it reads.** The element sends a change
+  event: a slider, toggle, checkbox, text field, text area, list box, roller,
+  radio button, combo box, arc, scroll bar, or tab view. The element's own
+  `onchange` handler runs first.
+- **A script writes a member of an element that it reads**, with `el.member = v`,
+  `set()`, `show()`, `hide()`, `enable()`, or `disable()`.
+- **A script runs, and the expression reads a variable.** Any variable counts as
+  changed after any script code runs, such as a handler or a timer function.
+- **C code calls `mg_rt_changed(obj)`.** The library's setters, such as
+  `mg_slider_set()`, are quiet, so call it after you set a value in C that a
+  binding reads.
+- **An animation that a script started on an element that it reads ends.** A
+  binding doesn't follow an animation frame by frame. To follow one, bind to the
+  target value, or call `mg_rt_changed()` from a native function.
+
+The engine does this work in `mg_rt_tick()`, in these steps:
+
+1. It runs the marked bindings in the order of their slots, which is the order of
+   the `bind` statements, and a slot that a dropped binding frees is used first.
+2. A binding that changes an element marks the bindings that read that element.
+   They run in the next round.
+3. It repeats until nothing is marked, up to `MG_RT_TS_BIND_PASSES` (8) rounds in
+   one tick. Then it drops the bindings that are still marked, and the log says
+   "bind: loop dropped". A cycle with one answer, such as `bind a.x = b.y` and
+   `bind b.y = a.x`, settles. A cycle without one, such as `a = b + 1` and
+   `b = a + 1`, is dropped.
+
+A binding sees the global variables and the elements, and not the locals of a
+function. It can read at most `MG_RT_TS_BIND_DEPS` (3) different elements, or
+`bind` fails and the log says "bind: too many sources". A binding that fails,
+or whose element is gone, is dropped, and the log says "bind: dropped". A script
+that removes an element makes every binding evaluate once more, so the drop
+happens in the next tick. If C code removes an element, call `mg_rt_changed()`
+for it first. Up to `MG_RT_TS_BINDS` (8) can be live. A page change drops them
+all. Binding the same member again replaces the old binding.
+
+Earlier versions evaluated every binding on a timer, `MG_RT_TS_BIND_MS`. That
+switch is gone. A firmware that defined it can delete the definition.
 
 An **`on` handler** attaches code to an element without an `onclick` attribute.
 The events are `click`, `change`, and `submit`. The body is a function with the
@@ -104,20 +141,20 @@ store, the name `store` doesn't exist.
 Each feature has a switch. A firmware that doesn't use a feature turns it off,
 and the code goes away. The sizes are for a Cortex-M0+ with GCC 13 and `-Os`,
 with the runtime, two tags, and the engine. They are exact figures that the
-`size_engine_m0.cmake` script measured at commit `e616ce8`, with one switch off
+`size_engine_m0.cmake` script measured on commit `c994564` with the event-driven bindings, with one switch off
 at a time:
 
 | Switch | Turns off | Flash it saves | RAM it saves |
 |---|---|---|---|
-| `TS_METHODS=0` | Methods and templates | 892 B | 0 B |
-| `TS_BIND=0` | `bind` | 732 B | 164 B |
-| `TS_ON=0` | `on` | 616 B | 4 B |
-| `MG_RT_TS_STORE=0` | `store` | 232 B | 8 B |
+| `TS_METHODS=0` | Methods and templates | 936 B | 0 B |
+| `TS_BIND=0` | `bind` | 1,528 B | 272 B |
+| `TS_ON=0` | `on` | 612 B | 4 B |
+| `MG_RT_TS_STORE=0` | `store` | 228 B | 8 B |
 
-With every feature on, the firmware is 44,050 B of flash and 4,960 B of RAM.
-With the four switches off, it is 41,638 B and 4,784 B. The size check
-`size_ts_lean_m0` also sets `MG_RT_PROPS_EXTRA=0`, which saves another 152 B, and
-it measures 41,486 B. The test `rt_ts` tests the features, and `size_ts_m0` and
+With every feature on, the firmware is 44,906 B of flash and 5,072 B of RAM.
+With the four switches off, it is 41,698 B and 4,788 B. The size check
+`size_ts_lean_m0` also sets `MG_RT_PROPS_EXTRA=0` and `MG_RT_WATCH=0`, which
+save another 176 B, and it measures 41,522 B. The test `rt_ts` tests the features, and `size_ts_m0` and
 `size_ts_lean_m0` check both sizes against a budget.
 
 ## The script functions

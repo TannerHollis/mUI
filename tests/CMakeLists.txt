@@ -190,9 +190,10 @@ if(MGUI_RT_TS)
             "-DENGINE_FILES=rt/ts/mg_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
-        # The same firmware, loading its page with mg_rt_load_packed(). The loader
+        # The same firmware, loading its page with mg_rt_load_packed(). It measured
+        # 45,922 B on c994564 with the event-driven bindings. The loader
         # is the difference from size_ts_m0, and docs/COMPRESSED_DOCUMENTS.md says how big it is.
-        set(MGUI_TS_PACKED_FLASH_BUDGET 45200 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware with the packed-document loader")
+        set(MGUI_TS_PACKED_FLASH_BUDGET 46200 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware with the packed-document loader")
         add_test(NAME size_ts_packed_m0 COMMAND ${CMAKE_COMMAND}
             -DGCC=${MGUI_ARM_GCC} -DSIZE_TOOL=${MGUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_packed_m0 -DFLASH_BUDGET=${MGUI_TS_PACKED_FLASH_BUDGET}
@@ -201,13 +202,15 @@ if(MGUI_RT_TS)
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main_packed.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
         # The same firmware with every optional language feature off.
-        set(MGUI_TS_LEAN_FLASH_BUDGET 41500 CACHE STRING "Largest allowed flash use, in bytes, for the lean TinyScript firmware")
+        # 41,600 B, because the allocation-failure fix in c994564 added 36 B to the core
+        # (button and label creation) and the lean firmware then measured 41,522 B.
+        set(MGUI_TS_LEAN_FLASH_BUDGET 41600 CACHE STRING "Largest allowed flash use, in bytes, for the lean TinyScript firmware")
         set(MGUI_TS_LEAN_RAM_BUDGET 4900 CACHE STRING "Largest allowed RAM use, in bytes, for the lean TinyScript firmware")
         add_test(NAME size_ts_lean_m0 COMMAND ${CMAKE_COMMAND}
             -DGCC=${MGUI_ARM_GCC} -DSIZE_TOOL=${MGUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_lean_m0 -DFLASH_BUDGET=${MGUI_TS_LEAN_FLASH_BUDGET}
             -DRAM_BUDGET=${MGUI_TS_LEAN_RAM_BUDGET} -DENGINE=TinyScript-lean
-            "-DENGINE_DEFS=-DTS_METHODS=0$<SEMICOLON>-DTS_BIND=0$<SEMICOLON>-DTS_ON=0$<SEMICOLON>-DMG_RT_TS_STORE=0$<SEMICOLON>-DMG_RT_PROPS_EXTRA=0$<SEMICOLON>-DMG_RT_PACKED=0"
+            "-DENGINE_DEFS=-DTS_METHODS=0$<SEMICOLON>-DTS_BIND=0$<SEMICOLON>-DTS_ON=0$<SEMICOLON>-DMG_RT_TS_STORE=0$<SEMICOLON>-DMG_RT_PROPS_EXTRA=0$<SEMICOLON>-DMG_RT_PACKED=0$<SEMICOLON>-DMG_RT_WATCH=0"
             "-DENGINE_FILES=rt/ts/mg_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)

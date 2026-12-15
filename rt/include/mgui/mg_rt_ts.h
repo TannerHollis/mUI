@@ -40,10 +40,13 @@
  *   animate("prop", to, ms, ease)  `ease` is optional.
  * A template is a string value: `var row = {<label id="r$1">Row $1</label>}`.
  *
- * `bind box.w = slider.value * 2` keeps the expression, and every
- * `MG_RT_TS_BIND_MS` the engine evaluates it again and writes a changed result to
- * the member. A binding sees the global variables and the elements, not the locals
- * of a function. One that fails, or whose element is gone, is dropped.
+ * `bind box.w = slider.value * 2` keeps the expression. The engine evaluates it
+ * again when an element that it reads changes (the user changed it, a script
+ * wrote one of its members, or your code called `mg_rt_changed()`), or after a
+ * script ran if it reads a variable, and it writes a changed result to the
+ * member. `mg_rt_tick()` does this work. A binding sees the global variables and
+ * the elements, not the locals of a function. One that fails, whose element is
+ * gone, or that never settles, is dropped, and the log says so.
  *
  * `on box.click { ... }` runs the body when the event happens. `click`, `change`,
  * and `submit` are the events. The body is a function with two parameters, named

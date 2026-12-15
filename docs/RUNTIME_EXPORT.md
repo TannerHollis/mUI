@@ -2,9 +2,8 @@
 
 A tool can turn a document and its script into C that runs without the runtime. For the language, see [Script language reference](RUNTIME_LANGUAGE.md). For tags and attributes, see [Tags and attributes reference](RUNTIME_TAGS.md).
 
-A tool can turn a document and its script into C that runs without the
-runtime. That export targets the subset in this section. The runtime keeps
-every item here stable, and changes it only with a note in this file.
+The export targets the subset in this page. The runtime keeps every item here
+stable, and changes it only with a note in this file.
 
 **Tags.** `mgui`, `panel`, `label`, `button`, `checkbox`, `toggle`, `slider`,
 `progress`, `separator`, `textfield`, `image`, `row`, `column`, `grid`,
@@ -33,6 +32,36 @@ runtime to build or watch elements while the program runs:
 - `store`.
 
 A script that uses one of these still runs on the runtime.
+
+**Bindings in an export.** A static export that supports `bind` must behave as the
+runtime does. These rules are what the two share, and the runtime's tests and
+the export's tests check the same text:
+
+- **Triggers.** A binding runs again when the user changes an element that it
+  reads (a change event), when a write to an element that it reads goes through
+  the export's script support (the same writes as `el.member = v`, `set()`,
+  `show()`, `hide()`, `enable()`, and `disable()`), when `mg_rt_changed(obj)`
+  is called for it, and, if it reads a variable, after any script function
+  ends. An animation that a script started ends the wait for the bindings that
+  read the element. A binding doesn't follow an animation frame by frame.
+- **Dependencies are elements.** A change to any member of an element marks every
+  binding that reads any member of it. The export may know the elements when it
+  builds, so it doesn't record them at run time. The marking is by element, not
+  by member, in both places.
+- **Evaluation.** The marked bindings run in slot order, which is the order of
+  the `bind` statements. A binding writes a number only if it changed since the
+  last write, and a string only if it differs from the member's text. A write
+  marks the bindings that read the written element, and they run in the next
+  round. Rounds repeat until nothing is marked, up to 8 (`MG_RT_TS_BIND_PASSES`)
+  per tick. Then the bindings that are still marked are dropped, and the log
+  says "bind: loop dropped".
+- **Limits.** At most 8 bindings (`MG_RT_TS_BINDS`) are live, and an expression
+  reads at most 3 different elements (`MG_RT_TS_BIND_DEPS`), or the export stops
+  with an error and the runtime logs "bind: too many sources". Binding the same
+  member again replaces the old binding. A binding whose element is gone is
+  dropped, and the log says "bind: dropped".
+- **When.** The work happens in `mg_rt_tick()` in the runtime, and in the export's
+  `ui_tick()`. Nothing runs between those calls.
 
 **Limits of the subset.** These are differences between the runtime and the
 export, and the export reports them:

@@ -39,6 +39,9 @@ typedef struct mg_rt_doc mg_rt_doc_t;
 #ifndef MG_RT_PACKED_MAX
 #define MG_RT_PACKED_MAX 262144u    /* The largest original document that it accepts, in bytes. */
 #endif
+#ifndef MG_RT_WATCH
+#define MG_RT_WATCH 1               /* `mg_rt_watch()` and `mg_rt_changed()`, which script bindings use. Needs `MG_RT_HANDLERS`. */
+#endif
 #ifndef MG_RT_HANDLERS
 #define MG_RT_HANDLERS 1            /* `onclick`, `onchange` and `onsubmit`. */
 #endif
@@ -206,6 +209,30 @@ typedef struct { const char *name; mg_event_cb_t cb; } mg_rt_handler_entry_t;
 /* Installs a simple dispatcher that looks the name up in a table, and calls the
  * matching callback with `obj`, the event, and a NULL `user`. */
 void mg_rt_set_handlers(const mg_rt_handler_entry_t *table, uint8_t count);
+#endif
+
+#if MG_RT_WATCH
+/* ------------------------------------------------------------------- watching */
+
+/* Called with an element that has changed. An engine installs a function here
+ * to learn what its bindings must recompute. */
+typedef void (*mg_rt_watch_t)(mg_obj_t *obj);
+
+/* Sets the function that `mg_rt_watch()` and `mg_rt_changed()` call. Call it
+ * from the main context. Pass NULL to remove it. */
+void mg_rt_set_watch(mg_rt_watch_t fn);
+
+/* Asks the runtime to call the watch function after `obj` sends
+ * `MG_EV_CHANGED`, which the user causes. The element's own `onchange` handler
+ * runs first. The runtime keeps a few bytes for the element until its document
+ * unloads. Returns false if the element isn't in a document, or if its callback
+ * isn't the runtime's. Call it from the main context. */
+bool mg_rt_watch(mg_obj_t *obj);
+
+/* Tells the watch function that `obj` has changed. The library's setters, such
+ * as `mg_slider_set()`, are quiet, so call this after your code sets a value
+ * that a script binding reads. Call it from the main context. */
+void mg_rt_changed(mg_obj_t *obj);
 #endif
 
 /* ------------------------------------------------------------------- scripts */

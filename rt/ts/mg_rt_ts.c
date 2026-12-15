@@ -11,6 +11,9 @@
 #if !MG_RT_HANDLERS
 #error "The TinyScript binding needs MG_RT_HANDLERS, because it runs the handlers."
 #endif
+#if TS_BIND && !MG_RT_WATCH
+#error "Script bindings need MG_RT_WATCH, because they follow the elements that they read."
+#endif
 
 #ifndef MG_RT_TS_STORE
 #define MG_RT_TS_STORE 1            /* The `store` object. */
@@ -18,8 +21,11 @@
 #ifndef MG_RT_TS_BINDS
 #define MG_RT_TS_BINDS 8            /* Bindings that can be live at one time. */
 #endif
-#ifndef MG_RT_TS_BIND_MS
-#define MG_RT_TS_BIND_MS 50         /* How often the bindings run, in milliseconds. */
+#ifndef MG_RT_TS_BIND_DEPS
+#define MG_RT_TS_BIND_DEPS 3        /* Elements that one binding's expression can read. */
+#endif
+#ifndef MG_RT_TS_BIND_PASSES
+#define MG_RT_TS_BIND_PASSES 8      /* Rounds of bindings that one `mg_rt_tick()` runs before it drops the rest. */
 #endif
 #ifndef MG_RT_TS_TEXT
 #define MG_RT_TS_TEXT 96            /* The longest text that `begin()` can collect. */
@@ -91,7 +97,30 @@ static const char *str_of(Val v)
 
 /* Writes a number or a string to a property. A number that goes to a text
  * property becomes its decimal text, so `count.text = n` works. */
-static bool set_prop(mg_obj_t *o, const char *name, Val v)
+#if TS_BIND
+static void note_read(mg_obj_t *o);
+static void touch(mg_obj_t *o);
+static void touch_variables(void);
+static void touch_all(void);
+#define NOTE_READ(o) note_read(o)
+#define TOUCH(o) touch(o)
+#define TOUCH_VARIABLES() touch_variables()
+#define TOUCH_ALL() touch_all()
+#if MG_CFG_ANIM
+static void touch_animation(mg_obj_t *o);
+#define TOUCH_ANIMATION(o) touch_animation(o)
+#endif
+#else
+#define NOTE_READ(o) ((void)0)
+#define TOUCH(o) ((void)0)
+#define TOUCH_VARIABLES() ((void)0)
+#define TOUCH_ALL() ((void)0)
+#endif
+#ifndef TOUCH_ANIMATION
+#define TOUCH_ANIMATION(o) ((void)0)
+#endif
+
+static bool set_prop_raw(mg_obj_t *o, const char *name, Val v)
 {
     char number[12];
     const char *text = str_of(v);
@@ -99,6 +128,14 @@ static bool set_prop(mg_obj_t *o, const char *name, Val v)
     if (mg_rt_prop_set_num(o, name, (int32_t)v)) return true;
     snprintf(number, sizeof number, "%d", (int)v);
     return mg_rt_prop_set_str(o, name, number);
+}
+
+/* Writes a member, and tells the bindings that read the element */
+static bool set_prop(mg_obj_t *o, const char *name, Val v)
+{
+    bool ok = set_prop_raw(o, name, v);
+    if (ok) TOUCH(o);
+    return ok;
 }
 
 /* ------------------------------------------------------------------ functions */
@@ -116,6 +153,7 @@ static Val fn_get(Val h, Val prop, Val u2, Val u3)
     mg_obj_t *o = object_for(h);
     (void)u2; (void)u3;
     if (!o || !name || mg_rt_prop_get(o, name, &num, &str) != MG_RT_PROP_NUM) return fail("get: no such element or property");
+    NOTE_READ(o);
     return num;
 }
 
@@ -166,6 +204,7 @@ static Val fn_remove(Val h, Val u1, Val u2, Val u3)
 {
     mg_obj_t *o = object_for(h);
     (void)u1; (void)u2; (void)u3;
+    TOUCH_ALL();
     return o ? mg_rt_remove_obj(o) : 0;
 }
 
@@ -190,6 +229,7 @@ static Val fn_animate(Val h, Val prop, Val to, Val ms)
     mg_obj_t *o = object_for(h);
     const char *name = str_of(prop);
     if (!o || !name || ms < 0 || ms > 65535) return fail("animate: no such element or property");
+    TOUCH_ANIMATION(o);
     return mg_rt_prop_animate(o, name, (int32_t)to, (uint16_t)ms, NULL);
 }
 #endif
@@ -311,32 +351,101 @@ static int store_call(const char *method, int n, const Val *a, Val *out)
 #endif
 
 /* ------------------------------------------------------------------------ bindings
- * `bind box.w = slider.value * 2` keeps the expression, and every
- * MG_RT_TS_BIND_MS the engine evaluates it again and writes a changed result to
- * the member. A number is written when it changes. A string is written when it
- * differs from the member's text. A binding whose expression fails, or whose
- * element is gone, is dropped. */
+ * `bind box.w = slider.value * 2` keeps the expression, and the engine
+ * evaluates it again when something that it reads changes. While it evaluates,
+ * the engine records the elements that the expression reads, and whether it
+ * reads a variable. An element counts as changed when the user changes it (the
+ * runtime calls `touch()` through `mg_rt_set_watch()`), when a script writes
+ * one of its members, and when C code calls `mg_rt_changed()`. Every variable
+ * counts as changed after a script runs. A changed element marks the bindings
+ * that read it, and `engine_tick()` evaluates the marked ones in slot order,
+ * again and again until nothing is marked, up to MG_RT_TS_BIND_PASSES times.
+ * Then it drops the bindings that are still marked. A number is written when it
+ * changes. A string is written when it differs from the member's text. A
+ * binding whose expression fails, or whose element is gone, is dropped. */
 
 #if TS_BIND
-typedef struct { mg_obj_t *dst; const char *member; const char *expr; Val last; bool primed; } bind_t;
+typedef struct {
+    mg_obj_t *dst;
+    const char *member, *expr;
+    Val last;
+    mg_obj_t *dep[MG_RT_TS_BIND_DEPS];     /* the elements that the expression reads */
+    uint8_t ndep;
+    bool primed, vars;                      /* vars: the expression reads a variable */
+} bind_t;
 static bind_t g_bind[MG_RT_TS_BINDS];
-static uint32_t g_bind_ms;
+static uint16_t g_pending;                  /* a bit for each binding that must run */
+static uint16_t g_animating;                /* a bit for each binding that waits for an animation */
+static bind_t *g_rec;                       /* the binding that is being evaluated */
+static bool g_rec_full;
+
+/* Remembers that the expression being evaluated reads an element */
+static void note_read(mg_obj_t *o)
+{
+    if (!g_rec) return;
+    for (uint8_t i = 0; i < g_rec->ndep; i++)
+        if (g_rec->dep[i] == o) return;
+    if (g_rec->ndep >= MG_RT_TS_BIND_DEPS) { g_rec_full = true; return; }
+    g_rec->dep[g_rec->ndep++] = o;
+    mg_rt_watch(o);
+}
+
+/* Sets the bit of each binding that reads `o` in `mask` */
+static void mark_readers(mg_obj_t *o, uint16_t *mask)
+{
+    for (int i = 0; i < MG_RT_TS_BINDS; i++)
+        for (uint8_t d = 0; g_bind[i].dst && d < g_bind[i].ndep; d++)
+            if (g_bind[i].dep[d] == o) *mask |= (uint16_t)(1u << i);
+}
+
+/* An element changed, so the bindings that read it must run */
+static void touch(mg_obj_t *o) { mark_readers(o, &g_pending); }
+
+/* Script code ran, so a variable may have changed */
+static void touch_variables(void)
+{
+    for (int i = 0; i < MG_RT_TS_BINDS; i++)
+        if (g_bind[i].dst && g_bind[i].vars) g_pending |= (uint16_t)(1u << i);
+}
+
+/* Script code removed an element, so every binding must find out */
+static void touch_all(void)
+{
+    for (int i = 0; i < MG_RT_TS_BINDS; i++)
+        if (g_bind[i].dst) g_pending |= (uint16_t)(1u << i);
+}
+
+#if MG_CFG_ANIM
+/* A script animated an element: the bindings that read it run when it stops */
+static void touch_animation(mg_obj_t *o) { mark_readers(o, &g_animating); }
+#endif
+
+static void bind_drop(bind_t *b, const char *why)
+{
+    b->dst = NULL;
+    mg_rt_log(why);
+}
 
 static void bind_update(bind_t *b)
 {
     Val v = 0;
     int32_t num;
+    int rc, reads = TinyScript_var_reads;
     const char *text, *cur = NULL;
     mg_obj_t *o = object_for((Val)b->dst);
-    if (!o || TinyScript_Eval(b->expr, &v) != TS_ERR_OK) {
-        b->dst = NULL;
-        mg_rt_log("bind: dropped");
-        return;
-    }
+    if (!o) { bind_drop(b, "bind: dropped"); return; }
+    b->ndep = 0;
+    g_rec = b;
+    g_rec_full = false;
+    rc = TinyScript_Eval(b->expr, &v);
+    g_rec = NULL;
+    b->vars = TinyScript_var_reads != reads;
+    if (rc != TS_ERR_OK) { bind_drop(b, "bind: dropped"); return; }
+    if (g_rec_full) { bind_drop(b, "bind: too many sources"); return; }
     text = str_of(v);
     if (text) {
         if (mg_rt_prop_get(o, b->member, &num, &cur) != MG_RT_PROP_STR || strcmp(cur, text))
-            mg_rt_prop_set_str(o, b->member, text);
+            set_prop(o, b->member, v);
     } else if (!b->primed || v != b->last) {
         set_prop(o, b->member, v);
         b->last = v;
@@ -354,22 +463,36 @@ static int host_bind(Val v, const char *member, const char *expr)
         if (!g_bind[i].dst && !slot) slot = &g_bind[i];
     }
     if (!slot) return TS_ERR_NOMEM;
+    memset(slot, 0, sizeof *slot);
     slot->dst = o;
     slot->member = member;
     slot->expr = expr;
-    slot->primed = false;
     bind_update(slot);
     return slot->dst ? TS_ERR_OK : TS_ERR_MEMBER;
 }
 
+/* Runs the marked bindings. Called from `mg_rt_tick()`. */
 static void engine_tick(void *user, uint32_t ms)
 {
-    (void)user;
-    g_bind_ms += ms;
-    if (g_bind_ms < MG_RT_TS_BIND_MS) return;
-    g_bind_ms = 0;
-    for (int i = 0; i < MG_RT_TS_BINDS; i++)
-        if (g_bind[i].dst) bind_update(&g_bind[i]);
+    (void)user; (void)ms;
+#if MG_CFG_ANIM
+    for (int i = 0; g_animating && i < MG_RT_TS_BINDS; i++) {
+        bool busy = false;
+        if (!(g_animating & (1u << i))) continue;
+        for (uint8_t d = 0; d < g_bind[i].ndep; d++)
+            if (mg_anim_running(g_bind[i].dep[d])) busy = true;
+        if (!busy) { g_animating &= (uint16_t)~(1u << i); g_pending |= (uint16_t)(1u << i); }
+    }
+#endif
+    for (int pass = 0; g_pending && pass < MG_RT_TS_BIND_PASSES; pass++) {
+        uint16_t run = g_pending;
+        g_pending = 0;
+        for (int i = 0; i < MG_RT_TS_BINDS; i++)
+            if ((run & (1u << i)) && g_bind[i].dst) bind_update(&g_bind[i]);
+    }
+    for (int i = 0; g_pending && i < MG_RT_TS_BINDS; i++)
+        if ((g_pending & (1u << i)) && g_bind[i].dst) bind_drop(&g_bind[i], "bind: loop dropped");
+    g_pending = 0;
 }
 #endif
 
@@ -400,6 +523,7 @@ static int host_get(Val v, const char *member, Val *out)
 #endif
     o = object_for(v);
     if (!o) return TS_ERR_MEMBER;
+    NOTE_READ(o);
     switch (mg_rt_prop_get(o, member, &num, &str)) {
     case MG_RT_PROP_NUM: *out = num; return TS_ERR_OK;
     case MG_RT_PROP_STR:
@@ -433,11 +557,15 @@ static int host_call(Val v, const char *m, int n, const Val *a, Val *out)
     if (!o) return TS_ERR_MEMBER;
     if (!strcmp(m, "show") || !strcmp(m, "hide")) {
         *out = mg_rt_prop_set_num(o, "hidden", m[0] == 'h');
+        TOUCH(o);
     } else if (!strcmp(m, "enable") || !strcmp(m, "disable")) {
         *out = mg_rt_prop_set_num(o, "enabled", m[0] == 'e');
+        TOUCH(o);
     } else if (!strcmp(m, "remove")) {
+        TOUCH_ALL();
         *out = mg_rt_remove_obj(o);
     } else if (!strcmp(m, "clear")) {
+        TOUCH_ALL();
         for (mg_obj_t *c = o->child, *next; c; c = next) {
             next = c->next;
             mg_rt_remove_obj(c);
@@ -448,6 +576,7 @@ static int host_call(Val v, const char *m, int n, const Val *a, Val *out)
 #if MG_CFG_ANIM
         const char *prop = n >= 3 ? str_of(a[0]) : NULL;
         if (!prop || a[2] < 0 || a[2] > 65535) return TS_ERR_MEMBER;
+        TOUCH_ANIMATION(o);
         *out = mg_rt_prop_animate(o, prop, (int32_t)a[1], (uint16_t)a[2], n > 3 ? str_of(a[3]) : NULL);
 #else
         return TS_ERR_MEMBER;
@@ -476,6 +605,7 @@ static void free_sources(void)
 static bool run_text(const char *text, int save_strings, int top_level)
 {
     int rc = TinyScript_Run(text, save_strings, top_level);
+    TOUCH_VARIABLES();
     if (rc == TS_ERR_OK) return true;
     snprintf(g_error, sizeof g_error, "%s", error_text(rc));
     mg_rt_log(g_error);
@@ -556,7 +686,7 @@ static bool setup(void)
     g_ready = TinyScript_Init(g_memory, (int)g_memory_size) == TS_ERR_OK;
 #if TS_BIND
     memset(g_bind, 0, sizeof g_bind);
-    g_bind_ms = 0;
+    g_pending = g_animating = 0;
 #endif
 #if TS_ON
     g_on_count = 0;
@@ -638,6 +768,9 @@ bool mg_rt_ts_init(void *memory, size_t size)
     if (!setup()) return false;
     mg_rt_set_script_engine(&k_engine, NULL);
     mg_rt_set_dispatch(dispatch, NULL);
+#if TS_BIND
+    mg_rt_set_watch(touch);
+#endif
     return true;
 }
 

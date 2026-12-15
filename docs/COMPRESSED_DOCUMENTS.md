@@ -49,9 +49,9 @@ Use **LZSS with a window of up to 1 KB**.
 
 The loader, with its decoder, checksum, header checks, and the glue that feeds
 the parser, is **1,016 B of flash** on Cortex-M0+ (`arm-none-eabi-gcc` 13.3,
-`-Os`, measured at commit `7aaaa07`). The size check `size_ts_packed_m0` links
+`-Os`, measured on commit `c994564` with the event-driven bindings). The size check `size_ts_packed_m0` links
 `mg_rt_load_packed()` into the test firmware and measures it again on every
-run. The figure is the difference from `size_ts_m0`: 45,066 B against 44,050 B.
+run. The figure is the difference from `size_ts_m0`: 45,922 B against 44,906 B.
 A firmware that never calls `mg_rt_load_packed()` doesn't link it. The
 saving is 35% of the documents at the size of the examples, and up to 52% for a
 large document.

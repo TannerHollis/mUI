@@ -391,16 +391,15 @@ int main(void)
     CHECK(!mg_rt_ts_exec("var four = 4\nfour.hide()"));                   /* not an element */
     CHECK(mg_rt_ts_exec("vol.x = 12"));
 
-    /* bind: a member follows an expression, checked every MG_RT_TS_BIND_MS */
+    /* bind: a member follows an expression, and the engine runs it when something that it reads changes */
     CHECK(mg_rt_ts_exec("vol.value = 4\nbind box.w = vol.value * 10"));
     CHECK(box->rect.w == 40);                                             /* it runs at once */
     CHECK(mg_rt_ts_exec("vol.value = 6"));
-    mg_rt_tick(10);
-    CHECK(box->rect.w == 40);                                             /* not yet */
-    mg_rt_tick(50);
-    CHECK(box->rect.w == 60);
+    CHECK(box->rect.w == 40);                                             /* not before the tick */
+    mg_rt_tick(0);
+    CHECK(box->rect.w == 60);                                             /* no time needs to pass */
     CHECK(mg_rt_ts_exec("bind echo.text = title.text\ntitle.text = \"Bound\""));
-    mg_rt_tick(60);
+    mg_rt_tick(0);
     CHECK(!strcmp(mg_label_text(mg_rt_find(doc, "echo")), "Bound"));      /* text follows too */
     CHECK(mg_rt_ts_exec("bind box.w = 99"));                              /* bind again: the new rule wins */
     CHECK(box->rect.w == 99);
@@ -415,6 +414,58 @@ int main(void)
     log_text[0] = 0;
     CHECK(mg_rt_ts_exec("bind box.w = 60"));
     mg_rt_find(doc, "b2");
+
+    /* the triggers: a user change, a variable, and C code that changes a value quietly */
+    CHECK(mg_rt_ts_exec("bind box.h = cb2.checked * 5 + 20"));
+    CHECK(box->rect.h == 20);
+    tap(mg_rt_find(doc, "cb2"));                                          /* the user checks the box: a change event */
+    mg_rt_tick(0);
+    CHECK(box->rect.h == 25);
+    CHECK(mg_rt_ts_exec("var n = 3\nbind box.y = n * 2"));
+    CHECK(box->rect.y == 6);
+    CHECK(mg_rt_ts_exec("n = 5"));                                        /* a variable counts as changed after a script runs */
+    mg_rt_tick(0);
+    CHECK(box->rect.y == 10);
+    CHECK(mg_rt_ts_exec("bind box.x = vol.value * 3"));
+    mg_slider_set(vol, 4);                                                /* quiet: the core sends no event */
+    mg_rt_tick(0);
+    CHECK(box->rect.x == 18);                                             /* 6 * 3: the binding has not seen the change */
+    mg_rt_changed(vol);
+    mg_rt_tick(0);
+    CHECK(box->rect.x == 12);                                             /* 4 * 3 */
+
+    /* a chain runs in one tick, and a cycle that settles stops */
+    CHECK(mg_rt_ts_exec("bind box.w = vol.value * 2\nbind box.h = box.w + 1"));
+    CHECK(mg_rt_ts_exec("vol.value = 5"));
+    mg_rt_tick(0);
+    CHECK(box->rect.w == 10 && box->rect.h == 11);
+    CHECK(mg_rt_ts_exec("bind box.x = box.y\nbind box.y = box.x"));       /* a cycle with one answer */
+    log_text[0] = 0;
+    mg_rt_tick(0);
+    CHECK(box->rect.x == box->rect.y && !strstr(log_text, "bind: loop"));
+
+    /* a cycle that never settles is cut at the pass limit, and its bindings are dropped */
+    CHECK(mg_rt_ts_exec("bind box.x = box.y + 1\nbind box.y = box.x + 1"));
+    log_text[0] = 0;
+    mg_rt_tick(0);
+    CHECK(strstr(log_text, "bind: loop dropped"));
+    {
+        int16_t x = box->rect.x;
+        mg_rt_tick(0);
+        CHECK(box->rect.x == x);                                          /* nothing runs any more */
+    }
+
+    /* an expression that reads more elements than MG_RT_TS_BIND_DEPS is refused */
+    log_text[0] = 0;
+    CHECK(!mg_rt_ts_exec("bind box.w = title.x + vol.x + cb2.x + echo.x"));
+    CHECK(strstr(log_text, "bind: too many sources"));
+
+    /* an element that a script removes ends the bindings that read it */
+    CHECK(mg_rt_ts_exec("bind box.h = echo.x + 30"));
+    log_text[0] = 0;
+    CHECK(mg_rt_ts_exec("echo.remove()"));
+    mg_rt_tick(0);
+    CHECK(strstr(log_text, "bind: dropped"));
 
     /* on: a handler written next to the code, and the store */
     CHECK(mg_rt_ts_exec("var hits = 0\non cb2.change { hits = hits + 10 * event }"));
