@@ -9,37 +9,30 @@
 #error "The TinyScript binding needs MG_RT_SCRIPTS."
 #endif
 
-#ifndef MG_RT_TS_HANDLES
-#define MG_RT_TS_HANDLES 32         /* Elements that scripts can name at one time. */
-#endif
 #ifndef MG_RT_TS_TEXT
 #define MG_RT_TS_TEXT 96            /* The longest text that `begin()` can collect. */
 #endif
 
-/* ------------------------------------------------------------------ handles
- * A script holds an integer: a slot in this table, and a count that changes when
- * the slot is reused, so an old handle can't reach a new element. */
+/* ------------------------------------------------------------------ elements
+ * A script holds an element as its pointer. A script can change a number, so
+ * every use first checks that the pointer is an element of the live tree. A
+ * stale handle to a deleted element is refused, unless a new element has
+ * reused its memory. */
 
-static struct { mg_obj_t *obj; uint8_t gen; } g_handle[MG_RT_TS_HANDLES];
-static uint8_t g_next;
-
-static Val handle_for(mg_obj_t *obj)
-{
-    for (int i = 0; i < MG_RT_TS_HANDLES; i++)
-        if (g_handle[i].obj == obj) return (Val)(i | (g_handle[i].gen << 8)) + 1;
-    int slot = g_next;
-    g_next = (uint8_t)((g_next + 1) % MG_RT_TS_HANDLES);
-    g_handle[slot].obj = obj;
-    g_handle[slot].gen++;
-    return (Val)(slot | (g_handle[slot].gen << 8)) + 1;      /* 0 is never a handle */
-}
+static Val handle_for(mg_obj_t *obj) { return (Val)obj; }
 
 static mg_obj_t *object_for(Val h)
 {
-    h -= 1;
-    unsigned slot = (unsigned)h & 0xFF;
-    if (h < 0 || slot >= MG_RT_TS_HANDLES || g_handle[slot].gen != (uint8_t)(h >> 8)) return NULL;
-    return g_handle[slot].obj;
+    const mg_obj_t *want = (const mg_obj_t *)h;
+    mg_obj_t *o = mg_screen();
+    if (!want) return NULL;
+    while (o) {                                 /* a walk of the tree, with no recursion */
+        if (o == want) return o;
+        if (o->child) { o = o->child; continue; }
+        while (o && !o->next) o = o->parent;
+        if (o) o = o->next;
+    }
+    return NULL;
 }
 
 /* ------------------------------------------------------------- output and errors */
@@ -48,6 +41,7 @@ static char g_error[96];
 static char g_line[96];                 /* what `print` wrote outside begin() */
 static size_t g_line_len;
 static char g_text[MG_RT_TS_TEXT];      /* what `print` wrote after begin() */
+static char g_read[MG_RT_TS_TEXT];      /* the text that the last `element.text` read */
 static size_t g_text_len;
 static bool g_collect;                  /* is begin() active? */
 
@@ -77,6 +71,7 @@ static const char *error_text(int code)
     case TS_ERR_TOOMANYARGS: return "too many arguments";
     case TS_ERR_OUTOFBOUNDS: return "index out of bounds";
     case TS_ERR_STOPPED: return "stopped";
+    case TS_ERR_MEMBER: return "no such element or member";
     default: return "error";
     }
 }
@@ -87,6 +82,7 @@ static const char *str_of(Val v)
 {
     const char *s = TinyScript_String(v);
     if (!s && (const char *)v == g_text) s = g_text;
+    if (!s && (const char *)v == g_read) s = g_read;
     return s;
 }
 
@@ -232,6 +228,43 @@ static Val fn_log(Val v, Val u1, Val u2, Val u3)
     return 0;
 }
 
+/* ------------------------------------------------------------------------ members
+ * `title.text`, `box.w = 20`, and a bare id such as `title` come from here. */
+
+static int host_resolve(const char *name, Val *out)
+{
+    mg_obj_t *o = mg_rt_find_any(name);
+    if (o) *out = handle_for(o);
+    return o != NULL;
+}
+
+static int host_get(Val v, const char *member, Val *out)
+{
+    int32_t num = 0;
+    const char *str = NULL;
+    mg_obj_t *o = object_for(v);
+    if (!o) return TS_ERR_MEMBER;
+    switch (mg_rt_prop_get(o, member, &num, &str)) {
+    case MG_RT_PROP_NUM: *out = num; return TS_ERR_OK;
+    case MG_RT_PROP_STR:
+        snprintf(g_read, sizeof g_read, "%s", str);
+        *out = (Val)g_read;
+        return TS_ERR_OK;
+    default: return TS_ERR_MEMBER;
+    }
+}
+
+static int host_set(Val v, const char *member, Val value)
+{
+    mg_obj_t *o = object_for(v);
+    const char *text = str_of(value);
+    if (!o) return TS_ERR_MEMBER;
+    return (text ? mg_rt_prop_set_str(o, member, text) : mg_rt_prop_set_num(o, member, (int32_t)value))
+        ? TS_ERR_OK : TS_ERR_MEMBER;
+}
+
+static const TinyScript_Host k_host = { host_resolve, host_get, host_set };
+
 /* --------------------------------------------------------------- the interpreter */
 
 typedef struct src_blk { struct src_blk *next; char text[1]; } src_blk_t;
@@ -279,16 +312,10 @@ static bool setup(void)
     free_sources();
     g_collect = false;
     g_ready = TinyScript_Init(g_memory, (int)g_memory_size) == TS_ERR_OK;
+    TinyScript_SetHost(&k_host);
     for (size_t i = 0; g_ready && i < sizeof defs / sizeof defs[0]; i++)
         g_ready = TinyScript_Define(defs[i].name, defs[i].type, defs[i].value) == TS_ERR_OK;
     return g_ready;
-}
-
-/* An id becomes a variable that holds the element's handle */
-static void define_id(const char *id, mg_obj_t *obj, void *user)
-{
-    (void)user;
-    if (TinyScript_Define(id, INT, handle_for(obj)) != TS_ERR_OK) mg_rt_log("too many elements for TinyScript");
 }
 
 bool mg_rt_ts_exec(const char *source)
@@ -311,7 +338,6 @@ static bool engine_run(void *user, const char *type, const char *source, mg_rt_d
     memcpy(blk->text, source, n + 1);
     blk->next = g_sources;
     g_sources = blk;
-    mg_rt_each_id(doc, define_id, NULL);
     g_error[0] = 0;
     return run_text(blk->text, 1, 1);
 }
@@ -319,7 +345,6 @@ static bool engine_run(void *user, const char *type, const char *source, mg_rt_d
 static void engine_unload(void *user, mg_rt_doc_t *doc)
 {
     (void)user; (void)doc;
-    memset(g_handle, 0, sizeof g_handle);       /* the elements are gone */
 }
 
 static bool engine_call(void *user, const char *function)
@@ -334,7 +359,6 @@ static bool engine_call(void *user, const char *function)
 static void engine_reset(void *user)
 {
     (void)user;
-    memset(g_handle, 0, sizeof g_handle);
     if (g_ready) setup();
 }
 
@@ -342,10 +366,10 @@ static const mg_rt_script_engine_t k_engine = { engine_run, engine_unload, engin
 
 static void dispatch(mg_obj_t *obj, mg_event_t ev, const char *name, void *user)
 {
-    char call[64];
+    char call[96];
     (void)user;
     if (!g_ready) return;
-    if (snprintf(call, sizeof call, "%s(%d,%d)", name, (int)handle_for(obj), (int)ev) >= (int)sizeof call) return;
+    if (snprintf(call, sizeof call, "%s(%lld,%d)", name, (long long)handle_for(obj), (int)ev) >= (int)sizeof call) return;
     g_error[0] = 0;
     run_text(call, 0, 0);
 }
@@ -355,7 +379,6 @@ bool mg_rt_ts_init(void *memory, size_t size)
     g_error[0] = 0;
     g_memory = memory;
     g_memory_size = size;
-    memset(g_handle, 0, sizeof g_handle);
     if (!setup()) return false;
     mg_rt_set_script_engine(&k_engine, NULL);
     mg_rt_set_dispatch(dispatch, NULL);

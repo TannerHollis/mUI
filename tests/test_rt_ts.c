@@ -74,6 +74,7 @@ static const char app[] =
     "  begin()\n"
     "  print \"Clicked \", count\n"
     "  set(title, \"text\", text())\n"
+    "  w.y = w.y + 1\n"
     "}\n"
     "func on_change(w, e) {\n"
     "  if e = CHANGE { changes = changes + 1 } else { changes = changes + 100 }\n"
@@ -137,6 +138,7 @@ int main(void)
     CHECK(!strcmp(mg_label_text(title), "Clicked 1"));
     tap(mg_rt_find(doc, "ok"));
     CHECK(!strcmp(mg_label_text(title), "Clicked 2"));
+    CHECK(mg_rt_find(doc, "ok")->rect.y == 27);                           /* the handler's w.y = w.y + 1 */
     tap(mg_rt_find(doc, "cb"));
     CHECK(!mg_checkbox_checked(mg_rt_find(doc, "cb")));
     CHECK(value_of("changes") == 1);
@@ -169,6 +171,28 @@ int main(void)
     CHECK(!mg_rt_ts_exec("array b[2]\nb(1) = 3"));                       /* the old form is gone */
     CHECK(mg_rt_ts_exec("func sum(v) { array v\nreturn v[0] + v[1] }"));
     CHECK(value_of("sum(a)") == 31);
+
+    /* members: an element has properties, and a bare id names the element */
+    mg_obj_t *vol = mg_rt_find(doc, "vol");
+    CHECK(mg_rt_ts_exec("title.text = \"Member\""));
+    CHECK(!strcmp(mg_label_text(title), "Member"));
+    CHECK(value_of("title.x") == 5);
+    CHECK(mg_rt_ts_exec("vol.value = 4\nvol.x = vol.x + 8"));
+    CHECK(mg_slider_value(vol) == 4 && vol->rect.x == 20);
+    CHECK(value_of("vol.value * 10 + vol.x") == 60);
+    CHECK(mg_rt_ts_exec("var p = find(\"title\")\np.y = 33"));
+    CHECK(title->rect.y == 33);
+    CHECK(value_of("call(\"shout\", title.text)") == 6 && !strcmp(seen, "Member"));
+    CHECK(value_of("title.w > 0") == 1);
+    CHECK(!mg_rt_ts_exec("title.bogus = 1"));
+    CHECK(strstr(mg_rt_ts_last_error(), "member"));
+    CHECK(!mg_rt_ts_exec("var q = title.bogus"));
+    CHECK(!mg_rt_ts_exec("var r = nothing.x"));                           /* no such name */
+    CHECK(strstr(mg_rt_ts_last_error(), "unknown"));
+    CHECK(!mg_rt_ts_exec("var k = 5\nk.x = 1"));                          /* a number is not an element */
+    CHECK(!mg_rt_ts_exec("var f = title + 4\nf.x = 1"));                  /* a made-up pointer is refused */
+    CHECK(title->rect.x == 5);
+    CHECK(mg_rt_ts_exec("title.y = 5"));
 
     /* timers call a function by name */
     CHECK(mg_rt_ts_exec("var t1 = every(100, \"tick\")\nvar u = after(250, \"later\")"));
@@ -203,7 +227,7 @@ int main(void)
 
     /* errors are reported, not fatal */
     CHECK(!mg_rt_ts_exec("nope()"));
-    CHECK(strstr(mg_rt_ts_last_error(), "syntax"));
+    CHECK(strstr(mg_rt_ts_last_error(), "unknown"));
     CHECK(!mg_rt_ts_exec("var = ="));
     const char *bad = "<mgui><label id=\"l\">x</label><script type=\"tinyscript\">this is not valid</script></mgui>";
     mg_rt_doc_t *doc2 = mg_rt_load(mg_screen(), bad, strlen(bad), &err);
@@ -214,9 +238,12 @@ int main(void)
     CHECK(doc3 && err.status == MG_RT_OK);                                /* left for another engine */
     mg_rt_unload(doc3);
 
-    /* a handle that outlives its document is refused */
+    /* a handle that outlives its element is refused */
+    CHECK(mg_rt_ts_exec("var keep = find(\"title\")"));
     mg_rt_unload(doc);
-    CHECK(value_of("set(title, \"x\", 1)") == 0);
+    CHECK(value_of("set(keep, \"x\", 1)") == 0);
+    CHECK(!mg_rt_ts_exec("keep.x = 1"));
+    CHECK(value_of("find(\"title\")") == 0);
 
     /* pages: goto and back are attributes, and each page starts clean */
     mg_rt_set_pages(page_source, NULL);

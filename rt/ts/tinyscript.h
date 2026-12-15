@@ -8,6 +8,9 @@
 //     a pointer to a NUL-terminated copy in a pool, so a builtin can take it
 //     as a `const char *`. Use TinyScript_String() to check a value.
 //   - Equal string literals are the same value, so `if a = b` compares strings.
+//   - A value can have members, as in `title.text = "Hi"` and `if box.w > 10`.
+//     The host reads and writes them through TinyScript_Host, and it can give
+//     a meaning to a name that no variable has, such as an element's id.
 //   - Arrays use brackets, as in C: `array a[3] = 1, 2, 3`, `a[i]`, and
 //     `a[i] = 5`. The length is `a[-1]`. The parenthesis form is gone.
 
@@ -50,6 +53,7 @@ enum {
     TS_ERR_TOOMANYARGS = -5,
     TS_ERR_OUTOFBOUNDS = -6,
 	TS_ERR_STOPPED = -7,
+	TS_ERR_MEMBER = -8,     // a host function says: no such member
     TS_ERR_OK_ELSE = 1, // special internal condition
 };
 
@@ -127,6 +131,20 @@ typedef struct ufunc {
 int TinyScript_Init(void *mem, int mem_size);
 int TinyScript_Define(const char *name, int toktype, Val value);
 int TinyScript_Run(const char *s, int saveStrings, int topLevel);
+
+// The functions that the host provides. Any of them may be NULL.
+typedef struct {
+    // Gives a value to a name that no variable or function has. Returns 0 if
+    // the host doesn't know the name.
+    int (*resolve)(const char *name, Val *out);
+    // Reads `value.member`. Returns TS_ERR_OK, or TS_ERR_MEMBER.
+    int (*get)(Val value, const char *member, Val *out);
+    // Runs `value.member = new_value`. Returns TS_ERR_OK, or TS_ERR_MEMBER.
+    int (*set)(Val value, const char *member, Val new_value);
+} TinyScript_Host;
+
+// Tells the interpreter about the host. Call it after TinyScript_Init().
+void TinyScript_SetHost(const TinyScript_Host *host);
 
 // Returns the text of a string value, or NULL if the value isn't one. A
 // builtin must call this before it reads a value as a string.

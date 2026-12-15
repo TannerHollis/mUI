@@ -360,7 +360,7 @@ static int isalpha(int c)
 }
 static int isidpunct(int c)
 {
-    return charin(c, ".:_");
+    return charin(c, ":_");
 }
 static int isidentifier(int c)
 {
@@ -703,6 +703,68 @@ TinyScript_String(Val v)
     return 0;
 }
 
+// mgui: the host. It gives names and members to values that the language
+// can't make, such as a widget. See tinyscript.h.
+static const TinyScript_Host *host;
+
+void
+TinyScript_SetHost(const TinyScript_Host *h)
+{
+    host = h;
+}
+
+#define NAME_MAX_LEN 24
+
+// copy the current token into buf as a C string; fails if it is too long
+static int
+TokenToName(char *buf)
+{
+    unsigned len = StringGetLen(token);
+    if (len >= NAME_MAX_LEN) return SyntaxError();
+    memcpy(buf, StringGetPtr(token), len);
+    buf[len] = 0;
+    return TS_ERR_OK;
+}
+
+// the current token is a name that no variable or function has: ask the host
+static int
+ResolveToken(Val *vp)
+{
+    char name[NAME_MAX_LEN];
+    if (!host || !host->resolve || TokenToName(name) != TS_ERR_OK) return UnknownSymbol();
+    if (!host->resolve(name, vp)) return UnknownSymbol();
+    return TS_ERR_OK;
+}
+
+// read ".name" with the current token on the ".", and leave the token after
+// the name as the current token
+static int
+ParseMemberName(char *buf)
+{
+    int err;
+    if (NextRawToken() != TOK_SYMBOL) return SyntaxError();
+    err = TokenToName(buf);
+    if (err != TS_ERR_OK) return err;
+    NextToken();
+    return TS_ERR_OK;
+}
+
+// "value.name = expr" as a statement, with the current token on the "."
+static int
+ParseMemberStmt(Val base)
+{
+    char name[NAME_MAX_LEN];
+    Val val;
+    int err = ParseMemberName(name);
+    if (err != TS_ERR_OK) return err;
+    if (StringGetPtr(token)[0] != '=' || StringGetLen(token) != 1) return SyntaxError();
+    NextToken();
+    err = ParseExpr(&val);
+    if (err != TS_ERR_OK) return err;
+    if (!host || !host->set) return SyntaxError();
+    return host->set(base, name, val);
+}
+
 static int ParseString(String str, int saveStrings, int topLevel);
 
 // parse a function call
@@ -769,7 +831,7 @@ ParseFuncCall(Cfunc op, Val *vp, UserFunc *uf)
 // returns 0 if valid, non-zero if syntax error
 // puts result into *vp
 static int
-ParsePrimary(Val *vp)
+ParsePrimary0(Val *vp)
 {
     int c;
     int err;
@@ -820,6 +882,11 @@ ParsePrimary(Val *vp)
         err = ParseFuncCall(NULL, vp, (UserFunc *)sym->value);
         NextToken();
         return err;
+    } else if (c == TOK_SYMBOL) {
+        // mgui: a name that nothing defines may be the host's, such as an element
+        err = ResolveToken(vp);
+        if (err == TS_ERR_OK) NextToken();
+        return err;
     } else if ( (c & 0xff) == TOK_BINOP ) {
         // unary operator
         Opfunc op = (Opfunc)tokenVal;
@@ -833,6 +900,21 @@ ParsePrimary(Val *vp)
     } else {
         return SyntaxError();
     }
+}
+
+// mgui: a primary value, and then any ".member" reads after it
+static int
+ParsePrimary(Val *vp)
+{
+    int err = ParsePrimary0(vp);
+    while (err == TS_ERR_OK && curToken == '.' && host && host->get) {
+        char name[NAME_MAX_LEN];
+        Val base = *vp;
+        err = ParseMemberName(name);
+        if (err != TS_ERR_OK) return err;
+        err = host->get(base, name, vp);
+    }
+    return err;
 }
 
 // parse a level n expression
@@ -1285,6 +1367,7 @@ ParseStmt(int saveStrings)
         name = token;
         s = tokenSym;
         c = NextToken();
+        if (c == '.' && s) return ParseMemberStmt(s->value);     // mgui: var.member = expr
         // we expect the "=" operator
         // verify that it is "="
         if (StringGetPtr(token)[0] != '=' || StringGetLen(token) != 1) {
@@ -1309,6 +1392,12 @@ ParseStmt(int saveStrings)
     } else if (c == TOK_BUILTIN || c == USRFUNC) {
         err = ParsePrimary(&val);
         return err;
+    } else if (c == TOK_SYMBOL) {
+        // mgui: name.member = expr, where the host defines the name
+        err = ResolveToken(&val);
+        if (err != TS_ERR_OK) return err;
+        if (NextToken() != '.') return SyntaxError();
+        return ParseMemberStmt(val);
     } else if (tokenSym && tokenVal) {
         int (*func)(int) = (void *)tokenVal;
         err = (*func)(saveStrings);

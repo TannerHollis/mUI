@@ -17,18 +17,22 @@
  *       hits[count % 3] = hits[count % 3] + 1
  *       begin()
  *       print "Clicked ", count, " times"
- *       set(title, "text", text())
+ *       title.text = text()
  *     }
  *   ]]></script>
  *
- * A script names an element in two ways. Every element with an `id` is a
- * variable that holds the element's handle when the script runs, so `title`
- * above is `<label id="title">`. For an element that the script creates later,
- * `find("id")` returns its handle, or 0.
+ * An element is a value with members. A name that no variable has is looked up
+ * as an element `id`, so `title` above is `<label id="title">`, and
+ * `title.text = "Hi"` and `if box.w > 10 {...}` read and write its properties.
+ * The properties are `text`, `x`, `y`, `w`, `h`, `hidden`, `enabled`, `opacity`,
+ * `checked`, and `value`. A handler's first parameter is the element that sent
+ * the event, so `who.hidden = 1` works. `find("id")` returns an element for a
+ * variable, and 0 if there is none. A member of something that isn't a live
+ * element, or a property that the element lacks, is an error.
  *
  * The functions that a script can call:
- *   get(h, "prop")            Returns a number property, such as "x", "w",
- *                             "value", or "checked".
+ *   get(h, "prop")            Returns a number property. `h.prop` does the same, and
+ *                             `get` takes a name that your script computes.
  *   set(h, "prop", value)     Sets a property. The value is a number or a string.
  *                             Returns 1, or 0 if the element lacks the property.
  *   find("id")                Returns the handle of an element, or 0.

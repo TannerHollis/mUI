@@ -156,7 +156,7 @@ code need no escapes:
       count = count + 1
       begin()
       print "Clicked ", count
-      set(title, "text", text())
+      title.text = text()
     }
   ]]></script>
 </mgui>
@@ -208,14 +208,27 @@ func bump(by) {
 
 ### The script functions
 
-Every element with an `id` is a variable that holds the element. `title` in the
-script above is `<label id="title">`. For an element that the script creates
-later, call `find("id")`.
+An element is a value with members. A name that no variable has is looked up as
+an element `id`, so `title` in the script above is `<label id="title">`. Read and
+write the properties with a dot:
+
+```
+title.text = "Hello"
+if slider.value > 50 { warning.hidden = 0 }
+box.x = box.x + 8
+```
+
+A handler's first parameter is the element that sent the event, so
+`func on_tap(who, event) { who.hidden = 1 }` hides the button that you tapped.
+For an element that the script creates later, call `find("id")`. The element is a
+pointer, and every use checks that it is still in the tree, so a deleted element
+is an error, not a crash. A deleted element's memory can belong to a new element
+later, so don't keep an element in a variable across a `remove()`.
 
 | Function | Does |
 |---|---|
-| `get(element, "property")` | Returns a number property. |
-| `set(element, "property", value)` | Sets a property. The value is a number or a string. |
+| `get(element, "property")` | Returns a number property, like `element.property`. Use it when the property name is a variable. |
+| `set(element, "property", value)` | Sets a property, like `element.property = value`. |
 | `find("id")` | Returns an element, or 0. |
 | `animate(element, "property", to, ms)` | Animates `"x"`, `"y"`, `"w"`, `"h"`, or `"opacity"`. |
 | `append("parentId", xml)` | Adds the elements of an XML fragment to an element. An empty `parentId` means the root of the newest page. |
@@ -230,7 +243,7 @@ later, call `find("id")`.
 | `begin()` and `text()` | Build a string. `print` writes into a buffer after `begin()`, and `text()` returns what it wrote. Pass it to a function at once, because the next `begin()` replaces it. |
 | `CLICK`, `CHANGE`, `SUBMIT` | The event numbers that a handler receives. |
 
-The properties are `text` (label, button, text field), `x`, `y`, `w`, `h`,
+The properties are `text` (label, button, text field; reading it fills one buffer, so use it before you read another), `x`, `y`, `w`, `h`,
 `hidden`, `enabled`, `opacity`, `checked` (checkbox, toggle), and `value`
 (slider, progress bar). A property that an element lacks is an error, and the
 function returns 0 and writes to the log.
