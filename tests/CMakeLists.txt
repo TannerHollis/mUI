@@ -108,3 +108,12 @@ foreach(FMT MONO1 RGB565 ARGB8888)
         add_test(NAME fuzz_rt_${fmt}_${seed} COMMAND fuzz_rt_${fmt} ${seed} 3000)
     endforeach()
 endforeach()
+
+# The MicroPython tests, built only when the binding is on.
+if(MGUI_RT_PYTHON)
+    set(dir ${CMAKE_CURRENT_BINARY_DIR}/rgb565)
+    mgui_add_rt_py(mgui_rt_py_rgb565 mgui_rt_rgb565)
+    add_executable(test_rt_py test_rt_py.c ${dir}/test_font_all.c)
+    target_link_libraries(test_rt_py mgui_rt_py_rgb565)
+    add_test(NAME rt_py COMMAND test_rt_py)
+endif()

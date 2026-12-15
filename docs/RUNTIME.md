@@ -117,6 +117,97 @@ for the parser, which the runtime frees when the load ends. A tag whose widget
 keeps a pointer to its text, such as `checkbox`, must copy the text with
 `mg_rt_keep()`. The copy lives as long as the document.
 
+## Script a document
+
+A document can carry its own code, the way a web page carries JavaScript. Put
+it in a `<script>` element. Use a CDATA section, so that `<` and `&` in the
+code need no escapes:
+
+```xml
+<mgui>
+  <label id="title" x="10" y="10">Hello</label>
+  <button id="ok" x="10" y="40" onclick="on_ok">OK</button>
+  <script type="micropython"><![CDATA[
+import mgui
+
+count = 0
+
+def on_ok(widget, event):
+    global count
+    count += 1
+    mgui.find("title").text = "Clicked " + str(count)
+  ]]></script>
+</mgui>
+```
+
+The runtime collects the scripts while it parses and runs them in order after
+the whole document has loaded, so a script can use any element, wherever it
+sits. A script that fails doesn't stop the others or the document. The load
+still succeeds, and `error.status` is `MG_RT_E_SCRIPT`.
+
+The runtime doesn't know any language itself. It hands each script to a script
+engine that you register with `mg_rt_set_script_engine()`. The engine that the
+library provides is MicroPython.
+
+### The mgui module
+
+`mgui.find(id)` returns a widget, or `None`. A widget has these properties. Each
+works for the widgets that have it, and raises `ValueError` for the others.
+
+| Property | Widgets |
+|---|---|
+| `text` | label, button, text field |
+| `x`, `y`, `w`, `h` | all |
+| `hidden`, `enabled`, `opacity` | all |
+| `checked` | checkbox, toggle |
+| `value` | slider, progress bar (set only) |
+
+`mgui.CLICK`, `mgui.CHANGE`, and `mgui.SUBMIT` are the event numbers that a
+handler receives. A handler is a function in the script's namespace that takes
+the widget and the event. The scripts and the handlers share one namespace, and
+an exception in a handler is reported and doesn't stop the program.
+
+Python never holds a pointer. A widget is a small integer handle that the
+runtime checks on every use. A handle that outlives its document raises
+`ValueError: stale widget`.
+
+### Build with MicroPython
+
+MicroPython is a git submodule in `third_party/micropython`. The library uses
+its embed port, which turns MicroPython into a folder of C files that you build
+into your project.
+
+1. Generate the package. It needs GNU make, Python 3, and GCC on the path:
+
+   ```text
+   sh rt/py/generate.sh
+   ```
+
+   On Windows, run it from Git Bash, and set `CC` to a GCC that can preprocess,
+   for example `CC=arm-none-eabi-gcc`.
+
+2. Configure CMake with `-DMGUI_RT_PYTHON=ON`. This builds the `mgui_rt_py_*`
+   targets and the `rt_py` test. MicroPython needs a GCC-compatible compiler,
+   so on Windows use clang, because MSVC can't compile it.
+
+3. In your firmware, call `mg_rt_py_init()` with a heap and the stack top, and
+   register your tags as usual. Edit `rt/py/mpconfigport.h` to choose the
+   Python features. The defaults keep the interpreter small.
+
+```c
+static char heap[32 * 1024];
+int main(void)
+{
+    int stack_top;
+    /* ... mg_init(), mg_rt_register() ... */
+    mg_rt_py_init(heap, sizeof heap, &stack_top);
+    mg_rt_load_asset(mg_screen(), &page, page_size, &error);
+}
+```
+
+Each script and handler runs on the thread that calls `mg_rt_load()` or the
+input functions. Don't call into MicroPython from an interrupt.
+
 ## Limits
 
 - The parser reads a subset of XML: no DTDs and no namespaces. Its buffers
@@ -124,5 +215,5 @@ keeps a pointer to its text, such as `checkbox`, must copy the text with
   `MG_XML_DEPTH_MAX`, and `MG_XML_TEXT_MAX`.
 - The tests include a mutation fuzzer that loads thousands of damaged
   documents under the sanitizers.
-- Script support is not in yet. A document can't embed code, but the dispatch
-  hook is the place where it will connect.
+- Scripts run on the thread that drives the UI. There are no timers or threads
+  for scripts yet, so a script reacts to events and doesn't run on a schedule.

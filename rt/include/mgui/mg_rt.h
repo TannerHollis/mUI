@@ -19,6 +19,8 @@
 #include "mgui/mg_xml.h"
 #include "mgui/mgui.h"
 
+typedef struct mg_rt_doc mg_rt_doc_t;
+
 /* ------------------------------------------------------------------- config */
 
 /* Set a switch to 0 to leave a feature out of the runtime. */
@@ -34,6 +36,12 @@
 #ifndef MG_RT_PERCENT
 #define MG_RT_PERCENT 1             /* Sizes and positions such as `w="50%"`. */
 #endif
+#ifndef MG_RT_SCRIPTS
+#define MG_RT_SCRIPTS 1             /* `<script>` elements and the script engine hook. */
+#endif
+#ifndef MG_RT_SCRIPT_MAX
+#define MG_RT_SCRIPT_MAX 8192       /* The longest script, in bytes. */
+#endif
 #ifndef MG_RT_TEXT_MAX
 #define MG_RT_TEXT_MAX 256          /* The longest text inside one element. */
 #endif
@@ -46,7 +54,8 @@ typedef enum {
     MG_RT_E_TAG,                    /* An element that no registered tag handles. */
     MG_RT_E_MEMORY,
     MG_RT_E_ATTR,                   /* A value that the tag can't use. */
-    MG_RT_E_READ                    /* Storage failed while loading. */
+    MG_RT_E_READ,                   /* Storage failed while loading. */
+    MG_RT_E_SCRIPT                  /* A script failed. The document still loaded. */
 } mg_rt_status_t;
 
 typedef struct {
@@ -134,9 +143,28 @@ typedef struct { const char *name; mg_event_cb_t cb; } mg_rt_handler_entry_t;
 void mg_rt_set_handlers(const mg_rt_handler_entry_t *table, uint8_t count);
 #endif
 
+/* ------------------------------------------------------------------- scripts */
+
+#if MG_RT_SCRIPTS
+
+/* A script engine runs the code in `<script type="...">` elements. The runtime
+ * collects the scripts while it parses, and runs them in document order after
+ * the whole document has loaded, so a script can use any element. Put code in a
+ * CDATA section, so that `<` and `&` need no escapes. MicroPython is the engine
+ * that the library provides, in `mg_rt_py.h`. */
+typedef struct {
+    /* Runs one script. `type` is the element's `type` attribute, and is
+     * "micropython" if the document leaves it out. Return false if it fails. */
+    bool (*run)(void *user, const char *type, const char *source, mg_rt_doc_t *doc);
+    /* Called before a document is unloaded. Drop everything that refers to it. */
+    void (*unload)(void *user, mg_rt_doc_t *doc);
+} mg_rt_script_engine_t;
+
+void mg_rt_set_script_engine(const mg_rt_script_engine_t *engine, void *user);
+#endif
+
 /* ----------------------------------------------------------------- documents */
 
-typedef struct mg_rt_doc mg_rt_doc_t;
 
 /* Loads a complete document from memory into a new container under `parent`.
  * Returns NULL on failure, and fills `error` if it isn't NULL. */

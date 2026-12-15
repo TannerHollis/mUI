@@ -1,0 +1,142 @@
+/* Tests for the MicroPython binding: scripts in documents, handlers in Python,
+ * and the mgui module. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <mgui/mg_rt_py.h>
+
+extern const uint8_t test_font[];
+static const mg_font_t font_mem = MG_FONT_MEM(test_font);
+
+static int failures;
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
+
+#define W 160
+#define H 120
+static int live;
+static void *count_alloc(size_t n, void *c) { (void)c; live++; return malloc(n); }
+static void count_free(void *p, void *c) { (void)c; if (p) live--; free(p); }
+static void flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
+{
+    (void)c; (void)a; (void)p; (void)len;
+    mg_display_flush_done();
+}
+
+static const mg_rt_tag_t *const tags[] = {
+    &mg_rt_tag_mgui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
+    &mg_rt_tag_toggle, &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_textfield,
+};
+
+static const char app[] =
+    "<mgui>\n"
+    "  <label id=\"title\" x=\"5\" y=\"5\">Hello</label>\n"
+    "  <button id=\"ok\" x=\"5\" y=\"25\" onclick=\"on_ok\">OK</button>\n"
+    "  <checkbox id=\"cb\" x=\"5\" y=\"50\" text=\"x\" onchange=\"on_change\"/>\n"
+    "  <slider id=\"vol\" x=\"5\" y=\"70\" w=\"80\" h=\"14\" min=\"0\" max=\"10\" value=\"2\"/>\n"
+    "  <script type=\"micropython\"><![CDATA[\n"
+    "import mgui\n"
+    "count = 0\n"
+    "changes = 0\n"
+    "mgui.find('title').text = 'Loaded'\n"
+    "mgui.find('cb').checked = True\n"
+    "mgui.find('vol').value = 7\n"
+    "mgui.find('vol').x = 12\n"
+    "def on_ok(w, e):\n"
+    "    global count\n"
+    "    count += 1\n"
+    "    mgui.find('title').text = 'Clicked ' + str(count)\n"
+    "def on_change(w, e):\n"
+    "    global changes\n"
+    "    changes += 1 if e == mgui.CHANGE else 100\n"
+    "]]></script>\n"
+    "</mgui>\n";
+
+static void tap(mg_obj_t *o)
+{
+    mg_rect_t r = mg_obj_screen_rect(o);
+    mg_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), true);
+    mg_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), false);
+}
+
+int main(void)
+{
+    static char heap[96 * 1024];
+    int stack_top;
+    mg_display_t d = { 0 };
+    mg_rt_error_t err;
+
+    mg_set_allocator(count_alloc, count_free, NULL);
+    d.width = W; d.height = H; d.band_lines = 16; d.flush = flush;
+    CHECK(mg_init(&d));
+    mg_style()->font = &font_mem;
+    mg_rt_register(tags, sizeof tags / sizeof tags[0]);
+    CHECK(mg_rt_py_init(heap, sizeof heap, &stack_top));
+
+    /* a script runs after the whole document has loaded, and sees every element */
+    mg_rt_doc_t *doc = mg_rt_load(mg_screen(), app, sizeof app - 1, &err);
+    CHECK(doc && err.status == MG_RT_OK);
+    if (!doc) { printf("load: %s (%s)\n", mg_rt_error_text(&err), mg_rt_py_last_error()); return 1; }
+    mg_obj_t *title = mg_rt_find(doc, "title");
+    CHECK(!strcmp(mg_label_text(title), "Loaded"));
+    CHECK(mg_checkbox_checked(mg_rt_find(doc, "cb")));
+    CHECK(mg_slider_value(mg_rt_find(doc, "vol")) == 7);
+    CHECK(mg_rt_find(doc, "vol")->rect.x == 12);
+    mg_refresh();
+
+    /* clicking calls the Python function that onclick names */
+    tap(mg_rt_find(doc, "ok"));
+    CHECK(!strcmp(mg_label_text(title), "Clicked 1"));
+    tap(mg_rt_find(doc, "ok"));
+    CHECK(!strcmp(mg_label_text(title), "Clicked 2"));
+    tap(mg_rt_find(doc, "cb"));                 /* onchange, with the event number */
+    CHECK(!mg_checkbox_checked(mg_rt_find(doc, "cb")));
+    CHECK(mg_rt_py_exec("import mgui\nassert changes == 1\n"));
+
+    /* Python errors are reported, not fatal */
+    CHECK(!mg_rt_py_exec("1 / 0"));
+    CHECK(strstr(mg_rt_py_last_error(), "ZeroDivisionError"));
+    CHECK(!mg_rt_py_exec("def broken(:\n"));
+    CHECK(!mg_rt_py_exec("import mgui\nmgui.find('title').checked = True\n"));       /* unsupported */
+    CHECK(strstr(mg_rt_py_last_error(), "ValueError"));
+    CHECK(mg_rt_py_exec("import mgui\nassert mgui.find('nope') is None\n"));
+    CHECK(mg_rt_py_exec("import mgui\nw = mgui.find('title')\nassert w.x == 5 and w.y == 5\nw.x = 20\nassert w.x == 20\n"));
+
+    /* a handler that doesn't exist, or that raises, doesn't break the program */
+    const char *bad_xml =
+        "<mgui><button id=\"b\" onclick=\"missing\">B</button><button id=\"c\" onclick=\"raiser\">C</button>"
+        "<script><![CDATA[\ndef raiser(w, e):\n    raise ValueError('boom')\n]]></script></mgui>";
+    mg_rt_doc_t *doc2 = mg_rt_load(mg_screen(), bad_xml, strlen(bad_xml), &err);
+    CHECK(doc2 && err.status == MG_RT_OK);
+    tap(mg_rt_find(doc2, "b"));
+    tap(mg_rt_find(doc2, "c"));
+    CHECK(strstr(mg_rt_py_last_error(), "boom"));
+    mg_rt_unload(doc2);
+
+    /* a failing script is reported, and the document still loads */
+    const char *fail_xml = "<mgui><label id=\"l\">x</label><script>this is not python</script></mgui>";
+    mg_rt_doc_t *doc3 = mg_rt_load(mg_screen(), fail_xml, strlen(fail_xml), &err);
+    CHECK(doc3 && err.status == MG_RT_E_SCRIPT);
+    mg_rt_unload(doc3);
+
+    /* a script of another type is left for another engine */
+    const char *other = "<mgui><script type=\"lua\">garbage(</script></mgui>";
+    mg_rt_doc_t *doc4 = mg_rt_load(mg_screen(), other, strlen(other), &err);
+    CHECK(doc4 && err.status == MG_RT_OK);
+    mg_rt_unload(doc4);
+
+    /* a widget handle that outlives its document is refused */
+    CHECK(mg_rt_py_exec("import mgui\nkeep = mgui.find('title')\n"));
+    mg_rt_unload(doc);
+    CHECK(!mg_rt_py_exec("keep.text = 'x'\n"));
+    CHECK(strstr(mg_rt_py_last_error(), "stale"));
+
+    mg_rt_py_deinit();
+    mg_refresh();
+    mg_deinit();
+    CHECK(live == 0);
+
+    if (failures) { printf("%d failure(s)\n", failures); return 1; }
+    puts("all script tests passed");
+    return 0;
+}

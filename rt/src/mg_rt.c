@@ -16,6 +16,16 @@ static void *g_resolve_user;
 
 void mg_rt_register(const mg_rt_tag_t *const *tags, uint8_t count) { g_tags = tags; g_ntags = count; }
 void mg_rt_set_resolver(mg_rt_resolve_t resolve, void *user) { g_resolve = resolve; g_resolve_user = user; }
+#if MG_RT_SCRIPTS
+static const mg_rt_script_engine_t *g_engine;
+static void *g_engine_user;
+void mg_rt_set_script_engine(const mg_rt_script_engine_t *engine, void *user)
+{
+    g_engine = engine;
+    g_engine_user = user;
+}
+#endif
+
 const void *mg_rt_resolve(char kind, const char *name)
 {
     return g_resolve && name ? g_resolve(kind, name, g_resolve_user) : NULL;
@@ -141,11 +151,17 @@ typedef struct blk { struct blk *next; } blk_t;
 typedef struct id_blk { struct id_blk *next; mg_obj_t *obj; char id[1]; } id_blk_t;
 typedef struct { blk_t b; const char *name[3]; char text[1]; } handler_blk_t;
 typedef struct { blk_t b; mg_style_t style; } style_blk_t;
+#if MG_RT_SCRIPTS
+typedef struct script_blk { struct script_blk *next; char type[16]; char source[1]; } script_blk_t;
+#endif
 
 struct mg_rt_doc {
     mg_obj_t *root;
     blk_t *blocks;          /* styles and handler records */
     id_blk_t *ids;
+#if MG_RT_SCRIPTS
+    struct script_blk *scripts, *scripts_tail;
+#endif
 };
 
 static void *doc_alloc(mg_rt_doc_t *d, size_t size)
@@ -184,6 +200,10 @@ mg_obj_t *mg_rt_find(const mg_rt_doc_t *doc, const char *id)
 void mg_rt_unload(mg_rt_doc_t *doc)
 {
     if (!doc) return;
+#if MG_RT_SCRIPTS
+    if (g_engine && g_engine->unload) g_engine->unload(g_engine_user, doc);
+    while (doc->scripts) { script_blk_t *n = doc->scripts->next; mg_free(doc->scripts); doc->scripts = n; }
+#endif
     mg_obj_delete(doc->root);
     while (doc->ids) { id_blk_t *n = doc->ids->next; mg_free(doc->ids); doc->ids = n; }
     while (doc->blocks) { blk_t *n = doc->blocks->next; mg_free(doc->blocks); doc->blocks = n; }
@@ -256,6 +276,12 @@ struct mg_rt_load {
     uint8_t depth;
     uint16_t text_len;
     char text[MG_RT_TEXT_MAX];
+#if MG_RT_SCRIPTS
+    bool in_script;
+    char script_type[16];
+    char *script;               /* the source so far */
+    size_t script_len, script_cap;
+#endif
 };
 
 static bool set_error(struct mg_rt_load *L, mg_rt_status_t status, const char *tag)
@@ -349,13 +375,68 @@ static bool apply_common(struct mg_rt_load *L, mg_obj_t *obj, mg_obj_t *parent, 
     return true;
 }
 
+#if MG_RT_SCRIPTS
+/* Adds script text to the buffer, which grows by doubling up to the limit */
+static bool script_append(struct mg_rt_load *L, const char *text, size_t len)
+{
+    if (L->script_len + len + 1 > L->script_cap) {
+        size_t cap = L->script_cap ? L->script_cap : 256;
+        while (cap < L->script_len + len + 1) cap *= 2;
+        if (cap > MG_RT_SCRIPT_MAX + 1) cap = MG_RT_SCRIPT_MAX + 1;
+        if (L->script_len + len + 1 > cap) return set_error(L, MG_RT_E_MEMORY, "script");
+        char *grown = (char *)mg_malloc(cap);
+        if (!grown) return set_error(L, MG_RT_E_MEMORY, "script");
+        if (L->script_len) memcpy(grown, L->script, L->script_len);
+        mg_free(L->script);
+        L->script = grown;
+        L->script_cap = cap;
+    }
+    memcpy(L->script + L->script_len, text, len);
+    L->script_len += len;
+    L->script[L->script_len] = 0;
+    return true;
+}
+
+static bool script_finish(struct mg_rt_load *L)
+{
+    mg_rt_doc_t *doc = L->doc;
+    size_t len = L->script_len;
+    script_blk_t *s = (script_blk_t *)mg_malloc(sizeof *s + len);
+    if (!s) return set_error(L, MG_RT_E_MEMORY, "script");
+    s->next = NULL;
+    copy_str(s->type, L->script_type, sizeof s->type);
+    if (len) memcpy(s->source, L->script, len);
+    s->source[len] = 0;
+    if (doc->scripts_tail) doc->scripts_tail->next = s; else doc->scripts = s;
+    doc->scripts_tail = s;
+    mg_free(L->script);
+    L->script = NULL;
+    L->script_len = L->script_cap = 0;
+    L->in_script = false;
+    return true;
+}
+#endif
+
 static bool on_start(void *user, const char *name, const mg_xml_attr_t *attrs, uint8_t count)
 {
     struct mg_rt_load *L = (struct mg_rt_load *)user;
-    const mg_rt_tag_t *tag = find_tag(name);
     mg_rt_attrs_t a = { attrs, count };
-    if (!tag) return set_error(L, MG_RT_E_TAG, name);
     mg_obj_t *parent = L->depth ? L->stack[L->depth - 1].obj : L->doc->root;
+#if MG_RT_SCRIPTS
+    if (L->in_script) return set_error(L, MG_RT_E_TAG, name);       /* no elements inside a script */
+    if (!strcmp(name, "script")) {
+        const char *type = mg_rt_attr(&a, "type");
+        copy_str(L->script_type, type && *type ? type : "micropython", sizeof L->script_type);
+        L->in_script = true;
+        L->stack[L->depth].obj = parent;
+        L->stack[L->depth].tag = NULL;
+        L->stack[L->depth].fixed = 0;
+        L->depth++;
+        return true;
+    }
+#endif
+    const mg_rt_tag_t *tag = find_tag(name);
+    if (!tag) return set_error(L, MG_RT_E_TAG, name);
     g_creating = L->doc;
     mg_obj_t *obj = tag->create(parent, &a);
     g_creating = NULL;
@@ -373,6 +454,9 @@ static bool on_start(void *user, const char *name, const mg_xml_attr_t *attrs, u
 static bool on_text(void *user, const char *text, uint16_t len)
 {
     struct mg_rt_load *L = (struct mg_rt_load *)user;
+#if MG_RT_SCRIPTS
+    if (L->in_script) return script_append(L, text, len);
+#endif
     if (!L->depth || !L->stack[L->depth - 1].tag->text) return true;
     for (uint16_t i = 0; i < len; i++) {
         char c = text[i];
@@ -389,6 +473,9 @@ static bool on_end(void *user, const char *name)
     (void)name;
     if (!L->depth) return true;
     const frame_t *f = &L->stack[--L->depth];
+#if MG_RT_SCRIPTS
+    if (!f->tag) return script_finish(L);
+#endif
     if (f->tag->text && L->text_len) {
         if (L->text[L->text_len - 1] == ' ') L->text_len--;
         L->text[L->text_len] = 0;
@@ -435,6 +522,9 @@ bool mg_rt_feed(mg_rt_load_t *L, const char *data, size_t len)
 void mg_rt_abort(mg_rt_load_t *L)
 {
     if (!L) return;
+#if MG_RT_SCRIPTS
+    mg_free(L->script);
+#endif
     mg_rt_unload(L->doc);
     mg_free(L);
 }
@@ -448,13 +538,31 @@ mg_rt_doc_t *mg_rt_end(mg_rt_load_t *L, mg_rt_error_t *error)
         L->error.xml = L->xml.error;
         L->error.line = L->xml.line;
     }
-    if (error) *error = L->error;
+#if MG_RT_SCRIPTS
+    mg_free(L->script);
+    L->script = NULL;
+#endif
     if (L->error.status) {
+        if (error) *error = L->error;
         mg_rt_unload(L->doc);
-    } else {
-        doc = L->doc;
-        mg_obj_invalidate(doc->root);
+        mg_free(L);
+        return NULL;
     }
+    doc = L->doc;
+    mg_obj_invalidate(doc->root);
+#if MG_RT_SCRIPTS
+    /* Scripts run after the whole tree exists. One that fails doesn't stop the
+     * others or the document, but the error says so. */
+    if (g_engine && g_engine->run)
+        for (script_blk_t *s = doc->scripts; s; s = s->next)
+            if (!g_engine->run(g_engine_user, s->type, s->source, doc)) {
+                L->error.status = MG_RT_E_SCRIPT;
+                copy_str(L->error.tag, "script", sizeof L->error.tag);
+            }
+    while (doc->scripts) { script_blk_t *n = doc->scripts->next; mg_free(doc->scripts); doc->scripts = n; }
+    doc->scripts_tail = NULL;
+#endif
+    if (error) *error = L->error;
     mg_free(L);
     return doc;
 }
@@ -496,6 +604,7 @@ const char *mg_rt_error_text(const mg_rt_error_t *e)
     case MG_RT_E_MEMORY: return "out of memory";
     case MG_RT_E_ATTR: return "an attribute is missing or not usable";
     case MG_RT_E_READ: return "storage failed";
+    case MG_RT_E_SCRIPT: return "a script failed";
     }
     return "unknown error";
 }

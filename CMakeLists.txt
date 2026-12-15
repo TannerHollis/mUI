@@ -39,12 +39,40 @@ function(mgui_add_rt name core)
 endfunction()
 mgui_add_rt(mgui_rt mgui)
 
+# MicroPython for the runtime. Generate its package first, with
+# rt/py/generate.sh or rt/py/generate.bat, then configure with -DMGUI_RT_PYTHON=ON.
+option(MGUI_RT_PYTHON "Build the MicroPython binding for the runtime" OFF)
+set(MGUI_PY_PACKAGE ${PROJECT_SOURCE_DIR}/rt/py/micropython_embed)
+if(MGUI_RT_PYTHON AND NOT EXISTS ${MGUI_PY_PACKAGE}/py)
+    message(FATAL_ERROR "MGUI_RT_PYTHON is on, but ${MGUI_PY_PACKAGE} doesn't exist. Run rt/py/generate.sh or generate.bat.")
+endif()
+
+# mgui_add_rt_py(<name> <rt library>): the interpreter plus the binding
+function(mgui_add_rt_py name rt)
+    file(GLOB py_sources ${MGUI_PY_PACKAGE}/py/*.c)
+    add_library(${name} STATIC ${py_sources} ${MGUI_PY_PACKAGE}/shared/runtime/gchelper_generic.c
+                ${MGUI_PY_PACKAGE}/port/embed_util.c ${MGUI_PY_PACKAGE}/port/mphalport.c
+                ${PROJECT_SOURCE_DIR}/rt/py/mg_rt_py.c)
+    target_include_directories(${name} PUBLIC ${PROJECT_SOURCE_DIR}/rt/py ${MGUI_PY_PACKAGE})
+    target_link_libraries(${name} PUBLIC ${rt})
+    if(WIN32)
+        # Windows has no <unistd.h>, and MSVC itself cannot compile MicroPython: use clang.
+        target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/rt/py/msvc)
+        target_compile_definitions(${name} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    endif()
+    if(MSVC)
+        target_compile_options(${name} PRIVATE /W1 /wd4996)
+    else()
+        target_compile_options(${name} PRIVATE -w)
+    endif()
+endfunction()
+
 # The tools run on the build machine; turn them off when cross compiling and
 # bake assets with a separate host build.
 if(MGUI_BUILD_TOOLS)
     add_executable(mg_bake tools/mg_bake.c tools/lodepng_c.c third_party/libschrift/schrift.c)
     target_include_directories(mg_bake PRIVATE third_party/lodepng third_party/libschrift)
-    if(NOT MSVC)
+    if(NOT MSVC AND NOT WIN32)
         target_link_libraries(mg_bake m)
     endif()
 
