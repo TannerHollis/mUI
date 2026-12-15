@@ -2,11 +2,14 @@
 
 #include "mgui/mg_rt_schema.h"
 
-#define A(tag, name, type, choices)   { tag, name, MG_RT_SCHEMA_ATTR, MG_RT_SCHEMA_##type, 0, choices }
-#define M(tag, name, type)            { tag, name, MG_RT_SCHEMA_MEMBER, MG_RT_SCHEMA_##type, 0, NULL }
-#define MR(tag, name, type)           { tag, name, MG_RT_SCHEMA_MEMBER, MG_RT_SCHEMA_##type, MG_RT_SCHEMA_READ_ONLY, NULL }
-#define MW(tag, name, type)           { tag, name, MG_RT_SCHEMA_MEMBER, MG_RT_SCHEMA_##type, MG_RT_SCHEMA_WRITE_ONLY, NULL }
-#define E(tag, name)                  { tag, name, MG_RT_SCHEMA_EVENT, MG_RT_SCHEMA_TEXT, 0, NULL }
+#define A(tag, name, type, choices)   { tag, name, MG_RT_SCHEMA_ATTR, MG_RT_SCHEMA_##type, 0, choices, NULL }
+/* An attribute that a child has only inside the parent tags */
+#define AP(name, type, choices, parent) { "*", name, MG_RT_SCHEMA_ATTR, MG_RT_SCHEMA_##type, 0, choices, parent }
+#define R(name, type)                 { "style", name, MG_RT_SCHEMA_RULE, MG_RT_SCHEMA_##type, 0, NULL, NULL }
+#define M(tag, name, type)            { tag, name, MG_RT_SCHEMA_MEMBER, MG_RT_SCHEMA_##type, 0, NULL, NULL }
+#define MR(tag, name, type)           { tag, name, MG_RT_SCHEMA_MEMBER, MG_RT_SCHEMA_##type, MG_RT_SCHEMA_READ_ONLY, NULL, NULL }
+#define MW(tag, name, type)           { tag, name, MG_RT_SCHEMA_MEMBER, MG_RT_SCHEMA_##type, MG_RT_SCHEMA_WRITE_ONLY, NULL, NULL }
+#define E(tag, name)                  { tag, name, MG_RT_SCHEMA_EVENT, MG_RT_SCHEMA_TEXT, 0, NULL, NULL }
 
 static const mg_rt_schema_row_t rows[] = {
     /* every tag */
@@ -21,12 +24,12 @@ static const mg_rt_schema_row_t rows[] = {
     M("*", "x", NUMBER), M("*", "y", NUMBER), M("*", "w", NUMBER), M("*", "h", NUMBER),
     M("*", "hidden", BOOL), M("*", "enabled", BOOL), M("*", "opacity", NUMBER),
     /* a child of a row or a column */
-    A("*", "grow", NUMBER, NULL), A("*", "margin", NUMBER, NULL),
-    A("*", "self", CHOICE, "start,center,end,stretch"),
+    AP("grow", NUMBER, NULL, "row,column"), AP("margin", NUMBER, NULL, "row,column"),
+    AP("self", CHOICE, "start,center,end,stretch", "row,column"),
     /* a child of a grid */
-    A("*", "row", NUMBER, NULL), A("*", "col", NUMBER, NULL), A("*", "row-span", NUMBER, NULL),
-    A("*", "col-span", NUMBER, NULL),
-    A("*", "cell", CHOICE, "fill,center,left,right,top,bottom,top-left,top-right,bottom-left,bottom-right"),
+    AP("row", NUMBER, NULL, "grid"), AP("col", NUMBER, NULL, "grid"), AP("row-span", NUMBER, NULL, "grid"),
+    AP("col-span", NUMBER, NULL, "grid"),
+    AP("cell", CHOICE, "fill,center,left,right,top,bottom,top-left,top-right,bottom-left,bottom-right", "grid"),
 
     A("label", "align", CHOICE, "left,center,right"),
     A("label", "wrap", CHOICE, "none,words,chars"),
@@ -55,6 +58,12 @@ static const mg_rt_schema_row_t rows[] = {
     A("dialog", "title", TEXT, NULL), A("dialog", "message", TEXT, NULL),
     A("dialog", "buttons", TEXT, NULL), A("dialog", "open", BOOL, NULL),
     E("dialog", "onchoice"), MR("dialog", "choice", NUMBER),
+    /* The element `style` holds rules, as in `.danger { bg: red }`. A selector is a
+     * tag name or `.class`, and the properties are the style attributes. */
+    R("bg", COLOR), R("color", COLOR), R("radius", NUMBER), R("border", NUMBER),
+    R("border-color", COLOR), R("shadow", NUMBER),
+    /* The element `script` holds the code of the document. */
+    A("script", "type", CHOICE, "tinyscript"),
     /* the tags with no attributes of their own: mgui, panel, separator, keyboard */
 };
 
@@ -69,7 +78,7 @@ int mg_rt_schema_has_tag(const char *name)
 {
     static const char *const tags[] = {
         "mgui", "panel", "label", "button", "checkbox", "toggle", "slider", "progress", "separator",
-        "textfield", "image", "row", "column", "grid", "tabview", "tab", "keyboard", "dialog",
+        "textfield", "image", "row", "column", "grid", "tabview", "tab", "keyboard", "dialog", "style", "script",
     };
     for (size_t i = 0; name && i < sizeof tags / sizeof tags[0]; i++)
         if (!strcmp(tags[i], name)) return 1;

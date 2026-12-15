@@ -491,7 +491,33 @@ plain C table. The runtime tests check the table against the widgets, so you
 can trust it. A tool such as mgui Studio reads this table and doesn't keep its
 own list. To use it, add `rt/include` to your include path and compile
 `rt/src/mg_rt_schema.c`. Then call `mg_rt_schema_count()` and
-`mg_rt_schema_at()`. A row with the tag `*` applies to every tag. A member can
+`mg_rt_schema_at()`. A row with the tag `*` applies to every tag.
+
+Each row has a `kind`:
+
+- **Attribute.** An attribute in the document.
+- **Member.** A member that a script reads and writes, as in `title.text`.
+- **Event.** An attribute that names a handler, such as `onclick`.
+- **Rule.** A property that a rule in a `<style>` element can set. These rows
+  have the tag `style`. They are `bg`, `color`, `radius`, `border`,
+  `border-color`, and `shadow`, which are the same style attributes that an
+  element has. A selector is a tag name or a `.class`, and the `class`
+  attribute on an element, a list of class names separated by spaces, picks the
+  rules.
+
+The row of a **per-child attribute** has a `parent`, a list of tags separated by
+commas. The attribute applies only to a child of one of them. The attributes
+`grow`, `margin`, and `self` apply to a child of `row` or `column`, and `row`,
+`col`, `row-span`, `col-span`, and `cell` apply to a child of `grid`. A row
+with no `parent` applies to a child of any tag. The container tags are `row`,
+`column`, and `grid`. There is no separate `flex` tag, because `row` and
+`column` are the flex containers. Their attributes are `gap`, `padding`,
+`justify`, `align`, `wrap`, and `autosize`, and a `grid` has `rows`, `cols`, and
+`gap`. The `style` and `script` elements are in the table too, because a tool
+must not offer them as a widget.
+
+A test reads the runtime's source and checks that every attribute it reads is in
+the table, so the table can't fall behind the code. A member can
 be read-only or write-only. A script reads a button's `text`, a progress
 `value`, and `opacity` only if `MG_RT_PROPS_EXTRA` is 1, which is the default.
 The lean size check sets it to 0.

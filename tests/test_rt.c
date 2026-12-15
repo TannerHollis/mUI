@@ -399,6 +399,54 @@ static void test_widget_tags(void)
 }
 #endif
 
+/* Every attribute that the runtime's source reads is in the table */
+static void test_schema_attributes(void)
+{
+    static const char *const sources[] = { "rt/src/mg_rt.c", "rt/src/mg_rt_tags.c", "rt/src/mg_rt_nav.c" };
+    int scanned = 0;
+    for (size_t f = 0; f < sizeof sources / sizeof sources[0]; f++) {
+        char path[512];
+        long size;
+        char *text;
+        FILE *fp;
+        snprintf(path, sizeof path, "%s/%s", MGUI_ROOT, sources[f]);
+        fp = fopen(path, "rb");
+        CHECK(fp != NULL);
+        if (!fp) continue;
+        fseek(fp, 0, SEEK_END);
+        size = ftell(fp);
+        fseek(fp, 0, SEEK_SET);
+        text = (char *)malloc((size_t)size + 1);
+        if (text && fread(text, 1, (size_t)size, fp) == (size_t)size) {
+            text[size] = 0;
+            for (const char *p = text; (p = strstr(p, "mg_rt_attr")) != NULL; p++) {
+                const char *open = strchr(p, '(');
+                const char *comma = open ? strchr(open, ',') : NULL;
+                const char *q1, *q2;
+                char name[24];
+                bool found = false;
+                if (!comma) continue;
+                for (q1 = comma + 1; *q1 == ' '; q1++) {}
+                if (*q1 != '"') continue;                           /* the name isn't a literal */
+                q2 = strchr(q1 + 1, '"');
+                if (!q2 || q2 - q1 > (long)sizeof name) continue;
+                memcpy(name, q1 + 1, (size_t)(q2 - q1 - 1));
+                name[q2 - q1 - 1] = 0;
+                for (size_t i = 0; i < mg_rt_schema_count(); i++) {
+                    const mg_rt_schema_row_t *r = mg_rt_schema_at(i);
+                    if (r->kind != MG_RT_SCHEMA_MEMBER && !strcmp(r->name, name)) found = true;
+                }
+                scanned++;
+                if (!found) printf("attribute read by %s and missing from the table: %s\n", sources[f], name);
+                CHECK(found);
+            }
+        }
+        free(text);
+        fclose(fp);
+    }
+    CHECK(scanned > 40);                                    /* the scan really found them */
+}
+
 /* Every member in the table works on its widget, so a tool can trust the table */
 static void test_schema(void)
 {
@@ -449,6 +497,7 @@ int main(void)
     test_widget_tags();
 #endif
     test_schema();
+    test_schema_attributes();
     if (failures) { printf("%d failure(s)\n", failures); return 1; }
     puts("all runtime tests passed");
     return 0;
