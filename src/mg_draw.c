@@ -17,6 +17,10 @@ static void fill_a(mg_canvas_t *c, mg_rect_t r, mg_color_t color, uint32_t alpha
 
 void mg_draw_fill(mg_canvas_t *c, mg_rect_t r, mg_color_t color) { fill_a(c, r, color, 255); }
 
+#if SOFT_EDGES && (MG_USE_ARC || MG_USE_SPINNER)
+void mg_draw_fill_alpha(mg_canvas_t *c, mg_rect_t r, mg_color_t color, uint8_t alpha) { fill_a(c, r, color, alpha); }
+#endif
+
 void mg_draw_frame(mg_canvas_t *c, mg_rect_t r, mg_color_t color)
 {
     if (r.w <= 0 || r.h <= 0) return;

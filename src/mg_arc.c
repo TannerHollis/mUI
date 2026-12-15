@@ -63,6 +63,56 @@ int mg_angle_of(int dx, int dy)
     return dy >= 0 ? 180 - d : 180 + d;
 }
 
+#if MG_CFG_AA && MG_CFG_FORMAT != MG_FMT_MONO1
+
+static int cov16(int v) { return v < 0 ? 0 : v > 16 ? 16 : v; }
+
+/* The smooth version works out a coverage for each pixel, in sixteenths, and
+ * draws runs of equal coverage. A pixel needs a square root only when it is
+ * within half a pixel of the inner or the outer circle. The sector's edges are
+ * unit vectors in 1/4096, so a dot product is the distance to an edge. */
+void mg_draw_arc(mg_canvas_t *c, mg_rect_t r, int16_t start, int16_t sweep, uint8_t width, mg_color_t color)
+{
+    int radius = (r.w < r.h ? r.w : r.h) / 2, inner = radius - width;
+    int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    if (radius <= 0 || sweep <= 0) return;
+    if (inner < 0) inner = 0;
+    int sx = mg_cos4096(start), sy = mg_sin4096(start);
+    int ex = mg_cos4096(start + sweep), ey = mg_sin4096(start + sweep);
+    int from = -radius - 1, to = radius + 1;
+    if (cy + from < c->clip.y) from = c->clip.y - cy;
+    if (cy + to >= c->clip.y + c->clip.h) to = c->clip.y + c->clip.h - 1 - cy;
+    for (int dy = from; dy <= to; dy++) {
+        int rem = radius * radius + radius - dy * dy;           /* about (radius + 0.5) squared */
+        if (rem < 0) continue;
+        int hi = (int)isqrt((uint32_t)rem), lo = -hi, run = lo, run_a = 0;
+        if (cx + lo < c->clip.x) lo = c->clip.x - cx;
+        if (cx + hi >= c->clip.x + c->clip.w) hi = c->clip.x + c->clip.w - 1 - cx;
+        for (int x = lo; x <= hi + 1; x++) {
+            int a = 0, d2 = x * x + dy * dy;
+            if (x <= hi && !(inner > 0 && d2 < inner * inner - inner)) {
+                a = 16;
+                if (d2 > radius * radius - radius || (inner > 0 && d2 < inner * inner + inner)) {
+                    int d16 = (int)isqrt((uint32_t)d2 * 256u), in = d16 - inner * 16 + 8;
+                    a = cov16(radius * 16 + 8 - d16);
+                    if (inner > 0 && in < a) a = cov16(in);
+                }
+                if (a && sweep < 360) {
+                    int c1 = cov16((sx * dy - sy * x) / 256 + 8), c2 = cov16((ey * x - ex * dy) / 256 + 8);
+                    int s = (sweep <= 180) == (c1 < c2) ? c1 : c2;      /* both edges, or either one */
+                    if (s < a) a = s;
+                }
+            }
+            if (a == run_a) continue;
+            if (run_a) mg_draw_fill_alpha(c, mg_rect(cx + run, cy + dy, x - run, 1), color, (uint8_t)(run_a * 255 / 16));
+            run = x;
+            run_a = a;
+        }
+    }
+}
+
+#else
+
 static int floor_div(int a, int b)      /* b > 0 */
 {
     int q = a / b;
@@ -138,6 +188,7 @@ void mg_draw_arc(mg_canvas_t *c, mg_rect_t r, int16_t start, int16_t sweep, uint
         }
     }
 }
+#endif                                  /* smooth or hard edges */
 
 #else
 typedef int mg_unused_t;

@@ -1342,21 +1342,35 @@ static void test_image_nine(void)
 #else
 #define SET_TEST_BACKGROUND() (mg_style()->background = MG_RGB(0, 0, 0))
 #endif
-static int arc_errors(int radius, int inner, bool (*in_sector)(int dx, int dy))
+/* With smooth edges, a pixel within one pixel of an edge can be partly drawn,
+ * so the rule is checked one pixel inside the shape and one pixel outside it. */
+#if MG_CFG_AA && MG_CFG_FORMAT != MG_FMT_MONO1
+#define ARC_MARGIN 1
+#else
+#define ARC_MARGIN 0
+#endif
+static bool arc_rule(int radius, int inner, bool (*in_sector)(int dx, int dy, int m), int dx, int dy, int m)
+{
+    int d2 = dx * dx + dy * dy, ro = radius - m, ri = inner + m;
+    return ro >= 0 && d2 <= ro * ro && d2 >= ri * ri && in_sector(dx, dy, m);
+}
+static int arc_errors(int radius, int inner, bool (*in_sector)(int dx, int dy, int m))
 {
     uint32_t bg = pixel_at(panel, 0, 0);
     int bad = 0;
     for (int y = 0; y < 2 * radius + 1; y++)
         for (int x = 0; x < 2 * radius + 1; x++) {
-            int dx = x - radius, dy = y - radius, d2 = dx * dx + dy * dy;
-            bool want = d2 <= radius * radius && d2 >= inner * inner && in_sector(dx, dy);
-            if ((pixel_at(panel, x, y) != bg) != want) bad++;
+            int dx = x - radius, dy = y - radius;
+            bool drawn = pixel_at(panel, x, y) != bg;
+            if (drawn && !arc_rule(radius, inner, in_sector, dx, dy, -ARC_MARGIN)) bad++;
+            if (!drawn && arc_rule(radius, inner, in_sector, dx, dy, ARC_MARGIN)) bad++;
         }
     return bad;
 }
-static bool whole_ring(int dx, int dy) { (void)dx; (void)dy; return true; }
-static bool lower_right(int dx, int dy) { return dx >= 0 && dy >= 0; }
-static bool not_bottom_wedge(int dx, int dy) { return !(dy >= (dx < 0 ? -dx : dx)); }
+/* `m` shrinks the sector by about that many pixels, and a negative `m` grows it */
+static bool whole_ring(int dx, int dy, int m) { (void)dx; (void)dy; (void)m; return true; }
+static bool lower_right(int dx, int dy, int m) { return dx >= m && dy >= m; }
+static bool not_bottom_wedge(int dx, int dy, int m) { return !(dy + 2 * m >= (dx < 0 ? -dx : dx)); }
 #endif
 
 static void test_button_depth(void)

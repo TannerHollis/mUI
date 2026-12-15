@@ -336,7 +336,7 @@ void mg_draw_arrow(mg_canvas_t *c, mg_rect_t r, int dir, mg_color_t color);
 #if MG_USE_ARC || MG_USE_SPINNER
 /* Draws a ring segment inside `r`, which should be square. It runs `sweep`
  * degrees clockwise from `start`, and it is `width` pixels thick. Angles are in
- * degrees, with 0 at the right. The edges aren't smoothed. */
+ * degrees, with 0 at the right. `MG_CFG_AA` smooths the edges. */
 void mg_draw_arc(mg_canvas_t *c, mg_rect_t r, int16_t start, int16_t sweep, uint8_t width, mg_color_t color);
 #endif
 void mg_draw_image(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, mg_color_t tint);

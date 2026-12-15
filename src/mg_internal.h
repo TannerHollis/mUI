@@ -132,6 +132,8 @@ int16_t mg_row_height(void);
 int mg_sin4096(int deg);
 int mg_cos4096(int deg);
 int mg_angle_of(int dx, int dy);
+/* Fills a rectangle with a coverage from 0 to 255. Only the smooth arc uses it. */
+void mg_draw_fill_alpha(mg_canvas_t *c, mg_rect_t r, mg_color_t color, uint8_t alpha);
 #endif
 void mg_scrollbar_link(mg_obj_t *bar, mg_obj_t *view);
 
