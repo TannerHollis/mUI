@@ -794,6 +794,54 @@ void mg_grid_place_span(mg_obj_t *child, uint8_t row, uint8_t col, uint8_t row_s
 void mg_grid_place(mg_obj_t *child, uint8_t row, uint8_t col, mg_align_t align);
 #endif
 
+#if MG_USE_FLEX
+/* ------------------------------------------------------------------ flex layout */
+
+typedef enum { MG_FLEX_ROW, MG_FLEX_COLUMN } mg_flex_dir_t;
+
+/* How the children share the main axis when none of them grows. */
+typedef enum {
+    MG_FLEX_START, MG_FLEX_CENTER, MG_FLEX_END,
+    MG_FLEX_SPACE_BETWEEN,      /* Equal gaps between the children. */
+    MG_FLEX_SPACE_AROUND        /* Equal space around each child. */
+} mg_flex_justify_t;
+
+/* How the children sit across the main axis. */
+typedef enum { MG_FLEX_ALIGN_START, MG_FLEX_ALIGN_CENTER, MG_FLEX_ALIGN_END, MG_FLEX_ALIGN_STRETCH } mg_flex_align_t;
+
+/* Creates a container that lays its children out in a row or a column, in the
+ * order that you created them. It fills its parent until you set its size. A
+ * child's own size is its size along the main axis before it grows. Hidden
+ * children take no space. */
+mg_obj_t *mg_flex_create(mg_obj_t *parent, mg_flex_dir_t dir);
+bool mg_is_flex(const mg_obj_t *o);
+
+void mg_flex_set_gap(mg_obj_t *o, uint8_t gap);                 /* Between children, and between lines. */
+void mg_flex_set_padding(mg_obj_t *o, uint8_t padding);         /* Inside the container's edge. */
+void mg_flex_set_justify(mg_obj_t *o, mg_flex_justify_t justify);
+void mg_flex_set_align(mg_obj_t *o, mg_flex_align_t align);
+
+#if MG_CFG_FLEX_WRAP
+/* Starts a new line when the next child doesn't fit. */
+void mg_flex_set_wrap(mg_obj_t *o, bool wrap);
+#endif
+
+#if MG_CFG_FLEX_AUTOSIZE
+/* Sizes the container to fit its children. Growing has no effect then. It
+ * turns off the container's fill-the-parent behavior. */
+void mg_flex_set_autosize(mg_obj_t *o, bool autosize);
+#endif
+
+/* Sets how a child of a flex container behaves.
+ *   grow:   0 keeps the child's size. Children with a grow value share the
+ *           space that is left over, in proportion to their values.
+ *   margin: space on every side of the child, in pixels.
+ *   align:  overrides the container's alignment for this child, or
+ *           `MG_FLEX_SELF_AUTO`. */
+#define MG_FLEX_SELF_AUTO 0xFFu
+void mg_flex_item(mg_obj_t *child, uint8_t grow, uint8_t margin, uint8_t align);
+#endif
+
 #if MG_USE_SCROLLVIEW
 bool mg_is_scrollview(const mg_obj_t *o);
 /* Add children to the returned object. The user can drag or use the wheel to

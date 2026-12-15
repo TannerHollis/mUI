@@ -98,7 +98,7 @@ static void step(void)
 {
     mg_obj_t *o = any(), *parent = o ? o : mg_screen();
     int k = o ? cur_kind : -1;
-    switch (pick(36)) {
+    switch (pick(39)) {
     case 0: note(mg_label_create(parent, texts[pick(6)]), K_LABEL); break;
     case 1: note(mg_button_create(parent, texts[pick(6)]), K_BUTTON); break;
     case 2: note(mg_image_create(parent, pick(2) ? &image_mem : &image_ext), K_IMAGE); break;
@@ -140,6 +140,30 @@ static void step(void)
              if (k == K_RADIO) mg_radio_select(o);
              if (k == K_TOGGLE) mg_toggle_set(o, pick(2));
              if (k == K_CHECK) mg_checkbox_set(o, pick(2)); break;
+    case 36:
+#if MG_USE_FLEX
+        note(mg_flex_create(parent, (mg_flex_dir_t)pick(2)), K_PANEL);
+#endif
+        break;
+    case 37:
+#if MG_USE_FLEX
+        if (o) {
+            mg_flex_set_gap(o, (uint8_t)pick(12)); mg_flex_set_padding(o, (uint8_t)pick(12));
+            mg_flex_set_justify(o, (mg_flex_justify_t)pick(5)); mg_flex_set_align(o, (mg_flex_align_t)pick(4));
+#if MG_CFG_FLEX_WRAP
+            mg_flex_set_wrap(o, pick(2) != 0);
+#endif
+#if MG_CFG_FLEX_AUTOSIZE
+            mg_flex_set_autosize(o, pick(3) == 0);
+#endif
+        }
+#endif
+        break;
+    case 38:
+#if MG_USE_FLEX
+        if (o) mg_flex_item(o, (uint8_t)pick(6), (uint8_t)pick(10), (uint8_t)(pick(4) ? pick(4) : MG_FLEX_SELF_AUTO));
+#endif
+        break;
     case 32:
 #if MG_CFG_ANIM
         if (o) mg_obj_animate(o, (mg_prop_t)pick(5), range(-200, 300), (uint16_t)pick(300), (mg_ease_t)pick(MG_CFG_EASING_EXTRA ? 6 : 4));

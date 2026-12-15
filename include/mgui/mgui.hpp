@@ -213,6 +213,29 @@ namespace mgui
         Grid& gap(uint8_t g) { mg_grid_set_gap(h_, g); return *this; }
     };
 #endif
+#if MG_USE_FLEX
+    struct Flex : Obj
+    {
+        // Lays out its children in a row or a column. It fills its parent until
+        // you call size() or autosize().
+        Flex(Obj parent, mg_flex_dir_t dir) : Obj(mg_flex_create(parent.handle(), dir)) {}
+        Flex& gap(uint8_t g) { mg_flex_set_gap(h_, g); return *this; }
+        Flex& padding(uint8_t p) { mg_flex_set_padding(h_, p); return *this; }
+        Flex& justify(mg_flex_justify_t j) { mg_flex_set_justify(h_, j); return *this; }
+        Flex& align(mg_flex_align_t a) { mg_flex_set_align(h_, a); return *this; }
+#if MG_CFG_FLEX_WRAP
+        Flex& wrap(bool w = true) { mg_flex_set_wrap(h_, w); return *this; }
+#endif
+#if MG_CFG_FLEX_AUTOSIZE
+        Flex& autosize(bool a = true) { mg_flex_set_autosize(h_, a); return *this; }
+#endif
+        // Settings for a child of a flex container.
+        static void item(Obj child, uint8_t grow, uint8_t margin = 0, uint8_t align = MG_FLEX_SELF_AUTO)
+        {
+            mg_flex_item(child.handle(), grow, margin, align);
+        }
+    };
+#endif
 #if MG_USE_SCROLLVIEW
     struct ScrollView : Obj
     {

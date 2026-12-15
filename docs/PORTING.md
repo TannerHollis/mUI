@@ -295,6 +295,53 @@ the motion. The content stops at its ends and doesn't bounce.
 | `MG_CFG_STATE_ANIM` | Color fades. It needs `MG_CFG_ANIM`. | 1 byte of RAM for each object |
 | `MG_CFG_KINETIC` | Flick scrolling. | 16 bytes of RAM for each scroll view and list box |
 
+## Lay out children with flex
+
+`mg_flex_create()` makes a container that arranges its children in a row or a
+column, in the order that you created them. Use it when sizes change at run
+time, or when you want a list of controls that adapts to its contents. Use a
+grid when you want fixed rows and columns.
+
+```c
+mg_obj_t *bar = mg_flex_create(screen, MG_FLEX_ROW);
+mg_flex_set_gap(bar, 4);
+mg_flex_set_padding(bar, 6);
+mg_flex_set_align(bar, MG_FLEX_ALIGN_CENTER);          /* across the row */
+
+mg_button_create(bar, "Back");
+mg_obj_t *title = mg_label_create(bar, "Settings");
+mg_flex_item(title, 1, 0, MG_FLEX_SELF_AUTO);          /* takes all the spare width */
+mg_button_create(bar, "Save");
+```
+
+A container fills its parent until you set its size. Each child keeps its own
+size along the main axis. `mg_flex_item()` sets three things for a child:
+
+- **grow:** a child with a value above 0 shares the space that is left over, in
+  proportion to the values, with no pixels lost to rounding.
+- **margin:** the space around the child.
+- **align:** an alignment for this child that overrides the container's.
+
+When nothing grows, `mg_flex_set_justify()` spreads the children along the main
+axis: `MG_FLEX_START`, `MG_FLEX_CENTER`, `MG_FLEX_END`, `MG_FLEX_SPACE_BETWEEN`,
+or `MG_FLEX_SPACE_AROUND`. Hidden children take no space. A child doesn't shrink,
+so use wrapping when children might not fit.
+
+`mg_flex_set_wrap()` starts a new line when the next child doesn't fit, and
+`mg_flex_set_autosize()` sizes the container to its children. A nested
+container needs its own size or `autosize`, because it starts out as large as
+its parent.
+
+A flex child stores its settings in the fields that a grid uses, so flex layout
+adds no RAM to an object. Don't move an object between a grid and a flex
+container without calling `mg_flex_item()` or `mg_grid_place()` again.
+
+| Define | Feature |
+|---|---|
+| `MG_USE_FLEX` | The flex container. |
+| `MG_CFG_FLEX_WRAP` | Wrapping onto more lines. |
+| `MG_CFG_FLEX_AUTOSIZE` | A container that fits its children. |
+
 ## Prepare assets
 
 Build `mg_bake` on your PC, and then run it:

@@ -1003,6 +1003,169 @@ static void test_kinetic(void)
 }
 #endif
 
+/* ------------------------------------------------------------------ flex layout */
+
+#if MG_USE_FLEX
+
+static mg_obj_t *item(mg_obj_t *flex, int w, int h)
+{
+    mg_obj_t *c = mg_panel_create(flex);
+    mg_obj_set_size(c, (int16_t)w, (int16_t)h);
+    return c;
+}
+
+static mg_rect_t at(const mg_obj_t *o) { return mg_obj_screen_rect(o); }
+
+static mg_obj_t *flex_box(mg_flex_dir_t dir, int w, int h)
+{
+    mg_obj_t *f = mg_flex_create(mg_screen(), dir);
+    mg_obj_set_pos(f, 0, 0);
+    mg_obj_set_size(f, (int16_t)w, (int16_t)h);
+    return f;
+}
+
+static void test_flex(void)
+{
+    start(16, false, false, 256);
+
+    /* a row: children in order, with a gap */
+    mg_obj_t *f = flex_box(MG_FLEX_ROW, 100, 50);
+    mg_flex_set_gap(f, 4);
+    mg_obj_t *a = item(f, 20, 10), *b = item(f, 20, 12), *c = item(f, 20, 14);
+    mg_refresh();
+    CHECK(at(a).x == 0 && at(b).x == 24 && at(c).x == 48);
+    CHECK(at(a).y == 0 && at(a).h == 10 && at(c).h == 14);         /* cross: start */
+    mg_refresh();
+    CHECK(at(b).x == 24);                                           /* laying out twice is stable */
+
+    /* padding and margins */
+    mg_flex_set_padding(f, 5);
+    mg_flex_item(b, 0, 3, MG_FLEX_SELF_AUTO);
+    mg_refresh();
+    CHECK(at(a).x == 5 && at(a).y == 5);
+    CHECK(at(b).x == 5 + 20 + 4 + 3 && at(b).y == 5 + 3);
+    CHECK(at(c).x == 5 + 20 + 4 + 3 + 20 + 3 + 4);
+    mg_flex_item(b, 0, 0, MG_FLEX_SELF_AUTO);
+
+    /* grow shares the space that is left, with no lost pixels */
+    mg_flex_set_padding(f, 0);
+    mg_flex_item(a, 1, 0, MG_FLEX_SELF_AUTO);
+    mg_flex_item(c, 3, 0, MG_FLEX_SELF_AUTO);
+    mg_refresh();
+    int spare = 100 - (60 + 8);
+    CHECK(at(a).w + at(c).w == 40 + spare);
+    CHECK(at(a).w == 20 + spare / 4 && at(c).w == 20 + spare - spare / 4);
+    CHECK(at(c).x + at(c).w == 100);
+    CHECK(at(b).w == 20);
+    mg_flex_item(a, 0, 0, MG_FLEX_SELF_AUTO);
+    mg_flex_item(c, 0, 0, MG_FLEX_SELF_AUTO);
+    mg_obj_set_size(a, 20, 10);                                     /* growing changed the sizes */
+    mg_obj_set_size(c, 20, 14);
+
+    /* justify, when nothing grows */
+    mg_flex_set_gap(f, 0);
+    mg_flex_set_justify(f, MG_FLEX_END);
+    mg_refresh();
+    CHECK(at(a).x == 40 && at(c).x + at(c).w == 100);
+    mg_flex_set_justify(f, MG_FLEX_CENTER);
+    mg_refresh();
+    CHECK(at(a).x == 20);
+    mg_flex_set_justify(f, MG_FLEX_SPACE_BETWEEN);
+    mg_refresh();
+    CHECK(at(a).x == 0 && at(b).x == 40 && at(c).x == 80);
+    mg_flex_set_justify(f, MG_FLEX_SPACE_AROUND);
+    mg_refresh();
+    CHECK(at(a).x == 40 * 1 / 6 && at(b).x > at(a).x + 20 && at(c).x + 20 <= 100);
+    mg_flex_set_justify(f, MG_FLEX_START);
+
+    /* alignment across the main axis, for the container and for one child */
+    mg_flex_set_align(f, MG_FLEX_ALIGN_CENTER);
+    mg_refresh();
+    CHECK(at(a).y == 20 && at(b).y == 19 && at(c).y == 18);
+    mg_flex_set_align(f, MG_FLEX_ALIGN_END);
+    mg_refresh();
+    CHECK(at(a).y == 40 && at(c).y == 36);
+    mg_flex_set_align(f, MG_FLEX_ALIGN_STRETCH);
+    mg_refresh();
+    CHECK(at(a).h == 50 && at(b).h == 50 && at(a).y == 0);
+    mg_flex_set_align(f, MG_FLEX_ALIGN_START);
+    mg_obj_set_size(a, 20, 10);
+    mg_flex_item(a, 0, 0, MG_FLEX_ALIGN_END);                       /* this child only */
+    mg_refresh();
+    CHECK(at(a).y == 40 && at(b).y == 0);
+    mg_flex_item(a, 0, 0, MG_FLEX_SELF_AUTO);
+
+    /* a hidden child takes no space, and a deleted one gives its space back */
+    mg_obj_set_hidden(b, true);
+    mg_refresh();
+    CHECK(at(c).x == 20);
+    mg_obj_set_hidden(b, false);
+    mg_obj_delete(b);
+    mg_refresh();
+    CHECK(at(c).x == 20);
+    mg_obj_delete(f);
+
+    /* a column works the same way along the other axis */
+    f = flex_box(MG_FLEX_COLUMN, 40, 100);
+    mg_flex_set_gap(f, 2);
+    a = item(f, 10, 20);
+    b = item(f, 12, 30);
+    mg_flex_item(b, 1, 0, MG_FLEX_SELF_AUTO);
+    mg_flex_set_align(f, MG_FLEX_ALIGN_CENTER);
+    mg_refresh();
+    CHECK(at(a).y == 0 && at(b).y == 22 && at(b).h == 100 - 22);
+    CHECK(at(a).x == 15 && at(b).x == 14);
+    mg_obj_delete(f);
+
+#if MG_CFG_FLEX_WRAP
+    /* wrapping starts a new line when a child doesn't fit */
+    f = flex_box(MG_FLEX_ROW, 100, 100);
+    mg_flex_set_gap(f, 5);
+    mg_flex_set_wrap(f, true);
+    a = item(f, 40, 10);
+    b = item(f, 40, 20);
+    c = item(f, 40, 15);
+    mg_obj_t *d = item(f, 10, 5);
+    mg_refresh();
+    CHECK(at(a).y == 0 && at(b).y == 0 && at(b).x == 45);
+    CHECK(at(c).y == 20 + 5 && at(c).x == 0);                      /* the line is as tall as its tallest */
+    CHECK(at(d).y == 25 && at(d).x == 45);
+    mg_flex_set_wrap(f, false);
+    mg_refresh();
+    CHECK(at(c).y == 0 && at(c).x == 90);                          /* it overflows instead */
+    mg_obj_delete(f);
+#endif
+
+#if MG_CFG_FLEX_AUTOSIZE
+    /* a container can fit its children, and a nested one fits first */
+    f = mg_flex_create(mg_screen(), MG_FLEX_COLUMN);
+    mg_flex_set_autosize(f, true);
+    mg_flex_set_gap(f, 3);
+    mg_flex_set_padding(f, 2);
+    mg_obj_t *row = mg_flex_create(f, MG_FLEX_ROW);
+    mg_flex_set_autosize(row, true);
+    mg_flex_set_gap(row, 1);
+    item(row, 10, 8);
+    item(row, 10, 12);
+    item(f, 30, 20);
+    mg_refresh();
+    CHECK(at(row).w == 21 && at(row).h == 12);
+    CHECK(at(f).w == 30 + 4 && at(f).h == 12 + 3 + 20 + 4);
+    mg_obj_delete(f);
+#endif
+
+    /* bad calls do nothing */
+    mg_obj_t *panel_obj = mg_panel_create(mg_screen());
+    mg_flex_set_gap(panel_obj, 5);
+    mg_flex_set_justify(NULL, MG_FLEX_END);
+    mg_flex_item(NULL, 1, 1, 1);
+    CHECK(!mg_is_flex(panel_obj) && !mg_is_flex(NULL));
+    mg_refresh();
+    mg_deinit();
+    CHECK(live_allocs == 0);
+}
+#endif
+
 /* ---------------------------------------------------------- shapes and styles */
 
 static mg_style_t fancy, plain_style;
@@ -1319,6 +1482,9 @@ int main(void)
     test_fonts();
     test_text_boxes();
     test_shapes();
+#if MG_USE_FLEX
+    test_flex();
+#endif
 #if MG_CFG_ANIM
     test_easing();
     test_animator();

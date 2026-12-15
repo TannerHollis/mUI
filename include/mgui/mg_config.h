@@ -176,6 +176,21 @@
 #define MG_CFG_STATE_ANIM 0
 #endif
 
+/* Flex layout. `MG_USE_FLEX` is the widget switch, like the other widgets. */
+#ifndef MG_USE_FLEX
+#define MG_USE_FLEX 1
+#endif
+
+/* Set to 1 so that a flex container can wrap its children onto more lines. */
+#ifndef MG_CFG_FLEX_WRAP
+#define MG_CFG_FLEX_WRAP 1
+#endif
+
+/* Set to 1 so that a flex container can size itself to its children. */
+#ifndef MG_CFG_FLEX_AUTOSIZE
+#define MG_CFG_FLEX_AUTOSIZE 1
+#endif
+
 #ifndef MG_USE_LABEL
 #define MG_USE_LABEL 1
 #endif
