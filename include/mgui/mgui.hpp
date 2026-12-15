@@ -1,0 +1,207 @@
+// Thin header-only C++ wrapper over the C API.
+// No heap use of its own, no STL containers, no exceptions, no RTTI.
+// Wrapper objects are non-owning handles: copying one copies the pointer and
+// letting it go out of scope does not delete the widget (call remove()).
+#ifndef MGUI_HPP
+#define MGUI_HPP
+
+#include "mgui.h"
+
+namespace mgui
+{
+    using Color = mg_color_t;
+    constexpr Color rgb(uint8_t r, uint8_t g, uint8_t b) { return MG_RGB(r, g, b); }
+
+    class Obj
+    {
+    public:
+        Obj(mg_obj_t* h = nullptr) : h_(h) {}
+        mg_obj_t* handle() const { return h_; }
+        explicit operator bool() const { return h_ != nullptr; }
+
+        Obj& pos(int16_t x, int16_t y) { mg_obj_set_pos(h_, x, y); return *this; }
+        Obj& size(int16_t w, int16_t h) { mg_obj_set_size(h_, w, h); return *this; }
+        Obj& hidden(bool v) { mg_obj_set_hidden(h_, v); return *this; }
+        Obj& enabled(bool v) { mg_obj_set_enabled(h_, v); return *this; }
+        void remove() { mg_obj_delete(h_); h_ = nullptr; }
+
+#if MG_USE_GRID
+        Obj& place(uint8_t row, uint8_t col, mg_align_t align = MG_ALIGN_FILL)
+        {
+            mg_grid_place(h_, row, col, align);
+            return *this;
+        }
+#endif
+
+        // C-style callback
+        Obj& on(mg_event_cb_t cb, void* user = nullptr) { mg_obj_set_callback(h_, cb, user); return *this; }
+
+        // Member function: obj.on<App, &App::save>(app);
+        template <class T, void (T::*Method)(Obj, mg_event_t)>
+        Obj& on(T& self)
+        {
+            return on([](mg_obj_t* o, mg_event_t ev, void* u) { (static_cast<T*>(u)->*Method)(Obj(o), ev); }, &self);
+        }
+
+        // Lambda or functor kept alive by the caller: auto f = [&](Obj, mg_event_t) {...}; obj.on(f);
+        template <class F>
+        Obj& on(F& f)
+        {
+            return on([](mg_obj_t* o, mg_event_t ev, void* u) { (*static_cast<F*>(u))(Obj(o), ev); }, &f);
+        }
+
+    protected:
+        mg_obj_t* h_;
+    };
+
+    inline Obj screen() { return Obj(mg_screen()); }
+
+#if MG_USE_LABEL
+    struct Label : Obj
+    {
+        Label(Obj parent, const char* text) : Obj(mg_label_create(parent.handle(), text)) {}
+        Label& text(const char* t) { mg_label_set_text(h_, t); return *this; }
+        const char* text() const { return mg_label_text(h_); }
+        Label& font(const mg_font_t& f) { mg_label_set_font(h_, &f); return *this; }
+        Label& align(mg_text_align_t a) { mg_label_set_align(h_, a); return *this; }
+    };
+#endif
+#if MG_USE_BUTTON
+    struct Button : Obj
+    {
+        Button(Obj parent, const char* text) : Obj(mg_button_create(parent.handle(), text)) {}
+        Button& text(const char* t) { mg_button_set_text(h_, t); return *this; }
+    };
+#endif
+#if MG_USE_IMAGE
+    struct Image : Obj
+    {
+        Image(Obj parent, const mg_image_t& img) : Obj(mg_image_create(parent.handle(), &img)) {}
+        Image& tint(Color c) { mg_image_set_tint(h_, c); return *this; }
+    };
+#endif
+#if MG_USE_PANEL
+    struct Panel : Obj
+    {
+        explicit Panel(Obj parent) : Obj(mg_panel_create(parent.handle())) {}
+        Panel& color(Color c) { mg_panel_set_color(h_, c); return *this; }
+    };
+#endif
+#if MG_USE_SEPARATOR
+    struct Separator : Obj
+    {
+        explicit Separator(Obj parent) : Obj(mg_separator_create(parent.handle())) {}
+    };
+#endif
+#if MG_USE_PROGRESS
+    struct Progress : Obj
+    {
+        explicit Progress(Obj parent) : Obj(mg_progress_create(parent.handle())) {}
+        Progress& value(int16_t percent) { mg_progress_set(h_, percent); return *this; }
+    };
+#endif
+#if MG_USE_SLIDER
+    struct Slider : Obj
+    {
+        Slider(Obj parent, int16_t min, int16_t max) : Obj(mg_slider_create(parent.handle(), min, max)) {}
+        Slider& value(int16_t v) { mg_slider_set(h_, v); return *this; }
+        int16_t value() const { return mg_slider_value(h_); }
+    };
+#endif
+#if MG_USE_TOGGLE
+    struct Toggle : Obj
+    {
+        explicit Toggle(Obj parent) : Obj(mg_toggle_create(parent.handle())) {}
+        Toggle& value(bool v) { mg_toggle_set(h_, v); return *this; }
+        bool value() const { return mg_toggle_on(h_); }
+    };
+#endif
+#if MG_USE_CHECKBOX
+    struct Checkbox : Obj
+    {
+        Checkbox(Obj parent, const char* text) : Obj(mg_checkbox_create(parent.handle(), text)) {}
+        Checkbox& value(bool v) { mg_checkbox_set(h_, v); return *this; }
+        bool value() const { return mg_checkbox_checked(h_); }
+        template <uint8_t N>
+        Checkbox& animation(const mg_image_t (&frames)[N], uint16_t frame_ms)
+        {
+            mg_checkbox_set_animation(h_, frames, N, frame_ms);
+            return *this;
+        }
+    };
+#endif
+#if MG_USE_RADIO
+    struct Radio : Obj
+    {
+        Radio(Obj parent, const char* text, uint8_t group = 0) : Obj(mg_radio_create(parent.handle(), text, group)) {}
+        Radio& select() { mg_radio_select(h_); return *this; }
+        bool selected() const { return mg_radio_selected(h_); }
+    };
+#endif
+#if MG_USE_TEXTFIELD
+    struct TextField : Obj
+    {
+        TextField(Obj parent, uint16_t capacity) : Obj(mg_textfield_create(parent.handle(), capacity)) {}
+        TextField& text(const char* t) { mg_textfield_set(h_, t); return *this; }
+        const char* text() const { return mg_textfield_text(h_); }
+    };
+#endif
+#if MG_USE_LISTBOX
+    struct ListBox : Obj
+    {
+        explicit ListBox(Obj parent) : Obj(mg_listbox_create(parent.handle())) {}
+        template <uint16_t N>
+        ListBox& items(const char* const (&list)[N]) { mg_listbox_set_items(h_, list, N); return *this; }
+        ListBox& select(int16_t i) { mg_listbox_select(h_, i); return *this; }
+        int16_t selected() const { return mg_listbox_selected(h_); }
+    };
+#endif
+#if MG_USE_COMBOBOX && MG_USE_LISTBOX
+    struct ComboBox : Obj
+    {
+        explicit ComboBox(Obj parent) : Obj(mg_combobox_create(parent.handle())) {}
+        template <uint16_t N>
+        ComboBox& items(const char* const (&list)[N]) { mg_combobox_set_items(h_, list, N); return *this; }
+        ComboBox& select(int16_t i) { mg_combobox_select(h_, i); return *this; }
+        int16_t selected() const { return mg_combobox_selected(h_); }
+    };
+#endif
+#if MG_USE_SCROLLBAR
+    struct Scrollbar : Obj
+    {
+        explicit Scrollbar(Obj parent) : Obj(mg_scrollbar_create(parent.handle())) {}
+        Scrollbar& range(int16_t total, int16_t page) { mg_scrollbar_set_range(h_, total, page); return *this; }
+        Scrollbar& value(int16_t v) { mg_scrollbar_set(h_, v); return *this; }
+        int16_t value() const { return mg_scrollbar_value(h_); }
+    };
+#endif
+#if MG_USE_TOOLTIP
+    struct Tooltip : Obj
+    {
+        Tooltip(Obj target, const char* text, uint16_t delay_ms = 500)
+            : Obj(mg_tooltip_create(target.handle(), text, delay_ms)) {}
+    };
+#endif
+#if MG_USE_GRID
+    struct Grid : Obj
+    {
+        // the track arrays must outlive the grid
+        template <uint8_t R, uint8_t C>
+        Grid(Obj parent, const int16_t (&rows)[R], const int16_t (&cols)[C])
+            : Obj(mg_grid_create(parent.handle(), rows, R, cols, C)) {}
+        Grid& gap(uint8_t g) { mg_grid_set_gap(h_, g); return *this; }
+    };
+#endif
+#if MG_USE_SCROLLVIEW
+    struct ScrollView : Obj
+    {
+        explicit ScrollView(Obj parent) : Obj(mg_scrollview_create(parent.handle())) {}
+        ScrollView& offset(int16_t x, int16_t y) { mg_scrollview_set_offset(h_, x, y); return *this; }
+#if MG_USE_SCROLLBAR
+        ScrollView& bar(Obj scrollbar) { mg_scrollview_set_bar(h_, scrollbar.handle()); return *this; }
+#endif
+    };
+#endif
+}
+
+#endif

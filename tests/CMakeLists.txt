@@ -1,17 +1,17 @@
-add_executable(mgui_tests
-    test_main.cpp
-    test_layout_grid.cpp
-    test_golden_render.cpp
-)
+# one library and test binary per pixel format
+foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
+    string(TOLOWER ${FMT} fmt)
+    set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
+    file(MAKE_DIRECTORY ${dir})
+    bake(${dir}/test_font.c font ${FONT} 14 4 test_font)
+    bake(${dir}/test_image.c image ${PNG} native ${fmt} test_image)
+    add_custom_command(OUTPUT ${dir}/test_image_all.c
+        COMMAND ${CMAKE_COMMAND} -DIN=${dir}/test_image.c -DNAME=test_image -DOUT=${dir}/test_image_all.c
+                -P ${PROJECT_SOURCE_DIR}/tools/with_size.cmake
+        DEPENDS ${dir}/test_image.c ${PROJECT_SOURCE_DIR}/tools/with_size.cmake VERBATIM)
 
-target_link_libraries(mgui_tests PRIVATE mgui)
-target_compile_features(mgui_tests PRIVATE cxx_std_20)
-
-add_test(NAME mgui_tests COMMAND mgui_tests)
-
-# Copy fonts used by golden render
-add_custom_command(TARGET mgui_tests POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        ${CMAKE_SOURCE_DIR}/resources
-        $<TARGET_FILE_DIR:mgui_tests>/resources
-)
+    mgui_add_library(mgui_${fmt} ${FMT})
+    add_executable(test_${fmt} test_main.c ${dir}/test_font.c ${dir}/test_image_all.c)
+    target_link_libraries(test_${fmt} mgui_${fmt})
+    add_test(NAME ${fmt} COMMAND test_${fmt})
+endforeach()

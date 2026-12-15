@@ -1,0 +1,299 @@
+/* Behaviour tests. Built for every pixel format. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <mgui/mgui.h>
+
+extern const uint8_t test_font[];
+extern const uint8_t test_image[];
+extern const size_t test_image_size;
+
+static int failures;
+#define CHECK(x) do { if (!(x)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #x); failures++; } } while (0)
+
+#define W 160
+#define H 120
+static uint8_t panel[MG_STRIDE(W) * H];
+static uint8_t ext[128 * 1024];
+static int live_allocs;
+static struct { bool on; mg_rect_t a; const uint8_t *p; } tx;
+static struct { bool on; uint32_t addr, len; void *dst; } rx;
+static bool shared_violation, buffer_violation;
+static uint32_t tx_sum;
+
+static void *count_alloc(size_t n, void *c) { (void)c; live_allocs++; return malloc(n); }
+static void count_free(void *p, void *c) { (void)c; live_allocs--; free(p); }
+
+static uint32_t checksum(const uint8_t *p, size_t n)
+{
+    uint32_t s = 2166136261u;
+    while (n--) s = (s ^ *p++) * 16777619u;
+    return s;
+}
+
+static void flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
+{
+    (void)c; (void)len;
+    CHECK(!tx.on);                              /* one transfer at a time */
+    tx.on = true; tx.a = *a; tx.p = p;
+    tx_sum = checksum(p, MG_STRIDE(a->w) * a->h);
+}
+static void flush_irq(void *c)
+{
+    (void)c;
+    if (!tx.on) return;
+    /* the library must not have touched the buffer while it was "in flight" */
+    if (checksum(tx.p, MG_STRIDE(tx.a.w) * tx.a.h) != tx_sum) buffer_violation = true;
+    for (int y = 0; y < tx.a.h; y++)
+        memcpy(panel + (tx.a.y + y) * MG_STRIDE(W) + (uint32_t)tx.a.x * MG_BPP / 8,
+               tx.p + y * MG_STRIDE(tx.a.w), MG_STRIDE(tx.a.w));
+    tx.on = false;
+    mg_display_flush_done();
+}
+static bool g_shared;
+static void read_async(void *c, uint32_t addr, void *dst, uint32_t len)
+{
+    (void)c;
+    CHECK(!rx.on);
+    if (g_shared && tx.on) shared_violation = true;
+    rx.on = true; rx.addr = addr; rx.dst = dst; rx.len = len;
+}
+static void read_irq(void *c)
+{
+    (void)c;
+    if (!rx.on) return;
+    memcpy(rx.dst, ext + rx.addr, rx.len);
+    rx.on = false;
+    mg_storage_read_done();
+}
+
+static const mg_font_t font_mem = MG_FONT_MEM(test_font);
+static const mg_image_t image_mem = MG_IMAGE_MEM(test_image);
+static const mg_image_t image_ext = MG_IMAGE_EXT(0);
+
+static void start(uint16_t lines, bool dbl, bool shared, uint32_t stream)
+{
+    mg_display_t d = { 0 };
+    mg_storage_t s = { read_async, read_irq, NULL };
+    d.width = W; d.height = H; d.band_lines = lines;
+    d.double_buffer = dbl; d.shared_bus = shared; d.flush = flush; d.idle = flush_irq;
+    g_shared = shared;
+    CHECK(mg_init(&d));
+    CHECK(mg_storage_init(&s, stream));
+    mg_style()->font = &font_mem;
+}
+
+static void scene(const mg_image_t *img)
+{
+    mg_obj_set_pos(mg_label_create(mg_screen(), "Hello, mgui 123"), 3, 2);
+    mg_obj_set_pos(mg_button_create(mg_screen(), "Button"), 5, 24);
+    mg_obj_t *cb = mg_checkbox_create(mg_screen(), "Check");
+    mg_obj_set_pos(cb, 7, 50);
+    mg_checkbox_set(cb, true);
+    mg_obj_set_pos(mg_image_create(mg_screen(), img), 91, 45);
+}
+
+static uint32_t render(uint16_t lines, bool dbl, bool shared, uint32_t stream, const mg_image_t *img)
+{
+    memset(panel, 0, sizeof panel);
+    start(lines, dbl, shared, stream);
+    scene(img);
+    mg_refresh();
+    CHECK(!tx.on);
+    mg_deinit();
+    return checksum(panel, sizeof panel);
+}
+
+/* Banding, buffering and streaming must not change a single pixel */
+static void test_pipeline(void)
+{
+    uint32_t whole = render(H, false, false, 4096, &image_mem);
+    CHECK(render(8, false, false, 4096, &image_mem) == whole);
+    CHECK(render(1, true, false, 4096, &image_mem) == whole);
+    CHECK(render(8, true, false, 4096, &image_ext) == whole);
+    CHECK(render(8, true, true, 64, &image_ext) == whole);    /* tiny stream buffer */
+    CHECK(!buffer_violation);
+    CHECK(!shared_violation);
+}
+
+static void test_2d(void)
+{
+    static uint8_t buf[MG_STRIDE(32) * 8], before[sizeof buf];
+    mg_surface_t s = { buf, MG_STRIDE(32), 32, 8 };
+    mg_rect_t r = { -4, -4, 100, 100 };
+    memset(buf, 0, sizeof buf);
+    mg_2d_fill(&s, r, MG_RGB(255, 255, 255), 255);      /* clipped, no overrun */
+    for (size_t i = 0; i < MG_STRIDE(32); i++) CHECK(buf[i] == 0xFF);
+
+    /* overlapping copy moves a row down without smearing */
+    memset(buf, 0, sizeof buf);
+    mg_rect_t row = { 0, 0, 32, 1 };
+    mg_2d_fill(&s, row, MG_RGB(255, 255, 255), 255);
+    memcpy(before, buf, sizeof buf);
+    mg_rect_t down = { 0, 1, 32, 7 };
+    mg_2d_copy(&s, down, buf, s.stride, 0);
+    CHECK(!memcmp(buf + s.stride, before, s.stride));
+    CHECK(buf[2 * s.stride] == 0);
+}
+
+static int events;
+static void on_event(mg_obj_t *o, mg_event_t ev, void *u) { (void)o; (void)u; if (ev != MG_EV_SUBMIT) events++; }
+
+static void tap(int x, int y)
+{
+    mg_input_pointer((int16_t)x, (int16_t)y, true);
+    mg_input_pointer((int16_t)x, (int16_t)y, false);
+}
+
+static void test_widgets(void)
+{
+    static const int16_t rows[] = { 20, MG_FR(1), MG_FR(2) };
+    static const int16_t cols[] = { MG_FR(1), MG_FR(1), MG_FR(1) };
+    static const char *const items[] = { "a", "b", "c" };
+    start(16, true, false, 256);
+
+    mg_obj_t *grid = mg_grid_create(mg_screen(), rows, 3, cols, 3);
+    mg_obj_t *cell = mg_panel_create(grid);
+    mg_grid_place(cell, 2, 2, MG_ALIGN_FILL);
+    mg_refresh();
+    mg_rect_t r = mg_obj_screen_rect(cell);
+    CHECK(r.x + r.w == W && r.y + r.h == H);            /* no rounding gap */
+    mg_obj_delete(grid);
+
+    mg_obj_t *btn = mg_button_create(mg_screen(), "ok");
+    mg_obj_set_callback(btn, on_event, NULL);
+    events = 0;
+    tap(2, 2);
+    CHECK(events == 1);
+    mg_obj_set_enabled(btn, false);
+    tap(2, 2);
+    CHECK(events == 1);
+    mg_obj_delete(btn);
+
+    mg_obj_t *slider = mg_slider_create(mg_screen(), 0, 100);
+    mg_input_pointer(1, 5, true);
+    mg_input_pointer(150, 5, true);
+    mg_input_pointer(150, 5, false);
+    CHECK(mg_slider_value(slider) == 100);
+    mg_input_key(MG_KEY_LEFT);
+    CHECK(mg_slider_value(slider) == 95);
+    mg_obj_delete(slider);
+
+    mg_obj_t *tf = mg_textfield_create(mg_screen(), 5);
+    mg_focus(tf);
+    mg_input_key('a');
+    mg_input_key(0xE9);                                 /* two bytes in UTF-8 */
+    mg_input_key('b');
+    mg_input_key('c');                                  /* does not fit */
+    CHECK(!strcmp(mg_textfield_text(tf), "a\xC3\xA9" "b"));
+    mg_input_key(MG_KEY_BACKSPACE);
+    mg_input_key(MG_KEY_BACKSPACE);
+    CHECK(!strcmp(mg_textfield_text(tf), "a"));
+    mg_obj_delete(tf);
+
+    mg_obj_t *a = mg_radio_create(mg_screen(), "a", 1), *b = mg_radio_create(mg_screen(), "b", 1);
+    mg_obj_set_pos(b, 0, 40);
+    mg_radio_select(a);
+    tap(3, 45);
+    CHECK(mg_radio_selected(b) && !mg_radio_selected(a));
+    mg_obj_delete(a);
+    mg_obj_delete(b);
+
+    mg_obj_t *combo = mg_combobox_create(mg_screen());
+    mg_combobox_set_items(combo, items, 3);
+    mg_obj_set_callback(combo, on_event, NULL);
+    events = 0;
+    tap(5, 5);                                          /* open */
+    mg_rect_t c = mg_obj_screen_rect(combo);
+    tap(5, c.h + 1 + (mg_font_height(&font_mem) + 6) + 2); /* second item */
+    CHECK(mg_combobox_selected(combo) == 1 && events == 1);
+    tap(5, 5);
+    mg_obj_delete(combo);                               /* with popup open */
+    mg_refresh();
+
+    mg_obj_t *view = mg_scrollview_create(mg_screen()), *bar = mg_scrollbar_create(mg_screen());
+    mg_obj_t *low = mg_button_create(view, "low");
+    mg_obj_set_pos(low, 0, 300);
+    mg_obj_set_pos(bar, 130, 0);
+    mg_scrollview_set_bar(view, bar);
+    mg_refresh();
+    mg_input_wheel(10, 10, -100);
+    int16_t oy;
+    mg_scrollview_offset(view, NULL, &oy);
+    CHECK(oy > 0 && mg_scrollbar_value(bar) == oy);
+    mg_obj_delete(bar);
+    mg_input_wheel(10, 10, 100);                        /* bar is gone; back to the top */
+
+    /* small jitters over many taps must not add up to a scroll */
+    mg_obj_t *top = mg_button_create(view, "top");
+    mg_obj_set_callback(top, on_event, NULL);
+    events = 0;
+    for (int i = 0; i < 8; i++) {
+        mg_input_pointer(5, 5, true);
+        mg_input_pointer(7, 5, true);
+        mg_input_pointer(7, 5, false);
+    }
+    CHECK(events == 8);
+    mg_input_pointer(5, 15, true);                      /* a real drag scrolls */
+    mg_input_pointer(5, 2, true);
+    mg_input_pointer(5, 2, false);
+    mg_scrollview_offset(view, NULL, &oy);
+    CHECK(oy > 0 && events == 8);
+    mg_obj_delete(view);
+
+    mg_obj_t *check = mg_checkbox_create(mg_screen(), "x");
+    mg_checkbox_set_animation(check, &image_mem, 1, 10);
+    mg_tick(100);
+    mg_tooltip_create(check, "tip", 100);
+    mg_input_pointer(3, 3, false);
+    mg_input_pointer(4, 4, false);
+    mg_tick(200);
+    mg_refresh();
+    mg_toggle_create(mg_screen());
+    mg_progress_set(mg_progress_create(mg_screen()), 250);
+    mg_separator_create(mg_screen());
+    mg_listbox_set_items(mg_listbox_create(mg_screen()), items, 3);
+    mg_input_encoder(3, true);
+    mg_refresh();
+    mg_deinit();
+}
+
+/* every allocation may fail without crashing or leaking */
+static int fail_after;
+static void *failing_alloc(size_t n, void *c)
+{
+    if (fail_after-- <= 0) return NULL;
+    return count_alloc(n, c);
+}
+
+static void test_out_of_memory(void)
+{
+    for (int i = 0; i < 16; i++) {
+        mg_display_t d = { 0 };
+        d.width = W; d.height = H; d.band_lines = 8; d.flush = flush; d.idle = flush_irq;
+        fail_after = i;
+        mg_set_allocator(failing_alloc, count_free, NULL);
+        if (mg_init(&d)) {
+            scene(&image_mem);
+            mg_obj_t *t = mg_textfield_create(mg_screen(), 8);
+            mg_textfield_set(t, "x");
+            mg_refresh();
+        }
+        mg_deinit();
+        CHECK(live_allocs == 0);
+    }
+}
+
+int main(void)
+{
+    memcpy(ext, test_image, test_image_size);
+    mg_set_allocator(count_alloc, count_free, NULL);
+    test_2d();
+    test_pipeline();
+    test_widgets();
+    CHECK(live_allocs == 0);
+    test_out_of_memory();
+    printf(failures ? "%d failure(s)\n" : "all tests passed\n", failures);
+    return failures != 0;
+}

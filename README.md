@@ -1,49 +1,52 @@
-# mini-gui (mgui)
+# mgui
 
-`mgui` is a small software UI renderer: a retained component tree that paints into an RGB framebuffer. It is intended for lightweight / embedded-friendly UI drawing; desktop display and input are provided by host applications.
+A small UI library for microcontrollers: C99 core, integer only, with an
+optional header-only C++ wrapper.
 
-## Layout
+- Renders in horizontal bands, so no full framebuffer is needed
+- 1, 4, 8, 16, 24 or 32 bits per pixel (chosen at build time)
+- Interrupt/DMA driven display output and asset streaming from external memory
+- Optional hooks for a 2D accelerator
+- Pre-baked bitmap fonts and images (`tools/mg_bake.c`)
+- Widgets: label, button, image, panel, separator, progress bar, slider, toggle,
+  checkbox, radio, text field, list box, combo box, scrollbar, tooltip, grid,
+  scroll view
 
-```text
-include/mgui/          Public mgui headers
-src/mgui/              Core renderer implementation
-src/mgui_builder/      Optional XML UI builder (stub)
-apps/sdl_demo/         Desktop demo host (SDL2)
-resources/             Fonts and sample assets
-third_party/           Vendored dependencies (SDL, mxml, lodepng, libschrift)
-```
-
-## Build (Windows / Visual Studio CMake)
-
-From a Developer Command Prompt (or Visual Studio CMake):
-
-```powershell
-cmake --preset x64-debug
-cmake --build --preset x64-debug
-```
-
-Or use the helper script:
+## Build on Windows
 
 ```powershell
 scripts\configure_and_build.bat
 ```
 
-Run the demo from its output directory so `resources/` resolves:
-
 ```powershell
-cd out\build\x64-debug\apps\sdl_demo
-.\mini-gui.exe
+out\build\release\sim\mgui_sim.exe
 ```
 
-The SDL demo is a live component showcase (`TextLabel`, `Checkbox`, vertical/horizontal `Scrollbar`, nested `Grid`). `Layouts::Scrollable` is not shown because it is still a stub.
+## Use
 
-## CMake options
+```c
+mg_style()->font = &my_font;                /* before creating widgets */
+mg_obj_t *b = mg_button_create(mg_screen(), "OK");
+mg_obj_set_callback(b, on_ok, NULL);
+mg_refresh();
+```
 
-- `MGUI_BUILD_SDL_DEMO` (default `ON`) — build the SDL desktop demo and vendored SDL2
-- `MGUI_BUILD_BUILDER` (default `ON`) — build the XML builder library
+```cpp
+mgui::Button ok(mgui::screen(), "OK");
+auto on_ok = [](mgui::Obj, mg_event_t) { /* ... */ };
+ok.on(on_ok);                               // on_ok must outlive the button
+```
 
-## Notes
+See [docs/PORTING.md](docs/PORTING.md) to bring it up on hardware.
 
-- The library itself does not depend on SDL. SDL is only used by `apps/sdl_demo`.
-- Public includes use `#include <mgui/mgui.h>`.
-- This directory is the intended git repository root for the project.
+## Layout
+
+```text
+include/mgui/   mgui.h, mgui.hpp, mg_config.h
+src/            core and widgets
+tools/          asset converter (runs on the PC)
+sim/            SDL2 simulator with fake DMA and interrupts
+tests/          behaviour tests, built once per pixel format
+```
+
+The earlier C++ implementation is in the git history.

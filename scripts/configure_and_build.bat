@@ -1,15 +1,13 @@
 @echo off
+rem Build everything with the newest Visual Studio and run the tests.
 setlocal
-call "C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64 || exit /b 1
-set "PATH=C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;%PATH%"
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+for /f "usebackq delims=" %%i in (`"%VSWHERE%" -latest -property installationPath`) do set "VS=%%i"
+if not defined VS (echo Visual Studio not found & exit /b 1)
+call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
+set "PATH=%VS%\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;%VS%\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;%PATH%"
 cd /d "%~dp0.."
-
-if /I "%~1"=="build-only" goto build
-
-if exist out rmdir /s /q out
-cmake --preset x64-debug || exit /b 1
-
-:build
-cmake --build out\build\x64-debug || exit /b 1
+cmake -S . -B out\build\release -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON || exit /b 1
+cmake --build out\build\release || exit /b 1
+ctest --test-dir out\build\release --output-on-failure || exit /b 1
 echo BUILD_OK
-endlocal

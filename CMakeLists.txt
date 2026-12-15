@@ -1,30 +1,55 @@
-﻿cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.16)
+project(mgui VERSION 0.2.0 LANGUAGES C CXX)
 
-project(mini-gui
-    VERSION 0.1.0
-    LANGUAGES C CXX
-)
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_CXX_STANDARD 11)
 
-option(MGUI_BUILD_BUILDER "Build the optional mgui XML builder library" ON)
-option(MGUI_BUILD_SDL_DEMO "Build the SDL desktop demo and vendored SDL2" ON)
-option(MGUI_BUILD_TESTS "Build mgui unit/golden tests" ON)
+set(MGUI_FORMAT "RGB565" CACHE STRING "MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888")
+option(MGUI_BUILD_TOOLS "Build the mg_bake asset converter (host)" ON)
+option(MGUI_BUILD_SIM "Build the SDL desktop simulator" ON)
+option(MGUI_BUILD_TESTS "Build tests" ON)
 
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
+file(GLOB MGUI_SOURCES CONFIGURE_DEPENDS src/*.c src/widgets/*.c)
 
-add_subdirectory(third_party)
-add_subdirectory(src/mgui)
+function(mgui_add_library name format)
+    add_library(${name} STATIC ${MGUI_SOURCES})
+    target_include_directories(${name} PUBLIC ${PROJECT_SOURCE_DIR}/include)
+    target_compile_definitions(${name} PUBLIC MG_CFG_FORMAT=MG_FMT_${format})
+    if(MSVC)
+        target_compile_options(${name} PRIVATE /W4 /WX)
+    else()
+        target_compile_options(${name} PRIVATE -Wall -Wextra -Werror)
+    endif()
+endfunction()
 
-if(MGUI_BUILD_BUILDER)
-    add_subdirectory(src/mgui_builder)
+mgui_add_library(mgui ${MGUI_FORMAT})
+
+# The tools run on the build machine; turn them off when cross compiling and
+# bake assets with a separate host build.
+if(MGUI_BUILD_TOOLS)
+    add_executable(mg_bake tools/mg_bake.c tools/lodepng_c.c third_party/libschrift/schrift.c)
+    target_include_directories(mg_bake PRIVATE third_party/lodepng third_party/libschrift)
+    if(NOT MSVC)
+        target_link_libraries(mg_bake m)
+    endif()
+
+    set(FONT ${PROJECT_SOURCE_DIR}/resources/fonts/Ubuntu-Regular.ttf)
+    set(PNG ${PROJECT_SOURCE_DIR}/resources/test_image.png)
+
+    # bake(<out.c> <mg_bake arguments>...)
+    function(bake out)
+        add_custom_command(OUTPUT ${out} ${ARGN_OUTPUT}
+            COMMAND mg_bake ${ARGN} ${out}
+            DEPENDS mg_bake ${FONT} ${PNG} VERBATIM)
+    endfunction()
 endif()
 
-if(MGUI_BUILD_SDL_DEMO)
-    add_subdirectory(apps/sdl_demo)
-endif()
-
-if(MGUI_BUILD_TESTS)
+if(MGUI_BUILD_TESTS AND MGUI_BUILD_TOOLS)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+if(MGUI_BUILD_SIM AND MGUI_BUILD_TOOLS)
+    add_subdirectory(third_party/SDL)
+    add_subdirectory(sim)
 endif()
