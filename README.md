@@ -121,6 +121,8 @@ TinyScript.
   hold.
 - [Script language](docs/RUNTIME_LANGUAGE.md): the language, its functions, and
   events.
+- [Script examples](docs/RUNTIME_EXAMPLES.md): short documents that show the
+  script, from a label and a button to timers, bindings, and `store`.
 - [Static export support](docs/RUNTIME_EXPORT.md): what the C export covers.
 - [Compressed documents](docs/COMPRESSED_DOCUMENTS.md): the packed form of a
   document.
@@ -163,10 +165,10 @@ Every other widget has a `MG_USE_*` define too. The
 
 | Build | Flash | Static RAM | Toolchain | Measured at |
 |---|---|---|---|---|
-| Core, every feature on | 49,022 bytes | 962 bytes | clang 22, Cortex-M0, `-Os` | Commit `1ec5542`, 2026-12-15 |
-| Core, optional features off | 28,130 bytes | 516 bytes | clang 22, Cortex-M0, `-Os` | Commit `1ec5542`, 2026-12-15 |
-| Runtime, two tags, and the script engine, every language feature on | 44,050 bytes | 4,960 bytes | GCC 13, Cortex-M0+, `-Os` | Commit `11a485b` |
-| Runtime, two tags, and the script engine, optional language features off | 41,486 bytes | 4,784 bytes | GCC 13, Cortex-M0+, `-Os` | Commit `11a485b` |
+| Core, every feature on | 49,062 bytes | 962 bytes | clang 22, Cortex-M0, `-Os` | Commit `c994564`, 2026-12-15 |
+| Core, optional features off | 28,170 bytes | 516 bytes | clang 22, Cortex-M0, `-Os` | Commit `c994564`, 2026-12-15 |
+| Runtime, two tags, and the script engine, every language feature on | 45,098 bytes | 5,072 bytes | GCC 13, Cortex-M0+, `-Os` | Commit `5d3b201` |
+| Runtime, two tags, and the script engine, optional language features off | 41,698 bytes | 4,788 bytes | GCC 13, Cortex-M0+, `-Os` | Commit `5d3b201` |
 
 The core rows are the whole library in the RGB565 format, before the linker
 drops the widgets that a program doesn't use. They don't include band buffers
