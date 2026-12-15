@@ -1036,6 +1036,41 @@ void mg_chart_set(mg_obj_t *o, uint8_t series, uint16_t index, int16_t value);
 int16_t mg_chart_value(const mg_obj_t *o, uint8_t series, uint16_t index);
 #endif
 
+#if MG_USE_DIALOG
+/* A modal message box with a title, a message, and a row of buttons. It needs
+ * the label and button widgets. It opens as a popup in the middle of the screen.
+ * Pressing a button sends `MG_EV_CLICKED` and then deletes the dialog, so read
+ * `mg_dialog_choice()` inside the callback. Esc closes it too, and with
+ * `mg_tick()` running, that sends `MG_EV_CLICKED` with a choice of -1.
+ * The library copies the text. At most 6 buttons fit. */
+bool mg_is_dialog(const mg_obj_t *o);
+mg_obj_t *mg_dialog_create(const char *title, const char *message, const char *const *buttons, uint8_t count);
+/* Returns the index of the button that closed the dialog, or -1. */
+int8_t mg_dialog_choice(const mg_obj_t *o);
+#endif
+
+#if MG_USE_TABVIEW
+/* A row of tabs above pages. Each page is a panel that fills the area under the
+ * tabs, so you add your widgets to the page. It needs the panel widget. Only
+ * the selected page is visible. It sends `MG_EV_CHANGED` when the user picks a tab. */
+bool mg_is_tabview(const mg_obj_t *o);
+mg_obj_t *mg_tabview_create(mg_obj_t *parent);
+/* Adds a tab and returns its page, or NULL when there are `MG_CFG_TABS_MAX` tabs. */
+mg_obj_t *mg_tabview_add(mg_obj_t *o, const char *name);
+void mg_tabview_select(mg_obj_t *o, uint8_t index);
+/* Returns the selected tab, or -1 if there are none. */
+int16_t mg_tabview_selected(const mg_obj_t *o);
+#endif
+
+#if MG_USE_KEYBOARD
+/* An on-screen keyboard with letters, a shift key, digits, symbols, Backspace,
+ * and Enter. It sends its keys with `mg_input_key()`, to whatever has the focus,
+ * and it doesn't take the focus itself. Put it where you want it, and size it
+ * with `mg_obj_set_size()`. The default size is 160 pixels wide. */
+bool mg_is_keyboard(const mg_obj_t *o);
+mg_obj_t *mg_keyboard_create(mg_obj_t *parent);
+#endif
+
 #if MG_USE_SCROLLVIEW
 bool mg_is_scrollview(const mg_obj_t *o);
 /* Add children to the returned object. The user can drag or use the wheel to

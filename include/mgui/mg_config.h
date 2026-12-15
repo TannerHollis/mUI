@@ -310,8 +310,32 @@
 #ifndef MG_USE_CHART
 #define MG_USE_CHART 1
 #endif
+#ifndef MG_USE_DIALOG
+#define MG_USE_DIALOG 1
+#endif
+#ifndef MG_USE_TABVIEW
+#define MG_USE_TABVIEW 1
+#endif
+#ifndef MG_USE_KEYBOARD
+#define MG_USE_KEYBOARD 1
+#endif
 #ifndef MG_USE_SCROLLVIEW
 #define MG_USE_SCROLLVIEW 1
+#endif
+
+/* The most tabs that one tab view can hold. */
+#ifndef MG_CFG_TABS_MAX
+#define MG_CFG_TABS_MAX 6
+#endif
+
+/* Some widgets are made of others. They turn themselves off without them. */
+#if MG_USE_DIALOG && !(MG_USE_LABEL && MG_USE_BUTTON)
+#undef MG_USE_DIALOG
+#define MG_USE_DIALOG 0
+#endif
+#if MG_USE_TABVIEW && !MG_USE_PANEL
+#undef MG_USE_TABVIEW
+#define MG_USE_TABVIEW 0
 #endif
 
 #endif

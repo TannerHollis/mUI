@@ -1633,6 +1633,211 @@ static void test_chart(void)
 #endif
 }
 
+/* ------------------------------------------------------------------ dialog, tab view, keyboard */
+
+static int dlg_choice, dlg_events;
+static void on_dialog(mg_obj_t *o, mg_event_t ev, void *u)
+{
+    (void)u;
+    if (ev != MG_EV_CLICKED) return;
+    dlg_choice = mg_dialog_choice(o);
+    dlg_events++;
+}
+
+static void test_dialog(void)
+{
+#if MG_USE_DIALOG
+    static const char *const two[] = { "No", "Yes" };
+    start(16, false, false, 256);
+    dlg_choice = -9;
+    dlg_events = 0;
+
+    /* a short message, then a long one, which needs a taller box; both stay on the screen */
+    mg_obj_t *s = mg_dialog_create("Title", "Hi", two, 2);
+    mg_refresh();
+    mg_rect_t rs = mg_obj_screen_rect(s);
+    mg_obj_delete(s);
+    mg_obj_t *d = mg_dialog_create("Title", "Save your changes now?", two, 2);
+    CHECK(d && mg_is_dialog(d) && !mg_is_dialog(mg_screen()));
+    mg_obj_set_callback(d, on_dialog, NULL);
+    mg_refresh();
+    mg_rect_t r = mg_obj_screen_rect(d);
+    CHECK(r.h > rs.h && r.x >= 0 && r.y >= 0 && r.x + r.w <= W && r.y + r.h <= H);
+    CHECK(r.x * 2 + r.w >= W - 1 && r.x * 2 + r.w <= W + 1);   /* centered */
+    CHECK(mg_dialog_choice(d) == -1 && mg_dialog_choice(NULL) == -1);
+
+    /* a tap outside a button does nothing, and the buttons report their index and close the dialog */
+    tap(r.x + r.w / 2, r.y + 2);
+    CHECK(dlg_events == 0);
+    tap(r.x + r.w - 12, r.y + r.h - 12);
+    CHECK(dlg_events == 1 && dlg_choice == 1);
+    mg_refresh();
+    tap(r.x + r.w - 12, r.y + r.h - 12);                         /* it is gone */
+    CHECK(dlg_events == 1);
+    d = mg_dialog_create("Again", NULL, two, 2);
+    mg_obj_set_callback(d, on_dialog, NULL);
+    r = mg_obj_screen_rect(d);
+    tap(r.x + 12, r.y + r.h - 12);
+    CHECK(dlg_events == 2 && dlg_choice == 0);
+
+    /* Esc closes it, and the next tick reports that no button was used */
+    d = mg_dialog_create(NULL, "Message only", two, 1);
+    mg_obj_set_callback(d, on_dialog, NULL);
+    mg_input_key(MG_KEY_ESC);
+    mg_tick(1);
+    CHECK(dlg_events == 3 && dlg_choice == -1);
+    mg_refresh();
+
+    /* too many buttons are limited, and no buttons is refused */
+    static const char *const many[] = { "1", "2", "3", "4", "5", "6", "7", "8" };
+    d = mg_dialog_create("Many", "x", many, 8);
+    CHECK(d != NULL);
+    mg_obj_delete(d);
+    CHECK(mg_dialog_create("t", "m", two, 0) == NULL && mg_dialog_create("t", "m", NULL, 2) == NULL);
+    mg_refresh();
+    mg_deinit();
+    CHECK(live_allocs == 0);
+#endif
+}
+
+static void test_tabview(void)
+{
+#if MG_USE_TABVIEW
+    start(16, false, false, 256);
+    mg_obj_t *tv = mg_tabview_create(mg_screen());
+    mg_obj_set_pos(tv, 0, 0);
+    mg_obj_set_size(tv, 120, 80);
+    CHECK(mg_tabview_selected(tv) == -1);
+    gesture_reset();
+    mg_obj_set_callback(tv, on_gesture, NULL);
+    mg_obj_t *p0 = mg_tabview_add(tv, "One"), *p1 = mg_tabview_add(tv, "Two"), *p2 = mg_tabview_add(tv, "Three");
+    CHECK(p0 && p1 && p2 && mg_tabview_selected(tv) == 0);
+    mg_obj_t *b0 = mg_button_create(p0, "A"), *b1 = mg_button_create(p1, "B");
+    mg_obj_set_pos(b0, 4, 4);
+    mg_obj_set_pos(b1, 4, 4);
+    mg_obj_set_callback(b0, on_gesture, NULL);
+    mg_obj_set_callback(b1, on_gesture, NULL);
+    mg_refresh();
+    mg_rect_t pr = mg_obj_screen_rect(p0);
+    CHECK(pr.y > 0 && pr.w == 120 && pr.h == 80 - pr.y);
+    CHECK(mg_obj_screen_rect(p1).y == pr.y && mg_obj_screen_rect(p1).h == pr.h);
+    for (int i = 0; i < 20; i++) if (!mg_tabview_add(tv, "x")) { CHECK(i == 3); break; }     /* the limit */
+
+    /* only the selected page takes input */
+    int bx = pr.x + 8, by = pr.y + 8;
+    tap(bx, by);
+    CHECK(ev_count[MG_EV_CLICKED] == 1);
+    gesture_reset();
+    mg_obj_set_callback(tv, on_gesture, NULL);
+    mg_refresh();
+    uint32_t first = checksum(panel, sizeof panel);
+    tap(60, 3);                                                 /* the second of six tabs */
+    CHECK(mg_tabview_selected(tv) == 3 && ev_count[MG_EV_CHANGED] == 1);
+    mg_input_pointer(0, 0, false);
+    tap(30, 3);
+    CHECK(mg_tabview_selected(tv) == 1 && ev_count[MG_EV_CHANGED] == 2);
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) != first);
+    tap(bx, by);
+    CHECK(ev_count[MG_EV_CLICKED] == 1);                        /* the second page's button */
+    gesture_reset();
+    mg_obj_set_callback(tv, on_gesture, NULL);
+
+    /* keys and the quiet call */
+    mg_focus(tv);
+    mg_input_key(MG_KEY_RIGHT);
+    CHECK(mg_tabview_selected(tv) == 2 && ev_count[MG_EV_CHANGED] == 1);
+    mg_tabview_select(tv, 0);
+    CHECK(mg_tabview_selected(tv) == 0 && ev_count[MG_EV_CHANGED] == 1);
+    mg_input_key(MG_KEY_LEFT);
+    CHECK(mg_tabview_selected(tv) == 0);
+    mg_tabview_select(tv, 200);
+    CHECK(mg_tabview_selected(tv) == 5);
+
+    /* a deleted page leaves a tab with nothing in it, and bad calls do nothing */
+    mg_obj_delete(p0);
+    mg_tabview_select(tv, 0);
+    mg_refresh();
+    mg_obj_t *panel_obj = mg_panel_create(mg_screen());
+    CHECK(mg_tabview_add(panel_obj, "x") == NULL && mg_tabview_add(NULL, "x") == NULL);
+    mg_tabview_select(NULL, 1);
+    CHECK(mg_tabview_selected(NULL) == -1);
+    mg_deinit();
+    CHECK(live_allocs == 0);
+#endif
+}
+
+static void test_keyboard(void)
+{
+#if MG_USE_KEYBOARD && MG_USE_TEXTFIELD
+    start(16, false, false, 256);
+    mg_obj_t *tf = mg_textfield_create(mg_screen(), 40);
+    mg_obj_set_pos(tf, 0, 0);
+    mg_obj_t *kb = mg_keyboard_create(mg_screen());
+    mg_obj_set_pos(kb, 0, 36);
+    mg_obj_set_size(kb, 160, 80);
+    CHECK(mg_is_keyboard(kb) && !mg_is_keyboard(tf));
+    gesture_reset();
+    mg_obj_set_callback(tf, on_gesture, NULL);
+    mg_focus(tf);
+    mg_refresh();
+    mg_rect_t r = mg_obj_screen_rect(kb);
+    CHECK(r.w == 160);
+    int rh = r.h / 4;
+    int y0 = r.y + rh / 2, y1 = y0 + rh, y2 = y1 + rh, y3 = y2 + rh;
+
+    /* letters, then a capital for one key only */
+    tap(8, y0);                                                 /* q */
+    tap(24, y0);                                                /* w */
+    CHECK(!strcmp(mg_textfield_text(tf), "qw") && mg_focused() == tf);
+    tap(10, y2);                                                /* shift */
+    tap(16, y1);                                                /* a */
+    tap(16, y1);
+    CHECK(!strcmp(mg_textfield_text(tf), "qwAa"));
+
+    /* backspace, the symbol layout and back, space and enter */
+    tap(150, y2);
+    CHECK(!strcmp(mg_textfield_text(tf), "qwA"));
+    tap(10, y3);                                                /* 123 */
+    tap(8, y0);
+    CHECK(!strcmp(mg_textfield_text(tf), "qwA1"));
+    tap(10, y3);                                                /* abc */
+    tap(8, y0);
+    CHECK(!strcmp(mg_textfield_text(tf), "qwA1q"));
+    tap(80, y3);                                                /* space */
+    CHECK(!strcmp(mg_textfield_text(tf), "qwA1q "));
+    tap(150, y3);                                               /* enter */
+    CHECK(ev_count[MG_EV_SUBMIT] == 1);
+
+    /* sliding off a key before the release sends nothing, and the pressed key is drawn differently */
+    mg_refresh();
+    uint32_t idle = checksum(panel, sizeof panel);
+    mg_input_pointer(8, y0, true);
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) != idle);
+    mg_input_pointer(8, r.y + r.h + 20, true);
+    mg_input_pointer(8, r.y + r.h + 20, false);
+    CHECK(!strcmp(mg_textfield_text(tf), "qwA1q "));
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) == idle);
+
+    /* the symbols layout reaches its last key, and a gap between keys is no key */
+    tap(10, y3);
+    tap(150, y2);                                               /* backspace is on this layout too */
+    CHECK(!strcmp(mg_textfield_text(tf), "qwA1q"));
+    tap(10, y3);
+    mg_input_pointer(1, y0, true);
+    mg_input_pointer(1, y0, false);
+
+    /* with nothing focused, the keys have nowhere to go */
+    mg_focus(NULL);
+    tap(8, y0);
+    mg_refresh();
+    mg_deinit();
+    CHECK(live_allocs == 0);
+#endif
+}
+
 /* ------------------------------------------------------------------ text spacing and areas */
 
 static void test_text_spacing(void)
@@ -2288,6 +2493,9 @@ int main(void)
     test_fonts();
     test_text_boxes();
     test_shapes();
+    test_dialog();
+    test_tabview();
+    test_keyboard();
     test_arc();
     test_spinner();
     test_roller();

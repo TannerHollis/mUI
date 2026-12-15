@@ -492,6 +492,49 @@ A roller sends `MG_EV_CHANGED` when the user picks another item, and not when
 you call `mg_roller_select()`. It settles on an item with `mg_tick()`. With no
 ticks, it jumps.
 
+## Add dialogs, tabs, and a keyboard
+
+Three more widgets are built from the ones before them, and each has its own
+switch.
+
+| Widget | Define | Needs |
+|---|---|---|
+| Dialog | `MG_USE_DIALOG` | The label and button widgets. |
+| Tab view | `MG_USE_TABVIEW` | The panel widget. |
+| Keyboard | `MG_USE_KEYBOARD` | Nothing else. |
+
+A widget turns itself off if the widgets it needs are off.
+
+`mg_dialog_create()` opens a message box in the middle of the screen, as a popup.
+It copies your text, so the strings don't need to last. A button press sends
+`MG_EV_CLICKED` and then deletes the dialog, so read `mg_dialog_choice()` inside
+the callback. Esc and a tap outside the box close it too. When `mg_tick()` runs,
+that sends the same event with a choice of -1, and the dialog deletes itself.
+
+```c
+static void on_answer(mg_obj_t *d, mg_event_t ev, void *user)
+{
+    if (ev == MG_EV_CLICKED && mg_dialog_choice(d) == 1) save();
+}
+
+static const char *const buttons[] = { "Cancel", "Save" };
+mg_obj_t *d = mg_dialog_create("Quit", "Save your changes?", buttons, 2);
+mg_obj_set_callback(d, on_answer, NULL);
+```
+
+`mg_tabview_create()` makes a row of tabs. `mg_tabview_add()` adds a tab and
+returns its page, a panel that fills the space under the tabs. Put your widgets
+on the page. Only the selected page is visible, and the tab view sends
+`MG_EV_CHANGED` when the user picks a tab, but not when you call
+`mg_tabview_select()`. A tab view holds `MG_CFG_TABS_MAX` tabs, and you can't
+remove a tab.
+
+`mg_keyboard_create()` draws letters, a shift key, digits and symbols,
+Backspace, and Enter. It sends its keys with `mg_input_key()` to whatever has the
+focus, and it doesn't take the focus, so a text field keeps it while the user
+types. Shift applies to one letter. Size the keyboard with `mg_obj_set_size()`,
+and it scales its keys to fit.
+
 ## Prepare assets
 
 Build `mg_bake` on your PC, and then run it:

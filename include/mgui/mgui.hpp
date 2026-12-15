@@ -84,6 +84,20 @@ namespace mgui
     };
 
     inline Obj screen() { return Obj(mg_screen()); }
+#if MG_USE_DIALOG
+    // Opens a modal message box. Read the result with mg_dialog_choice() inside the
+    // callback, because the dialog deletes itself after a button press.
+    inline Obj dialog(const char* title, const char* message, const char* const* buttons, uint8_t count)
+    {
+        return Obj(mg_dialog_create(title, message, buttons, count));
+    }
+    template <uint8_t N>
+    inline Obj dialog(const char* title, const char* message, const char* const (&buttons)[N])
+    {
+        return Obj(mg_dialog_create(title, message, buttons, N));
+    }
+    inline int8_t dialog_choice(Obj d) { return mg_dialog_choice(d.handle()); }
+#endif
 
 #if MG_USE_LABEL
     struct Label : Obj
@@ -317,6 +331,22 @@ namespace mgui
         Chart& push(uint8_t series, int16_t v) { mg_chart_push(h_, series, v); return *this; }
         Chart& set(uint8_t series, uint16_t i, int16_t v) { mg_chart_set(h_, series, i, v); return *this; }
         int16_t value(uint8_t series, uint16_t i) const { return mg_chart_value(h_, series, i); }
+    };
+#endif
+#if MG_USE_TABVIEW
+    struct TabView : Obj
+    {
+        explicit TabView(Obj parent) : Obj(mg_tabview_create(parent.handle())) {}
+        // Adds a tab and returns its page, which is where your widgets go.
+        Obj add(const char* name) { return Obj(mg_tabview_add(h_, name)); }
+        TabView& select(uint8_t i) { mg_tabview_select(h_, i); return *this; }
+        int16_t selected() const { return mg_tabview_selected(h_); }
+    };
+#endif
+#if MG_USE_KEYBOARD
+    struct Keyboard : Obj
+    {
+        explicit Keyboard(Obj parent) : Obj(mg_keyboard_create(parent.handle())) {}
     };
 #endif
 #if MG_USE_SCROLLVIEW

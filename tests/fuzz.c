@@ -98,7 +98,7 @@ static void step(void)
 {
     mg_obj_t *o = any(), *parent = o ? o : mg_screen();
     int k = o ? cur_kind : -1;
-    switch (pick(47)) {
+    switch (pick(49)) {
     case 0: note(mg_label_create(parent, texts[pick(6)]), K_LABEL); break;
     case 1: note(mg_button_create(parent, texts[pick(6)]), K_BUTTON); break;
     case 2: note(mg_image_create(parent, pick(2) ? &image_mem : &image_ext), K_IMAGE); break;
@@ -140,6 +140,31 @@ static void step(void)
              if (k == K_RADIO) mg_radio_select(o);
              if (k == K_TOGGLE) mg_toggle_set(o, pick(2));
              if (k == K_CHECK) mg_checkbox_set(o, pick(2)); break;
+    case 47: {
+        static const char *const btns[] = { "OK", "Cancel", "Retry" };
+        switch (pick(3)) {
+#if MG_USE_DIALOG
+        case 0: note(mg_dialog_create(pick(2) ? "Title" : NULL, pick(2) ? "A message to wrap in the box" : NULL, btns, (uint8_t)pick(4)), K_PANEL); break;
+#endif
+#if MG_USE_TABVIEW
+        case 1: note(mg_tabview_create(parent), K_PANEL); break;
+#endif
+#if MG_USE_KEYBOARD
+        case 2: note(mg_keyboard_create(parent), K_PANEL); break;
+#endif
+        default: break;
+        }
+        break;
+    }
+    case 48:
+#if MG_USE_TABVIEW
+        if (o) {
+            mg_obj_t *page = mg_tabview_add(o, "tab");
+            if (page) note(page, K_PANEL);
+            mg_tabview_select(o, (uint8_t)pick(8));
+        }
+#endif
+        break;
     case 45: {
         static const char *const names[] = { "a", "bb", "ccc", "dddd" };
         switch (pick(4)) {
@@ -219,6 +244,7 @@ static void step(void)
                                              MG_KEY_DELETE, MG_KEY_BACKSPACE, MG_KEY_ENTER, 32, 0xE9, 0x20AC };
             mg_focus(o);
             for (int i = 0, n = 1 + pick(8); i < n; i++) mg_input_key(pick(3) ? keys[pick(12)] : (uint32_t)(33 + pick(90)));
+            if (!alive_in(mg_screen(), o)) break;               /* the keys may have closed a dialog */
             mg_textarea_set_caret(o, (uint16_t)pick(80));
             mg_textarea_set_placeholder(o, pick(2) ? "hint" : NULL);
         }

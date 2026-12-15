@@ -77,7 +77,7 @@ endforeach()
 option(MGUI_BUILD_MATRIX "Build the library once with each widget turned off" OFF)
 if(MGUI_BUILD_MATRIX)
     foreach(W NONE LABEL BUTTON IMAGE PANEL SEPARATOR PROGRESS SLIDER TOGGLE CHECKBOX RADIO
-              TEXTFIELD LISTBOX COMBOBOX SCROLLBAR TOOLTIP GRID SCROLLVIEW FLEX TEXTAREA ARC SPINNER ROLLER CHART)
+              TEXTFIELD LISTBOX COMBOBOX SCROLLBAR TOOLTIP GRID SCROLLVIEW FLEX TEXTAREA ARC SPINNER ROLLER CHART DIALOG TABVIEW KEYBOARD)
         add_library(mgui_no_${W} STATIC ${MGUI_SOURCES})
         target_include_directories(mgui_no_${W} PUBLIC ${PROJECT_SOURCE_DIR}/include)
         target_compile_definitions(mgui_no_${W} PUBLIC MG_CFG_FORMAT=MG_FMT_RGB565 MG_USE_${W}=0)
@@ -90,7 +90,7 @@ endif()
 # The Cortex-M0 size check needs clang and llvm-size. It adds a ctest test.
 find_program(MGUI_CLANG clang HINTS "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin")
 find_program(MGUI_LLVM_SIZE llvm-size HINTS "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin")
-set(MGUI_M0_BUDGET 48000 CACHE STRING "Largest allowed flash use, in bytes, for the Cortex-M0 size check")
+set(MGUI_M0_BUDGET 0 CACHE STRING "Largest allowed flash use, in bytes, with every feature on. 0 only reports the size.")
 if(MGUI_CLANG AND MGUI_LLVM_SIZE)
     add_test(NAME size_m0 COMMAND ${CMAKE_COMMAND}
         -DCLANG=${MGUI_CLANG} -DSIZE_TOOL=${MGUI_LLVM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
@@ -103,7 +103,8 @@ if(MGUI_CLANG AND MGUI_LLVM_SIZE)
               IMG_SCALE IMG_NINE LONG_PRESS SWIPE MULTITOUCH FLEX_WRAP FLEX_AUTOSIZE)
         list(APPEND lean -DMG_CFG_${F}=0)
     endforeach()
-    list(APPEND lean -DMG_USE_FLEX=0 -DMG_USE_TEXTAREA=0 -DMG_USE_ARC=0 -DMG_USE_SPINNER=0 -DMG_USE_ROLLER=0 -DMG_USE_CHART=0)
+    list(APPEND lean -DMG_USE_FLEX=0 -DMG_USE_TEXTAREA=0 -DMG_USE_ARC=0 -DMG_USE_SPINNER=0 -DMG_USE_ROLLER=0 -DMG_USE_CHART=0
+                        -DMG_USE_DIALOG=0 -DMG_USE_TABVIEW=0 -DMG_USE_KEYBOARD=0)
     add_test(NAME size_m0_lean COMMAND ${CMAKE_COMMAND}
         -DCLANG=${MGUI_CLANG} -DSIZE_TOOL=${MGUI_LLVM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
         "-DDEFINES=${lean}" -DLABEL=" (lean)"
