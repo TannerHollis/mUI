@@ -48,16 +48,19 @@ Use **LZSS with a window of up to 1 KB**.
 ## The net effect
 
 The loader, with its decoder, checksum, header checks, and the glue that feeds
-the parser, is **922 B of flash** on Cortex-M0+ (`arm-none-eabi-gcc` 13.3,
-`-Os`, measured at commit `63bf502`). A firmware that never calls `mg_rt_load_packed()` doesn't link it. The
+the parser, is **1,016 B of flash** on Cortex-M0+ (`arm-none-eabi-gcc` 13.3,
+`-Os`, measured at commit `7aaaa07`). The size check `size_ts_packed_m0` links
+`mg_rt_load_packed()` into the test firmware and measures it again on every
+run. The figure is the difference from `size_ts_m0`: 45,066 B against 44,050 B.
+A firmware that never calls `mg_rt_load_packed()` doesn't link it. The
 saving is 35% of the documents at the size of the examples, and up to 52% for a
 large document.
 
-| Documents in the firmware | Saved | Net of the 922 B loader |
+| Documents in the firmware | Saved | Net of the 1,016 B loader |
 |---|---|---|
-| 2.6 KB | 920 B | 0 B, the break-even point |
-| 5.6 KB, the repo's examples | 2.0 KB | 1.0 KB |
-| 20 KB | 7.2 to 10 KB | 6.3 to 9.5 KB |
+| 2.9 KB | 1.0 KB | 0 B, the break-even point |
+| 5.6 KB, the repo's examples | 2.0 KB | 0.9 KB |
+| 20 KB | 7.2 to 10 KB | 6.2 to 9.4 KB |
 
 The reference encoder packs the six example documents, 5,568 B in all, into
 3,609 B with a 1 KB window, which is 0.65. If a firmware keeps its documents in

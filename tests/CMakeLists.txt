@@ -179,6 +179,16 @@ if(MGUI_RT_TS)
             "-DENGINE_FILES=rt/ts/mg_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+        # The same firmware, loading its page with mg_rt_load_packed(). The loader
+        # is the difference from size_ts_m0, and docs/COMPRESSED_DOCUMENTS.md says how big it is.
+        set(MGUI_TS_PACKED_FLASH_BUDGET 45200 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware with the packed-document loader")
+        add_test(NAME size_ts_packed_m0 COMMAND ${CMAKE_COMMAND}
+            -DGCC=${MGUI_ARM_GCC} -DSIZE_TOOL=${MGUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_packed_m0 -DFLASH_BUDGET=${MGUI_TS_PACKED_FLASH_BUDGET}
+            -DRAM_BUDGET=${MGUI_TS_RAM_BUDGET} -DENGINE=TinyScript-packed
+            "-DENGINE_FILES=rt/ts/mg_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
+            -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main_packed.c
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
         # The same firmware with every optional language feature off.
         set(MGUI_TS_LEAN_FLASH_BUDGET 41500 CACHE STRING "Largest allowed flash use, in bytes, for the lean TinyScript firmware")
         set(MGUI_TS_LEAN_RAM_BUDGET 4900 CACHE STRING "Largest allowed RAM use, in bytes, for the lean TinyScript firmware")
@@ -192,3 +202,8 @@ if(MGUI_RT_TS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
     endif()
 endif()
+
+# Every relative link in the README and in docs/ points at a file that exists.
+# Studio checks its own pages with the same script.
+add_test(NAME doc_links COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DFILES=README.md,docs
+         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_links.cmake)

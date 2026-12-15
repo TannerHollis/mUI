@@ -302,7 +302,7 @@ to the elements without knowing the widgets.
 
 `mg_rt_load_packed()` loads a document that a tool compressed, from internal
 flash or from external storage, and it feeds the parser a piece at a time. The
-decoder is 922 B of flash, the window is 1 KB of heap while it loads, and the
+loader is 1,016 B of flash, the window is 1 KB of heap while it loads, and the
 documents are about a third smaller. `MG_RT_PACKED` turns it off. The format,
 the encoder, and the numbers are in [Compressed documents](COMPRESSED_DOCUMENTS.md).
 
