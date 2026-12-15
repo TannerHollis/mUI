@@ -2310,6 +2310,43 @@ static void delete_target(mg_obj_t *o, mg_event_t ev, void *target)
     events++;
 }
 
+#if MG_USE_BUTTON
+static bool probe_valid_inside;
+static void probe_delete(mg_obj_t *o, mg_event_t ev, void *user)
+{
+    (void)ev; (void)user;
+    mg_obj_delete(o);
+    probe_valid_inside = mg_obj_valid(o);       /* deleted, and still linked until the sweep */
+}
+#endif
+
+static void test_obj_valid(void)
+{
+    start(16, true, false, 256);
+    mg_obj_t *panel = mg_panel_create(mg_screen());
+    mg_obj_t *child = mg_panel_create(panel);
+    mg_obj_t fake = { 0 };
+    CHECK(mg_obj_valid(mg_screen()));
+    CHECK(mg_obj_valid(panel) && mg_obj_valid(child));
+    CHECK(!mg_obj_valid(NULL));
+    CHECK(!mg_obj_valid(&fake));                /* not in the tree */
+    CHECK(!mg_obj_valid((const mg_obj_t *)((const char *)panel + 1)));      /* a made-up pointer */
+#if MG_USE_BUTTON
+    mg_obj_t *btn = mg_button_create(mg_screen(), "x");
+    mg_obj_set_callback(btn, probe_delete, NULL);
+    probe_valid_inside = true;
+    tap(2, 2);
+    CHECK(!probe_valid_inside);                 /* a deleted object is invalid at once */
+    CHECK(!mg_obj_valid(btn));
+#endif
+    mg_obj_delete(panel);
+    CHECK(!mg_obj_valid(panel) && !mg_obj_valid(child));
+    CHECK(mg_obj_valid(mg_screen()));
+    mg_refresh();
+    mg_deinit();
+    CHECK(live_allocs == 0);
+}
+
 static void test_deferred_delete(void)
 {
     start(16, true, false, 256);
@@ -2524,6 +2561,7 @@ int main(void)
     test_focus_outline();
     test_widgets();
     test_deferred_delete();
+    test_obj_valid();
     test_type_checks();
     test_timeouts();
     test_grid_and_style();

@@ -27,24 +27,15 @@
 
 /* ------------------------------------------------------------------ elements
  * A script holds an element as its pointer. A script can change a number, so
- * every use first checks that the pointer is an element of the live tree. A
- * stale handle to a deleted element is refused, unless a new element has
- * reused its memory. */
+ * every use first asks the core whether the pointer is an object in the live
+ * tree. A stale handle to a deleted element is refused, unless a new element
+ * has reused its memory. */
 
 static Val handle_for(mg_obj_t *obj) { return (Val)obj; }
 
 static mg_obj_t *object_for(Val h)
 {
-    const mg_obj_t *want = (const mg_obj_t *)h;
-    mg_obj_t *o = mg_screen();
-    if (!want) return NULL;
-    while (o) {                                 /* a walk of the tree, with no recursion */
-        if (o == want) return (o->flags & MG_F_DEAD) ? NULL : o;   /* a deleted element waits for the sweep */
-        if (o->child) { o = o->child; continue; }
-        while (o && !o->next) o = o->parent;
-        if (o) o = o->next;
-    }
-    return NULL;
+    return mg_obj_valid((const mg_obj_t *)h) ? (mg_obj_t *)h : NULL;
 }
 
 /* ------------------------------------------------------------- output and errors */

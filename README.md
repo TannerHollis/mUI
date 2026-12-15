@@ -78,6 +78,9 @@ To bring the library up on your hardware, see [Porting mgui](docs/PORTING.md).
 
 - **Deleting objects in callbacks is safe.** `mg_obj_delete()` hides an object
   at once and frees it after the running event handler returns.
+- **A pointer from outside can be checked.** `mg_obj_valid()` tells you whether a
+  pointer is an object that is still in the tree. It is safe for a stale or
+  made-up pointer, and it treats an object that you deleted as invalid at once.
 - **Setters check the widget type.** If you pass the wrong kind of object, the
   call does nothing. Use `mg_is_slider()` and the matching functions for other
   widgets to check a type yourself.

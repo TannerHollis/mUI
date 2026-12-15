@@ -387,6 +387,19 @@ static void sweep(void)
     g_sweeping = false;
 }
 
+bool mg_obj_valid(const mg_obj_t *o)
+{
+    const mg_obj_t *p = &g_screen;
+    if (!o) return false;
+    while (p) {                                     /* a walk with no recursion */
+        if (p == o) return !(p->flags & MG_F_DEAD);
+        if (p->child && !(p->flags & MG_F_DEAD)) { p = p->child; continue; }
+        while (p && !p->next) p = p->parent;
+        if (p) p = p->next;
+    }
+    return false;
+}
+
 void mg_obj_delete(mg_obj_t *o)
 {
     if (!o || (o->flags & MG_F_DEAD)) return;

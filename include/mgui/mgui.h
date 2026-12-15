@@ -563,6 +563,16 @@ mg_obj_t *mg_obj_new(mg_obj_t *parent, const mg_class_t *cls, size_t size);
  * such as `mg_is_slider()`, use this function. */
 bool mg_obj_is(const mg_obj_t *o, const mg_class_t *cls);
 
+/* Returns true if `o` is an object in the live tree: it hangs under the screen,
+ * and `mg_obj_delete()` hasn't deleted it. An object that you deleted from a
+ * callback is not valid, even before the library frees it. The function
+ * never reads through `o`, so it is safe to pass a pointer that is stale, NULL,
+ * or made up. It walks the whole tree, so its time grows with the number of
+ * objects. Call it from the thread that runs `mg_refresh()` and the input
+ * functions, and never from an interrupt. Use it when a pointer comes from
+ * outside your code, such as a script. */
+bool mg_obj_valid(const mg_obj_t *o);
+
 /* Deletes an object and its children. The object disappears at once, and the
  * library frees its memory at the next point where no event handler is
  * running. You can call this from any callback, including the callback of the
