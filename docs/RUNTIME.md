@@ -180,8 +180,8 @@ upstream notice stays in the source.
 
 A Cortex-M0+ firmware with the runtime, two tags, and the engine links to
 41.5 KB of flash and 4.8 KB of RAM with the optional language features off, and
-to 44.9 KB and 5.1 KB with them on (commit `c994564` with the event-driven
-bindings). The engine keeps all of its data in one
+to 45.0 KB and 5.1 KB with them on (commit `a92b603` and the change that lets
+`on` run anywhere). The engine keeps all of its data in one
 block of memory that you give it. 2 KB runs small pages.
 
 The language, its methods, and its functions are in [Script language reference](RUNTIME_LANGUAGE.md).

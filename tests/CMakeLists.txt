@@ -191,7 +191,7 @@ if(MGUI_RT_TS)
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
         # The same firmware, loading its page with mg_rt_load_packed(). It measured
-        # 45,922 B on c994564 with the event-driven bindings. The loader
+        # 46,010 B on a92b603 and the change that lets `on` run anywhere. The loader
         # is the difference from size_ts_m0, and docs/COMPRESSED_DOCUMENTS.md says how big it is.
         set(MGUI_TS_PACKED_FLASH_BUDGET 46200 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware with the packed-document loader")
         add_test(NAME size_ts_packed_m0 COMMAND ${CMAKE_COMMAND}

@@ -590,7 +590,14 @@ static int host_call(Val v, const char *m, int n, const Val *a, Val *out)
 
 /* --------------------------------------------------------------- the interpreter */
 
-typedef struct src_blk { struct src_blk *next; char text[1]; } src_blk_t;
+typedef struct src_blk {
+    struct src_blk *next;
+#if TS_ON
+    unsigned on;                        /* the number of an `on` handler's function, plus 1, or 0 */
+    bool defined;                       /* has the function of an `on` handler been defined? */
+#endif
+    char text[1];
+} src_blk_t;
 
 static void *g_memory;
 static size_t g_memory_size;
@@ -615,7 +622,10 @@ static bool run_text(const char *text, int save_strings, int top_level)
 #if TS_ON
 static unsigned g_on_count;
 
-/* on element.event { body }: makes the body a function, and attaches it */
+/* on element.event { body }: keeps the body as the text of a function, and attaches
+ * its name. The function is defined when the first event arrives (see
+ * `define_on()`), because a function that a running function, an `if`, or a
+ * `while` defines would disappear when that block ends. */
 static int host_on(Val v, const char *event, const char *body, unsigned len)
 {
     mg_obj_t *o = object_for(v);
@@ -628,16 +638,32 @@ static int host_on(Val v, const char *event, const char *body, unsigned len)
     else if (!strcmp(event, "change")) ev = MG_EV_CHANGED;
     else if (!strcmp(event, "submit")) ev = MG_EV_SUBMIT;
     else return TS_ERR_MEMBER;
-    snprintf(name, sizeof name, "onh%u", g_on_count++);
     blk = (src_blk_t *)mg_malloc(sizeof *blk + len + 48);
     if (!blk) return TS_ERR_NOMEM;
+    blk->on = ++g_on_count;
+    blk->defined = false;
+    snprintf(name, sizeof name, "onh%u", blk->on - 1);
     head = (size_t)snprintf(blk->text, len + 48, "func %s(who, event) {", name);
     memcpy(blk->text + head, body, len);
     memcpy(blk->text + head + len, "}", 2);
     blk->next = g_sources;                      /* the function points into this text */
     g_sources = blk;
-    if (TinyScript_Run(blk->text, 1, 1) != TS_ERR_OK) return TS_ERR_SYNTAX;
     return mg_rt_on(o, ev, name) ? TS_ERR_OK : TS_ERR_MEMBER;
+}
+
+/* Defines the function of an `on` handler the first time that it is needed. Returns
+ * false if its text is wrong. */
+static bool define_on(const char *name)
+{
+    unsigned n = 0;
+    if (name[0] != 'o' || name[1] != 'n' || name[2] != 'h' || name[3] < '0' || name[3] > '9') return true;
+    for (name += 3; *name >= '0' && *name <= '9'; name++) n = n * 10 + (unsigned)(*name - '0');
+    for (src_blk_t *b = g_sources; b; b = b->next) {
+        if (b->on != n + 1 || b->defined) continue;
+        b->defined = true;
+        return run_text(b->text, 1, 1);
+    }
+    return true;
 }
 #endif
 
@@ -715,6 +741,10 @@ static bool engine_run(void *user, const char *type, const char *source, mg_rt_d
     src_blk_t *blk = (src_blk_t *)mg_malloc(sizeof *blk + n);
     if (!blk) { snprintf(g_error, sizeof g_error, "out of memory"); return false; }
     memcpy(blk->text, source, n + 1);
+#if TS_ON
+    blk->on = 0;
+    blk->defined = false;
+#endif
     blk->next = g_sources;
     g_sources = blk;
     g_error[0] = 0;
@@ -757,6 +787,9 @@ static void dispatch(mg_obj_t *obj, mg_event_t ev, const char *name, void *user)
     if (!g_ready) return;
     if (snprintf(call, sizeof call, "%s(%lld,%d)", name, (long long)handle_for(obj), (int)ev) >= (int)sizeof call) return;
     g_error[0] = 0;
+#if TS_ON
+    if (!define_on(name)) return;
+#endif
     run_text(call, 0, 0);
 }
 

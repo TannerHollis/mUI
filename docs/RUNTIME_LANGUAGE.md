@@ -121,8 +121,15 @@ parameters `who` and `event`:
 on toggle.change { panel.hidden = 1 - toggle.checked }
 ```
 
-It replaces the handler that the element's attribute names for that event. Each
-`on` takes a few dozen bytes until the page unloads.
+It replaces the handler that the element's attribute names for that event, and
+an `on` for the same element and event replaces the earlier one. You can write
+`on` anywhere: at the top level, in a function, in an `if`, or in a `while`.
+The body becomes a function the first time that the event arrives, so a syntax
+error in the body shows in the log then, not when `on` runs. When the event
+arrives, the body sees the global variables, and not the locals of the function
+that attached it. A function that runs `on` again each time that it runs
+attaches a new copy each time, and each copy takes a few dozen bytes until the
+page unloads. Call `on` once where you can, and keep the state in variables.
 
 The **store** keeps numbers that outlive a page. A page change throws away every
 script variable, so keep settings here:
@@ -141,17 +148,17 @@ store, the name `store` doesn't exist.
 Each feature has a switch. A firmware that doesn't use a feature turns it off,
 and the code goes away. The sizes are for a Cortex-M0+ with GCC 13 and `-Os`,
 with the runtime, two tags, and the engine. They are exact figures that the
-`size_engine_m0.cmake` script measured on commit `c994564` with the event-driven bindings, with one switch off
+`size_engine_m0.cmake` script measured on commit `a92b603` and the change that lets `on` run anywhere, with one switch off
 at a time:
 
 | Switch | Turns off | Flash it saves | RAM it saves |
 |---|---|---|---|
 | `TS_METHODS=0` | Methods and templates | 936 B | 0 B |
 | `TS_BIND=0` | `bind` | 1,528 B | 272 B |
-| `TS_ON=0` | `on` | 612 B | 4 B |
+| `TS_ON=0` | `on` | 700 B | 4 B |
 | `MG_RT_TS_STORE=0` | `store` | 228 B | 8 B |
 
-With every feature on, the firmware is 44,906 B of flash and 5,072 B of RAM.
+With every feature on, the firmware is 44,994 B of flash and 5,072 B of RAM.
 With the four switches off, it is 41,698 B and 4,788 B. The size check
 `size_ts_lean_m0` also sets `MG_RT_PROPS_EXTRA=0` and `MG_RT_WATCH=0`, which
 save another 176 B, and it measures 41,522 B. The test `rt_ts` tests the features, and `size_ts_m0` and

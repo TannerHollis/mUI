@@ -472,6 +472,21 @@ int main(void)
     tap(mg_rt_find(doc, "cb2"));
     CHECK(value_of("hits") == 10);                                        /* event is CHANGE, which is 1 */
     CHECK(!mg_rt_ts_exec("on cb2.nothing { hits = 0 }"));
+
+    /* on works inside a function, an if, and a while, and a later on replaces an earlier one */
+    CHECK(mg_rt_ts_exec("var armed = 0\nfunc arm() { on cb2.change { armed = armed + 1 } }\narm()"));
+    tap(mg_rt_find(doc, "cb2"));
+    CHECK(value_of("armed") == 1 && value_of("hits") == 10);              /* the new handler replaced the old one */
+    CHECK(mg_rt_ts_exec("arm()"));                                        /* again: still one handler */
+    tap(mg_rt_find(doc, "cb2"));
+    CHECK(value_of("armed") == 2);
+    CHECK(mg_rt_ts_exec("if 1 { on cb2.change { armed = armed + 100 } }"));
+    tap(mg_rt_find(doc, "cb2"));
+    CHECK(value_of("armed") == 102);
+    CHECK(mg_rt_ts_exec("var i = 0\nwhile i < 2 {\non cb2.change { armed = armed + 1000 * (i + 1) }\ni = i + 1\n}"));
+    tap(mg_rt_find(doc, "cb2"));
+    CHECK(value_of("armed") == 3102);                                     /* i is 2 when the handler runs: a handler sees globals */
+    CHECK(mg_rt_ts_exec("on cb2.change { hits = hits + 10 * event }"));   /* back to the first handler for the tests below */
     CHECK(!mg_rt_ts_exec("var z = store.volume"));                         /* no store, no name */
     mg_rt_ts_set_store(&store);
     CHECK(mg_rt_ts_exec("store.volume = 30"));
