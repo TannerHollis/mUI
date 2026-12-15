@@ -280,10 +280,10 @@ let close = function(id, event) { back(); };
 `navigate()` and `back()` take effect in the next `mg_rt_tick()`, so a handler
 can call them on its own page. The old page unloads and its timers stop. The
 last `MG_RT_NAV_DEPTH` pages stay on the back stack. If the new page fails to
-load, the old page stays, and the error goes to the log. Pages share one script
-namespace and it isn't reset, so give each page's functions and variables
-unique names, or reuse them on purpose to share state. Turn pages off with
-`MG_RT_PAGES`.
+load, the old page comes back, and the error goes to the log. Every page starts
+with a clean script state, so a page can declare the same variables as another one.
+Keep state that must outlive a page in your C code, and read it with `call()`.
+Turn pages off with `MG_RT_PAGES`.
 
 ### Timers, native functions, and the log
 
@@ -313,10 +313,74 @@ Turn the timers off with `MG_RT_TIMERS`.
 ### Add another engine
 
 To use a different language, fill in a `mg_rt_script_engine_t` with `run` and
-`unload`, and `call` (for timers), register it with `mg_rt_set_script_engine()`, and call
+`unload`, `call` (for timers), and `reset` (for pages), register it with `mg_rt_set_script_engine()`, and call
 `mg_rt_set_dispatch()` to receive events. The functions `mg_rt_find_any()`,
 `mg_rt_id()`, and `mg_rt_prop_get()` and its siblings give your binding access
 to the elements without knowing the widgets.
+
+## Lay out a document
+
+Without a layout tag, every element sits at its `x` and `y`. Three tags place
+their children for you.
+
+```xml
+<column padding="14" gap="10">
+  <label>Title</label>
+  <row w="452" h="34" gap="10" align="center">
+    <button>Back</button>
+    <label grow="1">Takes the space that is left</label>
+    <button>Next</button>
+  </row>
+  <grid w="300" h="64" rows="28,28" cols="140,1fr" gap="8">
+    <label row="0" col="0">Name</label>
+    <textfield row="0" col="1"/>
+  </grid>
+</column>
+```
+
+`<row>` and `<column>` are flex containers. They lay out their children in the
+order that the document lists them. A container fills its parent unless you give
+it a size. A container inside another container fits its content instead,
+unless you give it a `w` or a `h`, or set `autosize="false"`.
+
+| Attribute | Values |
+|---|---|
+| `gap`, `padding` | Pixels between children, and inside the edge. |
+| `justify` | `start`, `center`, `end`, `between`, `around`. Where the children sit along the container. |
+| `align` | `start`, `center`, `end`, `stretch`. Where they sit across it. |
+| `wrap` | Starts a new line when a child doesn't fit. |
+| `autosize` | Sizes the container to fit its children. |
+
+A child of a flex container can set `grow` (a share of the space that is left),
+`margin` (pixels on every side), and `self` (`start`, `center`, `end`, or
+`stretch`, to override the container's `align`).
+
+`<grid>` takes `rows` and `cols`: lists of tracks, where `40` is 40 pixels and
+`2fr` is two shares of the space that is left. A child of a grid sets `row` and
+`col`, optionally `row-span` and `col-span`, and `cell` to say how it sits in
+its cells (`fill`, `center`, `left`, `right`, `top`, `bottom`, `top-left`,
+`top-right`, `bottom-left`, or `bottom-right`). A grid has up to
+`MG_RT_GRID_TRACKS` rows and columns.
+
+Percentages such as `w="100%"` are a share of the parent's whole size, before
+its padding. Give a child inside a padded container an exact size.
+
+## Run the demo
+
+`examples/runtime` has two pages, `home.xml` and `settings.xml`, that use
+styles, rows, columns, a grid, timers, added and removed elements, native
+calls, and navigation. The simulator serves them. Configure with
+`-DMGUI_RT_ELK=ON`, build `mgui_rt_demo`, and run it:
+
+```powershell
+cmake -S . -B out/build/demo -DMGUI_RT_ELK=ON
+cmake --build out/build/demo --target mgui_rt_demo
+out/build/demo/sim/mgui_rt_demo
+```
+
+Edit a page and run the demo again to see the change. `--pages <folder>` serves
+your own pages, and `--shot file.bmp --click x,y` runs without a window, taps,
+and saves the screen.
 
 ## Limits
 

@@ -49,25 +49,44 @@ bool mg_rt_back(void)
     return true;
 }
 
-/* Loads a page, and swaps it for the current one. The old page stays if the new one fails. */
-static bool show(const char *name)
+/* Loads a page from the page source, with fresh script state */
+static mg_rt_doc_t *load_page(const char *name)
 {
     size_t len = 0;
     mg_rt_error_t err;
     const char *xml = g_pages(name, &len, g_pages_user);
     if (!xml) {
         NAV_LOG("no such page");
-        return false;
+        return NULL;
     }
-#if MG_RT_SCRIPTS && MG_RT_TIMERS
+#if MG_RT_SCRIPTS
+#if MG_RT_TIMERS
     mg_rt_timer_cancel_all();           /* timers belong to a page, and its scripts may start new ones */
 #endif
+    mg_rt_reset_scripts();              /* so does the namespace: every page starts clean */
+#endif
     mg_rt_doc_t *doc = mg_rt_load(g_parent ? g_parent : mg_screen(), xml, len, &err);
+    if (!doc) NAV_LOG(mg_rt_error_text(&err));
+    return doc;
+}
+
+/* Swaps the current page for another. If the new page fails to load, the old
+ * one comes back, loaded again, because its scripts were reset. */
+static bool show(const char *name)
+{
+    mg_rt_doc_t *old = mg_rt_page();
+    char old_name[MG_RT_PAGE_NAME];
+    memcpy(old_name, g_name, sizeof old_name);
+    mg_rt_doc_t *doc = load_page(name);
     if (!doc) {
-        NAV_LOG(mg_rt_error_text(&err));
+        if (old) {
+            mg_rt_doc_t *again = load_page(old_name);
+            mg_rt_unload(old);
+            g_current = again;
+        }
         return false;
     }
-    if (mg_rt_doc_live(g_current)) mg_rt_unload(g_current);
+    if (old) mg_rt_unload(old);
     g_current = doc;
     memcpy(g_name, name, strlen(name) + 1);
     return true;

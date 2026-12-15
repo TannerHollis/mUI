@@ -210,6 +210,14 @@ int main(void)
     CHECK(mg_rt_back());
     mg_rt_tick(0);
     CHECK(mg_rt_find(mg_rt_page(), "go") != NULL);                 /* back to home */
+    CHECK(mg_rt_elk_exec("let visits = 5;"));                      /* the other page's variable is gone */
+    CHECK(!mg_rt_elk_exec("let to_about = 1;"));                   /* and this page's own functions are loaded */
+    tap(mg_rt_find(mg_rt_page(), "go"));                           /* home runs its script again, from a clean slate */
+    mg_rt_tick(0);
+    CHECK(mg_rt_find(mg_rt_page(), "back") != NULL);
+    CHECK(mg_rt_back());
+    mg_rt_tick(0);
+    CHECK(mg_rt_find(mg_rt_page(), "go") != NULL);
     CHECK(!mg_rt_back());                                          /* nothing left to go back to */
     CHECK(mg_rt_elk_exec("navigate('missing');"));
     mg_rt_tick(0);
@@ -217,6 +225,11 @@ int main(void)
     CHECK(mg_rt_elk_exec("navigate('broken');"));
     mg_rt_tick(0);
     CHECK(mg_rt_find(mg_rt_page(), "go") != NULL);                 /* so it does for a page that fails */
+    tap(mg_rt_find(mg_rt_page(), "go"));                           /* and the old page still works, with its scripts reloaded */
+    mg_rt_tick(0);
+    CHECK(mg_rt_find(mg_rt_page(), "back") != NULL);
+    CHECK(mg_rt_back());
+    mg_rt_tick(0);
     CHECK(!mg_rt_elk_exec("navigate('a_page_name_that_is_much_too_long');"));
     CHECK(mg_rt_elk_exec("every(50, 'tick_nothing'); navigate('about');"));
     mg_rt_tick(0);                                                  /* the timer stops with the old page */

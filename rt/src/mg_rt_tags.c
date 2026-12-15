@@ -147,3 +147,73 @@ static mg_obj_t *create_image(mg_obj_t *parent, const mg_rt_attrs_t *a)
 }
 const mg_rt_tag_t mg_rt_tag_image = { "image", create_image, NULL };
 #endif
+
+/* -------------------------------------------------------------------- layout */
+
+#if MG_USE_FLEX
+static mg_obj_t *create_flex(mg_obj_t *parent, const mg_rt_attrs_t *a, mg_flex_dir_t dir)
+{
+    static const char *const justify[] = { "start", "center", "end", "between", "around" };
+    static const char *const align[] = { "start", "center", "end", "stretch" };
+    mg_obj_t *o = mg_flex_create(parent, dir);
+    const char *s;
+    if (!o) return NULL;
+    mg_flex_set_gap(o, (uint8_t)mg_rt_attr_int(a, "gap", 0));
+    mg_flex_set_padding(o, (uint8_t)mg_rt_attr_int(a, "padding", 0));
+    s = mg_rt_attr(a, "justify");
+    for (uint8_t i = 0; s && i < 5; i++)
+        if (!strcmp(s, justify[i])) mg_flex_set_justify(o, (mg_flex_justify_t)i);
+    s = mg_rt_attr(a, "align");
+    for (uint8_t i = 0; s && i < 4; i++)
+        if (!strcmp(s, align[i])) mg_flex_set_align(o, (mg_flex_align_t)i);
+#if MG_CFG_FLEX_WRAP
+    mg_flex_set_wrap(o, mg_rt_attr_bool(a, "wrap", false));
+#endif
+#if MG_CFG_FLEX_AUTOSIZE
+    /* A container in a flex container fits its content, unless the document gives it a size */
+    bool fit = mg_is_flex(parent) && !mg_rt_attr(a, "w") && !mg_rt_attr(a, "h");
+    mg_flex_set_autosize(o, mg_rt_attr_bool(a, "autosize", fit));
+#endif
+    return o;
+}
+static mg_obj_t *create_row(mg_obj_t *parent, const mg_rt_attrs_t *a) { return create_flex(parent, a, MG_FLEX_ROW); }
+static mg_obj_t *create_column(mg_obj_t *parent, const mg_rt_attrs_t *a) { return create_flex(parent, a, MG_FLEX_COLUMN); }
+const mg_rt_tag_t mg_rt_tag_row = { "row", create_row, NULL };
+const mg_rt_tag_t mg_rt_tag_column = { "column", create_column, NULL };
+#endif
+
+#if MG_USE_GRID
+/* Reads track sizes such as "40, 1fr, 2fr": pixels, or shares of what is left */
+static uint8_t parse_tracks(const char *s, int16_t *out, uint8_t max)
+{
+    uint8_t n = 0;
+    while (s && *s && n < max) {
+        while (*s == ' ' || *s == ',') s++;
+        if (!*s) break;
+        int32_t v = 0;
+        bool any = false;
+        while (*s >= '0' && *s <= '9') { v = v * 10 + (*s - '0'); any = true; s++; if (v > 30000) v = 30000; }
+        if (!any) break;
+        if (s[0] == 'f' && s[1] == 'r') { out[n++] = MG_FR(v ? v : 1); s += 2; }
+        else out[n++] = (int16_t)v;
+    }
+    return n;
+}
+
+static mg_obj_t *create_grid(mg_obj_t *parent, const mg_rt_attrs_t *a)
+{
+    int16_t rows[MG_RT_GRID_TRACKS], cols[MG_RT_GRID_TRACKS];
+    uint8_t nr = parse_tracks(mg_rt_attr(a, "rows"), rows, MG_RT_GRID_TRACKS);
+    uint8_t nc = parse_tracks(mg_rt_attr(a, "cols"), cols, MG_RT_GRID_TRACKS);
+    if (!nr) { rows[0] = MG_FR(1); nr = 1; }                    /* one track that fills the space */
+    if (!nc) { cols[0] = MG_FR(1); nc = 1; }
+    /* The grid keeps these arrays, so the document owns copies */
+    const int16_t *kr = (const int16_t *)mg_rt_keep_data(rows, nr * sizeof rows[0]);
+    const int16_t *kc = (const int16_t *)mg_rt_keep_data(cols, nc * sizeof cols[0]);
+    if (!kr || !kc) return NULL;
+    mg_obj_t *o = mg_grid_create(parent, kr, nr, kc, nc);
+    if (o) mg_grid_set_gap(o, (uint8_t)mg_rt_attr_int(a, "gap", 0));
+    return o;
+}
+const mg_rt_tag_t mg_rt_tag_grid = { "grid", create_grid, NULL };
+#endif

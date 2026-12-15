@@ -19,6 +19,11 @@ void mg_rt_set_resolver(mg_rt_resolve_t resolve, void *user) { g_resolve = resol
 #if MG_RT_SCRIPTS
 static const mg_rt_script_engine_t *g_engine;
 static void *g_engine_user;
+void mg_rt_reset_scripts(void)
+{
+    if (g_engine && g_engine->reset) g_engine->reset(g_engine_user);
+}
+
 bool mg_rt_call_function(const char *name)
 {
     return g_engine && g_engine->call && g_engine->call(g_engine_user, name);
@@ -195,6 +200,15 @@ static void *doc_alloc(mg_rt_doc_t *d, size_t size)
 
 static mg_rt_doc_t *g_creating;      /* the document whose tag is running `create` */
 
+const void *mg_rt_keep_data(const void *data, size_t size)
+{
+    if (!g_creating || !data) return NULL;
+    blk_t *b = (blk_t *)doc_alloc(g_creating, sizeof *b + size);
+    if (!b) return NULL;
+    memcpy(b + 1, data, size);
+    return b + 1;
+}
+
 const char *mg_rt_keep(const char *text)
 {
     if (!g_creating || !text) return NULL;
@@ -367,12 +381,20 @@ static bool apply_style(mg_rt_doc_t *doc, mg_obj_t *obj, const mg_rt_attrs_t *a)
     s->style = *mg_obj_style(obj);          /* inherit, then change */
     mg_color_t c;
     if (mg_rt_parse_color(mg_rt_attr(a, "bg"), &c)) {
-        s->style.surface = s->style.accent = s->style.accent_hover = c;
+        /* `accent` is the fill of buttons, sliders, and toggles. `surface` is what a
+         * button writes its label in and what a toggle draws its knob in, so only a
+         * panel takes the color there. */
+        s->style.accent = s->style.accent_hover = c;
 #if MG_USE_PANEL
-        if (mg_is_panel(obj)) mg_panel_set_color(obj, c);
+        if (mg_is_panel(obj)) { s->style.surface = c; mg_panel_set_color(obj, c); }
 #endif
     }
-    if (mg_rt_parse_color(mg_rt_attr(a, "color"), &c)) s->style.text = c;
+    if (mg_rt_parse_color(mg_rt_attr(a, "color"), &c)) {
+        s->style.text = c;
+#if MG_USE_BUTTON
+        if (mg_is_button(obj)) s->style.surface = c;       /* a button draws its label in `surface` */
+#endif
+    }
     s->style.radius = (uint8_t)mg_rt_attr_int(a, "radius", s->style.radius);
 #if MG_CFG_BORDER
     s->style.border = (uint8_t)mg_rt_attr_int(a, "border", s->style.border);
@@ -429,6 +451,30 @@ static bool apply_common(struct mg_rt_load *L, mg_obj_t *obj, mg_obj_t *parent, 
 #endif
 #if MG_RT_HANDLERS
     if (!attach_handlers(L->doc, obj, a)) return set_error(L, MG_RT_E_MEMORY, "handler");
+#endif
+#if MG_USE_FLEX
+    /* a child of a flex container: grow, margin, and its own alignment */
+    if (mg_is_flex(parent) && (mg_rt_attr(a, "grow") || mg_rt_attr(a, "margin") || mg_rt_attr(a, "self"))) {
+        static const char *const names[] = { "start", "center", "end", "stretch" };
+        uint8_t self = MG_FLEX_SELF_AUTO;
+        s = mg_rt_attr(a, "self");
+        for (uint8_t i = 0; s && i < 4; i++)
+            if (!strcmp(s, names[i])) self = i;
+        mg_flex_item(obj, (uint8_t)mg_rt_attr_int(a, "grow", 0), (uint8_t)mg_rt_attr_int(a, "margin", 0), self);
+    }
+#endif
+#if MG_USE_GRID
+    /* a child of a grid: its cell, its span, and how it sits in them */
+    if (mg_is_grid(parent) && (mg_rt_attr(a, "row") || mg_rt_attr(a, "col"))) {
+        static const char *const names[] = { "fill", "center", "left", "right", "top", "bottom",
+                                             "top-left", "top-right", "bottom-left", "bottom-right" };
+        mg_align_t align = MG_ALIGN_FILL;
+        s = mg_rt_attr(a, "cell");
+        for (uint8_t i = 0; s && i < 10; i++)
+            if (!strcmp(s, names[i])) align = (mg_align_t)i;
+        mg_grid_place_span(obj, (uint8_t)mg_rt_attr_int(a, "row", 0), (uint8_t)mg_rt_attr_int(a, "col", 0),
+                           (uint8_t)mg_rt_attr_int(a, "row-span", 1), (uint8_t)mg_rt_attr_int(a, "col-span", 1), align);
+    }
 #endif
 #if MG_RT_STYLE_ATTRS && MG_CFG_OBJ_STYLE
 #if MG_RT_CLASSES

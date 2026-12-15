@@ -48,6 +48,9 @@ typedef struct mg_rt_doc mg_rt_doc_t;
 #ifndef MG_RT_TIMERS
 #define MG_RT_TIMERS 1              /* Script timers. Needs `MG_RT_SCRIPTS`. */
 #endif
+#ifndef MG_RT_GRID_TRACKS
+#define MG_RT_GRID_TRACKS 16        /* Rows or columns in one `<grid>`. */
+#endif
 #ifndef MG_RT_PAGES
 #define MG_RT_PAGES 1               /* Named pages, `mg_rt_navigate()`, and `mg_rt_back()`. */
 #endif
@@ -126,7 +129,7 @@ typedef struct {
  * that fills its parent. */
 extern const mg_rt_tag_t mg_rt_tag_mgui, mg_rt_tag_panel, mg_rt_tag_label, mg_rt_tag_button,
     mg_rt_tag_checkbox, mg_rt_tag_toggle, mg_rt_tag_slider, mg_rt_tag_progress, mg_rt_tag_separator,
-    mg_rt_tag_textfield, mg_rt_tag_image;
+    mg_rt_tag_textfield, mg_rt_tag_image, mg_rt_tag_row, mg_rt_tag_column, mg_rt_tag_grid;
 
 /* Chooses the tags that documents may use. The table must stay valid. Call it
  * again to replace the table. You can put your own tags in it. */
@@ -144,6 +147,9 @@ void mg_rt_set_resolver(mg_rt_resolve_t resolve, void *user);
  * checkbox. Attribute values are only valid during the call. Returns NULL if
  * memory runs out, or if you call it outside `create`. */
 const char *mg_rt_keep(const char *text);
+/* Like `mg_rt_keep()`, for bytes, for example an array that a widget keeps. The
+ * copy is aligned for any type. */
+const void *mg_rt_keep_data(const void *data, size_t size);
 
 /* Asks the resolver for a resource. Custom tags use it. Returns NULL if there
  * is no resolver or it has no such name. */
@@ -184,6 +190,8 @@ typedef struct {
     void (*unload)(void *user, mg_rt_doc_t *doc);
     /* Calls a function by name with no arguments. Optional. Timers need it. */
     bool (*call)(void *user, const char *function);
+    /* Throws away all script state, so the next page starts clean. Optional. */
+    void (*reset)(void *user);
 } mg_rt_script_engine_t;
 
 void mg_rt_set_script_engine(const mg_rt_script_engine_t *engine, void *user);
@@ -197,6 +205,10 @@ void mg_rt_set_script_engine(const mg_rt_script_engine_t *engine, void *user);
 /* Calls a function by name, with no arguments, in the script engine. Returns
  * false if there is no engine, or if the call fails. */
 bool mg_rt_call_function(const char *name);
+
+/* Resets the script engine, so that it forgets every variable and function.
+ * Page changes call this. Do not call it while a script runs. */
+void mg_rt_reset_scripts(void);
 
 /* Receives the text that scripts log, and the errors that they raise. Call it
  * with NULL to turn the log off. */

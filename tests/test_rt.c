@@ -144,7 +144,7 @@ static const mg_rt_handler_entry_t handlers[] = { { "on_ok", on_ok }, { "on_chg"
 static const mg_rt_tag_t *const all_tags[] = {
     &mg_rt_tag_mgui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
     &mg_rt_tag_toggle, &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_separator,
-    &mg_rt_tag_textfield,
+    &mg_rt_tag_textfield, &mg_rt_tag_row, &mg_rt_tag_column, &mg_rt_tag_grid,
 };
 
 static void start(void)
@@ -290,11 +290,60 @@ static void test_classes(void)
 }
 #endif
 
+#if MG_USE_FLEX && MG_USE_GRID
+static void test_layout(void)
+{
+    mg_rt_error_t err;
+    static const char page[] =
+        "<mgui>"
+        "<row id=\"r\" w=\"100\" h=\"30\" gap=\"4\" padding=\"2\" align=\"center\">"
+        "  <slider id=\"a\" w=\"20\" h=\"10\"/>"
+        "  <slider id=\"b\" w=\"20\" h=\"10\" grow=\"1\"/>"
+        "  <slider id=\"c\" w=\"20\" h=\"10\"/>"
+        "</row>"
+        "<column id=\"col\" y=\"40\" w=\"30\" h=\"50\" justify=\"between\">"
+        "  <slider id=\"d\" w=\"30\" h=\"10\"/>"
+        "  <slider id=\"e\" w=\"30\" h=\"10\"/>"
+        "</column>"
+        "<grid id=\"g\" x=\"50\" y=\"40\" w=\"100\" h=\"60\" rows=\"20,1fr\" cols=\"40,1fr\">"
+        "  <slider id=\"s1\" row=\"0\" col=\"0\" w=\"5\" h=\"5\"/>"
+        "  <slider id=\"s2\" row=\"1\" col=\"1\" w=\"5\" h=\"5\" cell=\"fill\"/>"
+        "</grid>"
+        "</mgui>";
+    mg_set_allocator(count_alloc, count_free, NULL);
+    start();
+    mg_rt_doc_t *doc = mg_rt_load(mg_screen(), page, sizeof page - 1, &err);
+    CHECK(doc && err.status == MG_RT_OK);
+    mg_refresh();
+    if (doc) {
+        /* the middle child takes the 28 pixels that are left, and a centers across */
+        CHECK(mg_rt_find(doc, "a")->rect.x == 2);
+        CHECK(mg_rt_find(doc, "b")->rect.x == 26 && mg_rt_find(doc, "b")->rect.w == 48);
+        CHECK(mg_rt_find(doc, "c")->rect.x == 78);
+        CHECK(mg_rt_find(doc, "a")->rect.y == 10);
+        /* space-between pushes the two children of a column to its ends */
+        CHECK(mg_rt_find(doc, "d")->rect.y == 0);
+        CHECK(mg_rt_find(doc, "e")->rect.y == 40);
+        /* a grid places a cell, and fills it */
+        CHECK(mg_rt_find(doc, "s1")->rect.x == 0 && mg_rt_find(doc, "s1")->rect.y == 0);
+        CHECK(mg_rt_find(doc, "s2")->rect.x == 40 && mg_rt_find(doc, "s2")->rect.y == 20);
+        CHECK(mg_rt_find(doc, "s2")->rect.w == 60 && mg_rt_find(doc, "s2")->rect.h == 40);
+        mg_rt_unload(doc);
+    }
+    mg_refresh();
+    mg_deinit();
+    CHECK(live == 0);
+}
+#endif
+
 int main(void)
 {
     test_parser();
     test_runtime();
     test_runtime_errors();
+#if MG_USE_FLEX && MG_USE_GRID
+    test_layout();
+#endif
 #if MG_RT_CLASSES && MG_CFG_OBJ_STYLE
     test_classes();
 #endif

@@ -1,0 +1,32 @@
+<mgui>
+  <style>
+    .primary { bg: #2563eb; color: white; radius: 6 }
+    .muted   { color: #9ca3af }
+  </style>
+
+  <column padding="14" gap="12">
+    <label color="white">Settings</label>
+
+    <grid w="300" h="64" rows="28,28" cols="140,1fr" gap="8">
+      <label row="0" col="0">Dark mode</label>
+      <toggle id="dark" row="0" col="1" cell="left" onchange="on_dark"/>
+      <label row="1" col="0">Sound</label>
+      <toggle id="sound" row="1" col="1" cell="left" onchange="on_sound"/>
+    </grid>
+
+    <label id="status" class="muted">Nothing changed</label>
+    <button class="primary" onclick="on_back">Back</button>
+  </column>
+
+  <script type="javascript"><![CDATA[
+    let on_dark = function(id, ev) {
+      if (get("dark", "checked")) { set("status", "text", "Dark mode on"); }
+      else { set("status", "text", "Dark mode off"); }
+    };
+    let on_sound = function(id, ev) {
+      call("beep", get("sound", "checked") ? 1 : 0);
+      set("status", "text", "Sound changed");
+    };
+    let on_back = function(id, ev) { back(); };
+  ]]></script>
+</mgui>

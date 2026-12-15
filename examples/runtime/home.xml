@@ -1,0 +1,50 @@
+<mgui>
+  <style>
+    .primary { bg: #2563eb; color: white; radius: 6 }
+    .danger  { bg: #b91c1c; color: white; radius: 6 }
+    .muted   { color: #9ca3af }
+  </style>
+
+  <column padding="14" gap="10">
+    <label color="white">Runtime demo</label>
+
+    <row w="452" h="34" gap="10" align="center">
+      <button class="primary" onclick="on_inc">Count</button>
+      <label id="count" grow="1">0</label>
+      <button class="primary" onclick="on_settings">Settings</button>
+    </row>
+
+    <slider id="vol" w="260" h="20" min="0" max="100" value="30" onchange="on_vol"/>
+    <progress id="bar" w="260" h="14" value="30"/>
+    <label id="clock" class="muted">0 s</label>
+
+    <button id="add" class="primary" onclick="on_add">Add an item</button>
+    <column id="items" gap="4" autosize="true"></column>
+  </column>
+
+  <script type="javascript"><![CDATA[
+    let n = 0;
+    let secs = 0;
+    let rows = 0;
+
+    let on_inc = function(id, ev) {
+      n = n + 1;
+      set("count", "text", str(n));
+    };
+    let on_vol = function(id, ev) {
+      set("bar", "value", get("vol", "value"));
+    };
+    let tick = function() {
+      secs = secs + 1;
+      set("clock", "text", str(secs) + " s");
+    };
+    let on_add = function(id, ev) {
+      rows = rows + 1;
+      append("items", "<button id='r" + str(rows) + "' class='danger' onclick='on_del'>Delete item " + str(rows) + "</button>");
+    };
+    let on_del = function(id, ev) { remove(id); };
+    let on_settings = function(id, ev) { navigate("settings"); };
+
+    every(1000, "tick");
+  ]]></script>
+</mgui>

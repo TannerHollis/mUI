@@ -240,7 +240,9 @@ static bool engine_call(void *user, const char *function)
     return run(call);
 }
 
-static const mg_rt_script_engine_t k_engine = { engine_run, engine_unload, engine_call };
+static void engine_reset(void *user);
+
+static const mg_rt_script_engine_t k_engine = { engine_run, engine_unload, engine_call, engine_reset };
 
 static void dispatch(mg_obj_t *obj, mg_event_t ev, const char *name, void *user)
 {
@@ -255,10 +257,13 @@ static void dispatch(mg_obj_t *obj, mg_event_t ev, const char *name, void *user)
     run(call);
 }
 
-bool mg_rt_elk_init(void *memory, size_t size)
+static void *g_memory;
+static size_t g_memory_size;
+
+/* Creates a fresh interpreter, with the functions that scripts can call */
+static bool setup(void)
 {
-    g_error[0] = 0;
-    g_js = js_create(memory, size);
+    g_js = js_create(g_memory, g_memory_size);
     if (!g_js) return false;
     jsval_t glob = js_glob(g_js);
     js_set(g_js, glob, "get", js_mkfun(fn_get));
@@ -283,6 +288,21 @@ bool mg_rt_elk_init(void *memory, size_t size)
     js_set(g_js, glob, "CLICK", js_mknum(0));
     js_set(g_js, glob, "CHANGE", js_mknum(1));
     js_set(g_js, glob, "SUBMIT", js_mknum(2));
+    return true;
+}
+
+static void engine_reset(void *user)
+{
+    (void)user;
+    if (g_js) setup();
+}
+
+bool mg_rt_elk_init(void *memory, size_t size)
+{
+    g_error[0] = 0;
+    g_memory = memory;
+    g_memory_size = size;
+    if (!setup()) return false;
     mg_rt_set_script_engine(&k_engine, NULL);
     mg_rt_set_dispatch(dispatch, NULL);
     return true;
