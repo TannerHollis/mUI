@@ -1,4 +1,5 @@
-/* Random API use under ASan + UBSan. Callbacks never delete (a known limit). */
+/* Random API use under ASan + UBSan, with allocations that fail and a check
+ * that nothing leaks. Callbacks never delete (a known limit). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,6 +22,8 @@ static int range(int lo, int hi) { return lo + pick(hi - lo + 1); }
 static struct { bool on; mg_rect_t a; const uint8_t *p; } tx;
 static struct { bool on; uint32_t addr, len; void *dst; } rx;
 static int alloc_budget = -1;
+static int alloc_every;         /* when not 0, every allocation with this period fails */
+static long alloc_count, alloc_live;
 static int n_flush, n_created, n_rounds, n_deleted, n_peak;
 
 static void flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
@@ -58,9 +61,11 @@ static void *fuzz_alloc(size_t n, void *c)
     (void)c;
     if (alloc_budget == 0) return NULL;
     if (alloc_budget > 0) alloc_budget--;
+    if (alloc_every && ++alloc_count % alloc_every == 0) return NULL;
+    alloc_live++;
     return malloc(n);
 }
-static void fuzz_free(void *p, void *c) { (void)c; free(p); }
+static void fuzz_free(void *p, void *c) { (void)c; if (p) alloc_live--; free(p); }
 
 static const mg_font_t font_mem = MG_FONT_MEM(test_font);
 static const mg_image_t image_mem = MG_IMAGE_MEM(test_image);
@@ -317,16 +322,23 @@ int main(int argc, char **argv)
         d.width = W; d.height = H; d.band_lines = (uint16_t)range(1, 20);
         d.double_buffer = pick(2); d.shared_bus = pick(2); d.flush = flush; d.idle = irq;
         alloc_budget = pick(3) ? -1 : range(5, 400);       /* sometimes run out of memory */
-        if (!mg_init(&d)) { mg_deinit(); continue; }
+        if (!mg_init(&d)) {
+            mg_deinit();
+            if (alloc_live) { puts("a failed mg_init leaked memory"); return 1; }
+            continue;
+        }
         n_rounds++;
         if (!mg_storage_init(&s, (uint32_t)range(64, 600))) { alloc_budget = -1; }
         mg_style()->font = &font_mem;
+        alloc_every = pick(3) ? 0 : range(2, 60);           /* sometimes fail single allocations */
         nobj = 0;
         for (int i = 0; i < iters; i++) step();
         alloc_budget = -1;
+        alloc_every = 0;
         mg_refresh();
         if (mg_refresh_step()) { puts("refresh left work pending"); return 1; }
         mg_deinit();
+        if (alloc_live) { printf("%ld blocks leaked\n", alloc_live); return 1; }
         memset(&tx, 0, sizeof tx);
         memset(&rx, 0, sizeof rx);
     }

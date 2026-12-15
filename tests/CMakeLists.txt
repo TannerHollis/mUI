@@ -61,8 +61,19 @@ endforeach()
 
 # ---------------------------------------------------------------- extra tests
 
-# The random API fuzzer, for each format. Build with a sanitizer to get the most
-# out of it.
+# The out-of-memory test, for each format: every widget, with each allocation
+# failing in turn. Build with a sanitizer to get the most out of it.
+foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
+    string(TOLOWER ${FMT} fmt)
+    set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
+    add_executable(alloc_${fmt} test_alloc.c ${dir}/test_font_all.c ${dir}/test_image_all.c ${dir}/test_rle_all.c
+        ${dir}/test_alpha_all.c ${dir}/test_pal4_all.c ${dir}/test_argb_all.c ${dir}/test_mask_all.c)
+    target_link_libraries(alloc_${fmt} mgui_${fmt})
+    add_test(NAME alloc_${fmt} COMMAND alloc_${fmt})
+endforeach()
+
+# The random API fuzzer, for each format. Some of its allocations fail, and it
+# checks that nothing leaks. Build with a sanitizer to get the most out of it.
 foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
     string(TOLOWER ${FMT} fmt)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})

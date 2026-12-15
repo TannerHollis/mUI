@@ -785,18 +785,23 @@ bool mg_obj_animate(mg_obj_t *o, mg_prop_t prop, int32_t to, uint16_t duration_m
 
 /* --------------------------------------------------------------------- widgets */
 
-/* Every constructor returns NULL when memory runs out. Every setter and getter
- * checks the widget type, so a call with an object of another kind, a deleted
- * object, or NULL does nothing, and a getter returns a default value. Each
- * widget has a function such as `mg_is_slider()` that you can use to check a
- * type yourself. */
+/* Every constructor returns NULL when memory runs out, and it leaves nothing
+ * behind: no object, no child object, and no allocated memory. A setter that
+ * needs memory and can't get it keeps the old value. In both cases the library
+ * reports `MG_ERR_NO_MEMORY` to the error handler.
+ *
+ * Every setter and getter checks the widget type, so a call with an object of
+ * another kind, a deleted object, or NULL does nothing, and a getter returns a
+ * default value. Each widget has a function such as `mg_is_slider()` that you
+ * can use to check a type yourself. */
 
 #if MG_USE_LABEL
 bool mg_is_label(const mg_obj_t *o);
 /* Creates a label that copies `text`, and sizes it to the text. Later text
  * changes keep the size. */
 mg_obj_t *mg_label_create(mg_obj_t *parent, const char *text);
-/* Replaces the text with a copy of `text`. */
+/* Replaces the text with a copy of `text`. If memory runs out, the label
+ * keeps its old text. */
 void mg_label_set_text(mg_obj_t *o, const char *text);
 /* Keeps the pointer instead of copying the text. */
 void mg_label_set_text_static(mg_obj_t *o, const char *text);
@@ -824,7 +829,8 @@ bool mg_is_button(const mg_obj_t *o);
 /* Creates a button that copies `text`, and sizes it to the text. It sends
  * `MG_EV_CLICKED`. */
 mg_obj_t *mg_button_create(mg_obj_t *parent, const char *text);
-/* Replaces the text with a copy of `text`. The size stays the same. */
+/* Replaces the text with a copy of `text`. The size stays the same. If memory
+ * runs out, the button keeps its old text. */
 void mg_button_set_text(mg_obj_t *o, const char *text);
 /* Returns the button's text, or "" if `o` isn't a button. The pointer is valid
  * until the next `mg_button_set_text()` or until the button is deleted. Call it
@@ -1165,7 +1171,8 @@ int8_t mg_dialog_choice(const mg_obj_t *o);
 bool mg_is_tabview(const mg_obj_t *o);
 /* Creates a tab view with no tabs. */
 mg_obj_t *mg_tabview_create(mg_obj_t *parent);
-/* Adds a tab and returns its page, or NULL when there are `MG_CFG_TABS_MAX` tabs. */
+/* Adds a tab and returns its page. Returns NULL, and adds nothing, when there
+ * are `MG_CFG_TABS_MAX` tabs or memory runs out. */
 mg_obj_t *mg_tabview_add(mg_obj_t *o, const char *name);
 /* Shows the page of a tab. It doesn't send an event. */
 void mg_tabview_select(mg_obj_t *o, uint8_t index);

@@ -48,6 +48,7 @@ mg_obj_t *mg_button_create(mg_obj_t *parent, const char *text)
     mg_obj_t *o = mg_obj_new(parent, &cls, sizeof(button_t));
     if (!o) return NULL;
     ((button_t *)o)->text = mg_strdup(text);
+    if (!((button_t *)o)->text) { mg_obj_delete(o); return NULL; }
     mg_obj_set_size(o, (int16_t)(mg_text_width(mg_style()->font, text) + 16), (int16_t)(mg_row_height() + 2));
     return o;
 }
@@ -60,8 +61,10 @@ void mg_button_set_text(mg_obj_t *o, const char *text)
 {
     button_t *b = (button_t *)o;
     if (!mg_is_button(o)) return;
+    char *copy = mg_strdup(text);
+    if (!copy) return;                  /* out of memory: keep the old text */
     mg_free(b->text);
-    b->text = mg_strdup(text);
+    b->text = copy;
     mg_obj_invalidate(o);
 }
 

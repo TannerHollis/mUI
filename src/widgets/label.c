@@ -80,11 +80,17 @@ mg_obj_t *mg_label_create(mg_obj_t *parent, const char *text)
 {
     mg_obj_t *o = mg_obj_new(parent, &cls, sizeof(label_t));
     if (!o) return NULL;
-    set_text(o, NULL, mg_strdup(text));
+    char *copy = mg_strdup(text);
+    if (!copy) { mg_obj_delete(o); return NULL; }
+    set_text(o, NULL, copy);
     fit_line((label_t *)o);
     return o;
 }
-void mg_label_set_text(mg_obj_t *o, const char *text) { if (mg_is_label(o)) set_text(o, NULL, mg_strdup(text)); }
+void mg_label_set_text(mg_obj_t *o, const char *text)
+{
+    char *copy = mg_is_label(o) ? mg_strdup(text) : NULL;
+    if (copy) set_text(o, NULL, copy);      /* out of memory: keep the old text */
+}
 void mg_label_set_text_static(mg_obj_t *o, const char *text) { if (mg_is_label(o)) set_text(o, text, NULL); }
 const char *mg_label_text(const mg_obj_t *o)
 {

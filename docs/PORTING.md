@@ -626,7 +626,15 @@ the standard `malloc`, and you can leave that out by building with
 
 The library allocates the band buffers and the stream buffer once. It allocates
 a widget when you create it. A constructor returns `NULL` and reports
-`MG_ERR_NO_MEMORY` when an allocation fails.
+`MG_ERR_NO_MEMORY` when an allocation fails. It leaves nothing behind: no
+object, no child object, and no allocated memory. A setter that needs memory,
+such as `mg_label_set_text()`, keeps the old value when the allocation fails.
+So after any failure the screen is still valid, and you can free memory and
+try again.
+
+Drawing needs short-lived memory for a compressed image, a scaled image, and
+the palette of an image in external storage. If that allocation fails, the
+library skips the image for that refresh and reports the error.
 
 ## See a reference implementation
 
