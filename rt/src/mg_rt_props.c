@@ -10,7 +10,7 @@ mg_rt_prop_t mg_rt_prop_get(mg_obj_t *o, const char *n, int32_t *num, const char
     if (!strcmp(n, "y")) { *num = o->rect.y; return MG_RT_PROP_NUM; }
     if (!strcmp(n, "w")) { *num = o->rect.w; return MG_RT_PROP_NUM; }
     if (!strcmp(n, "h")) { *num = o->rect.h; return MG_RT_PROP_NUM; }
-#if MG_CFG_OPACITY
+#if MG_CFG_OPACITY && MG_RT_PROPS_EXTRA
     if (!strcmp(n, "opacity")) { *num = mg_obj_opacity(o); return MG_RT_PROP_NUM; }
 #endif
     if (!strcmp(n, "hidden")) { *num = (o->flags & MG_F_HIDDEN) != 0; return MG_RT_PROP_NUM; }
@@ -20,7 +20,7 @@ mg_rt_prop_t mg_rt_prop_get(mg_obj_t *o, const char *n, int32_t *num, const char
 #if MG_USE_LABEL
         if (mg_is_label(o)) t = mg_label_text(o);
 #endif
-#if MG_USE_BUTTON
+#if MG_USE_BUTTON && MG_RT_PROPS_EXTRA
         if (mg_is_button(o)) t = mg_button_text(o);
 #endif
 #if MG_USE_TEXTFIELD
@@ -36,7 +36,7 @@ mg_rt_prop_t mg_rt_prop_get(mg_obj_t *o, const char *n, int32_t *num, const char
 #if MG_USE_TOGGLE
     if (!strcmp(n, "checked") && mg_is_toggle(o)) { *num = mg_toggle_on(o); return MG_RT_PROP_NUM; }
 #endif
-#if MG_USE_PROGRESS
+#if MG_USE_PROGRESS && MG_RT_PROPS_EXTRA
     if (!strcmp(n, "value") && mg_is_progress(o)) { *num = mg_progress_value(o); return MG_RT_PROP_NUM; }
 #endif
 #if MG_USE_SLIDER

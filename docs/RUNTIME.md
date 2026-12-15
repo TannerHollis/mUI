@@ -492,7 +492,9 @@ can trust it. A tool such as mgui Studio reads this table and doesn't keep its
 own list. To use it, add `rt/include` to your include path and compile
 `rt/src/mg_rt_schema.c`. Then call `mg_rt_schema_count()` and
 `mg_rt_schema_at()`. A row with the tag `*` applies to every tag. A member can
-be read-only or write-only.
+be read-only or write-only. A script reads a button's `text`, a progress
+`value`, and `opacity` only if `MG_RT_PROPS_EXTRA` is 1, which is the default.
+The lean size check sets it to 0.
 
 ## The table of the script language
 

@@ -27,6 +27,9 @@ typedef struct mg_rt_doc mg_rt_doc_t;
 #ifndef MG_RT_IDS
 #define MG_RT_IDS 1                 /* `id` attributes and `mg_rt_find()`. */
 #endif
+#ifndef MG_RT_PROPS_EXTRA
+#define MG_RT_PROPS_EXTRA 1         /* Scripts read a button's `text`, a progress `value`, and `opacity`. Writing them always works. */
+#endif
 #ifndef MG_RT_HANDLERS
 #define MG_RT_HANDLERS 1            /* `onclick`, `onchange` and `onsubmit`. */
 #endif
