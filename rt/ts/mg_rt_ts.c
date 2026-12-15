@@ -47,14 +47,14 @@ static mg_obj_t *object_for(Val h)
 static char g_error[96];
 static char g_line[96];                 /* what `print` wrote outside begin() */
 static size_t g_line_len;
-static char g_text[MG_RT_TS_TEXT];      /* what `print` wrote inside begin() */
+static char g_text[MG_RT_TS_TEXT];      /* what `print` wrote after begin() */
 static size_t g_text_len;
-static mg_obj_t *g_target;              /* the element that begin() chose */
+static bool g_collect;                  /* is begin() active? */
 
 /* TinyScript calls this for every character that `print` writes */
 void outchar(int c)
 {
-    if (g_target) {
+    if (g_collect) {
         if (g_text_len < sizeof g_text - 1) g_text[g_text_len++] = (char)c;
         return;
     }
@@ -81,57 +81,76 @@ static const char *error_text(int code)
     }
 }
 
-/* ----------------------------------------------------------------- properties */
+/* The text of a value that is a string, or NULL. A builtin must check, because
+ * a script can pass a number where a string belongs. */
+static const char *str_of(Val v)
+{
+    const char *s = TinyScript_String(v);
+    if (!s && (const char *)v == g_text) s = g_text;
+    return s;
+}
 
-enum { P_X, P_Y, P_W, P_H, P_HIDDEN, P_ENABLED, P_OPACITY, P_CHECKED, P_VALUE };
-static const char *const k_prop[] = { "x", "y", "w", "h", "hidden", "enabled", "opacity", "checked", "value" };
-#define PROPS (sizeof k_prop / sizeof k_prop[0])
+/* ------------------------------------------------------------------ functions */
 
-static Val fn_get(Val h, Val p, Val u2, Val u3)
+static Val fail(const char *what)
+{
+    mg_rt_log(what);
+    return 0;
+}
+
+static Val fn_get(Val h, Val prop, Val u2, Val u3)
 {
     int32_t num = 0;
-    const char *str = NULL;
+    const char *str = NULL, *name = str_of(prop);
     mg_obj_t *o = object_for(h);
     (void)u2; (void)u3;
-    if (!o || p < 0 || p >= (Val)PROPS || mg_rt_prop_get(o, k_prop[p], &num, &str) != MG_RT_PROP_NUM) {
-        mg_rt_log("get: no such element or property");
-        return 0;
-    }
+    if (!o || !name || mg_rt_prop_get(o, name, &num, &str) != MG_RT_PROP_NUM) return fail("get: no such element or property");
     return num;
 }
 
-static Val fn_set(Val h, Val p, Val v, Val u3)
+static Val fn_set(Val h, Val prop, Val value, Val u3)
 {
     mg_obj_t *o = object_for(h);
+    const char *name = str_of(prop), *text = str_of(value);
+    bool ok;
     (void)u3;
-    if (!o || p < 0 || p >= (Val)PROPS || !mg_rt_prop_set_num(o, k_prop[p], (int32_t)v)) {
-        mg_rt_log("set: no such element or property");
-        return 0;
-    }
-    return 1;
+    if (!o || !name) return fail("set: no such element or property");
+    ok = text ? mg_rt_prop_set_str(o, name, text) : mg_rt_prop_set_num(o, name, (int32_t)value);
+    return ok ? 1 : fail("set: no such element or property");
 }
 
-static Val fn_begin(Val h, Val u1, Val u2, Val u3)
+static Val fn_find(Val id, Val u1, Val u2, Val u3)
 {
+    const char *name = str_of(id);
+    mg_obj_t *o = name ? mg_rt_find_any(name) : NULL;
     (void)u1; (void)u2; (void)u3;
-    g_target = object_for(h);
-    g_text_len = 0;
-    if (!g_target) mg_rt_log("begin: no such element");
-    return g_target != NULL;
+    return o ? handle_for(o) : 0;
 }
 
-static Val fn_done(Val u0, Val u1, Val u2, Val u3)
+static Val fn_begin(Val u0, Val u1, Val u2, Val u3)
 {
-    bool ok = false;
     (void)u0; (void)u1; (void)u2; (void)u3;
-    if (g_target) {
-        while (g_text_len && g_text[g_text_len - 1] == '\n') g_text_len--;     /* print ends a line */
-        g_text[g_text_len] = 0;
-        ok = mg_rt_prop_set_str(g_target, "text", g_text);
-        if (!ok) mg_rt_log("done: the element has no text");
-    }
-    g_target = NULL;
-    return ok;
+    g_collect = true;
+    g_text_len = 0;
+    return 0;
+}
+
+static Val fn_text(Val u0, Val u1, Val u2, Val u3)
+{
+    (void)u0; (void)u1; (void)u2; (void)u3;
+    g_collect = false;
+    while (g_text_len && g_text[g_text_len - 1] == '\n') g_text_len--;     /* print ends a line */
+    g_text[g_text_len] = 0;
+    return (Val)g_text;
+}
+
+static Val fn_append(Val parent, Val xml, Val u2, Val u3)
+{
+    const char *id = str_of(parent), *text = str_of(xml);
+    mg_rt_error_t err;
+    (void)u2; (void)u3;
+    if (!id || !text) return fail("append: needs an id and XML text");
+    return mg_rt_append(id, text, strlen(text), &err) ? 1 : fail("append: the XML or the parent is wrong");
 }
 
 static Val fn_remove(Val h, Val u1, Val u2, Val u3)
@@ -145,26 +164,40 @@ static Val fn_remove(Val h, Val u1, Val u2, Val u3)
     return 1;
 }
 
+#if MG_RT_PAGES
+static Val fn_navigate(Val page, Val u1, Val u2, Val u3)
+{
+    const char *name = str_of(page);
+    (void)u1; (void)u2; (void)u3;
+    return name && mg_rt_navigate(name) ? 1 : fail("navigate: needs a page name");
+}
+
+static Val fn_back(Val u0, Val u1, Val u2, Val u3)
+{
+    (void)u0; (void)u1; (void)u2; (void)u3;
+    return mg_rt_back();
+}
+#endif
+
 #if MG_CFG_ANIM
-static Val fn_animate(Val h, Val p, Val to, Val ms)
+static Val fn_animate(Val h, Val prop, Val to, Val ms)
 {
     mg_obj_t *o = object_for(h);
-    if (!o || p < 0 || p >= (Val)PROPS || ms < 0 || ms > 65535) return 0;
-    return mg_rt_prop_animate(o, k_prop[p], (int32_t)to, (uint16_t)ms, NULL);
+    const char *name = str_of(prop);
+    if (!o || !name || ms < 0 || ms > 65535) return fail("animate: no such element or property");
+    return mg_rt_prop_animate(o, name, (int32_t)to, (uint16_t)ms, NULL);
 }
 #endif
 
 #if MG_RT_TIMERS
-/* A timer's handler is "@t<n>". The engine turns it into a call of on_timer(n). */
-static Val start_timer(Val ms, Val n, bool repeat)
+static Val start_timer(Val ms, Val handler, bool repeat)
 {
-    char name[MG_RT_TIMER_NAME];
-    if (ms < 0 || n < 0) return 0;
-    snprintf(name, sizeof name, "@t%d", (int)n);
+    const char *name = str_of(handler);
+    if (ms < 0 || !name) return fail("timer: needs a time and a function name");
     return mg_rt_timer_start((uint32_t)ms, repeat, name);
 }
-static Val fn_after(Val ms, Val n, Val u2, Val u3) { (void)u2; (void)u3; return start_timer(ms, n, false); }
-static Val fn_every(Val ms, Val n, Val u2, Val u3) { (void)u2; (void)u3; return start_timer(ms, n, true); }
+static Val fn_after(Val ms, Val fn, Val u2, Val u3) { (void)u2; (void)u3; return start_timer(ms, fn, false); }
+static Val fn_every(Val ms, Val fn, Val u2, Val u3) { (void)u2; (void)u3; return start_timer(ms, fn, true); }
 static Val fn_cancel(Val t, Val u1, Val u2, Val u3)
 {
     (void)u1; (void)u2; (void)u3;
@@ -172,24 +205,29 @@ static Val fn_cancel(Val t, Val u1, Val u2, Val u3)
 }
 #endif
 
-static Val fn_call(Val index, Val arg, Val u2, Val u3)
+static Val fn_call(Val native, Val arg, Val u2, Val u3)
 {
-    char text[16];
+    char number[16];
+    const char *name = str_of(native), *text = str_of(arg);
     int32_t result = 0;
     (void)u2; (void)u3;
-    snprintf(text, sizeof text, "%d", (int)arg);
-    if (index < 0 || !mg_rt_call_native_index((size_t)index, text, &result)) {
-        mg_rt_log("call: no such function");
-        return 0;
+    if (!text) {
+        snprintf(number, sizeof number, "%d", (int)arg);
+        text = number;
     }
+    if (!name || !mg_rt_call_native(name, text, &result)) return fail("call: no such function");
     return result;
 }
 
-static Val fn_log(Val n, Val u1, Val u2, Val u3)
+static Val fn_log(Val v, Val u1, Val u2, Val u3)
 {
-    char text[16];
+    char number[16];
+    const char *text = str_of(v);
     (void)u1; (void)u2; (void)u3;
-    snprintf(text, sizeof text, "%d", (int)n);
+    if (!text) {
+        snprintf(number, sizeof number, "%d", (int)v);
+        text = number;
+    }
     mg_rt_log(text);
     return 0;
 }
@@ -222,9 +260,13 @@ static bool setup(void)
 {
     static const struct { const char *name; int type; Val value; } defs[] = {
         { "get", CFUNC(2), (Val)fn_get }, { "set", CFUNC(3), (Val)fn_set },
-        { "begin", CFUNC(1), (Val)fn_begin }, { "done", CFUNC(0), (Val)fn_done },
-        { "remove", CFUNC(1), (Val)fn_remove }, { "call", CFUNC(2), (Val)fn_call },
-        { "log", CFUNC(1), (Val)fn_log },
+        { "find", CFUNC(1), (Val)fn_find },
+        { "begin", CFUNC(0), (Val)fn_begin }, { "text", CFUNC(0), (Val)fn_text },
+        { "append", CFUNC(2), (Val)fn_append }, { "remove", CFUNC(1), (Val)fn_remove },
+        { "call", CFUNC(2), (Val)fn_call }, { "log", CFUNC(1), (Val)fn_log },
+#if MG_RT_PAGES
+        { "navigate", CFUNC(1), (Val)fn_navigate }, { "back", CFUNC(0), (Val)fn_back },
+#endif
 #if MG_CFG_ANIM
         { "animate", CFUNC(4), (Val)fn_animate },
 #endif
@@ -232,13 +274,10 @@ static bool setup(void)
         { "after", CFUNC(2), (Val)fn_after }, { "every", CFUNC(2), (Val)fn_every },
         { "cancel", CFUNC(1), (Val)fn_cancel },
 #endif
-        { "X", INT, P_X }, { "Y", INT, P_Y }, { "W", INT, P_W }, { "H", INT, P_H },
-        { "HIDDEN", INT, P_HIDDEN }, { "ENABLED", INT, P_ENABLED }, { "OPACITY", INT, P_OPACITY },
-        { "CHECKED", INT, P_CHECKED }, { "VALUE", INT, P_VALUE },
         { "CLICK", INT, 0 }, { "CHANGE", INT, 1 }, { "SUBMIT", INT, 2 },
     };
     free_sources();
-    g_target = NULL;
+    g_collect = false;
     g_ready = TinyScript_Init(g_memory, (int)g_memory_size) == TS_ERR_OK;
     for (size_t i = 0; g_ready && i < sizeof defs / sizeof defs[0]; i++)
         g_ready = TinyScript_Define(defs[i].name, defs[i].type, defs[i].value) == TS_ERR_OK;
@@ -287,11 +326,7 @@ static bool engine_call(void *user, const char *function)
 {
     char call[48];
     (void)user;
-    if (!g_ready) return false;
-    if (function[0] == '@' && function[1] == 't')       /* a timer: on_timer(n) */
-        snprintf(call, sizeof call, "on_timer(%s)", function + 2);
-    else if (snprintf(call, sizeof call, "%s()", function) >= (int)sizeof call)
-        return false;
+    if (!g_ready || snprintf(call, sizeof call, "%s()", function) >= (int)sizeof call) return false;
     g_error[0] = 0;
     return run_text(call, 0, 0);
 }

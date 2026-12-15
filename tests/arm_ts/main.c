@@ -14,7 +14,7 @@ static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mgui, &mg_rt_tag_label, &m
 
 static const char page[] =
     "<mgui><label id=\"t\">Hi</label><button onclick=\"f\">B</button>"
-    "<script type=\"tinyscript\">func f(w, e) { begin(t)\nprint \"x\"\ndone() }</script></mgui>";
+    "<script type=\"tinyscript\">func f(w, e) { set(t, \"text\", \"x\") }</script></mgui>";
 
 int main(void)
 {

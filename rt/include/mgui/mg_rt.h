@@ -227,9 +227,6 @@ typedef struct {
 void mg_rt_set_natives(const mg_rt_native_t *const *natives, size_t count);
 /* Returns false if no native has this name. */
 bool mg_rt_call_native(const char *name, const char *arg, int32_t *result);
-/* Calls the native at this position in the table. For a language that can't pass a name. */
-bool mg_rt_call_native_index(size_t index, const char *arg, int32_t *result);
-
 #if MG_RT_TIMERS
 /* Timers call a script function by name, because not every language has
  * closures. They run from `mg_rt_tick()`. Start one from a script, or from C.

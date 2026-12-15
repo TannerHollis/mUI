@@ -11,11 +11,11 @@ mgui_add_library(mgui_simlib RGB565)
 add_executable(mgui_sim main.cpp ${dir}/sim_font.c ${dir}/sim_image_all.c)
 target_link_libraries(mgui_sim PRIVATE mgui_simlib SDL2-static)
 
-# The runtime demo serves examples/runtime. It needs the Elk binding.
-if(MGUI_RT_ELK)
+# The runtime demo serves examples/runtime. It needs the script engine.
+if(MGUI_RT_TS)
     mgui_add_rt(mgui_simrt mgui_simlib)
-    mgui_add_rt_elk(mgui_simelk mgui_simrt)
+    mgui_add_rt_ts(mgui_simts mgui_simrt)
     add_executable(mgui_rt_demo rt_demo.c ${dir}/sim_font.c)
     target_compile_definitions(mgui_rt_demo PRIVATE PAGES_DIR="${PROJECT_SOURCE_DIR}/examples/runtime")
-    target_link_libraries(mgui_rt_demo PRIVATE mgui_simelk SDL2-static)
+    target_link_libraries(mgui_rt_demo PRIVATE mgui_simts SDL2-static)
 endif()

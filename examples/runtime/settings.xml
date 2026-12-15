@@ -15,18 +15,16 @@
     </grid>
 
     <label id="status" class="muted">Nothing changed</label>
-    <button class="primary" onclick="on_back">Back</button>
+    <button class="primary" back>Back</button>
   </column>
 
-  <script type="javascript"><![CDATA[
-    let on_dark = function(id, ev) {
-      if (get("dark", "checked")) { set("status", "text", "Dark mode on"); }
-      else { set("status", "text", "Dark mode off"); }
-    };
-    let on_sound = function(id, ev) {
-      call("beep", get("sound", "checked") ? 1 : 0);
-      set("status", "text", "Sound changed");
-    };
-    let on_back = function(id, ev) { back(); };
+  <script type="tinyscript"><![CDATA[
+    func on_dark(who, ev) {
+      if get(dark, "checked") { set(status, "text", "Dark mode on") } else { set(status, "text", "Dark mode off") }
+    }
+    func on_sound(who, ev) {
+      call("beep", get(sound, "checked"))
+      set(status, "text", "Sound changed")
+    }
   ]]></script>
 </mgui>

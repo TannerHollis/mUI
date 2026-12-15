@@ -12,7 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mgui/mg_rt_elk.h>
+#include <mgui/mg_rt_ts.h>
 
 extern const uint8_t sim_font[];
 
@@ -20,7 +20,7 @@ extern const uint8_t sim_font[];
 #define H 320
 
 static uint8_t panel[W * H * 2];
-static char elk_memory[16 * 1024];
+static char ts_memory[4 * 1024];
 static char page_text[16 * 1024];
 static const char *pages_dir = PAGES_DIR;
 
@@ -90,7 +90,7 @@ int main(int argc, char **argv)
     mg_rt_set_pages(page_source, NULL);
     mg_rt_set_natives(natives, 1);
     mg_rt_set_log(on_log);
-    if (!mg_rt_elk_init(elk_memory, sizeof elk_memory)) return 1;
+    if (!mg_rt_ts_init(ts_memory, sizeof ts_memory)) return 1;
     mg_rt_navigate("home");
     frame(0);
     if (!mg_rt_page()) { fprintf(stderr, "can't load %s/home.xml\n", pages_dir); return 1; }
@@ -142,7 +142,7 @@ int main(int argc, char **argv)
         SDL_FreeSurface(s);
         printf("saved %s\n", shot);
     }
-    mg_rt_elk_deinit();
+    mg_rt_ts_deinit();
     if (window) SDL_Quit();
     return 0;
 }

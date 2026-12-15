@@ -1,4 +1,4 @@
-/* Tests for the TinyScript binding: scripts, handlers, timers, and pages. */
+/* Tests for the script engine: the language changes, scripts, handlers, timers, and pages. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,11 +29,14 @@ static const mg_rt_tag_t *const tags[] = {
 
 /* TinyScript can't return a value to C, so a script reports one through a native */
 static int32_t last;
+static char seen[32];
 static int32_t twice(const char *arg) { return 2 * atoi(arg); }
 static int32_t sink(const char *arg) { last = atoi(arg); return 0; }
 static const mg_rt_native_t native_twice = { "twice", twice };
 static const mg_rt_native_t native_sink = { "sink", sink };
-static const mg_rt_native_t *const natives[] = { &native_twice, &native_sink };
+static int32_t shout(const char *arg) { snprintf(seen, sizeof seen, "%s", arg); return (int32_t)strlen(arg); }
+static const mg_rt_native_t native_shout = { "shout", shout };
+static const mg_rt_native_t *const natives[] = { &native_twice, &native_sink, &native_shout };
 static char log_text[256];
 static void on_log(const char *text)
 {
@@ -44,7 +47,7 @@ static void on_log(const char *text)
 static int value_of(const char *expr)
 {
     char src[96];
-    snprintf(src, sizeof src, "call(1, %s)", expr);
+    snprintf(src, sizeof src, "call(\"sink\", %s)", expr);
     last = -9999;
     if (!mg_rt_ts_exec(src)) return -9999;
     return last;
@@ -56,30 +59,27 @@ static const char app[] =
     "  <button id=\"ok\" x=\"5\" y=\"25\" onclick=\"on_ok\">OK</button>\n"
     "  <checkbox id=\"cb\" x=\"5\" y=\"50\" text=\"x\" onchange=\"on_change\"/>\n"
     "  <slider id=\"vol\" x=\"5\" y=\"70\" w=\"80\" h=\"14\" min=\"0\" max=\"10\" value=\"2\"/>\n"
+    "  <panel id=\"box\" x=\"90\" y=\"5\" w=\"60\" h=\"100\"/>\n"
     "  <script type=\"tinyscript\"><![CDATA[\n"
     "var count = 0\n"
     "var changes = 0\n"
     "var ticks = 0\n"
     "var once = 0\n"
-    "begin(title)\n"
-    "print \"Loaded\"\n"
-    "done()\n"
-    "set(cb, CHECKED, 1)\n"
-    "set(vol, VALUE, 7)\n"
-    "set(vol, X, 12)\n"
+    "set(title, \"text\", \"Loaded\")\n"
+    "set(cb, \"checked\", 1)\n"
+    "set(vol, \"value\", 7)\n"
+    "set(vol, \"x\", 12)\n"
     "func on_ok(w, e) {\n"
     "  count = count + 1\n"
-    "  begin(title)\n"
+    "  begin()\n"
     "  print \"Clicked \", count\n"
-    "  done()\n"
+    "  set(title, \"text\", text())\n"
     "}\n"
     "func on_change(w, e) {\n"
     "  if e = CHANGE { changes = changes + 1 } else { changes = changes + 100 }\n"
     "}\n"
-    "func on_timer(n) {\n"
-    "  if n = 1 { ticks = ticks + 1 }\n"
-    "  if n = 2 { once = once + 1 }\n"
-    "}\n"
+    "func tick() { ticks = ticks + 1 }\n"
+    "func later() { once = once + 1 }\n"
     "]]></script>\n"
     "</mgui>\n";
 
@@ -117,7 +117,7 @@ int main(void)
     CHECK(mg_init(&d));
     mg_style()->font = &font_mem;
     mg_rt_register(tags, sizeof tags / sizeof tags[0]);
-    mg_rt_set_natives(natives, 2);
+    mg_rt_set_natives(natives, 3);
     mg_rt_set_log(on_log);
     CHECK(mg_rt_ts_init(memory, sizeof memory));
 
@@ -134,33 +134,68 @@ int main(void)
 
     /* a click calls the function that onclick names, with the element and the event */
     tap(mg_rt_find(doc, "ok"));
-    CHECK(!strcmp(mg_label_text(mg_rt_find(doc, "title")), "Clicked 1"));
+    CHECK(!strcmp(mg_label_text(title), "Clicked 1"));
     tap(mg_rt_find(doc, "ok"));
-    CHECK(!strcmp(mg_label_text(mg_rt_find(doc, "title")), "Clicked 2"));
+    CHECK(!strcmp(mg_label_text(title), "Clicked 2"));
     tap(mg_rt_find(doc, "cb"));
     CHECK(!mg_checkbox_checked(mg_rt_find(doc, "cb")));
     CHECK(value_of("changes") == 1);
-    CHECK(value_of("get(vol, VALUE)") == 7);
-    CHECK(value_of("get(title, X)") == 5);
-    CHECK(value_of("get(cb, CHECKED)") == 0);
+    CHECK(value_of("get(vol, \"value\")") == 7);
+    CHECK(value_of("get(title, \"x\")") == 5);
+    CHECK(value_of("get(find(\"cb\"), \"checked\")") == 0);
+    CHECK(value_of("find(\"nothing\")") == 0);
 
-    /* timers call on_timer with the number that you chose */
-    CHECK(mg_rt_ts_exec("var t = every(100, 1)\nvar u = after(250, 2)"));
+    /* string values: a literal is a value, and equal literals are equal */
+    CHECK(value_of("\"abc\" = \"abc\"") == 1);
+    CHECK(value_of("\"abc\" = \"abd\"") == 0);
+    CHECK(value_of("{abc} = \"abc\"") == 1);
+    CHECK(value_of("call(\"shout\", \"hello\")") == 5 && !strcmp(seen, "hello"));
+    CHECK(value_of("call(\"shout\", 123)") == 3 && !strcmp(seen, "123"));
+    CHECK(value_of("call(\"twice\", 21)") == 42);
+    CHECK(mg_rt_ts_exec("begin()\nprint \"a\", 1, \"b\"\nvar s = text()"));
+    CHECK(value_of("call(\"shout\", s)") == 3 && !strcmp(seen, "a1b"));
+    CHECK(value_of("call(\"shout\", 5555555)") == 7);                   /* a number is not a string */
+    CHECK(value_of("set(title, \"text\", 7)") == 0);                    /* a label has no number "text" */
+
+    /* arrays use brackets, as in C */
+    CHECK(mg_rt_ts_exec("array a[4] = 10, 20, 30\nvar t = 0"));
+    CHECK(value_of("a[0] + a[1] + a[2]") == 60);
+    CHECK(value_of("a[3]") == 0);
+    CHECK(value_of("a[-1]") == 4);
+    CHECK(mg_rt_ts_exec("a[3] = 7\na[1] = a[1] + 1"));
+    CHECK(value_of("a[3] * 100 + a[1]") == 721);
+    CHECK(!mg_rt_ts_exec("var z = a[4]"));                                /* out of bounds */
+    CHECK(strstr(mg_rt_ts_last_error(), "bounds"));
+    CHECK(!mg_rt_ts_exec("array b[2]\nb(1) = 3"));                       /* the old form is gone */
+    CHECK(mg_rt_ts_exec("func sum(v) { array v\nreturn v[0] + v[1] }"));
+    CHECK(value_of("sum(a)") == 31);
+
+    /* timers call a function by name */
+    CHECK(mg_rt_ts_exec("var t1 = every(100, \"tick\")\nvar u = after(250, \"later\")"));
     mg_rt_tick(99);  CHECK(value_of("ticks") == 0);
     mg_rt_tick(1);   CHECK(value_of("ticks") == 1);
     mg_rt_tick(150); CHECK(value_of("once") == 1 && value_of("ticks") == 2);
-    CHECK(mg_rt_ts_exec("cancel(t)"));
+    CHECK(mg_rt_ts_exec("cancel(t1)"));
     mg_rt_tick(1000);
     CHECK(value_of("ticks") == 2 && value_of("once") == 1);
 
-    /* natives by position, animation, and removal */
-    CHECK(value_of("call(0, 21)") == 42);
-    CHECK(mg_rt_ts_exec("animate(vol, X, 50, 100)"));
+    /* animation, creating elements, and removing them */
+    CHECK(mg_rt_ts_exec("animate(vol, \"x\", 50, 100)"));
     mg_tick(100);
     CHECK(mg_rt_find(doc, "vol")->rect.x == 50);
-    CHECK(value_of("set(title, HIDDEN, 1)") == 1);
+    CHECK(mg_rt_ts_exec("begin()\nprint {<label id=\"n}, 1, {\">item }, 1, {</label>}\nvar made = append(\"box\", text())"));
+    CHECK(value_of("made") == 1);
+    mg_obj_t *item = mg_rt_find(doc, "n1");
+    CHECK(item && !strcmp(mg_label_text(item), "item 1"));
+    CHECK(value_of("get(find(\"n1\"), \"w\") > 0") == 1);
+    CHECK(mg_rt_ts_exec("set(find(\"n1\"), \"text\", \"changed\")"));
+    CHECK(!strcmp(mg_label_text(mg_rt_find(doc, "n1")), "changed"));
+    CHECK(mg_rt_ts_exec("remove(find(\"n1\"))"));
+    CHECK(mg_rt_find(doc, "n1") == NULL);
+    CHECK(value_of("append(\"nowhere\", \"<label/>\")") == 0);
+    CHECK(value_of("set(title, \"hidden\", 1)") == 1);
     CHECK(mg_rt_find(doc, "title")->flags & MG_F_HIDDEN);
-    CHECK(value_of("set(title, CHECKED, 1)") == 0);                       /* a label has no such property */
+    CHECK(value_of("set(title, \"checked\", 1)") == 0);                 /* a label has no such property */
     CHECK(strstr(log_text, "no such element or property"));
     CHECK(mg_rt_ts_exec("remove(vol)"));
     CHECK(mg_rt_find(doc, "vol") == NULL);
@@ -168,7 +203,7 @@ int main(void)
 
     /* errors are reported, not fatal */
     CHECK(!mg_rt_ts_exec("nope()"));
-    CHECK(strstr(mg_rt_ts_last_error(), "syntax"));              /* an unknown name is not a function */
+    CHECK(strstr(mg_rt_ts_last_error(), "syntax"));
     CHECK(!mg_rt_ts_exec("var = ="));
     const char *bad = "<mgui><label id=\"l\">x</label><script type=\"tinyscript\">this is not valid</script></mgui>";
     mg_rt_doc_t *doc2 = mg_rt_load(mg_screen(), bad, strlen(bad), &err);
@@ -181,7 +216,7 @@ int main(void)
 
     /* a handle that outlives its document is refused */
     mg_rt_unload(doc);
-    CHECK(value_of("set(title, X, 1)") == -9999 || value_of("set(title, X, 1)") == 0);
+    CHECK(value_of("set(title, \"x\", 1)") == 0);
 
     /* pages: goto and back are attributes, and each page starts clean */
     mg_rt_set_pages(page_source, NULL);

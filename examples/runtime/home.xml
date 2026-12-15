@@ -11,7 +11,7 @@
     <row w="452" h="34" gap="10" align="center">
       <button class="primary" onclick="on_inc">Count</button>
       <label id="count" grow="1">0</label>
-      <button class="primary" onclick="on_settings">Settings</button>
+      <button class="primary" goto="settings">Settings</button>
     </row>
 
     <slider id="vol" w="260" h="20" min="0" max="100" value="30" onchange="on_vol"/>
@@ -22,29 +22,34 @@
     <column id="items" gap="4" autosize="true"></column>
   </column>
 
-  <script type="javascript"><![CDATA[
-    let n = 0;
-    let secs = 0;
-    let rows = 0;
+  <script type="tinyscript"><![CDATA[
+    var n = 0
+    var secs = 0
+    var rows = 0
 
-    let on_inc = function(id, ev) {
-      n = n + 1;
-      set("count", "text", str(n));
-    };
-    let on_vol = function(id, ev) {
-      set("bar", "value", get("vol", "value"));
-    };
-    let tick = function() {
-      secs = secs + 1;
-      set("clock", "text", str(secs) + " s");
-    };
-    let on_add = function(id, ev) {
-      rows = rows + 1;
-      append("items", "<button id='r" + str(rows) + "' class='danger' onclick='on_del'>Delete item " + str(rows) + "</button>");
-    };
-    let on_del = function(id, ev) { remove(id); };
-    let on_settings = function(id, ev) { navigate("settings"); };
+    func on_inc(who, ev) {
+      n = n + 1
+      begin()
+      print n
+      set(count, "text", text())
+    }
+    func on_vol(who, ev) {
+      set(bar, "value", get(vol, "value"))
+    }
+    func tick() {
+      secs = secs + 1
+      begin()
+      print secs, " s"
+      set(clock, "text", text())
+    }
+    func on_add(who, ev) {
+      rows = rows + 1
+      begin()
+      print {<button id="r}, rows, {" class="danger" onclick="on_del">Delete item }, rows, {</button>}
+      append("items", text())
+    }
+    func on_del(who, ev) { remove(who) }
 
-    every(1000, "tick");
+    every(1000, "tick")
   ]]></script>
 </mgui>

@@ -150,12 +150,14 @@ code need no escapes:
 <mgui>
   <label id="title" x="10" y="10">Hello</label>
   <button id="ok" x="10" y="40" onclick="on_ok">OK</button>
-  <script type="javascript"><![CDATA[
-    let count = 0;
-    let on_ok = function(id, event) {
-      count = count + 1;
-      set("title", "text", "Clicked " + str(count));
-    };
+  <script type="tinyscript"><![CDATA[
+    var count = 0
+    func on_ok(who, event) {
+      count = count + 1
+      begin()
+      print "Clicked ", count
+      set(title, "text", text())
+    }
   ]]></script>
 </mgui>
 ```
@@ -167,133 +169,110 @@ still succeeds, and `error.status` is `MG_RT_E_SCRIPT`.
 
 The runtime doesn't know any language itself. It hands each script to a script
 engine that you register with `mg_rt_set_script_engine()`. The library provides
-two engines, and you choose one:
+one, a fork of [TinyScript](https://github.com/totalspectrum/tinyscript) that
+lives in `rt/ts` and changes whatever mgui needs. It is MIT licensed, and the
+upstream notice stays in the source.
 
-| Engine | Language | Flash and RAM on a Cortex-M0+ | License |
-| --- | --- | --- | --- |
-| [TinyScript](https://github.com/totalspectrum/tinyscript) | Small, integers only | 40 KB and 4.4 KB | MIT |
-| [Elk](https://github.com/cesanta/elk) | A subset of JavaScript, with strings | 78 KB and 6.3 KB | AGPLv3 or commercial |
+A firmware with the runtime, two tags, and the engine links to about 41 KB of
+flash and 5 KB of RAM on a Cortex-M0+. The engine keeps all of its data in one
+block of memory that you give it. 2 KB runs small pages.
 
-The sizes are for a firmware with the runtime and two tags. Each engine keeps
-all of its data in one block of memory that you give it. 2 KB runs small pages
-with TinyScript, and 4 KB runs small pages with Elk. The examples in this guide
-use Elk, because it can pass names and text. [Script with TinyScript](#script-with-tinyscript)
-shows how TinyScript does the same.
+### The language
+
+Variables hold integers. A string literal, in double quotes or in braces, is a
+value that you pass to a function. Braces nest and can hold quotes, so they suit
+XML:
+
+```
+var n = 0
+array hits[4] = 10, 20, 30          # the length is hits[-1], and hits[3] is 0
+func bump(by) {
+  n = n + by
+  hits[n % 4] = hits[n % 4] + 1
+  if n > 9 { log("big") } else { log(n) }
+}
+```
+
+* A statement ends at a newline or a `;`. A function body, and the body of
+  an `if` or a `while`, is a string in braces.
+* `if`, `elseif`, `else`, `while`, `return`, `print`, `var`, `func`, and `array`
+  are the statements. The operators are `+ - * / %`, `& | ^ << >>`, and the
+  comparisons `= <> < > <= >=`.
+* Equal string literals are the same value, so `if mode = "dark" {...}` compares
+  strings. A string is valid until the engine stops.
+* Arrays use brackets, as in C: `array a[4]`, `a[i]`, `a[i] = 5`. Index `-1` is
+  the length. To pass an array to a function, write `array v` in the function.
+* Variables use dynamic scope. A function sees the variables of its caller.
+* A string literal takes room in a pool of `TS_STRING_POOL` bytes, 512 by default.
+  An equal literal reuses its room.
 
 ### The script functions
 
-An element has no object in a script. You name it with its `id`.
+Every element with an `id` is a variable that holds the element. `title` in the
+script above is `<label id="title">`. For an element that the script creates
+later, call `find("id")`.
 
 | Function | Does |
 |---|---|
-| `get(id, property)` | Returns a property of an element. |
-| `set(id, property, value)` | Sets a property. |
-| `str(value)` | Converts a number to text, so you can add it to a string. |
-| `after(ms, "handler")` | Calls a function once after a delay. Returns a timer id. |
-| `every(ms, "handler")` | Calls a function again and again. Returns a timer id. |
-| `cancel(timer)` | Stops a timer. |
-| `animate(id, property, to, ms, ease)` | Animates `x`, `y`, `w`, `h`, or `opacity`. `ease` is optional: `"linear"`, `"in"`, `"out"`, `"inout"`, `"overshoot"`, or `"bounce"`. |
-| `append(parentId, xml)` | Adds the elements of an XML fragment to an element. An empty `parentId` means the root of the newest page. |
-| `remove(id)` | Deletes an element and everything under it. |
-| `navigate(page)` | Shows another page after the handler returns. |
+| `get(element, "property")` | Returns a number property. |
+| `set(element, "property", value)` | Sets a property. The value is a number or a string. |
+| `find("id")` | Returns an element, or 0. |
+| `animate(element, "property", to, ms)` | Animates `"x"`, `"y"`, `"w"`, `"h"`, or `"opacity"`. |
+| `append("parentId", xml)` | Adds the elements of an XML fragment to an element. An empty `parentId` means the root of the newest page. |
+| `remove(element)` | Deletes an element and everything under it. |
+| `navigate("page")` | Shows another page after the handler returns. |
 | `back()` | Returns to the previous page. |
-| `call(name, argument)` | Calls a function in your C code, and returns its number. |
-| `log(text)` | Sends text to the firmware's log. |
+| `after(ms, "function")` | Calls a function once after a delay. Returns a timer id. |
+| `every(ms, "function")` | Calls a function again and again. Returns a timer id. |
+| `cancel(timer)` | Stops a timer. |
+| `call("native", argument)` | Calls a function in your C code, and returns its number. The argument is a number or a string. |
+| `log(value)` | Sends a number or a string to the firmware's log. |
+| `begin()` and `text()` | Build a string. `print` writes into a buffer after `begin()`, and `text()` returns what it wrote. Pass it to a function at once, because the next `begin()` replaces it. |
 | `CLICK`, `CHANGE`, `SUBMIT` | The event numbers that a handler receives. |
 
 The properties are `text` (label, button, text field), `x`, `y`, `w`, `h`,
 `hidden`, `enabled`, `opacity`, `checked` (checkbox, toggle), and `value`
-(slider, progress bar). A property that an element lacks is an error.
+(slider, progress bar). A property that an element lacks is an error, and the
+function returns 0 and writes to the log.
 
-A handler is a function in the script's namespace that takes the element's `id`
-and the event number. An error in a script or a handler is reported through
-`mg_rt_elk_last_error()` and doesn't stop the program.
+A handler is a function that takes the element and the event number. An error in
+a script or a handler is reported through `mg_rt_ts_last_error()` and the log,
+and doesn't stop the program. Outside `begin()`, `print` writes to the log.
 
-Elk is a small language. It has no arrays, closures, `while`, `var`, or
-`function name() {}` declarations. Write `let name = function() {};`, loop with
-`for`, and compare with `===`. It doesn't add a number to a string, so use
-`str()`. See [the Elk README](../third_party/elk/README.md) for the full list.
+### Build the engine
 
-### Build with Elk
-
-Elk is a git submodule in `third_party/elk`. It is licensed under AGPLv3 or
-under a commercial license from Cesanta. The rest of the library doesn't
-depend on it, so the license applies only if you build the binding.
-
-1. Get the submodule: `git submodule update --init third_party/elk`.
-2. Configure CMake with `-DMGUI_RT_ELK=ON`. This builds the `mgui_rt_elk_*`
-   targets and the `rt_elk` test. In your own build, compile `rt/elk/mg_rt_elk.c`
-   and `third_party/elk/elk.c`.
-3. In your firmware, call `mg_rt_elk_init()` with a block of memory, and
-   register your tags as usual:
+The engine builds by default. In your own build, compile `rt/ts/mg_rt_ts.c` and
+`rt/ts/tinyscript.c`, and add `rt/include` to the include path. Pass
+`-DMGUI_RT_TS=OFF` to CMake to leave it out. Then call `mg_rt_ts_init()` with a
+block of memory, and register your tags as usual:
 
 ```c
-static char memory[4096];
+static char memory[2048];
 int main(void)
 {
     /* ... mg_init(), mg_rt_register() ... */
-    mg_rt_elk_init(memory, sizeof memory);
+    mg_rt_ts_init(memory, sizeof memory);
     mg_rt_load_asset(mg_screen(), &page, page_size, &error);
 }
 ```
 
-Scripts and handlers run on the thread that calls `mg_rt_load()` or the input
-functions. Don't call into Elk from an interrupt.
-
-### Script with TinyScript
-
-TinyScript is a good fit when flash is tight, or when you can't accept the
-AGPL. It is a git submodule in `third_party/tinyscript`, and it is MIT licensed.
-
-1. Get the submodule: `git submodule update --init third_party/tinyscript`.
-2. Configure CMake with `-DMGUI_RT_TS=ON`. This builds the `rt_ts` test and
-   the `size_ts_m0` check. In your own build, compile `rt/ts/mg_rt_ts.c` and
-   `third_party/tinyscript/tinyscript.c`.
-3. Call `mg_rt_ts_init()` with a block of memory, and set the document's script
-   `type` to `tinyscript`.
-
-TinyScript has integers and nothing else, so the binding differs from Elk's:
-
-* Every element with an `id` is a variable that holds the element's handle.
-  `get(title, X)` reads the position of `<label id="title">`.
-* To set text, call `begin(title)`, `print` the text, and call `done()`.
-* A page change is an attribute, not a call: `<button goto="settings">` and
-  `<button back>`. These also work with Elk.
-* A timer calls `on_timer(n)` with the number that you gave `after()` or
-  `every()`.
-* A native is called by its position in the table that you gave
-  `mg_rt_set_natives()`: `call(0, 21)`.
-* A handler is a function with two parameters, the element and the event.
-
-```xml
-<label id="title">Hello</label>
-<button onclick="on_ok">OK</button>
-<script type="tinyscript"><![CDATA[
-  var count = 0
-  func on_ok(w, event) {
-    count = count + 1
-    begin(title)
-    print "Clicked ", count
-    done()
-  }
-]]></script>
-```
-
-`rt/include/mgui/mg_rt_ts.h` lists every function. TinyScript variables use
-dynamic scope, and a function can't create elements, so a document that builds
-elements at run time needs Elk.
+Scripts and handlers run on the thread that calls `mg_rt_load()`, `mg_rt_tick()`,
+or the input functions. Don't call into the engine from an interrupt.
+`rt/include/mgui/mg_rt_ts.h` is the reference for the C side.
 
 ### Add and remove elements
 
 A script builds new elements from XML text, so every tag, attribute, class and
 handler works in them:
 
-```js
-let add_row = function(id, event) {
-  append("list", "<button id='row" + str(n) + "' onclick='pick'>Row " + str(n) + "</button>");
-  n = n + 1;
-};
-let drop = function(id, event) { remove(id); };
+```
+func add_row(who, event) {
+  begin()
+  print {<button id="row}, n, {" onclick="pick">Row }, n, {</button>}
+  append("list", text())
+  n = n + 1
+}
+func drop(who, event) { remove(who) }
 ```
 
 A fragment can't contain `<script>` or `<style>`. If any part of it fails, the
@@ -323,10 +302,13 @@ mg_rt_navigate("home");
 for (;;) { mg_tick(ms); mg_rt_tick(ms); mg_refresh(); }
 ```
 
-```js
-let open_settings = function(id, event) { navigate("settings"); };
-let close = function(id, event) { back(); };
 ```
+func open_settings(who, event) { navigate("settings") }
+func close(who, event) { back() }
+```
+
+For a button that only changes the page, skip the script: write
+`<button goto="settings">` or `<button back>`.
 
 `navigate()` and `back()` take effect in the next `mg_rt_tick()`, so a handler
 can call them on its own page. The old page unloads and its timers stop. The
@@ -338,7 +320,7 @@ Turn pages off with `MG_RT_PAGES`.
 
 ### Timers, native functions, and the log
 
-Elk has no closures, so a timer names the function that it calls. Call
+A timer names the function that it calls. Call
 `mg_rt_tick()` once per loop with the milliseconds since the last call, next to
 `mg_tick()`. This `mg_rt_tick()` is the same call that applies page changes. The runtime stops every timer when the last document unloads.
 
@@ -351,10 +333,10 @@ mg_rt_set_natives(natives, 1);
 mg_rt_set_log(uart_puts);               /* Optional. Script errors go here too. */
 ```
 
-```js
-let blink = function() { set("led", "hidden", !get("led", "hidden")); };
-every(500, "blink");
-call("backlight", 80);
+```
+func blink() { set(led, "hidden", 1 - get(led, "hidden")) }
+every(500, "blink")
+call("backlight", 80)
 ```
 
 Make each native a separate `const`, so the linker removes the ones that you
@@ -420,11 +402,11 @@ its padding. Give a child inside a padded container an exact size.
 
 `examples/runtime` has two pages, `home.xml` and `settings.xml`, that use
 styles, rows, columns, a grid, timers, added and removed elements, native
-calls, and navigation. The simulator serves them. Configure with
-`-DMGUI_RT_ELK=ON`, build `mgui_rt_demo`, and run it:
+calls, and navigation. The simulator serves them. Build
+`mgui_rt_demo`, and run it:
 
 ```powershell
-cmake -S . -B out/build/demo -DMGUI_RT_ELK=ON
+cmake -S . -B out/build/demo
 cmake --build out/build/demo --target mgui_rt_demo
 out/build/demo/sim/mgui_rt_demo
 ```

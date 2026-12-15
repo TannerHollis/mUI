@@ -39,27 +39,13 @@ function(mgui_add_rt name core)
 endfunction()
 mgui_add_rt(mgui_rt mgui)
 
-# Elk, a tiny JavaScript subset, for the smallest targets. Elk is AGPLv3 or
-# commercial, so it builds only if you ask for it.
-option(MGUI_RT_ELK "Build the Elk binding for the runtime" OFF)
-function(mgui_add_rt_elk name rt)
-    add_library(${name} STATIC ${PROJECT_SOURCE_DIR}/rt/elk/mg_rt_elk.c ${PROJECT_SOURCE_DIR}/third_party/elk/elk.c)
-    target_include_directories(${name} PUBLIC ${PROJECT_SOURCE_DIR}/rt/include)
-    target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/third_party/elk)
-    target_link_libraries(${name} PUBLIC ${rt})
-    if(MSVC)
-        target_compile_options(${name} PRIVATE /W1 /wd4996)
-    else()
-        target_compile_options(${name} PRIVATE -w)
-    endif()
-endfunction()
-
-# TinyScript, a tiny language for tiny machines. It is MIT licensed.
-option(MGUI_RT_TS "Build the TinyScript binding for the runtime" OFF)
+# The script engine is TinyScript, forked into rt/ts and changed for mgui. It
+# is small and MIT licensed, so it builds by default. Turn it off to build the
+# runtime without scripts.
+option(MGUI_RT_TS "Build the script engine for the runtime" ON)
 function(mgui_add_rt_ts name rt)
-    add_library(${name} STATIC ${PROJECT_SOURCE_DIR}/rt/ts/mg_rt_ts.c ${PROJECT_SOURCE_DIR}/third_party/tinyscript/tinyscript.c)
+    add_library(${name} STATIC ${PROJECT_SOURCE_DIR}/rt/ts/mg_rt_ts.c ${PROJECT_SOURCE_DIR}/rt/ts/tinyscript.c)
     target_include_directories(${name} PUBLIC ${PROJECT_SOURCE_DIR}/rt/include)
-    target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/third_party/tinyscript)
     target_link_libraries(${name} PUBLIC ${rt})
     if(MSVC)
         target_compile_options(${name} PRIVATE /W1 /wd4996)
