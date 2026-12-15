@@ -108,6 +108,20 @@ static uint32_t render(uint16_t lines, bool dbl, bool shared, uint32_t stream, c
     return checksum(panel, sizeof panel);
 }
 
+/* The reference scene must match the stored checksum for this pixel format. To
+ * refresh it after a deliberate change, copy the printed value into
+ * tests/golden/<format>.txt. */
+static void test_golden(void)
+{
+    uint32_t got = render(H, false, false, 4096, &image_mem);
+#ifdef GOLDEN_HASH
+    if (got != GOLDEN_HASH) printf("golden: got 0x%08x, expected 0x%08x\n", got, (unsigned)GOLDEN_HASH);
+    CHECK(got == GOLDEN_HASH);
+#else
+    printf("golden: no stored value; scene checksum is 0x%08x\n", got);
+#endif
+}
+
 /* Banding, buffering and streaming must not change a single pixel */
 static void test_pipeline(void)
 {
@@ -828,6 +842,7 @@ int main(void)
     test_2d();
     test_overlap();
     test_hook_threshold();
+    test_golden();
     test_pipeline();
     test_font_cache();
     test_images();

@@ -1,0 +1,176 @@
+/* Random API use under ASan + UBSan. Callbacks never delete (a known limit). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <mgui/mgui.h>
+
+extern const uint8_t test_font[];
+extern const uint8_t test_image[];
+extern const size_t test_image_size;
+
+#define W 130
+#define H 90
+static uint8_t panel[MG_STRIDE(W) * H];
+static uint8_t ext[128 * 1024];
+static uint32_t rng;
+static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
+static int pick(int n) { return (int)(rnd() % (uint32_t)n); }
+static int range(int lo, int hi) { return lo + pick(hi - lo + 1); }
+
+static struct { bool on; mg_rect_t a; const uint8_t *p; } tx;
+static struct { bool on; uint32_t addr, len; void *dst; } rx;
+static int alloc_budget = -1;
+static int n_flush, n_created, n_rounds, n_deleted, n_peak;
+
+static void flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
+{
+    (void)c; (void)len;
+    if (tx.on) { puts("overlapping flush"); abort(); }
+    if (a->x < 0 || a->y < 0 || a->x + a->w > W || a->y + a->h > H || a->w <= 0 || a->h <= 0) { puts("bad flush area"); abort(); }
+    tx.on = true; tx.a = *a; tx.p = p; n_flush++;
+}
+static void irq(void *c)
+{
+    (void)c;
+    if (tx.on) {
+        for (int y = 0; y < tx.a.h; y++)
+            memcpy(panel + (tx.a.y + y) * MG_STRIDE(W) + (uint32_t)tx.a.x * MG_BPP / 8,
+                   tx.p + y * MG_STRIDE(tx.a.w), MG_STRIDE(tx.a.w));
+        tx.on = false;
+        mg_display_flush_done();
+    }
+    if (rx.on) {
+        if (rx.addr + rx.len > sizeof ext) { puts("read beyond storage"); abort(); }
+        memcpy(rx.dst, ext + rx.addr, rx.len);
+        rx.on = false;
+        mg_storage_read_done();
+    }
+}
+static void read_async(void *c, uint32_t addr, void *dst, uint32_t len)
+{
+    (void)c;
+    rx.on = true; rx.addr = addr; rx.dst = dst; rx.len = len;
+}
+
+static void *fuzz_alloc(size_t n, void *c)
+{
+    (void)c;
+    if (alloc_budget == 0) return NULL;
+    if (alloc_budget > 0) alloc_budget--;
+    return malloc(n);
+}
+static void fuzz_free(void *p, void *c) { (void)c; free(p); }
+
+static const mg_font_t font_mem = MG_FONT_MEM(test_font);
+static const mg_image_t image_mem = MG_IMAGE_MEM(test_image);
+static const mg_image_t image_ext = MG_IMAGE_EXT(0);
+static const int16_t rows[] = { 20, MG_FR(1), MG_FR(2), 7, MG_FR(1) };
+static const int16_t cols[] = { MG_FR(3), 30, MG_FR(1) };
+static const char *const items[] = { "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta" };
+static const char *const texts[] = { "", "x", "Hello, world", "a much longer string that cannot possibly fit anywhere", "\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80", "\xFF\xFE" };
+
+enum { K_LABEL, K_BUTTON, K_IMAGE, K_PANEL, K_SLIDER, K_TOGGLE, K_CHECK, K_RADIO, K_TEXT, K_LIST, K_COMBO,
+       K_BAR, K_VIEW, K_GRID, K_TIP, K_PROGRESS, K_COUNT };
+#define MAXO 80
+static mg_obj_t *objs[MAXO];
+static int kinds[MAXO], nobj, cur_kind;
+
+static bool alive_in(mg_obj_t *p, const mg_obj_t *o)
+{
+    for (mg_obj_t *c = p->child; c; c = c->next)
+        if (c == o || alive_in(c, o)) return true;
+    return false;
+}
+static mg_obj_t *any(void)
+{
+    for (int tries = 0; tries < 8 && nobj; tries++) {
+        int i = pick(nobj);
+        if (alive_in(mg_screen(), objs[i])) { cur_kind = kinds[i]; return objs[i]; }
+        objs[i] = objs[nobj - 1]; kinds[i] = kinds[nobj - 1]; nobj--;
+    }
+    return NULL;
+}
+static mg_obj_t *note(mg_obj_t *o, int k) { if (o) n_created++; if (nobj > n_peak) n_peak = nobj; if (o && nobj < MAXO) { kinds[nobj] = k; objs[nobj++] = o; } return o; }
+static void cb(mg_obj_t *o, mg_event_t ev, void *u) { (void)o; (void)ev; (void)u; }
+
+static void step(void)
+{
+    mg_obj_t *o = any(), *parent = o ? o : mg_screen();
+    int k = o ? cur_kind : -1;
+    switch (pick(32)) {
+    case 0: note(mg_label_create(parent, texts[pick(6)]), K_LABEL); break;
+    case 1: note(mg_button_create(parent, texts[pick(6)]), K_BUTTON); break;
+    case 2: note(mg_image_create(parent, pick(2) ? &image_mem : &image_ext), K_IMAGE); break;
+    case 3: if (pick(2)) note(mg_panel_create(parent), K_PANEL); else note(mg_progress_create(parent), K_PROGRESS); break;
+    case 4: note(mg_slider_create(parent, (int16_t)range(-50, 50), (int16_t)range(-50, 50)), K_SLIDER); break;
+    case 5: note(mg_toggle_create(parent), K_TOGGLE); break;
+    case 6: note(mg_checkbox_create(parent, texts[pick(6)]), K_CHECK); break;
+    case 7: note(mg_radio_create(parent, texts[pick(6)], (uint8_t)pick(3)), K_RADIO); break;
+    case 8: note(mg_textfield_create(parent, (uint16_t)range(0, 20)), K_TEXT); break;
+    case 9: { mg_obj_t *l = note(mg_listbox_create(parent), K_LIST); mg_listbox_set_items(l, items, (uint16_t)pick(9)); break; }
+    case 10: { mg_obj_t *c = note(mg_combobox_create(parent), K_COMBO); mg_combobox_set_items(c, items, (uint16_t)pick(9)); break; }
+    case 11: note(mg_scrollbar_create(parent), K_BAR); break;
+    case 12: note(mg_scrollview_create(parent), K_VIEW); break;
+    case 13: note(mg_grid_create(parent, rows, (uint8_t)range(1, 5), cols, (uint8_t)range(1, 3)), K_GRID); break;
+    case 14: if (o) note(mg_tooltip_create(o, texts[pick(6)], (uint16_t)pick(300)), K_TIP); break;
+    case 15: if (o) mg_grid_place_span(o, (uint8_t)pick(8), (uint8_t)pick(8), (uint8_t)pick(4), (uint8_t)pick(4), (mg_align_t)pick(10)); break;
+    case 16: if (o) mg_obj_set_pos(o, (int16_t)range(-300, 300), (int16_t)range(-300, 300)); break;
+    case 17: if (o) mg_obj_set_size(o, (int16_t)range(-5, 400), (int16_t)range(-5, 300)); break;
+    case 18: if (o) { mg_obj_delete(o); n_deleted++; } break;
+    case 19: if (o) { mg_obj_set_hidden(o, pick(2)); mg_obj_set_enabled(o, pick(2)); } break;
+    case 20: if (o) mg_obj_set_callback(o, cb, NULL); break;
+    case 21: mg_input_pointer((int16_t)range(-20, W + 20), (int16_t)range(-20, H + 20), pick(2)); break;
+    case 22: mg_input_wheel((int16_t)range(-20, W + 20), (int16_t)range(-20, H + 20), (int16_t)range(-30000, 30000)); break;
+    case 23: { static const uint32_t keys[] = { 8, 13, 27, 'a', 'Z', 0xE9, 0x20AC, 0x1F600, 0x110000, 0x110001, 0x110002, 0x110003, 0x110004, 0x110005, 0x7FFFFFFF, 0xFFFFFFFF, 0, 9, 127 };
+               mg_input_key(keys[pick((int)(sizeof keys / sizeof keys[0]))]); break; }
+    case 24: mg_input_encoder((int16_t)range(-5, 5), pick(2)); break;
+    case 25: mg_tick((uint32_t)pick(pick(2) ? 30 : 100000)); break;
+    case 26: mg_invalidate((mg_rect_t){ (int16_t)range(-50, 200), (int16_t)range(-50, 150), (int16_t)range(-10, 300), (int16_t)range(-10, 300) }); break;
+    case 27: if (pick(2)) mg_refresh(); else for (int i = 0; i < 3; i++) mg_refresh_step(); break;
+    case 28: if (k == K_BAR) { mg_scrollbar_set_range(o, (int16_t)range(-5, 300), (int16_t)range(-5, 300)); mg_scrollbar_set(o, (int16_t)range(-100, 400)); } break;
+    case 29: if (k == K_LABEL) mg_label_set_text(o, texts[pick(6)]);
+             if (k == K_BUTTON) mg_button_set_text(o, texts[pick(6)]);
+             if (k == K_TEXT) mg_textfield_set(o, texts[pick(6)]); break;
+    case 30: if (k == K_SLIDER) mg_slider_set(o, (int16_t)range(-100, 100));
+             if (k == K_PROGRESS) mg_progress_set(o, (int16_t)range(-100, 300));
+             if (k == K_LIST) mg_listbox_select(o, (int16_t)range(-3, 12));
+             if (k == K_COMBO) mg_combobox_select(o, (int16_t)range(-3, 12));
+             if (k == K_VIEW) mg_scrollview_set_offset(o, (int16_t)range(-100, 400), (int16_t)range(-100, 400));
+             if (k == K_RADIO) mg_radio_select(o);
+             if (k == K_TOGGLE) mg_toggle_set(o, pick(2));
+             if (k == K_CHECK) mg_checkbox_set(o, pick(2)); break;
+    case 31: if (o) { mg_focus(o); if (k == K_LIST || k == K_PANEL) mg_popup_set(pick(3) ? NULL : o); } break;
+    }
+}
+
+int main(int argc, char **argv)
+{
+    uint32_t seed = argc > 1 ? (uint32_t)atoi(argv[1]) : 1;
+    int iters = argc > 2 ? atoi(argv[2]) : 20000;
+    rng = seed * 2654435761u + 12345u;
+    memcpy(ext, test_image, test_image_size);
+    mg_set_allocator(fuzz_alloc, fuzz_free, NULL);
+
+    for (int round = 0; round < 6; round++) {
+        mg_display_t d = { 0 };
+        mg_storage_t s = { .read_async = read_async, .idle = irq };
+        d.width = W; d.height = H; d.band_lines = (uint16_t)range(1, 20);
+        d.double_buffer = pick(2); d.shared_bus = pick(2); d.flush = flush; d.idle = irq;
+        alloc_budget = pick(3) ? -1 : range(5, 400);       /* sometimes run out of memory */
+        if (!mg_init(&d)) { mg_deinit(); continue; }
+        n_rounds++;
+        if (!mg_storage_init(&s, (uint32_t)range(64, 600))) { alloc_budget = -1; }
+        mg_style()->font = &font_mem;
+        nobj = 0;
+        for (int i = 0; i < iters; i++) step();
+        alloc_budget = -1;
+        mg_refresh();
+        if (mg_refresh_step()) { puts("refresh left work pending"); return 1; }
+        mg_deinit();
+        memset(&tx, 0, sizeof tx);
+        memset(&rx, 0, sizeof rx);
+    }
+    if (argc > 3) printf("rounds=%d flushes=%d created=%d deleted=%d peak_objects=%d\n", n_rounds, n_flush, n_created, n_deleted, n_peak);
+    return 0;
+}

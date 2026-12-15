@@ -47,4 +47,49 @@ foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
     add_executable(test_${fmt} ${sources})
     target_link_libraries(test_${fmt} mgui_${fmt})
     add_test(NAME ${fmt} COMMAND test_${fmt})
+    set(golden ${CMAKE_CURRENT_SOURCE_DIR}/golden/${fmt}.txt)
+    if(EXISTS ${golden})
+        file(STRINGS ${golden} golden_hash LIMIT_COUNT 1)
+        target_compile_definitions(test_${fmt} PRIVATE GOLDEN_HASH=${golden_hash}u)
+    endif()
 endforeach()
+
+# ---------------------------------------------------------------- extra tests
+
+# The random API fuzzer, for each format. Build with a sanitizer to get the most
+# out of it.
+foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
+    string(TOLOWER ${FMT} fmt)
+    set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
+    add_executable(fuzz_${fmt} fuzz.c ${dir}/test_font_all.c ${dir}/test_image_all.c)
+    target_link_libraries(fuzz_${fmt} mgui_${fmt})
+    foreach(seed 1 2 3)
+        add_test(NAME fuzz_${fmt}_${seed} COMMAND fuzz_${fmt} ${seed} 4000)
+    endforeach()
+endforeach()
+
+# Turning off any one widget must still build and link. This compiles the library
+# once for each widget, so it is off by default: -DMGUI_BUILD_MATRIX=ON
+option(MGUI_BUILD_MATRIX "Build the library once with each widget turned off" OFF)
+if(MGUI_BUILD_MATRIX)
+    foreach(W NONE LABEL BUTTON IMAGE PANEL SEPARATOR PROGRESS SLIDER TOGGLE CHECKBOX RADIO
+              TEXTFIELD LISTBOX COMBOBOX SCROLLBAR TOOLTIP GRID SCROLLVIEW)
+        add_library(mgui_no_${W} STATIC ${MGUI_SOURCES})
+        target_include_directories(mgui_no_${W} PUBLIC ${PROJECT_SOURCE_DIR}/include)
+        target_compile_definitions(mgui_no_${W} PUBLIC MG_CFG_FORMAT=MG_FMT_RGB565 MG_USE_${W}=0)
+        add_executable(matrix_${W} matrix_main.c)
+        target_link_libraries(matrix_${W} mgui_no_${W})
+        add_test(NAME matrix_${W} COMMAND matrix_${W})
+    endforeach()
+endif()
+
+# The Cortex-M0 size check needs clang and llvm-size. It adds a ctest test.
+find_program(MGUI_CLANG clang HINTS "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin")
+find_program(MGUI_LLVM_SIZE llvm-size HINTS "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin")
+set(MGUI_M0_BUDGET 40000 CACHE STRING "Largest allowed flash use, in bytes, for the Cortex-M0 size check")
+if(MGUI_CLANG AND MGUI_LLVM_SIZE)
+    add_test(NAME size_m0 COMMAND ${CMAKE_COMMAND}
+        -DCLANG=${MGUI_CLANG} -DSIZE_TOOL=${MGUI_LLVM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/m0 -DBUDGET=${MGUI_M0_BUDGET}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/size_m0.cmake)
+endif()

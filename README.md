@@ -66,6 +66,27 @@ To bring the library up on your hardware, see [Porting mgui](docs/PORTING.md).
 - **Transfers can time out.** If you set `timeout_ms` in a driver, the library
   gives up on a lost transfer, reports it to your error handler, and carries on.
 
+## Run the tests
+
+`scripts\configure_and_build.bat` builds everything and runs `ctest`. The test
+suite includes these checks:
+
+- **Behavior tests** for each of the six pixel formats.
+- **Golden checksums.** Each format renders a reference scene, and the test
+  compares it with the value in `tests/golden/<format>.txt`. After a deliberate
+  drawing change, copy the value that the failing test prints into that file.
+- **A random fuzzer**, `tests/fuzz.c`, which uses the API in random order. Build
+  it with a sanitizer, such as `-fsanitize=address,undefined`, for the most
+  value.
+- **A size check** for the Cortex-M0. It needs `clang` and `llvm-size`, and it
+  fails if the library grows past `MGUI_M0_BUDGET` bytes.
+- **A widget matrix.** Configure with `-DMGUI_BUILD_MATRIX=ON` to build the
+  library once with each widget turned off.
+
+`examples/baremetal` shows how to build for an Arm Cortex-M with the GNU Arm
+Embedded toolchain. I haven't built it with `arm-none-eabi-gcc`, only with
+clang.
+
 ## Repository layout
 
 ```text
@@ -73,7 +94,8 @@ include/mgui/   mgui.h, mgui.hpp, mg_config.h
 src/            core and widgets
 tools/          asset converter (runs on your PC)
 sim/            SDL2 simulator with fake DMA and interrupts
-tests/          behavior tests, built once for each pixel format
+tests/          behavior tests, golden checksums, fuzzer, size check
+examples/       a bare-metal build for an Arm Cortex-M
 docs/           porting guide
 ```
 
