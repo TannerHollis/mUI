@@ -159,6 +159,11 @@ foreach(FMT MONO1 RGB565)
     add_test(NAME rt_packed_${fmt} COMMAND test_rt_packed_${fmt})
 endforeach()
 
+# The attribute tables in docs/RUNTIME_TAGS.md come from the schema table.
+add_executable(mg_rt_schema_md ${PROJECT_SOURCE_DIR}/rt/tools/mg_rt_schema_md.c ${PROJECT_SOURCE_DIR}/rt/src/mg_rt_schema.c)
+target_include_directories(mg_rt_schema_md PRIVATE ${PROJECT_SOURCE_DIR}/rt/include)
+add_test(NAME schema_doc COMMAND mg_rt_schema_md ${PROJECT_SOURCE_DIR}/docs/RUNTIME_TAGS.md)
+
 # The size of a Cortex-M0+ firmware with the runtime and the script engine,
 # with arm-none-eabi-gcc. Set MGUI_ARM_GCC if the compiler isn't on the PATH.
 if(MGUI_RT_TS)

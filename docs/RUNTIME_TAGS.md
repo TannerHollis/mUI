@@ -41,6 +41,189 @@ be read-only or write-only. A script reads a button's `text`, a progress
 The lean size check sets it to 0.
 
 
+## The attributes of each tag
+
+The tables in this section are written from the schema table, not by hand, so
+they list exactly what the runtime accepts. The `mg_rt_schema_md` tool in
+`rt/tools` prints them, and a test named `schema_doc` fails if this page falls
+behind the table. To update the page after you change the table, run
+`mg_rt_schema_md docs/RUNTIME_TAGS.md -w`. The tags `mgui`, `panel`,
+`separator`, and `keyboard` have no attributes of their own.
+
+<!-- schema:begin -->
+### Every element
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `id` | attribute | text |  |
+| `x` | attribute | size |  |
+| `y` | attribute | size |  |
+| `w` | attribute | size |  |
+| `h` | attribute | size |  |
+| `hidden` | attribute | boolean |  |
+| `disabled` | attribute | boolean |  |
+| `opacity` | attribute | number |  |
+| `font` | attribute | text |  |
+| `class` | attribute | text |  |
+| `bg` | attribute | color |  |
+| `color` | attribute | color |  |
+| `radius` | attribute | number |  |
+| `border` | attribute | number |  |
+| `border-color` | attribute | color |  |
+| `shadow` | attribute | number |  |
+| `goto` | attribute | text |  |
+| `back` | attribute | boolean |  |
+| `onclick` | event | text |  |
+| `onchange` | event | text |  |
+| `onsubmit` | event | text |  |
+| `x` | member | number |  |
+| `y` | member | number |  |
+| `w` | member | number |  |
+| `h` | member | number |  |
+| `hidden` | member | boolean |  |
+| `enabled` | member | boolean |  |
+| `opacity` | member | number |  |
+| `grow` | attribute | number | Only in a child of `row,column`. |
+| `margin` | attribute | number | Only in a child of `row,column`. |
+| `self` | attribute | choice | One of `start,center,end,stretch`. Only in a child of `row,column`. |
+| `row` | attribute | number | Only in a child of `grid`. |
+| `col` | attribute | number | Only in a child of `grid`. |
+| `row-span` | attribute | number | Only in a child of `grid`. |
+| `col-span` | attribute | number | Only in a child of `grid`. |
+| `cell` | attribute | choice | One of `fill,center,left,right,top,bottom,top-left,top-right,bottom-left,bottom-right`. Only in a child of `grid`. |
+
+### `label`
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `align` | attribute | choice | One of `left,center,right`. |
+| `wrap` | attribute | choice | One of `none,words,chars`. |
+| `text` | member | text |  |
+
+### `button`
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `text` | member | text |  |
+
+### `checkbox`
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `text` | attribute | text |  |
+| `checked` | attribute | boolean |  |
+| `checked` | member | boolean |  |
+
+### `toggle`
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `on` | attribute | boolean |  |
+| `checked` | member | boolean |  |
+
+### `slider`
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `min` | attribute | number |  |
+| `max` | attribute | number |  |
+| `value` | attribute | number |  |
+| `value` | member | number |  |
+
+### `progress`
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `value` | attribute | number |  |
+| `value` | member | number |  |
+
+### `textfield`
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `capacity` | attribute | number |  |
+| `text` | attribute | text |  |
+| `text` | member | text |  |
+
+### `image`
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `src` | attribute | text |  |
+
+### `row`
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `gap` | attribute | number |  |
+| `padding` | attribute | number |  |
+| `justify` | attribute | choice | One of `start,center,end,between,around`. |
+| `align` | attribute | choice | One of `start,center,end,stretch`. |
+| `wrap` | attribute | boolean |  |
+| `autosize` | attribute | boolean |  |
+
+### `column`
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `gap` | attribute | number |  |
+| `padding` | attribute | number |  |
+| `justify` | attribute | choice | One of `start,center,end,between,around`. |
+| `align` | attribute | choice | One of `start,center,end,stretch`. |
+| `wrap` | attribute | boolean |  |
+| `autosize` | attribute | boolean |  |
+
+### `grid`
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `rows` | attribute | text |  |
+| `cols` | attribute | text |  |
+| `gap` | attribute | number |  |
+
+### `tabview`
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `selected` | attribute | number |  |
+| `selected` | member | number |  |
+
+### `tab`
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `title` | attribute | text |  |
+
+### `dialog`
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `title` | attribute | text |  |
+| `message` | attribute | text |  |
+| `buttons` | attribute | text |  |
+| `open` | attribute | boolean |  |
+| `onchoice` | event | text |  |
+| `choice` | member | number | A script can only read it. |
+
+### `style`
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `bg` | style rule | color |  |
+| `color` | style rule | color |  |
+| `radius` | style rule | number |  |
+| `border` | style rule | number |  |
+| `border-color` | style rule | color |  |
+| `shadow` | style rule | number |  |
+
+### `script`
+
+| Name | Kind | Type | Notes |
+|---|---|---|---|
+| `type` | attribute | choice | One of `tinyscript`. |
+
+<!-- schema:end -->
+
 ## Tabs, dialogs, and the keyboard
 
 Three more tags need their widget, `MG_USE_TABVIEW`, `MG_USE_DIALOG`, or
