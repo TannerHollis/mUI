@@ -334,6 +334,30 @@ uint8_t mg_set_draw_alpha(uint8_t alpha);
 void mg_draw_arrow(mg_canvas_t *c, mg_rect_t r, int dir, mg_color_t color);
 void mg_draw_image(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, mg_color_t tint);
 
+#if MG_CFG_IMG_SCALE
+/* Draws an image with every pixel repeated `scale` times in each direction.
+ * A scale of 0 or 1 draws it at its own size. Each source row of an image in
+ * external storage must fit in the stream buffer. */
+void mg_draw_image_scaled(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, mg_color_t tint, uint8_t scale);
+#endif
+
+#if MG_CFG_IMG_NINE
+/* The sizes of the four fixed borders of a nine-slice image, in pixels. */
+typedef struct { uint8_t left, top, right, bottom; } mg_insets_t;
+
+/* Draws the part `src` of an image with its top-left corner at (x, y). */
+void mg_draw_image_part(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, mg_rect_t src, mg_color_t tint);
+
+/* Repeats an image across an area, starting at the area's top-left corner. */
+void mg_draw_image_tiled(mg_canvas_t *c, mg_rect_t area, const mg_image_t *img, mg_color_t tint);
+
+/* Fills `r` with an image that has fixed borders. The four corners keep their
+ * size, the edges repeat along the sides, and the middle repeats to fill the
+ * rest. Make the middle of the image a pattern that repeats without a seam,
+ * such as a flat color, because nothing stretches. */
+void mg_draw_image_nine(mg_canvas_t *c, mg_rect_t r, const mg_image_t *img, mg_insets_t insets, mg_color_t tint);
+#endif
+
 /* Draws UTF-8 text with its top-left corner at (x, y) and returns the width. */
 int16_t mg_draw_text(mg_canvas_t *c, int16_t x, int16_t y, const mg_font_t *font,
                      const char *text, mg_color_t color);
@@ -717,6 +741,15 @@ mg_obj_t *mg_image_create(mg_obj_t *parent, const mg_image_t *img);
 void mg_image_set_source(mg_obj_t *o, const mg_image_t *img);
 /* Sets the color of mask images. */
 void mg_image_set_tint(mg_obj_t *o, mg_color_t tint);
+#if MG_CFG_IMG_SCALE
+/* Shows the image at a whole-number scale and resizes the object to match. */
+void mg_image_set_scale(mg_obj_t *o, uint8_t scale);
+#endif
+#if MG_CFG_IMG_NINE
+/* Draws the image as a nine-slice that fills the object, so you can resize the
+ * object freely. Set all four insets to 0 to turn this off. */
+void mg_image_set_nine(mg_obj_t *o, mg_insets_t insets);
+#endif
 #endif
 
 #if MG_USE_PANEL

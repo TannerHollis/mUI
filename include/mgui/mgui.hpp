@@ -101,6 +101,18 @@ namespace mgui
     {
         Image(Obj parent, const mg_image_t& img) : Obj(mg_image_create(parent.handle(), &img)) {}
         Image& tint(Color c) { mg_image_set_tint(h_, c); return *this; }
+#if MG_CFG_IMG_SCALE
+        // Shows the image at a whole-number scale and resizes the object.
+        Image& scale(uint8_t s) { mg_image_set_scale(h_, s); return *this; }
+#endif
+#if MG_CFG_IMG_NINE
+        // Fills the object with a nine-slice. Resize the object freely.
+        Image& nine(uint8_t left, uint8_t top, uint8_t right, uint8_t bottom)
+        {
+            mg_image_set_nine(h_, mg_insets_t{ left, top, right, bottom });
+            return *this;
+        }
+#endif
     };
 #endif
 #if MG_USE_PANEL

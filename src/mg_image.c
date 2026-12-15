@@ -92,6 +92,87 @@ static void blit(mg_canvas_t *c, int x, int y, int w, int h, const mg_asset_t *a
     }
 }
 
+#if MG_CFG_IMG_SCALE
+/* Copies `count` pixels starting at pixel `first` of src into dst, with each pixel
+ * repeated n times. Packed pixels (fewer than 8 bits) are most significant bit first. */
+static void expand(uint8_t *dst, const uint8_t *src, int first, int count, int bpp, int n)
+{
+    if (bpp >= 8) {
+        int bytes = bpp >> 3;
+        const uint8_t *p = src + (size_t)first * (size_t)bytes;
+        for (int i = 0; i < count; i++, p += bytes)
+            for (int k = 0; k < n; k++, dst += bytes) memcpy(dst, p, (size_t)bytes);
+        return;
+    }
+    uint32_t out = 0, mask = (1u << bpp) - 1u;
+    memset(dst, 0, ((uint32_t)count * (uint32_t)n * (uint32_t)bpp + 7u) / 8u);
+    for (int i = 0; i < count; i++) {
+        uint32_t bit = (uint32_t)(first + i) * (uint32_t)bpp;
+        uint32_t v = (src[bit >> 3] >> (8u - (uint32_t)bpp - (bit & 7u))) & mask;
+        for (int k = 0; k < n; k++, out += (uint32_t)bpp) dst[out >> 3] |= (uint8_t)(v << (8u - (uint32_t)bpp - (out & 7u)));
+    }
+}
+
+/* Bytes that one expanded row can need for a visible width */
+static uint32_t scaled_row_bytes(const job_t *j, int vis_w, int n)
+{
+    uint32_t w = (uint32_t)(vis_w + 2 * n);
+    return j->kind == K_ALPHA ? MG_STRIDE(w) + w : (w * j->bpp + 7u) / 8u;
+}
+
+/* Draws the n rows that source row `sy` makes. `src` holds source pixel `first`
+ * for source column `sx_a`; `count` pixels are needed. */
+static void emit_scaled(mg_canvas_t *c, const job_t *j, uint8_t *buf, const uint8_t *src, int first, int count,
+                        int n, int x, int y, int sy, int sx_a, mg_rect_t vis)
+{
+    job_t e = *j;
+    int out_px = count * n;
+    uint32_t pitch;
+    if (j->kind == K_ALPHA) {
+        uint32_t plane = MG_STRIDE((uint32_t)out_px);
+        expand(buf, src, first, count, j->bpp, n);
+        expand(buf + plane, src + j->px_stride, first, count, 8, n);
+        e.px_stride = plane;
+        pitch = plane + (uint32_t)out_px;
+    } else {
+        expand(buf, src, first, count, j->bpp, n);
+        pitch = ((uint32_t)out_px * j->bpp + 7u) / 8u;
+    }
+    int top = y + sy * n, from = top > vis.y ? top : vis.y, to = top + n < vis.y + vis.h ? top + n : vis.y + vis.h;
+    for (int dy = from; dy < to; dy++)
+        apply(c, &e, mg_rect(vis.x - c->ox, dy - c->oy, vis.w, 1), buf, pitch, (int16_t)(vis.x - x - sx_a * n));
+}
+
+/* Like blit(), but every pixel becomes an n by n block. A source row has to fit
+ * in the stream buffer. */
+static void blit_scaled(mg_canvas_t *c, int x, int y, int w, int h, const mg_asset_t *a, uint32_t offset,
+                        uint32_t stride, const job_t *j, int n)
+{
+    mg_rect_t vis = mg_rect(x, y, w * n, h * n);
+    if (!mg_rect_intersect(&vis, c->clip)) return;
+    int sx_a = (vis.x - x) / n, sx_b = (vis.x + vis.w - 1 - x) / n, count = sx_b - sx_a + 1;
+    int sy_a = (vis.y - y) / n, sy_b = (vis.y + vis.h - 1 - y) / n;
+    bool whole = j->kind == K_ALPHA;
+    uint32_t first_bit = (uint32_t)sx_a * j->bpp;
+    uint32_t byte0 = whole ? 0u : first_bit / 8u;
+    uint32_t len = whole ? stride : ((uint32_t)(sx_a + count) * j->bpp + 7u) / 8u - byte0;
+    int first = whole ? sx_a : (int)((first_bit % 8u) / j->bpp);
+    if (!a->mem && len > mg_stream_capacity()) return;
+    uint8_t *buf = (uint8_t *)mg_malloc(scaled_row_bytes(j, vis.w, n));
+    if (!buf) return;
+    for (int sy = sy_a; sy <= sy_b; sy++) {
+        mg_stream_t s;
+        int rows;
+        uint32_t pitch;
+        const uint8_t *data;
+        mg_stream_begin(&s, a, offset + (uint32_t)sy * stride + byte0, stride, len, 1);
+        while ((data = mg_stream_next(&s, &rows, &pitch)) != NULL)
+            emit_scaled(c, j, buf, data, first, count, n, x, y, sy, sx_a, vis);
+    }
+    mg_free(buf);
+}
+#endif
+
 #if MG_CFG_IMG_RLE
 /* Reads run-length coded bytes from an asset, a few at a time */
 typedef struct {
@@ -134,19 +215,33 @@ static void rle_read(rle_t *d, uint8_t *dst, uint32_t n)
 
 /* Draws a compressed image one row at a time. The decoded row needs a buffer. */
 static void blit_rle(mg_canvas_t *c, int x, int y, int w, int h, const mg_asset_t *a, uint32_t offset,
-                     uint32_t size, uint32_t row_bytes, const job_t *j)
+                     uint32_t size, uint32_t row_bytes, const job_t *j, int n)
 {
-    mg_rect_t vis = mg_rect(x, y, w, h);
+    mg_rect_t vis = mg_rect(x, y, w * n, h * n);
     if (!mg_rect_intersect(&vis, c->clip)) return;
     uint8_t *row = (uint8_t *)mg_malloc(row_bytes);
     if (!row) return;
+#if MG_CFG_IMG_SCALE
+    uint8_t *wide = n > 1 ? (uint8_t *)mg_malloc(scaled_row_bytes(j, vis.w, n)) : NULL;
+    if (n > 1 && !wide) { mg_free(row); return; }
+#endif
 
     rle_t d;
     memset(&d, 0, sizeof d);
     d.a = a;
     d.pos = offset;
     d.end = offset + size;
-    rle_read(&d, NULL, (uint32_t)(vis.y - y) * row_bytes);      /* rows above the clip */
+    rle_read(&d, NULL, (uint32_t)((vis.y - y) / n) * row_bytes);      /* rows above the clip */
+#if MG_CFG_IMG_SCALE
+    if (n > 1) {
+        int sx_a = (vis.x - x) / n, count = (vis.x + vis.w - 1 - x) / n - sx_a + 1;
+        for (int sy = (vis.y - y) / n; sy <= (vis.y + vis.h - 1 - y) / n; sy++) {
+            rle_read(&d, row, row_bytes);
+            emit_scaled(c, j, wide, row, sx_a, count, n, x, y, sy, sx_a, vis);
+        }
+        mg_free(wide);
+    } else
+#endif
     for (int dy = vis.y; dy < vis.y + vis.h; dy++) {
         rle_read(&d, row, row_bytes);
         apply(c, j, mg_rect(vis.x - c->ox, dy - c->oy, vis.w, 1), row, row_bytes, (int16_t)(vis.x - x));
@@ -224,7 +319,7 @@ bool mg_image_size(const mg_image_t *img, int16_t *w, int16_t *h)
     return true;
 }
 
-void mg_draw_image(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, mg_color_t tint)
+static void draw_image(mg_canvas_t *c, int x, int y, const mg_image_t *img, mg_color_t tint, int n)
 {
     img_t m;
     job_t j;
@@ -261,12 +356,87 @@ void mg_draw_image(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, 
     }
 #if MG_CFG_IMG_RLE
     if (m.flags & IMG_RLE)
-        blit_rle(c, x, y, m.w, m.h, &img->asset, m.data_off, m.payload, row, &j);
+        blit_rle(c, x, y, m.w, m.h, &img->asset, m.data_off, m.payload, row, &j, n);
     else
+#endif
+#if MG_CFG_IMG_SCALE
+        if (n > 1) blit_scaled(c, x, y, m.w, m.h, &img->asset, m.data_off, row, &j, n);
+        else
 #endif
         blit(c, x, y, m.w, m.h, &img->asset, m.data_off, row, &j);
     mg_free(pal_copy);
 }
+
+void mg_draw_image(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, mg_color_t tint)
+{
+    draw_image(c, x, y, img, tint, 1);
+}
+
+#if MG_CFG_IMG_SCALE
+void mg_draw_image_scaled(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, mg_color_t tint, uint8_t scale)
+{
+    draw_image(c, x, y, img, tint, scale ? scale : 1);
+}
+#endif
+
+#if MG_CFG_IMG_NINE
+/* Draws part of an image at x,y, inside `bound` */
+static void draw_part(mg_canvas_t *c, int x, int y, const mg_image_t *img, mg_rect_t src, mg_color_t tint, mg_rect_t bound)
+{
+    mg_rect_t saved = c->clip, clip = mg_rect(x, y, src.w, src.h);
+    if (src.w <= 0 || src.h <= 0 || !mg_rect_intersect(&clip, bound) || !mg_rect_intersect(&clip, saved)) return;
+    c->clip = clip;
+    draw_image(c, x - src.x, y - src.y, img, tint, 1);
+    c->clip = saved;
+}
+
+void mg_draw_image_part(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, mg_rect_t src, mg_color_t tint)
+{
+    draw_part(c, x, y, img, src, tint, mg_rect(x, y, src.w, src.h));
+}
+
+/* Repeats a part of an image across an area */
+static void tile(mg_canvas_t *c, mg_rect_t area, const mg_image_t *img, mg_rect_t src, mg_color_t tint)
+{
+    mg_rect_t seen = area;
+    if (src.w <= 0 || src.h <= 0 || !mg_rect_intersect(&seen, c->clip)) return;
+    /* start at the first tile that the clip can show, so a band skips the others */
+    for (int ty = area.y + (seen.y - area.y) / src.h * src.h; ty < seen.y + seen.h; ty += src.h)
+        for (int tx = area.x + (seen.x - area.x) / src.w * src.w; tx < seen.x + seen.w; tx += src.w)
+            draw_part(c, tx, ty, img, src, tint, seen);
+}
+
+void mg_draw_image_tiled(mg_canvas_t *c, mg_rect_t area, const mg_image_t *img, mg_color_t tint)
+{
+    int16_t w, h;
+    if (mg_image_size(img, &w, &h)) tile(c, area, img, mg_rect(0, 0, w, h), tint);
+}
+
+void mg_draw_image_nine(mg_canvas_t *c, mg_rect_t r, const mg_image_t *img, mg_insets_t in, mg_color_t tint)
+{
+    int16_t w, h;
+    if (!mg_image_size(img, &w, &h)) return;
+    int l = in.left, t = in.top, rt = in.right, b = in.bottom;
+    int cw = w - l - rt, ch = h - t - b;
+    if (cw < 0 || ch < 0) return;
+    int mw = r.w - l - rt, mh = r.h - t - b;       /* the middle of the destination */
+    int xr = r.x + r.w - rt, yb = r.y + r.h - b;
+    mg_rect_t whole = mg_rect(r.x, r.y, r.w, r.h);
+    draw_part(c, r.x, r.y, img, mg_rect(0, 0, l, t), tint, whole);
+    draw_part(c, xr, r.y, img, mg_rect(w - rt, 0, rt, t), tint, whole);
+    draw_part(c, r.x, yb, img, mg_rect(0, h - b, l, b), tint, whole);
+    draw_part(c, xr, yb, img, mg_rect(w - rt, h - b, rt, b), tint, whole);
+    if (mw > 0) {
+        tile(c, mg_rect(r.x + l, r.y, mw, t), img, mg_rect(l, 0, cw, t), tint);
+        tile(c, mg_rect(r.x + l, yb, mw, b), img, mg_rect(l, h - b, cw, b), tint);
+    }
+    if (mh > 0) {
+        tile(c, mg_rect(r.x, r.y + t, l, mh), img, mg_rect(0, t, l, ch), tint);
+        tile(c, mg_rect(xr, r.y + t, rt, mh), img, mg_rect(w - rt, t, rt, ch), tint);
+    }
+    if (mw > 0 && mh > 0) tile(c, mg_rect(r.x + l, r.y + t, mw, mh), img, mg_rect(l, t, cw, ch), tint);
+}
+#endif
 
 /* --------------------------------------------------------------------- fonts */
 

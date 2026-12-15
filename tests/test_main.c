@@ -1003,6 +1003,168 @@ static void test_kinetic(void)
 }
 #endif
 
+/* ------------------------------------------------------------------ image scaling and nine-slice */
+
+#if MG_CFG_IMG_SCALE || MG_CFG_IMG_NINE
+
+static uint8_t shot_a[sizeof panel], shot_b[sizeof panel], shot_c[sizeof panel];
+
+static uint32_t pixel_at(const uint8_t *buf, int x, int y)
+{
+    size_t stride = MG_STRIDE(W);
+#if MG_BPP < 8
+    int bit = x * MG_BPP;
+    return (buf[y * stride + (bit >> 3)] >> (8 - MG_BPP - (bit & 7))) & ((1u << MG_BPP) - 1u);
+#else
+    uint32_t v = 0;
+    for (int b = 0; b < MG_BPP / 8; b++) v = (v << 8) | buf[y * stride + x * (MG_BPP / 8) + b];
+    return v;
+#endif
+}
+
+/* Draws an image object and copies the screen. `scale` of 0 draws it plain. */
+static void shoot(uint8_t *out, const mg_image_t *img, int x, int y, int scale, const mg_insets_t *nine,
+                  int w, int h, uint16_t lines, uint32_t stream)
+{
+    memset(panel, 0, sizeof panel);
+    start(lines, true, false, stream);
+    mg_obj_t *o = mg_image_create(mg_screen(), img);
+    mg_obj_set_pos(o, (int16_t)x, (int16_t)y);
+#if MG_CFG_IMG_SCALE
+    if (scale) mg_image_set_scale(o, (uint8_t)scale);
+#endif
+#if MG_CFG_IMG_NINE
+    if (nine) { mg_image_set_nine(o, *nine); mg_obj_set_size(o, (int16_t)w, (int16_t)h); }
+#endif
+    (void)scale; (void)nine; (void)w; (void)h;
+    mg_refresh();
+    memcpy(out, panel, sizeof panel);
+    mg_deinit();
+}
+#endif
+
+static void test_image_scale(void)
+{
+#if MG_CFG_IMG_SCALE
+    for (size_t i = 0; i < sizeof assets / sizeof assets[0]; i++) {
+        if (assets[i].data == test_font || assets[i].data == test_wide) continue;
+        mg_image_t mem = MG_IMAGE_MEM(assets[i].data), ext_img = MG_IMAGE_EXT(assets[i].addr);
+        int16_t w, h;
+        if (!mg_image_size(&mem, &w, &h)) continue;
+        shoot(shot_a, &mem, 0, 0, 0, NULL, 0, 0, 16, 4096);
+        for (int n = 2; n <= 3; n++) {
+            shoot(shot_b, &mem, 0, 0, n, NULL, 0, 0, 16, 4096);
+            int bad = 0;
+            for (int y = 0; y < h * n && y < H; y++)
+                for (int x = 0; x < w * n && x < W; x++)
+                    if (pixel_at(shot_b, x, y) != pixel_at(shot_a, x / n, y / n)) bad++;
+            CHECK(bad == 0);
+            /* from storage, and in bands of one line, it is the same picture */
+            uint32_t whole = checksum(shot_b, sizeof shot_b);
+            shoot(shot_b, &ext_img, 0, 0, n, NULL, 0, 0, 16, 4096);
+            CHECK(checksum(shot_b, sizeof shot_b) == whole);
+            shoot(shot_b, &mem, 0, 0, n, NULL, 0, 0, 1, 4096);
+            CHECK(checksum(shot_b, sizeof shot_b) == whole);
+        }
+        /* partly off the screen, in bands, is the same as in one piece */
+        shoot(shot_a, &mem, -5, -3, 3, NULL, 0, 0, H, 4096);
+        shoot(shot_b, &mem, -5, -3, 3, NULL, 0, 0, 1, 4096);
+        CHECK(!memcmp(shot_a, shot_b, sizeof shot_a));
+        shoot(shot_b, &ext_img, W - 7, H - 4, 2, NULL, 0, 0, 3, 4096);       /* the other corner */
+        shoot(shot_a, &mem, W - 7, H - 4, 2, NULL, 0, 0, H, 4096);
+        CHECK(!memcmp(shot_a, shot_b, sizeof shot_a));
+    }
+
+    /* scale 0 and 1 draw at the image's own size, and a bad object is ignored */
+    mg_image_t good = MG_IMAGE_MEM(test_image);
+    shoot(shot_a, &good, 4, 4, 0, NULL, 0, 0, 16, 4096);
+    shoot(shot_b, &good, 4, 4, 1, NULL, 0, 0, 16, 4096);
+    CHECK(!memcmp(shot_a, shot_b, sizeof shot_a));
+    start(16, false, false, 256);
+    mg_obj_t *p = mg_panel_create(mg_screen());
+    mg_image_set_scale(p, 3);
+    mg_image_set_scale(NULL, 3);
+    mg_obj_t *o = mg_image_create(mg_screen(), &good);
+    int16_t w, h;
+    mg_image_size(&good, &w, &h);
+    mg_image_set_scale(o, 3);
+    CHECK(mg_obj_screen_rect(o).w == w * 3 && mg_obj_screen_rect(o).h == h * 3);
+    mg_image_set_source(o, NULL);
+    mg_refresh();
+    mg_deinit();
+    CHECK(live_allocs == 0);
+#endif
+}
+
+static void test_image_nine(void)
+{
+#if MG_CFG_IMG_NINE
+    mg_image_t img = MG_IMAGE_MEM(test_image), ext_img = MG_IMAGE_EXT(0);
+    int16_t w, h;
+    CHECK(mg_image_size(&img, &w, &h) && w > 100 && h > 100);
+    int m = 50;                                             /* the middle is narrow, so it repeats */
+    int cw = w - 2 * m, ch = h - 2 * m;
+    mg_insets_t in = { (uint8_t)m, (uint8_t)m, (uint8_t)m, (uint8_t)m };
+    int ox = 4, oy = 3, dw = W - ox, dh = H - oy;
+    if (dw > W - ox) dw = W - ox;
+    if (dh > H - oy) dh = H - oy;
+    CHECK(dw > 2 * m && dh > 2 * m);
+
+    shoot(shot_a, &img, 0, 0, 0, NULL, 0, 0, 16, 4096);               /* the plain image: its top rows */
+    shoot(shot_c, &img, 0, H - h, 0, NULL, 0, 0, 16, 4096);          /* and its bottom rows */
+    shoot(shot_b, &img, ox, oy, 0, &in, dw, dh, 16, 4096);            /* the nine-slice */
+    int bad = 0;
+    for (int j = 0; j < dh; j++)
+        for (int i = 0; i < dw; i++) {
+            /* where the destination pixel comes from in the source */
+            int sx = i < m ? i : i >= dw - m ? w - (dw - i) : m + (i - m) % cw;
+            int sy = j < m ? j : j >= dh - m ? h - (dh - j) : m + (j - m) % ch;
+            uint32_t want = sy < H ? pixel_at(shot_a, sx, sy) : pixel_at(shot_c, sx, sy - (h - H));
+            if (pixel_at(shot_b, ox + i, oy + j) != want) bad++;
+        }
+    CHECK(bad == 0);
+
+    /* the same from storage and in thin bands, and the corners hold when clipped */
+    uint32_t whole = checksum(shot_b, sizeof shot_b);
+    shoot(shot_b, &ext_img, ox, oy, 0, &in, dw, dh, 16, 4096);
+    CHECK(checksum(shot_b, sizeof shot_b) == whole);
+    shoot(shot_b, &img, ox, oy, 0, &in, dw, dh, 1, 4096);
+    CHECK(checksum(shot_b, sizeof shot_b) == whole);
+    shoot(shot_a, &img, -6, -4, 0, &in, dw, dh, H, 4096);
+    shoot(shot_b, &img, -6, -4, 0, &in, dw, dh, 1, 4096);
+    CHECK(!memcmp(shot_a, shot_b, sizeof shot_a));
+
+    /* a box smaller than the borders just clips them, and bad insets draw nothing */
+    shoot(shot_b, &img, ox, oy, 0, &in, 3, 3, 16, 4096);
+    mg_insets_t huge = { 200, 200, 200, 200 };
+    shoot(shot_a, &img, ox, oy, 0, &huge, dw, dh, 16, 4096);
+    memset(shot_b, 0, sizeof shot_b);
+    start(16, false, false, 256);
+    mg_refresh();
+    memcpy(shot_b, panel, sizeof panel);
+    CHECK(!memcmp(shot_a, shot_b, sizeof shot_a));
+
+    /* turning the nine-slice off goes back to the plain image */
+    mg_insets_t none = { 0, 0, 0, 0 };
+    mg_obj_t *o = mg_image_create(mg_screen(), &img);
+    mg_image_set_nine(o, in);
+    mg_obj_set_size(o, (int16_t)dw, (int16_t)dh);
+    mg_image_set_nine(o, none);
+    CHECK(mg_obj_screen_rect(o).w == w && mg_obj_screen_rect(o).h == h);
+    mg_image_set_nine(NULL, in);
+    mg_obj_delete(o);
+
+    /* part and tiled drawing, directly */
+    mg_canvas_t cv;
+    memset(&cv, 0, sizeof cv);
+    mg_draw_image_part(&cv, 0, 0, NULL, (mg_rect_t){ 0, 0, 1, 1 }, 0);
+    mg_draw_image_tiled(&cv, (mg_rect_t){ 0, 0, 4, 4 }, NULL, 0);
+    mg_draw_image_nine(&cv, (mg_rect_t){ 0, 0, 4, 4 }, NULL, in, 0);
+    mg_deinit();
+    CHECK(live_allocs == 0);
+#endif
+}
+
 /* ------------------------------------------------------------------ text spacing and areas */
 
 static void test_text_spacing(void)
@@ -1658,6 +1820,8 @@ int main(void)
     test_fonts();
     test_text_boxes();
     test_shapes();
+    test_image_scale();
+    test_image_nine();
     test_text_spacing();
     test_text_lines();
     test_textarea();

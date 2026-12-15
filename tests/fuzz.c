@@ -98,7 +98,7 @@ static void step(void)
 {
     mg_obj_t *o = any(), *parent = o ? o : mg_screen();
     int k = o ? cur_kind : -1;
-    switch (pick(42)) {
+    switch (pick(43)) {
     case 0: note(mg_label_create(parent, texts[pick(6)]), K_LABEL); break;
     case 1: note(mg_button_create(parent, texts[pick(6)]), K_BUTTON); break;
     case 2: note(mg_image_create(parent, pick(2) ? &image_mem : &image_ext), K_IMAGE); break;
@@ -140,6 +140,17 @@ static void step(void)
              if (k == K_RADIO) mg_radio_select(o);
              if (k == K_TOGGLE) mg_toggle_set(o, pick(2));
              if (k == K_CHECK) mg_checkbox_set(o, pick(2)); break;
+    case 42:
+        if (o) {
+#if MG_CFG_IMG_SCALE
+            mg_image_set_scale(o, (uint8_t)pick(5));
+#endif
+#if MG_CFG_IMG_NINE
+            mg_image_set_nine(o, (mg_insets_t){ (uint8_t)pick(40), (uint8_t)pick(40), (uint8_t)pick(40), (uint8_t)pick(40) });
+            if (pick(2)) mg_obj_set_size(o, (int16_t)pick(100), (int16_t)pick(100));
+#endif
+        }
+        break;
     case 39:
 #if MG_USE_TEXTAREA
         note(mg_textarea_create(parent, (uint16_t)(1 + pick(64))), K_PANEL);

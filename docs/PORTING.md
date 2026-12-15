@@ -385,6 +385,40 @@ MCU. Keep the buffer small, which also keeps the RAM small.
 | `MG_CFG_TEXT_SPACING` | Letter and line spacing. |
 | `MG_USE_TEXTAREA` | The multi-line text area. |
 
+## Scale and stretch images
+
+Two switches add image features. Both draw through the same streaming path as
+a plain image, so they work with images in memory and in external storage, in
+bands, and with every image type.
+
+`MG_CFG_IMG_SCALE` draws an image with each pixel repeated 2, 3, or more times
+in each direction. This keeps pixel art sharp and saves flash, because you bake
+a small image and show it larger. Call `mg_image_set_scale()` on an image
+object, or `mg_draw_image_scaled()` in your own draw function. Scaling expands
+one source row at a time into a temporary buffer from `mg_malloc()`, and a
+source row in external storage must fit in the stream buffer.
+
+`MG_CFG_IMG_NINE` draws a nine-slice, which is an image with fixed borders that
+fills a box of any size. Set the four border sizes with `mg_image_set_nine()`,
+then resize the object.
+
+```c
+mg_obj_t *frame = mg_image_create(screen, &frame_img);
+mg_image_set_nine(frame, (mg_insets_t){ 8, 8, 8, 8 });
+mg_obj_set_size(frame, 120, 60);
+```
+
+The four corners keep their size. The edges and the middle repeat, not stretch,
+because the library has no smooth scaling. Draw the middle of the image as a
+pattern that repeats without a seam, such as a flat color or a fine texture.
+`mg_draw_image_part()` and `mg_draw_image_tiled()` are the building blocks, and
+you can call them directly.
+
+| Define | Feature |
+|---|---|
+| `MG_CFG_IMG_SCALE` | Whole-number scaling. |
+| `MG_CFG_IMG_NINE` | Nine-slice, tiled, and part drawing. |
+
 ## Prepare assets
 
 Build `mg_bake` on your PC, and then run it:

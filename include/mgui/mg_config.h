@@ -60,6 +60,15 @@
 #ifndef MG_CFG_IMG_RLE
 #define MG_CFG_IMG_RLE 1        /* Run-length compressed images. */
 #endif
+/* Set to 1 to draw an image at a whole-number scale (`mg_draw_image_scaled()`).
+ * It needs a temporary row buffer from `mg_malloc()`. */
+#ifndef MG_CFG_IMG_SCALE
+#define MG_CFG_IMG_SCALE 1
+#endif
+/* Set to 1 for part, tiled and nine-slice drawing of images. */
+#ifndef MG_CFG_IMG_NINE
+#define MG_CFG_IMG_NINE 1
+#endif
 #ifndef MG_CFG_FONT_KERNING
 #define MG_CFG_FONT_KERNING 1   /* Kerning pairs in fonts. */
 #endif
