@@ -9,14 +9,14 @@ static mg_obj_t g_screen = { .cls = &screen_class };
 
 /* Style presets. The mono preset uses two colors, and draws filled areas as
  * outlines where a fill would hide the content. */
-#define STYLE_LIGHT { .background = MG_RGB(240, 240, 240), .surface = MG_RGB(255, 255, 255),      \
-                      .control = MG_RGB(180, 180, 180), .accent = MG_RGB(91, 155, 213),           \
-                      .accent_hover = MG_RGB(96, 163, 223), .text = MG_RGB(80, 80, 80),           \
-                      .disabled = MG_RGB(205, 205, 205), .radius = 3 }
-#define STYLE_DARK  { .background = MG_RGB(32, 32, 36), .surface = MG_RGB(48, 48, 54),            \
-                      .control = MG_RGB(80, 80, 88), .accent = MG_RGB(91, 155, 213),              \
-                      .accent_hover = MG_RGB(116, 180, 238), .text = MG_RGB(230, 230, 230),       \
-                      .disabled = MG_RGB(110, 110, 118), .radius = 3 }
+#define STYLE_LIGHT { .background = MG_RGB(242, 244, 247), .surface = MG_RGB(255, 255, 255),      \
+                      .control = MG_RGB(203, 208, 216), .accent = MG_RGB(45, 115, 235),           \
+                      .accent_hover = MG_RGB(82, 141, 242), .text = MG_RGB(30, 36, 46),           \
+                      .disabled = MG_RGB(214, 218, 224), .radius = 4 }
+#define STYLE_DARK  { .background = MG_RGB(24, 26, 32), .surface = MG_RGB(38, 41, 50),            \
+                      .control = MG_RGB(72, 77, 90), .accent = MG_RGB(66, 133, 244),              \
+                      .accent_hover = MG_RGB(102, 159, 248), .text = MG_RGB(232, 235, 240),       \
+                      .disabled = MG_RGB(70, 74, 84), .radius = 4 }
 #define STYLE_MONO  { .background = MG_RGB(255, 255, 255), .surface = MG_RGB(255, 255, 255),      \
                       .control = MG_RGB(0, 0, 0), .accent = MG_RGB(0, 0, 0),                      \
                       .accent_hover = MG_RGB(0, 0, 0), .text = MG_RGB(0, 0, 0),                   \
@@ -114,6 +114,8 @@ mg_color_t mg_widget_color(const mg_obj_t *o, mg_color_t normal)
     if (mg_is_disabled(o)) return s->disabled;
     if (normal != s->accent) return normal;
 #if MG_CFG_STATE_ANIM
+    /* A pressed widget is a darker accent, so every widget shares one pressed look. */
+    if (o->flags & MG_F_PRESSED) return mg_color_mix(s->accent, MG_RGB(0, 0, 0), 56);
     return o->blend ? mg_color_mix(normal, s->accent_hover, o->blend) : normal;
 #else
     return (o->flags & (MG_F_HOVERED | MG_F_FOCUSED | MG_F_PRESSED)) ? s->accent_hover : normal;
