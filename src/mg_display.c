@@ -181,7 +181,7 @@ bool mg_refresh_step(void)
         return true;
     }
 
-    /* with one buffer we must not draw into it while it is being sent */
+    /* With one buffer, the next band can't be drawn while this one is being sent. */
     if (g_flushing && (!d.drv.double_buffer || d.drv.shared_bus)) return true;
 
     mg_rect_t a = d.frame[d.area];

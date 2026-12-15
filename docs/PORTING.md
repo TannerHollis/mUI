@@ -3,6 +3,19 @@
 This guide shows how to build mgui into your firmware and connect it to your
 display, storage, and 2D hardware.
 
+Two terms appear throughout this guide:
+
+- A **band** is a strip of full-width rows that the library draws into a small
+  buffer and then sends to the display. A frame is one or more bands.
+- The **main context** is the one place that calls the library, such as your
+  main loop or one RTOS task. The library isn't reentrant, so call every
+  function from the main context. The only functions that you can call from an
+  interrupt are the four that report the end of a transfer:
+  `mg_display_flush_done()`, `mg_display_flush_failed()`,
+  `mg_storage_read_done()`, and `mg_storage_read_failed()`.
+
+For the other terms, see the [glossary](#glossary).
+
 ## Build the library
 
 1. Compile `src/*.c` and `src/widgets/*.c`, and add `include/` to the include
@@ -139,9 +152,9 @@ mg_font_cache_init(font_ram, sizeof font_ram);
 
 The cache keeps font headers, glyph descriptors, and glyph bitmaps. When the
 buffer is full, the library clears it and starts again, so size it for the
-glyphs that your screens use. Two kilobytes holds roughly 30 glyphs of a 14-pixel
-font, at 4 bits per pixel. Fonts in internal flash never use the cache. To leave the cache out of the
-build, set `MG_CFG_FONT_CACHE` to 0.
+glyphs that your screens use. As an estimate, 2 KB holds about 30 glyphs of a
+14-pixel font at 4 bits per pixel. Fonts in internal flash never use the cache.
+To leave the cache out of the build, set `MG_CFG_FONT_CACHE` to 0.
 
 Call `mg_font_cache_flush()` if the font data in storage changes.
 
@@ -166,9 +179,11 @@ You can also call the `mg_2d_*` functions on your own buffers.
 
 ## Send input and time
 
-Call `mg_input_pointer()`, `mg_input_pointer2()`, `mg_input_key()`, `mg_input_wheel()`, and
-`mg_input_encoder()` from the same context as `mg_refresh()`, not from an
-interrupt. Call `mg_tick(elapsed_ms)` once for each pass of your main loop.
+Call `mg_input_pointer()`, `mg_input_pointer2()`, `mg_input_key()`,
+`mg_input_wheel()`, and `mg_input_encoder()` from the main context, not from an
+interrupt. If your touch controller or keypad raises an interrupt, store the
+reading there and pass it on from the main loop. Call `mg_tick(elapsed_ms)`
+once for each pass of your main loop.
 
 ## Use gestures
 
@@ -218,6 +233,32 @@ Every widget function checks the type of the object that you pass. A call with
 the wrong kind of object, with a deleted object, or with `NULL` does nothing.
 To check a type yourself, call the function for that widget, such as
 `mg_is_slider()`.
+
+If a pointer comes from outside your code, for example from a script, check it
+with `mg_obj_valid()` before you use it. The function tells you whether the
+pointer is an object that is still in the tree. It never reads through the
+pointer, so a stale or made-up value is safe to pass, and it treats an object
+that you deleted as invalid at once. It walks the whole tree, so don't call it
+for every object in every frame.
+
+## Read values back
+
+Each widget that holds a value has a getter, so your code doesn't need a copy
+of the state. A getter returns a default when you pass the wrong kind of
+object, a deleted object, or `NULL`.
+
+| Getter | Returns | Default |
+|---|---|---|
+| `mg_label_text()`, `mg_button_text()` | The text. | `""` |
+| `mg_textfield_text()`, `mg_textarea_text()` | The text that the user typed. | `""` |
+| `mg_slider_value()`, `mg_arc_value()`, `mg_scrollbar_value()` | The value. | 0 |
+| `mg_progress_value()` | The value from 0 to 100. | 0 |
+| `mg_toggle_on()`, `mg_checkbox_checked()`, `mg_radio_selected()` | The state. | `false` |
+| `mg_listbox_selected()`, `mg_combobox_selected()`, `mg_roller_selected()`, `mg_tabview_selected()` | The selected index. | -1 |
+| `mg_obj_opacity()` | The object's own opacity. It needs `MG_CFG_OPACITY`. | 255 |
+
+A text pointer stays valid until you set the text again or delete the widget.
+Call the getters from the main context.
 
 ## Show the focus
 
@@ -271,12 +312,13 @@ doesn't carry its code:
 
 | Define | Feature | Also costs |
 |---|---|---|
-| `MG_CFG_AA` | Anti-aliased rounded edges. A 1-bit display never uses it. | |
+| `MG_CFG_AA` | Anti-aliased edges on rounded shapes and arcs. A 1-bit display never uses it. | |
 | `MG_CFG_BORDER` | Borders. | |
 | `MG_CFG_GRADIENT` | Vertical gradients. | |
 | `MG_CFG_SHADOW` | Soft shadows. | |
 | `MG_CFG_OPACITY` | Opacity for objects and drawing. | 1 byte of RAM for each object |
 | `MG_CFG_OBJ_STYLE` | A style for each object. | 1 pointer of RAM for each object |
+| `MG_CFG_BUTTON_DEPTH` | A light line on the top edge of a button and a dark line on the bottom edge. A pressed button moves its text down by one pixel. | |
 
 Anti-aliasing and opacity blend pixels, so they are slower than a solid fill.
 An accelerator hook still handles fills, but copies and blends take the
@@ -480,9 +522,9 @@ mg_chart_push(plot, 0, sample);                       /* scrolls left, like a sc
 
 Arc angles are in degrees. Zero is at the right, at 3 o'clock, and the angle
 grows clockwise. The ring is drawn from integer geometry, one row at a time,
-and `MG_CFG_AA` smooths its edges. A mono display can't tell the track from the
-value, because both use black, so give an arc a read-only value and draw it with
-the style's colors on a color display.
+and `MG_CFG_AA` smooths its edges. On a 1-bit display the track and the value
+are both black, so the user can't tell them apart. Use an arc on a display with
+gray levels or color.
 
 A chart keeps its data in RAM: 2 bytes for each point in each series. It
 redraws everything when the data changes, so push values at a modest rate on a
@@ -590,3 +632,26 @@ a widget when you create it. A constructor returns `NULL` and reports
 
 `sim/main.cpp` implements the display, storage, and 2D hooks with fake
 interrupts on a desktop.
+`examples/baremetal` builds the library for an Arm Cortex-M with the GNU Arm
+Embedded toolchain.
+
+## Glossary
+
+The core, the runtime, and Studio use these terms in the same way.
+
+| Term | Meaning |
+|---|---|
+| Accelerator hook | A function that you supply in `mg_gfx_ops_t`, so that 2D hardware does a fill, a copy, or a blend. |
+| Asset | A font or an image that `mg_bake` converted for the library. |
+| Band | A strip of full-width rows that the library draws into a buffer and sends to the display. |
+| Callback | The function that receives an object's events. |
+| Document | A screen in the stored form that the runtime loads. See the [runtime guide](RUNTIME.md). |
+| Element | One item in a document, such as `<button>`. The runtime makes an object from it. |
+| Main context | The one place that calls the library, such as your main loop. |
+| Object | A node in the tree that the library draws. Every widget is an object. |
+| Popup | An object that draws above everything and receives input first. |
+| Screen | The root object, which has the size of the display. In Studio, a screen is also the file that you edit. |
+| Static export | C code that Studio writes for a screen, which calls the C API in this guide. |
+| Style | The colors, radius, font, and shape options that widgets draw with. |
+| Tag | The name of an element, such as `button`. |
+| Widget | A kind of object, such as a button or a slider. |

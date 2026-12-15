@@ -3,10 +3,17 @@
  * The library is written in C99, uses integer math only, and draws the screen
  * in horizontal bands, so it doesn't need a full framebuffer.
  *
- * Threading model: the library has one global instance. Call every function
- * from a single context, such as your main loop. The only exceptions are the
- * four functions that report the end of a transfer, which you call from an
- * interrupt handler:
+ * Calling context: the library has one global instance, and it isn't
+ * reentrant. Call every function from a single context, such as your main loop
+ * or one RTOS task. The comments in this file call it the main context. Event
+ * callbacks, the error handler, and widget class functions run in the main
+ * context too, so they can call the library. Unless a comment says otherwise, a
+ * function belongs to the main context and you must not call it from an
+ * interrupt.
+ *
+ * The only exceptions are the four functions that report the end of a
+ * transfer. They are interrupt-safe, and you can also call them from the main
+ * context:
  *
  *   mg_display_flush_done(), mg_display_flush_failed(),
  *   mg_storage_read_done(),  mg_storage_read_failed()
@@ -84,6 +91,7 @@ void mg_set_allocator(void *(*alloc)(size_t, void *), void (*release)(void *, vo
 /* Allocates zeroed memory. Returns NULL and reports `MG_ERR_NO_MEMORY` when
  * the allocation fails. */
 void *mg_malloc(size_t n);
+/* Frees memory from `mg_malloc()`. NULL does nothing. */
 void mg_free(void *p);
 
 /* ---------------------------------------------------- 2D operations and hooks */
@@ -339,6 +347,8 @@ void mg_draw_arrow(mg_canvas_t *c, mg_rect_t r, int dir, mg_color_t color);
  * degrees, with 0 at the right. `MG_CFG_AA` smooths the edges. */
 void mg_draw_arc(mg_canvas_t *c, mg_rect_t r, int16_t start, int16_t sweep, uint8_t width, mg_color_t color);
 #endif
+/* Draws an image with its top-left corner at (x, y). `tint` is the color of a
+ * mask image, and other image types ignore it. */
 void mg_draw_image(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, mg_color_t tint);
 
 #if MG_CFG_IMG_SCALE
@@ -368,6 +378,7 @@ void mg_draw_image_nine(mg_canvas_t *c, mg_rect_t r, const mg_image_t *img, mg_i
 /* Draws UTF-8 text with its top-left corner at (x, y) and returns the width. */
 int16_t mg_draw_text(mg_canvas_t *c, int16_t x, int16_t y, const mg_font_t *font,
                      const char *text, mg_color_t color);
+/* Returns the width of UTF-8 text in pixels. */
 int16_t mg_text_width(const mg_font_t *font, const char *text);
 
 #if MG_CFG_TEXT_SPACING
@@ -417,7 +428,9 @@ int16_t mg_draw_text_box(mg_canvas_t *c, mg_rect_t box, const mg_font_t *font, c
 /* Returns the height that `mg_draw_text_box()` needs to show `text` in
  * `MG_WRAP_WORDS` mode at the given width. */
 int16_t mg_text_box_height(const mg_font_t *font, const char *text, int16_t width);
+/* Returns the line height of a font in pixels, or 0 if the font is invalid. */
 int16_t mg_font_height(const mg_font_t *font);
+/* Reads the size of an image. Returns false if the image is invalid. */
 bool mg_image_size(const mg_image_t *img, int16_t *w, int16_t *h);
 
 #if MG_CFG_FONT_CACHE
@@ -568,8 +581,8 @@ bool mg_obj_is(const mg_obj_t *o, const mg_class_t *cls);
  * callback is not valid, even before the library frees it. The function
  * never reads through `o`, so it is safe to pass a pointer that is stale, NULL,
  * or made up. It walks the whole tree, so its time grows with the number of
- * objects. Call it from the thread that runs `mg_refresh()` and the input
- * functions, and never from an interrupt. Use it when a pointer comes from
+ * objects. Call it from the main context,
+ * and never from an interrupt. Use it when a pointer comes from
  * outside your code, such as a script. */
 bool mg_obj_valid(const mg_obj_t *o);
 
@@ -580,9 +593,10 @@ bool mg_obj_valid(const mg_obj_t *o);
 void mg_obj_delete(mg_obj_t *o);
 
 /* Sets the font of a widget that has text: label, button, checkbox, radio
- * button, text field, list box, and combo box. A NULL font means the style's
- * font. A widget that sizes itself to its text does so when you create it, so
- * set the size yourself, or let a grid do it, after you change the font. */
+ * button, text field, text area, list box, combo box, and roller. A NULL font
+ * means the style's font. A widget that sizes itself to its text does so when
+ * you create it, so set the size yourself, or let a grid do it, after you
+ * change the font. */
 void mg_obj_set_font(mg_obj_t *o, const mg_font_t *font);
 
 /* Draws a box the way a style describes it: shadow, fill or gradient, and
@@ -604,8 +618,7 @@ void mg_obj_set_style(mg_obj_t *o, const mg_style_t *style);
  * is 255. */
 void mg_obj_set_opacity(mg_obj_t *o, uint8_t opacity);
 /* Returns the object's own opacity from 0 to 255, without its parents'. Returns
- * 255 for NULL or a deleted object. Call it from the thread that runs
- * `mg_refresh()`. */
+ * 255 for NULL or a deleted object. Call it from the main context. */
 uint8_t mg_obj_opacity(const mg_obj_t *o);
 #endif
 
@@ -614,15 +627,24 @@ void mg_obj_set_pos(mg_obj_t *o, int16_t x, int16_t y);
 
 /* Sets the size. An explicit size turns off `MG_F_FILL`. */
 void mg_obj_set_size(mg_obj_t *o, int16_t w, int16_t h);
+/* Hides or shows an object and its children. A hidden object gets no input. */
 void mg_obj_set_hidden(mg_obj_t *o, bool hidden);
+/* Enables or disables an object. A disabled object draws in the style's
+ * disabled color and ignores input. */
 void mg_obj_set_enabled(mg_obj_t *o, bool enabled);
+/* Sets the function that receives the object's events. The library passes
+ * `user` back to it. NULL removes the callback. */
 void mg_obj_set_callback(mg_obj_t *o, mg_event_cb_t cb, void *user);
+/* Returns the object's rectangle in screen coordinates. */
 mg_rect_t mg_obj_screen_rect(const mg_obj_t *o);
 
 /* Marks the area of `o` as changed, so the next refresh redraws it. */
 void mg_obj_invalidate(mg_obj_t *o);
+/* Marks a rectangle, in screen coordinates, as changed. */
 void mg_invalidate(mg_rect_t screen_rect);
+/* Marks the whole screen as changed. */
 void mg_invalidate_all(void);
+/* Asks the library to run every container's layout before the next refresh. */
 void mg_request_layout(void);
 
 /* Calls the callback of `o`. Widgets call this when something happens. */
@@ -631,7 +653,9 @@ void mg_emit(mg_obj_t *o, mg_event_t ev);
 /* Makes `o` a popup. A popup draws above everything and receives input first.
  * Pass NULL to close the current popup. */
 void mg_popup_set(mg_obj_t *o);
+/* Moves the keyboard focus to `o`. NULL removes the focus. */
 void mg_focus(mg_obj_t *o);
+/* Returns the focused object, or NULL. */
 mg_obj_t *mg_focused(void);
 
 /* ---------------------------------------------------------------------- input */
@@ -652,6 +676,9 @@ mg_obj_t *mg_focused(void);
 /* Reports a touch or mouse position. Call it whenever the position or the
  * pressed state changes. Don't call it from an interrupt. */
 void mg_input_pointer(int16_t x, int16_t y, bool pressed);
+/* Reports a scroll wheel. (x, y) is the pointer position, and `delta` is the
+ * number of steps. A positive value scrolls toward the start. One step moves a
+ * list by a row and a scroll view by 20 pixels. */
 void mg_input_wheel(int16_t x, int16_t y, int16_t delta);
 
 #if MG_CFG_MULTITOUCH
@@ -769,11 +796,15 @@ bool mg_is_label(const mg_obj_t *o);
 /* Creates a label that copies `text`, and sizes it to the text. Later text
  * changes keep the size. */
 mg_obj_t *mg_label_create(mg_obj_t *parent, const char *text);
+/* Replaces the text with a copy of `text`. */
 void mg_label_set_text(mg_obj_t *o, const char *text);
 /* Keeps the pointer instead of copying the text. */
 void mg_label_set_text_static(mg_obj_t *o, const char *text);
+/* Returns the text, or "" if `o` isn't a label. */
 const char *mg_label_text(const mg_obj_t *o);
+/* Sets the label's font. NULL means the style's font. */
 void mg_label_set_font(mg_obj_t *o, const mg_font_t *font);
+/* Sets where the text sits across the label. The default is left. */
 void mg_label_set_align(mg_obj_t *o, mg_text_align_t align);
 /* Sets the text color. The default is the style's text color. */
 void mg_label_set_color(mg_obj_t *o, mg_color_t color);
@@ -790,17 +821,23 @@ void mg_label_set_spacing(mg_obj_t *o, int8_t letter, int8_t line);
 
 #if MG_USE_BUTTON
 bool mg_is_button(const mg_obj_t *o);
+/* Creates a button that copies `text`, and sizes it to the text. It sends
+ * `MG_EV_CLICKED`. */
 mg_obj_t *mg_button_create(mg_obj_t *parent, const char *text);
+/* Replaces the text with a copy of `text`. The size stays the same. */
 void mg_button_set_text(mg_obj_t *o, const char *text);
 /* Returns the button's text, or "" if `o` isn't a button. The pointer is valid
  * until the next `mg_button_set_text()` or until the button is deleted. Call it
- * from the thread that runs `mg_refresh()`. */
+ * from the main context. */
 const char *mg_button_text(const mg_obj_t *o);
 #endif
 
 #if MG_USE_IMAGE
 bool mg_is_image(const mg_obj_t *o);
+/* Creates an object that shows `img`, at the image's size. It keeps the
+ * pointer, so the `mg_image_t` must outlive the object. */
 mg_obj_t *mg_image_create(mg_obj_t *parent, const mg_image_t *img);
+/* Shows another image and resizes the object to it. Keeps the pointer. */
 void mg_image_set_source(mg_obj_t *o, const mg_image_t *img);
 /* Sets the color of mask images. */
 void mg_image_set_tint(mg_obj_t *o, mg_color_t tint);
@@ -817,7 +854,9 @@ void mg_image_set_nine(mg_obj_t *o, mg_insets_t insets);
 
 #if MG_USE_PANEL
 bool mg_is_panel(const mg_obj_t *o);
+/* Creates a box in the style's surface color. Put other objects inside it. */
 mg_obj_t *mg_panel_create(mg_obj_t *parent);
+/* Sets the fill color. The default is the style's surface color. */
 void mg_panel_set_color(mg_obj_t *o, mg_color_t color);
 #endif
 
@@ -829,24 +868,33 @@ mg_obj_t *mg_separator_create(mg_obj_t *parent);
 
 #if MG_USE_PROGRESS
 bool mg_is_progress(const mg_obj_t *o);
+/* Creates a progress bar at 0 percent. */
 mg_obj_t *mg_progress_create(mg_obj_t *parent);
+/* Sets the value. The library limits it to the range 0 to 100. */
 void mg_progress_set(mg_obj_t *o, int16_t percent);
 /* Returns the value from 0 to 100, or 0 if `o` isn't a progress bar. Call it
- * from the thread that runs `mg_refresh()`. */
+ * from the main context. */
 int16_t mg_progress_value(const mg_obj_t *o);
 #endif
 
 #if MG_USE_SLIDER
 bool mg_is_slider(const mg_obj_t *o);
+/* Creates a slider for values from `min` to `max`. It sends `MG_EV_CHANGED`
+ * when the user moves it. */
 mg_obj_t *mg_slider_create(mg_obj_t *parent, int16_t min, int16_t max);
+/* Sets the value, limited to the slider's range. It doesn't send an event. */
 void mg_slider_set(mg_obj_t *o, int16_t value);
+/* Returns the value, or 0 if `o` isn't a slider. */
 int16_t mg_slider_value(const mg_obj_t *o);
 #endif
 
 #if MG_USE_TOGGLE
 bool mg_is_toggle(const mg_obj_t *o);
+/* Creates an on-off switch. It sends `MG_EV_CHANGED` when the user flips it. */
 mg_obj_t *mg_toggle_create(mg_obj_t *parent);
+/* Sets the state. It doesn't send an event. */
 void mg_toggle_set(mg_obj_t *o, bool on);
+/* Returns the state, or false if `o` isn't a toggle. */
 bool mg_toggle_on(const mg_obj_t *o);
 #endif
 
@@ -854,7 +902,9 @@ bool mg_toggle_on(const mg_obj_t *o);
 bool mg_is_checkbox(const mg_obj_t *o);
 /* Keeps the `text` pointer, so the string must outlive the checkbox. */
 mg_obj_t *mg_checkbox_create(mg_obj_t *parent, const char *text);
+/* Sets the state. It doesn't send an event. */
 void mg_checkbox_set(mg_obj_t *o, bool checked);
+/* Returns the state, or false if `o` isn't a checkbox. */
 bool mg_checkbox_checked(const mg_obj_t *o);
 /* Plays `frames` from unchecked (first) to checked (last). The array must
  * outlive the checkbox. */
@@ -866,7 +916,9 @@ bool mg_is_radio(const mg_obj_t *o);
 /* Radio buttons with the same parent and group number exclude each other.
  * Keeps the `text` pointer. */
 mg_obj_t *mg_radio_create(mg_obj_t *parent, const char *text, uint8_t group);
+/* Selects this radio button and clears the others in its group. */
 void mg_radio_select(mg_obj_t *o);
+/* Returns true if this radio button is the selected one. */
 bool mg_radio_selected(const mg_obj_t *o);
 #endif
 
@@ -874,7 +926,10 @@ bool mg_radio_selected(const mg_obj_t *o);
 bool mg_is_textfield(const mg_obj_t *o);
 /* `capacity` is the buffer size in bytes, including the terminating NUL. */
 mg_obj_t *mg_textfield_create(mg_obj_t *parent, uint16_t capacity);
+/* Replaces the text with a copy of `text`, cut to fit the buffer. */
 void mg_textfield_set(mg_obj_t *o, const char *text);
+/* Returns the text, or "" if `o` isn't a text field. The pointer is valid
+ * until the field is deleted. */
 const char *mg_textfield_text(const mg_obj_t *o);
 
 #endif
@@ -886,24 +941,33 @@ const char *mg_textfield_text(const mg_obj_t *o);
  * including the terminator. */
 bool mg_is_textarea(const mg_obj_t *o);
 mg_obj_t *mg_textarea_create(mg_obj_t *parent, uint16_t capacity);
+/* Replaces the text with a copy of `text`, cut to fit the buffer. */
 void mg_textarea_set(mg_obj_t *o, const char *text);
+/* Returns the text, or "" if `o` isn't a text area. */
 const char *mg_textarea_text(const mg_obj_t *o);
 /* Sets the caret as a byte offset into the text, and scrolls to show it. The
  * offset moves back to the start of a character if it points into one. */
 void mg_textarea_set_caret(mg_obj_t *o, uint16_t offset);
+/* Returns the caret as a byte offset into the text. */
 uint16_t mg_textarea_caret(const mg_obj_t *o);
 /* Text that shows while the text area is empty. The string isn't copied. */
 void mg_textarea_set_placeholder(mg_obj_t *o, const char *text);
 #if MG_CFG_TEXT_SPACING
+/* Adds pixels after every character and between lines, on top of the style's
+ * spacing. Both can be negative. */
 void mg_textarea_set_spacing(mg_obj_t *o, int8_t letter, int8_t line);
 #endif
 #endif
 
 #if MG_USE_LISTBOX
 bool mg_is_listbox(const mg_obj_t *o);
+/* Creates a list of text rows that scrolls. It sends `MG_EV_CHANGED` when the
+ * user selects another row, and `MG_EV_CLICKED` for a tap or Enter on a row. */
 mg_obj_t *mg_listbox_create(mg_obj_t *parent);
 /* Keeps the `items` array and strings, so they must outlive the list. */
 void mg_listbox_set_items(mg_obj_t *o, const char *const *items, uint16_t count);
+/* Selects a row and scrolls to show it. An index that is out of range does
+ * nothing. It doesn't send an event. */
 void mg_listbox_select(mg_obj_t *o, int16_t index);
 /* Returns the selected index, or -1 for none. */
 int16_t mg_listbox_selected(const mg_obj_t *o);
@@ -911,9 +975,15 @@ int16_t mg_listbox_selected(const mg_obj_t *o);
 
 #if MG_USE_COMBOBOX
 bool mg_is_combobox(const mg_obj_t *o);
+/* Creates a box that shows one item and opens a list as a popup. It sends
+ * `MG_EV_CHANGED` when the user picks an item. It needs the list box widget. */
 mg_obj_t *mg_combobox_create(mg_obj_t *parent);
+/* Keeps the `items` array and strings, so they must outlive the combo box.
+ * It clears the selection. */
 void mg_combobox_set_items(mg_obj_t *o, const char *const *items, uint16_t count);
+/* Selects an item. -1 selects none. */
 void mg_combobox_select(mg_obj_t *o, int16_t index);
+/* Returns the selected index, or -1 for none. */
 int16_t mg_combobox_selected(const mg_obj_t *o);
 #endif
 
@@ -922,8 +992,11 @@ bool mg_is_scrollbar(const mg_obj_t *o);
 /* The scrollbar is vertical when it is taller than it is wide. Its value
  * ranges from 0 to `total - page`. */
 mg_obj_t *mg_scrollbar_create(mg_obj_t *parent);
+/* Sets the size of the content (`total`) and of the part in view (`page`). */
 void mg_scrollbar_set_range(mg_obj_t *o, int16_t total, int16_t page);
+/* Sets the value, limited to the range. It doesn't send an event. */
 void mg_scrollbar_set(mg_obj_t *o, int16_t value);
+/* Returns the value, or 0 if `o` isn't a scrollbar. */
 int16_t mg_scrollbar_value(const mg_obj_t *o);
 #endif
 
@@ -949,9 +1022,13 @@ bool mg_is_grid(const mg_obj_t *o);
  * doesn't copy `rows` and `cols`, so they must outlive the grid. */
 mg_obj_t *mg_grid_create(mg_obj_t *parent, const int16_t *rows, uint8_t nrows,
                          const int16_t *cols, uint8_t ncols);
+/* Sets the space between tracks, in pixels. */
 void mg_grid_set_gap(mg_obj_t *o, uint8_t gap);
+/* Puts a child of a grid in a cell, or across several cells, with an
+ * alignment inside that area. */
 void mg_grid_place_span(mg_obj_t *child, uint8_t row, uint8_t col, uint8_t row_span,
                         uint8_t col_span, mg_align_t align);
+/* Puts a child of a grid in one cell. */
 void mg_grid_place(mg_obj_t *child, uint8_t row, uint8_t col, mg_align_t align);
 #endif
 
@@ -979,7 +1056,9 @@ bool mg_is_flex(const mg_obj_t *o);
 
 void mg_flex_set_gap(mg_obj_t *o, uint8_t gap);                 /* Between children, and between lines. */
 void mg_flex_set_padding(mg_obj_t *o, uint8_t padding);         /* Inside the container's edge. */
+/* Sets how the children share the main axis. The default is `MG_FLEX_START`. */
 void mg_flex_set_justify(mg_obj_t *o, mg_flex_justify_t justify);
+/* Sets how the children sit across the main axis. */
 void mg_flex_set_align(mg_obj_t *o, mg_flex_align_t align);
 
 #if MG_CFG_FLEX_WRAP
@@ -1008,7 +1087,9 @@ void mg_flex_item(mg_obj_t *child, uint8_t grow, uint8_t margin, uint8_t align);
  * Angles are in degrees, from 0 at the right (3 o'clock), growing clockwise. */
 bool mg_is_arc(const mg_obj_t *o);
 mg_obj_t *mg_arc_create(mg_obj_t *parent, int16_t min, int16_t max);
+/* Sets the value, limited to the arc's range. It doesn't send an event. */
 void mg_arc_set(mg_obj_t *o, int16_t value);
+/* Returns the value, or 0 if `o` isn't an arc. */
 int16_t mg_arc_value(const mg_obj_t *o);
 /* Sets where the track starts and how far it sweeps. The default is a start of
  * 135 and a sweep of 270, which leaves a gap at the bottom. */
@@ -1034,7 +1115,10 @@ bool mg_is_roller(const mg_obj_t *o);
 mg_obj_t *mg_roller_create(mg_obj_t *parent);
 /* Keeps the `items` array and strings, so they must outlive the roller. */
 void mg_roller_set_items(mg_obj_t *o, const char *const *items, uint16_t count);
+/* Selects an item. The library limits the index to the items. It doesn't
+ * send an event. */
 void mg_roller_select(mg_obj_t *o, int16_t index);
+/* Returns the selected index, or -1 if the roller has no items. */
 int16_t mg_roller_selected(const mg_obj_t *o);
 #endif
 
@@ -1045,15 +1129,19 @@ typedef enum { MG_CHART_LINE, MG_CHART_BAR } mg_chart_type_t;
  * each. It needs 2 bytes of RAM for each point in each series. */
 bool mg_is_chart(const mg_obj_t *o);
 mg_obj_t *mg_chart_create(mg_obj_t *parent, uint16_t points, uint8_t series);
+/* Chooses lines or bars. The default is lines. */
 void mg_chart_set_type(mg_obj_t *o, mg_chart_type_t type);
 /* Sets the values at the bottom and top of the chart. The default is 0 to 100. */
 void mg_chart_set_range(mg_obj_t *o, int16_t min, int16_t max);
 /* Draws this many horizontal lines. The default is none. */
 void mg_chart_set_grid(mg_obj_t *o, uint8_t lines);
+/* Sets the color of one series. */
 void mg_chart_set_color(mg_obj_t *o, uint8_t series, mg_color_t color);
 /* Adds a value at the right end, and moves the others one place to the left. */
 void mg_chart_push(mg_obj_t *o, uint8_t series, int16_t value);
+/* Sets one value in place. */
 void mg_chart_set(mg_obj_t *o, uint8_t series, uint16_t index, int16_t value);
+/* Returns one value, or 0 if the series or the index is out of range. */
 int16_t mg_chart_value(const mg_obj_t *o, uint8_t series, uint16_t index);
 #endif
 
@@ -1075,9 +1163,11 @@ int8_t mg_dialog_choice(const mg_obj_t *o);
  * tabs, so you add your widgets to the page. It needs the panel widget. Only
  * the selected page is visible. It sends `MG_EV_CHANGED` when the user picks a tab. */
 bool mg_is_tabview(const mg_obj_t *o);
+/* Creates a tab view with no tabs. */
 mg_obj_t *mg_tabview_create(mg_obj_t *parent);
 /* Adds a tab and returns its page, or NULL when there are `MG_CFG_TABS_MAX` tabs. */
 mg_obj_t *mg_tabview_add(mg_obj_t *o, const char *name);
+/* Shows the page of a tab. It doesn't send an event. */
 void mg_tabview_select(mg_obj_t *o, uint8_t index);
 /* Returns the selected tab, or -1 if there are none. */
 int16_t mg_tabview_selected(const mg_obj_t *o);
@@ -1097,10 +1187,12 @@ bool mg_is_scrollview(const mg_obj_t *o);
 /* Add children to the returned object. The user can drag or use the wheel to
  * scroll them. */
 mg_obj_t *mg_scrollview_create(mg_obj_t *parent);
+/* Scrolls to an offset in pixels, limited to the size of the content. */
 void mg_scrollview_set_offset(mg_obj_t *o, int16_t x, int16_t y);
 /* Returns the offset. Either output pointer can be NULL. */
 void mg_scrollview_offset(const mg_obj_t *o, int16_t *x, int16_t *y);
 #if MG_USE_SCROLLBAR
+/* Connects a scrollbar, so that each one follows the other. */
 void mg_scrollview_set_bar(mg_obj_t *view, mg_obj_t *vertical_scrollbar);
 #endif
 #endif

@@ -100,12 +100,11 @@
 #define MG_CFG_FONT_CACHE_FONTS 2
 #endif
 
-/* Widgets. Set a value to 0 to leave that widget out of the build. */
 /* Shape and style features. Each one adds code and, for some, a few bytes of
  * RAM for each object, so turn off the ones that your product doesn't use. */
 
-/* Set to 1 to anti-alias the edges of rounded shapes. A 1-bit display never
- * uses it. */
+/* Set to 1 to anti-alias the edges of rounded shapes and arcs. A 1-bit display
+ * never uses it. */
 #ifndef MG_CFG_AA
 #define MG_CFG_AA 1
 #endif
@@ -141,6 +140,12 @@
 #define MG_CFG_OBJ_STYLE 1
 #endif
 
+/* Set to 1 to draw a light line on the top edge of a button and a dark line on
+ * the bottom edge, and to move the text down by one pixel while it is pressed. */
+#ifndef MG_CFG_BUTTON_DEPTH
+#define MG_CFG_BUTTON_DEPTH 1
+#endif
+
 /* Animation. Each part has its own switch. */
 
 /* Set to 1 for the animator: `mg_anim_start()`, `mg_obj_animate()`, and the
@@ -159,15 +164,10 @@
 #define MG_CFG_EASING_EXTRA 1
 #endif
 
-/* Set to 1 to draw a light line on the top edge of a button and a dark line on
- * the bottom edge, and to move the text down by one pixel while it is pressed. */
-#ifndef MG_CFG_BUTTON_DEPTH
-#define MG_CFG_BUTTON_DEPTH 1
-#endif
-
 /* Set to 1 to fade widget colors when the pointer enters, the focus moves, or a
- * press starts. It turns itself off when `MG_CFG_ANIM` is 0, and it costs one byte of RAM for
- * each object. `MG_CFG_STATE_ANIM_MS` is how long a fade takes. */
+ * press starts. It turns itself off when `MG_CFG_ANIM` is 0, and it costs one
+ * byte of RAM for each object. `MG_CFG_STATE_ANIM_MS` is how long a fade takes,
+ * in milliseconds. */
 #ifndef MG_CFG_STATE_ANIM
 #define MG_CFG_STATE_ANIM 1
 #endif
@@ -249,6 +249,9 @@
 #define MG_CFG_TEXT_SPACING 1
 #endif
 
+/* Widgets. Set a value to 0 to leave that widget out of the build. With
+ * `-ffunction-sections` and `--gc-sections`, the linker also drops a widget that
+ * your program never creates. */
 #ifndef MG_USE_LABEL
 #define MG_USE_LABEL 1
 #endif
@@ -300,7 +303,8 @@
 #ifndef MG_USE_TEXTAREA
 #define MG_USE_TEXTAREA 1
 #endif
-/* The most data series that one chart can hold. Each series is a line or a set of bars. */
+/* The most data series that one chart can hold. Each series is a line or a set
+ * of bars. */
 #ifndef MG_CFG_CHART_SERIES_MAX
 #define MG_CFG_CHART_SERIES_MAX 3
 #endif

@@ -407,7 +407,7 @@ void mg_obj_delete(mg_obj_t *o)
 {
     if (!o || (o->flags & MG_F_DEAD)) return;
     if (o == &g_screen) {
-        enter();                /* keep the children linked while we walk them */
+        enter();                /* keep the children linked during the walk */
         for (mg_obj_t *ch = o->child; ch; ch = ch->next) mg_obj_delete(ch);
         leave();
         return;
@@ -629,7 +629,7 @@ const mg_pinch_t *mg_pinch(void) { return &g_pinch; }
 #if MG_CFG_SWIPE
 const mg_gesture_t *mg_gesture(void) { return &g_gesture; }
 
-/* Sends MG_EV_SWIPE to o if the press that just ended was a quick move */
+/* Sends MG_EV_SWIPE to o if the press that ended a moment ago was a quick move */
 static void swipe_check(mg_obj_t *o, int x, int y)
 {
     int dx = x - g_press_x, dy = y - g_press_y;
