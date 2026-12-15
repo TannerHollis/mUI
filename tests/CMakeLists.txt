@@ -203,7 +203,8 @@ if(MGUI_RT_TS)
     endif()
 endif()
 
-# Every relative link in the README and in docs/ points at a file that exists.
+# Every relative link in the README and in docs/ points at a file that exists,
+# and every #anchor matches a heading.
 # Studio checks its own pages with the same script.
 add_test(NAME doc_links COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DFILES=README.md,docs
          -P ${CMAKE_CURRENT_SOURCE_DIR}/check_links.cmake)
@@ -212,3 +213,8 @@ add_test(NAME doc_links COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -D
 # accepts quoted paths.
 add_test(NAME bake_paths COMMAND ${CMAKE_COMMAND} -DBAKE=$<TARGET_FILE:mg_bake> -DFONT=${FONT} -DPNG=${PNG}
          "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/bake paths" -P ${CMAKE_CURRENT_SOURCE_DIR}/bake_paths.cmake)
+
+# The link check accepts a good sample page and reports a missing file and a
+# bad anchor.
+add_test(NAME doc_links_selftest COMMAND ${CMAKE_COMMAND} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/doc_links_selftest
+         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_links_selftest.cmake)
