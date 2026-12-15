@@ -308,7 +308,16 @@ void mg_rt_set_handlers(const mg_rt_handler_entry_t *table, uint8_t count)
 static void trampoline(mg_obj_t *obj, mg_event_t ev, void *user)
 {
     const handler_blk_t *h = (const handler_blk_t *)user;
-    if (ev < 3 && h->name[ev] && g_dispatch) g_dispatch(obj, ev, h->name[ev], g_dispatch_user);
+    if (ev >= 3 || !h->name[ev]) return;
+#if MG_RT_PAGES
+    /* A name that starts with '@' is built in: `goto="page"` and `back` */
+    if (h->name[ev][0] == '@') {
+        if (!strncmp(h->name[ev], "@goto:", 6)) mg_rt_navigate(h->name[ev] + 6);
+        else if (!strcmp(h->name[ev], "@back")) mg_rt_back();
+        return;
+    }
+#endif
+    if (g_dispatch) g_dispatch(obj, ev, h->name[ev], g_dispatch_user);
 }
 
 static bool attach_handlers(mg_rt_doc_t *doc, mg_obj_t *obj, const mg_rt_attrs_t *a)
@@ -318,10 +327,28 @@ static bool attach_handlers(mg_rt_doc_t *doc, mg_obj_t *obj, const mg_rt_attrs_t
     const char *v[3];
     size_t total = 0;
     bool any = false;
+#if MG_RT_PAGES
+    char nav[MG_RT_PAGE_NAME + 6];
+#endif
     for (int i = 0; i < 3; i++) {
         v[i] = mg_rt_attr(a, attr[i]);
-        if (v[i] && *v[i]) { total += strlen(v[i]) + 1; any = true; } else v[i] = NULL;
+        if (!v[i] || !*v[i]) v[i] = NULL;
     }
+#if MG_RT_PAGES
+    /* `goto="page"` and `back` are a click handler that needs no script */
+    if (!v[0]) {
+        const char *page = mg_rt_attr(a, "goto");
+        if (page && *page && strlen(page) < MG_RT_PAGE_NAME) {
+            memcpy(nav, "@goto:", 6);
+            copy_str(nav + 6, page, MG_RT_PAGE_NAME);
+            v[0] = nav;
+        } else if (mg_rt_attr(a, "back")) {
+            v[0] = "@back";
+        }
+    }
+#endif
+    for (int i = 0; i < 3; i++)
+        if (v[i]) { total += strlen(v[i]) + 1; any = true; }
     if (!any) return true;
     handler_blk_t *h = (handler_blk_t *)doc_alloc(doc, sizeof *h + total);
     if (!h) return false;
@@ -971,3 +998,10 @@ void mg_rt_tick(uint32_t ms)
 #endif
     (void)ms;
 }
+
+#if MG_RT_IDS
+void mg_rt_each_id(const mg_rt_doc_t *doc, void (*fn)(const char *id, mg_obj_t *obj, void *user), void *user)
+{
+    for (const id_blk_t *e = doc->ids; e; e = e->next) fn(e->id, e->obj, user);
+}
+#endif

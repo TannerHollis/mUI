@@ -1,3 +1,6 @@
 [submodule "third_party/elk"]
 	path = third_party/elk
 	url = https://github.com/cesanta/elk.git
+[submodule "third_party/tinyscript"]
+	path = third_party/tinyscript
+	url = https://github.com/totalspectrum/tinyscript.git

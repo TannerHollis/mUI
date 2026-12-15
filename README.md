@@ -72,8 +72,8 @@ To bring the library up on your hardware, see [Porting mgui](docs/PORTING.md).
 
 The core is small and statically linked. For products with room to spare, the
 runtime in `rt/` builds a widget tree from an XML document, and it is the
-foundation for serving applications dynamically, with Elk (a small JavaScript subset) scripts embedded
-in the document. See [the runtime guide](docs/RUNTIME.md).
+foundation for serving applications dynamically, with scripts embedded in the document. Use TinyScript (40 KB, MIT) or Elk (a small
+JavaScript subset). See [the runtime guide](docs/RUNTIME.md).
 
 ## Run the tests
 

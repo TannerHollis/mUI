@@ -1,0 +1,215 @@
+/* Tests for the TinyScript binding: scripts, handlers, timers, and pages. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <mgui/mg_rt_ts.h>
+
+extern const uint8_t test_font[];
+static const mg_font_t font_mem = MG_FONT_MEM(test_font);
+
+static int failures;
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
+
+#define W 160
+#define H 120
+static int live;
+static void *count_alloc(size_t n, void *c) { (void)c; live++; return malloc(n); }
+static void count_free(void *p, void *c) { (void)c; if (p) live--; free(p); }
+static void flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
+{
+    (void)c; (void)a; (void)p; (void)len;
+    mg_display_flush_done();
+}
+
+static const mg_rt_tag_t *const tags[] = {
+    &mg_rt_tag_mgui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
+    &mg_rt_tag_toggle, &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_textfield,
+};
+
+/* TinyScript can't return a value to C, so a script reports one through a native */
+static int32_t last;
+static int32_t twice(const char *arg) { return 2 * atoi(arg); }
+static int32_t sink(const char *arg) { last = atoi(arg); return 0; }
+static const mg_rt_native_t native_twice = { "twice", twice };
+static const mg_rt_native_t native_sink = { "sink", sink };
+static const mg_rt_native_t *const natives[] = { &native_twice, &native_sink };
+static char log_text[256];
+static void on_log(const char *text)
+{
+    if (strlen(log_text) + strlen(text) + 2 < sizeof log_text) { strcat(log_text, text); strcat(log_text, ";"); }
+}
+
+/* Runs a statement, and returns what `sink` received, or -9999 if it failed */
+static int value_of(const char *expr)
+{
+    char src[96];
+    snprintf(src, sizeof src, "call(1, %s)", expr);
+    last = -9999;
+    if (!mg_rt_ts_exec(src)) return -9999;
+    return last;
+}
+
+static const char app[] =
+    "<mgui>\n"
+    "  <label id=\"title\" x=\"5\" y=\"5\">Hello</label>\n"
+    "  <button id=\"ok\" x=\"5\" y=\"25\" onclick=\"on_ok\">OK</button>\n"
+    "  <checkbox id=\"cb\" x=\"5\" y=\"50\" text=\"x\" onchange=\"on_change\"/>\n"
+    "  <slider id=\"vol\" x=\"5\" y=\"70\" w=\"80\" h=\"14\" min=\"0\" max=\"10\" value=\"2\"/>\n"
+    "  <script type=\"tinyscript\"><![CDATA[\n"
+    "var count = 0\n"
+    "var changes = 0\n"
+    "var ticks = 0\n"
+    "var once = 0\n"
+    "begin(title)\n"
+    "print \"Loaded\"\n"
+    "done()\n"
+    "set(cb, CHECKED, 1)\n"
+    "set(vol, VALUE, 7)\n"
+    "set(vol, X, 12)\n"
+    "func on_ok(w, e) {\n"
+    "  count = count + 1\n"
+    "  begin(title)\n"
+    "  print \"Clicked \", count\n"
+    "  done()\n"
+    "}\n"
+    "func on_change(w, e) {\n"
+    "  if e = CHANGE { changes = changes + 1 } else { changes = changes + 100 }\n"
+    "}\n"
+    "func on_timer(n) {\n"
+    "  if n = 1 { ticks = ticks + 1 }\n"
+    "  if n = 2 { once = once + 1 }\n"
+    "}\n"
+    "]]></script>\n"
+    "</mgui>\n";
+
+static const char *page_source(const char *name, size_t *len, void *user)
+{
+    static const char home[] =
+        "<mgui><button id=\"go\" goto=\"about\">Go</button>"
+        "<script type=\"tinyscript\">var home_var = 1</script></mgui>";
+    static const char about[] =
+        "<mgui><button id=\"back\" back>Back</button>"
+        "<script type=\"tinyscript\">var about_var = 2</script></mgui>";
+    static const char broken[] = "<mgui><nonsense/></mgui>";
+    (void)user;
+    if (!strcmp(name, "home")) { *len = sizeof home - 1; return home; }
+    if (!strcmp(name, "about")) { *len = sizeof about - 1; return about; }
+    if (!strcmp(name, "broken")) { *len = sizeof broken - 1; return broken; }
+    return NULL;
+}
+
+static void tap(mg_obj_t *o)
+{
+    mg_rect_t r = mg_obj_screen_rect(o);
+    mg_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), true);
+    mg_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), false);
+}
+
+int main(void)
+{
+    static char memory[4 * 1024];
+    mg_display_t d = { 0 };
+    mg_rt_error_t err;
+
+    mg_set_allocator(count_alloc, count_free, NULL);
+    d.width = W; d.height = H; d.band_lines = 16; d.flush = flush;
+    CHECK(mg_init(&d));
+    mg_style()->font = &font_mem;
+    mg_rt_register(tags, sizeof tags / sizeof tags[0]);
+    mg_rt_set_natives(natives, 2);
+    mg_rt_set_log(on_log);
+    CHECK(mg_rt_ts_init(memory, sizeof memory));
+
+    /* a script runs after the load, and every id is a variable that holds a handle */
+    mg_rt_doc_t *doc = mg_rt_load(mg_screen(), app, sizeof app - 1, &err);
+    CHECK(doc && err.status == MG_RT_OK);
+    if (!doc) { printf("load: %s (%s)\n", mg_rt_error_text(&err), log_text); return 1; }
+    mg_obj_t *title = mg_rt_find(doc, "title");
+    CHECK(!strcmp(mg_label_text(title), "Loaded"));
+    CHECK(mg_checkbox_checked(mg_rt_find(doc, "cb")));
+    CHECK(mg_slider_value(mg_rt_find(doc, "vol")) == 7);
+    CHECK(mg_rt_find(doc, "vol")->rect.x == 12);
+    mg_refresh();
+
+    /* a click calls the function that onclick names, with the element and the event */
+    tap(mg_rt_find(doc, "ok"));
+    CHECK(!strcmp(mg_label_text(mg_rt_find(doc, "title")), "Clicked 1"));
+    tap(mg_rt_find(doc, "ok"));
+    CHECK(!strcmp(mg_label_text(mg_rt_find(doc, "title")), "Clicked 2"));
+    tap(mg_rt_find(doc, "cb"));
+    CHECK(!mg_checkbox_checked(mg_rt_find(doc, "cb")));
+    CHECK(value_of("changes") == 1);
+    CHECK(value_of("get(vol, VALUE)") == 7);
+    CHECK(value_of("get(title, X)") == 5);
+    CHECK(value_of("get(cb, CHECKED)") == 0);
+
+    /* timers call on_timer with the number that you chose */
+    CHECK(mg_rt_ts_exec("var t = every(100, 1)\nvar u = after(250, 2)"));
+    mg_rt_tick(99);  CHECK(value_of("ticks") == 0);
+    mg_rt_tick(1);   CHECK(value_of("ticks") == 1);
+    mg_rt_tick(150); CHECK(value_of("once") == 1 && value_of("ticks") == 2);
+    CHECK(mg_rt_ts_exec("cancel(t)"));
+    mg_rt_tick(1000);
+    CHECK(value_of("ticks") == 2 && value_of("once") == 1);
+
+    /* natives by position, animation, and removal */
+    CHECK(value_of("call(0, 21)") == 42);
+    CHECK(mg_rt_ts_exec("animate(vol, X, 50, 100)"));
+    mg_tick(100);
+    CHECK(mg_rt_find(doc, "vol")->rect.x == 50);
+    CHECK(value_of("set(title, HIDDEN, 1)") == 1);
+    CHECK(mg_rt_find(doc, "title")->flags & MG_F_HIDDEN);
+    CHECK(value_of("set(title, CHECKED, 1)") == 0);                       /* a label has no such property */
+    CHECK(strstr(log_text, "no such element or property"));
+    CHECK(mg_rt_ts_exec("remove(vol)"));
+    CHECK(mg_rt_find(doc, "vol") == NULL);
+    mg_refresh();
+
+    /* errors are reported, not fatal */
+    CHECK(!mg_rt_ts_exec("nope()"));
+    CHECK(strstr(mg_rt_ts_last_error(), "syntax"));              /* an unknown name is not a function */
+    CHECK(!mg_rt_ts_exec("var = ="));
+    const char *bad = "<mgui><label id=\"l\">x</label><script type=\"tinyscript\">this is not valid</script></mgui>";
+    mg_rt_doc_t *doc2 = mg_rt_load(mg_screen(), bad, strlen(bad), &err);
+    CHECK(doc2 && err.status == MG_RT_E_SCRIPT);
+    mg_rt_unload(doc2);
+    const char *other = "<mgui><script type=\"javascript\">garbage(</script></mgui>";
+    mg_rt_doc_t *doc3 = mg_rt_load(mg_screen(), other, strlen(other), &err);
+    CHECK(doc3 && err.status == MG_RT_OK);                                /* left for another engine */
+    mg_rt_unload(doc3);
+
+    /* a handle that outlives its document is refused */
+    mg_rt_unload(doc);
+    CHECK(value_of("set(title, X, 1)") == -9999 || value_of("set(title, X, 1)") == 0);
+
+    /* pages: goto and back are attributes, and each page starts clean */
+    mg_rt_set_pages(page_source, NULL);
+    CHECK(mg_rt_navigate("home"));
+    mg_rt_tick(0);
+    CHECK(mg_rt_page() != NULL && mg_rt_find(mg_rt_page(), "go") != NULL);
+    CHECK(value_of("home_var") == 1);
+    tap(mg_rt_find(mg_rt_page(), "go"));
+    mg_rt_tick(0);
+    CHECK(mg_rt_find(mg_rt_page(), "back") != NULL && mg_rt_find(mg_rt_page(), "go") == NULL);
+    CHECK(value_of("about_var") == 2);
+    CHECK(value_of("home_var") == -9999);                                 /* the old page's variable is gone */
+    tap(mg_rt_find(mg_rt_page(), "back"));
+    mg_rt_tick(0);
+    CHECK(mg_rt_find(mg_rt_page(), "go") != NULL);
+    CHECK(value_of("home_var") == 1);
+    CHECK(mg_rt_navigate("broken"));
+    mg_rt_tick(0);
+    CHECK(mg_rt_find(mg_rt_page(), "go") != NULL);                        /* a broken page leaves this one */
+    CHECK(value_of("home_var") == 1);                                     /* with its script running again */
+    mg_rt_unload(mg_rt_page());
+
+    mg_rt_ts_deinit();
+    mg_refresh();
+    mg_deinit();
+    CHECK(live == 0);
+
+    if (failures) { printf("%d failure(s)\n", failures); return 1; }
+    puts("all TinyScript tests passed");
+    return 0;
+}

@@ -143,6 +143,35 @@ if(MGUI_RT_ELK)
         add_test(NAME size_elk_m0 COMMAND ${CMAKE_COMMAND}
             -DGCC=${MGUI_ARM_GCC} -DSIZE_TOOL=${MGUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/elk_m0 -DFLASH_BUDGET=${MGUI_ELK_FLASH_BUDGET}
-            -DRAM_BUDGET=${MGUI_ELK_RAM_BUDGET} -P ${CMAKE_CURRENT_SOURCE_DIR}/size_elk_m0.cmake)
+            -DRAM_BUDGET=${MGUI_ELK_RAM_BUDGET} -DENGINE=Elk
+            "-DENGINE_FILES=rt/elk/mg_rt_elk.c$<SEMICOLON>third_party/elk/elk.c"
+            -DENGINE_INC=third_party/elk -DFIRMWARE=tests/arm_elk/main.c
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+    endif()
+endif()
+
+# The TinyScript tests, built only when the binding is on.
+if(MGUI_RT_TS)
+    set(dir ${CMAKE_CURRENT_BINARY_DIR}/rgb565)
+    mgui_add_rt_ts(mgui_rt_ts_rgb565 mgui_rt_rgb565)
+    add_executable(test_rt_ts test_rt_ts.c ${dir}/test_font_all.c)
+    target_link_libraries(test_rt_ts mgui_rt_ts_rgb565)
+    add_test(NAME rt_ts COMMAND test_rt_ts)
+endif()
+
+# The same size check with TinyScript.
+if(MGUI_RT_TS)
+    find_program(MGUI_ARM_GCC arm-none-eabi-gcc)
+    find_program(MGUI_ARM_SIZE arm-none-eabi-size HINTS ${MGUI_ARM_GCC}/..)
+    set(MGUI_TS_FLASH_BUDGET 45000 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware")
+    set(MGUI_TS_RAM_BUDGET 5000 CACHE STRING "Largest allowed RAM use, in bytes, for the TinyScript firmware")
+    if(MGUI_ARM_GCC AND MGUI_ARM_SIZE)
+        add_test(NAME size_ts_m0 COMMAND ${CMAKE_COMMAND}
+            -DGCC=${MGUI_ARM_GCC} -DSIZE_TOOL=${MGUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_m0 -DFLASH_BUDGET=${MGUI_TS_FLASH_BUDGET}
+            -DRAM_BUDGET=${MGUI_TS_RAM_BUDGET} -DENGINE=TinyScript
+            "-DENGINE_FILES=rt/ts/mg_rt_ts.c$<SEMICOLON>third_party/tinyscript/tinyscript.c"
+            -DENGINE_INC=third_party/tinyscript -DFIRMWARE=tests/arm_ts/main.c
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
     endif()
 endif()

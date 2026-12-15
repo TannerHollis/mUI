@@ -54,6 +54,20 @@ function(mgui_add_rt_elk name rt)
     endif()
 endfunction()
 
+# TinyScript, a tiny language for tiny machines. It is MIT licensed.
+option(MGUI_RT_TS "Build the TinyScript binding for the runtime" OFF)
+function(mgui_add_rt_ts name rt)
+    add_library(${name} STATIC ${PROJECT_SOURCE_DIR}/rt/ts/mg_rt_ts.c ${PROJECT_SOURCE_DIR}/third_party/tinyscript/tinyscript.c)
+    target_include_directories(${name} PUBLIC ${PROJECT_SOURCE_DIR}/rt/include)
+    target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/third_party/tinyscript)
+    target_link_libraries(${name} PUBLIC ${rt})
+    if(MSVC)
+        target_compile_options(${name} PRIVATE /W1 /wd4996)
+    else()
+        target_compile_options(${name} PRIVATE -w)
+    endif()
+endfunction()
+
 # The tools run on the build machine; turn them off when cross compiling and
 # bake assets with a separate host build.
 if(MGUI_BUILD_TOOLS)

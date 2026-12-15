@@ -28,6 +28,14 @@ void mg_rt_set_natives(const mg_rt_native_t *const *natives, size_t count)
     g_native_count = count;
 }
 
+bool mg_rt_call_native_index(size_t index, const char *arg, int32_t *result)
+{
+    if (index >= g_native_count) return false;
+    int32_t r = g_natives[index]->fn(arg);
+    if (result) *result = r;
+    return true;
+}
+
 bool mg_rt_call_native(const char *name, const char *arg, int32_t *result)
 {
     for (size_t i = 0; i < g_native_count; i++)

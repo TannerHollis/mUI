@@ -1,11 +1,17 @@
-# Builds a firmware with the runtime and Elk for a Cortex-M0+ with the GNU Arm
-# Embedded toolchain, links it with garbage collection, and fails if it is
-# bigger than the budgets. Run with -P and these variables:
+# Builds a firmware with the runtime and a script engine for a Cortex-M0+ with
+# the GNU Arm Embedded toolchain, links it with garbage collection, and fails
+# if it is bigger than the budgets. Run with -P and these variables:
 #   GCC, SIZE_TOOL, ROOT, WORK, FLASH_BUDGET, RAM_BUDGET
+#   ENGINE        The name to report, for example Elk.
+#   ENGINE_FILES  The engine sources, as a list of paths below ROOT.
+#   ENGINE_INC    The engine's include directory, below ROOT.
+#   FIRMWARE      The firmware's main, below ROOT.
 file(MAKE_DIRECTORY ${WORK})
 file(GLOB sources ${ROOT}/src/*.c ${ROOT}/src/widgets/*.c ${ROOT}/rt/src/*.c)
-list(APPEND sources ${ROOT}/rt/elk/mg_rt_elk.c ${ROOT}/third_party/elk/elk.c
-     ${ROOT}/tests/arm_elk/main.c ${ROOT}/tests/test_font_all.c)
+foreach(file ${ENGINE_FILES})
+    list(APPEND sources ${ROOT}/${file})
+endforeach()
+list(APPEND sources ${ROOT}/${FIRMWARE} ${ROOT}/tests/test_font_all.c)
 set(objects "")
 set(index 0)
 foreach(src ${sources})
@@ -17,7 +23,7 @@ foreach(src ${sources})
     execute_process(
         COMMAND ${GCC} -mcpu=cortex-m0plus -mthumb -Os -std=gnu11 -w
                 -ffunction-sections -fdata-sections
-                -I${ROOT}/include -I${ROOT}/rt/include -I${ROOT}/third_party/elk
+                -I${ROOT}/include -I${ROOT}/rt/include -I${ROOT}/${ENGINE_INC}
                 -c ${src} -o ${obj}
         RESULT_VARIABLE rc ERROR_VARIABLE err)
     if(rc)
@@ -36,7 +42,7 @@ execute_process(COMMAND ${SIZE_TOOL} ${WORK}/firmware.elf OUTPUT_VARIABLE out)
 string(REGEX MATCH "\n[ \t]*([0-9]+)[ \t]+([0-9]+)[ \t]+([0-9]+)" m "${out}")
 math(EXPR flash "${CMAKE_MATCH_1} + ${CMAKE_MATCH_2}")
 math(EXPR ram "${CMAKE_MATCH_2} + ${CMAKE_MATCH_3}")
-message(STATUS "Cortex-M0+ with Elk: ${flash} bytes of flash (budget ${FLASH_BUDGET}), "
+message(STATUS "Cortex-M0+ with ${ENGINE}: ${flash} bytes of flash (budget ${FLASH_BUDGET}), "
                "${ram} bytes of RAM (budget ${RAM_BUDGET})")
 if(flash GREATER FLASH_BUDGET)
     message(FATAL_ERROR "The firmware is over the flash budget of ${FLASH_BUDGET} bytes.")

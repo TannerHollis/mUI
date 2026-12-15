@@ -227,6 +227,8 @@ typedef struct {
 void mg_rt_set_natives(const mg_rt_native_t *const *natives, size_t count);
 /* Returns false if no native has this name. */
 bool mg_rt_call_native(const char *name, const char *arg, int32_t *result);
+/* Calls the native at this position in the table. For a language that can't pass a name. */
+bool mg_rt_call_native_index(size_t index, const char *arg, int32_t *result);
 
 #if MG_RT_TIMERS
 /* Timers call a script function by name, because not every language has
@@ -326,6 +328,10 @@ mg_obj_t *mg_rt_root(const mg_rt_doc_t *doc);
 #if MG_RT_IDS
 /* Returns the element with this `id`, or NULL. */
 mg_obj_t *mg_rt_find(const mg_rt_doc_t *doc, const char *id);
+
+/* Calls `fn` for every element that has an `id`, in the opposite order from the
+ * document. The `id` string lives as long as the document. */
+void mg_rt_each_id(const mg_rt_doc_t *doc, void (*fn)(const char *id, mg_obj_t *obj, void *user), void *user);
 #endif
 
 
