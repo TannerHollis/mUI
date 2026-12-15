@@ -247,7 +247,7 @@ mg_obj_t *mg_rt_find(const mg_rt_doc_t *doc, const char *id)
 {
     if (!doc || !id) return NULL;
     for (const id_blk_t *e = doc->ids; e; e = e->next)
-        if (!strcmp(e->id, id)) return e->obj;
+        if (!strcmp(e->id, id)) return mg_obj_valid(e->obj) ? e->obj : NULL;   /* a deleted element has no id */
     return NULL;
 }
 #endif

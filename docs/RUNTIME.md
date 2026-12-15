@@ -583,6 +583,24 @@ runtime to build or watch elements while the program runs:
 
 A script that uses one of these still runs on the runtime.
 
+**Limits of the subset.** These are differences between the runtime and the
+export, and the export reports them:
+
+- **Variable scope.** The runtime lets a function see the variables of the
+  function that calls it. C can't, so the export stops with an error when a
+  function uses a variable of its caller. Pass the value as an argument.
+- **Array length.** The runtime accepts any expression as the length of an
+  array, as in `array a[n + 1]`. The export needs a number that it can read
+  when it builds, such as `array a[8]`.
+- **Closed dialogs.** The runtime can open a closed dialog later, by appending
+  it. The export has no append, so it skips a `dialog` that isn't `open="true"`
+  and warns.
+- **A dialog after an answer.** A dialog deletes itself when the user answers.
+  After that, the runtime and the export agree: `mg_rt_find()` returns NULL
+  for its id, a script's `find()` gives 0, and `get()` on a handle that the
+  script kept gives 0 and writes "get: no such element or property" to the
+  log. This holds for any element that was deleted.
+
 **Classes and style rules.** The `class` attribute and `<style>` rules are in
 the subset, but the export applies them when it builds, not when the program
 runs. It folds each rule into the attributes of the elements, in the order that

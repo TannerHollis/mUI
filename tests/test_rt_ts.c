@@ -25,7 +25,7 @@ static void flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
 
 static const mg_rt_tag_t *const tags[] = {
     &mg_rt_tag_mgui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
-    &mg_rt_tag_toggle, &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_textfield,
+    &mg_rt_tag_toggle, &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_textfield, &mg_rt_tag_dialog,
 };
 
 /* TinyScript can't return a value to C, so a script reports one through a native */
@@ -482,6 +482,25 @@ int main(void)
     CHECK(value_of("set(keep, \"x\", 1)") == 0);
     CHECK(!mg_rt_ts_exec("keep.x = 1"));
     CHECK(value_of("find(\"title\")") == 0);
+
+    /* a dialog deletes itself when answered, and its id finds nothing after that */
+    {
+        static const char dlg[] = "<mgui><dialog id=\"ask\" open=\"true\" buttons=\"A,B\"/></mgui>";
+        mg_rt_doc_t *dd = mg_rt_load(mg_screen(), dlg, sizeof dlg - 1, &err);
+        CHECK(dd && mg_rt_find(dd, "ask") != NULL && value_of("find(\"ask\")") != 0);
+        CHECK(mg_rt_ts_exec("var dh = find(\"ask\")"));
+        mg_input_key(MG_KEY_ENTER);                                       /* the first button has the focus */
+        mg_tick(10);
+        mg_refresh();
+        CHECK(dd && mg_rt_find(dd, "ask") == NULL);                       /* the id finds nothing */
+        CHECK(value_of("find(\"ask\")") == 0);                            /* and a script's find gives 0 */
+        log_text[0] = 0;
+        last = -9999;
+        CHECK(mg_rt_ts_exec("call(\"sink\", get(dh, \"choice\"))"));     /* a kept handle gives 0... */
+        CHECK(last == 0 && strstr(log_text, "get: no such element"));     /* ...and a line in the log */
+        if (dd) mg_rt_unload(dd);
+        mg_refresh();
+    }
 
     /* pages: goto and back are attributes, and each page starts clean */
     mg_rt_set_pages(page_source, NULL);
