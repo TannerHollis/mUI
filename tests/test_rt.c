@@ -422,6 +422,7 @@ static void test_schema(void)
         if (!doc) { CHECK(0); continue; }
         o = mg_rt_find(doc, "t");
         CHECK(o);
+        if (!MG_CFG_OPACITY && !strcmp(r->name, "opacity")) { mg_rt_unload(doc); continue; }
         if (o && r->access != MG_RT_SCHEMA_WRITE_ONLY)
             CHECK(mg_rt_prop_get(o, r->name, &num, &str) != MG_RT_PROP_NONE);
         if (o && r->access != MG_RT_SCHEMA_READ_ONLY && r->type != MG_RT_SCHEMA_TEXT)

@@ -19,7 +19,7 @@ static const mg_rt_schema_row_t rows[] = {
     A("*", "goto", TEXT, NULL), A("*", "back", BOOL, NULL),
     E("*", "onclick"), E("*", "onchange"), E("*", "onsubmit"),
     M("*", "x", NUMBER), M("*", "y", NUMBER), M("*", "w", NUMBER), M("*", "h", NUMBER),
-    M("*", "hidden", BOOL), M("*", "enabled", BOOL), MW("*", "opacity", NUMBER),
+    M("*", "hidden", BOOL), M("*", "enabled", BOOL), M("*", "opacity", NUMBER),
     /* a child of a row or a column */
     A("*", "grow", NUMBER, NULL), A("*", "margin", NUMBER, NULL),
     A("*", "self", CHOICE, "start,center,end,stretch"),
@@ -31,12 +31,12 @@ static const mg_rt_schema_row_t rows[] = {
     A("label", "align", CHOICE, "left,center,right"),
     A("label", "wrap", CHOICE, "none,words,chars"),
     M("label", "text", TEXT),
-    MW("button", "text", TEXT),
+    M("button", "text", TEXT),
     A("checkbox", "text", TEXT, NULL), A("checkbox", "checked", BOOL, NULL), M("checkbox", "checked", BOOL),
     A("toggle", "on", BOOL, NULL), M("toggle", "checked", BOOL),
     A("slider", "min", NUMBER, NULL), A("slider", "max", NUMBER, NULL), A("slider", "value", NUMBER, NULL),
     M("slider", "value", NUMBER),
-    A("progress", "value", NUMBER, NULL), MW("progress", "value", NUMBER),
+    A("progress", "value", NUMBER, NULL), M("progress", "value", NUMBER),
     A("textfield", "capacity", NUMBER, NULL), A("textfield", "text", TEXT, NULL), M("textfield", "text", TEXT),
     A("image", "src", TEXT, NULL),
 
