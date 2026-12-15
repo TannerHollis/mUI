@@ -559,7 +559,7 @@ every item here stable, and changes it only with a note in this file.
 `progress`, `separator`, `textfield`, `image`, `row`, `column`, `grid`,
 `tabview`, `tab`, `keyboard`, and `dialog`.
 
-**Attributes.** Every attribute in the schema table except `class`, including these on every
+**Attributes.** Every attribute in the schema table, including these on every
 element: `id`, `x`, `y`, `w`, `h`, `hidden`, `disabled`, `opacity`, `font`,
 `bg`, `color`, `radius`, `border`, `border-color`, `shadow`, `onclick`,
 `onchange`, `onsubmit`, and `onchoice`. Also `goto="page"` and `back`, which
@@ -580,10 +580,17 @@ runtime to build or watch elements while the program runs:
 - `on`, which attaches a handler from a script. Use the `onclick` and `onchange`
   attributes instead.
 - `store`.
-- The `class` attribute and `<style>` rules, which the runtime merges when it
-  loads.
 
 A script that uses one of these still runs on the runtime.
+
+**Classes and style rules.** The `class` attribute and `<style>` rules are in
+the subset, but the export applies them when it builds, not when the program
+runs. It folds each rule into the attributes of the elements, in the order that
+the runtime uses: an attribute on the element beats a class rule, a class rule
+beats a tag rule, and a later rule beats an earlier one. As in the runtime, an
+element takes the last 8 rules that match it, and a rule has at most 8
+declarations (`MG_RT_RULE_DECLS`). The exported code has no rules and no
+classes.
 
 ## Lay out a document
 
