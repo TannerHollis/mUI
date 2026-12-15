@@ -73,6 +73,41 @@ padding. A kerning entry is 6 bytes: the left glyph index (2 bytes), the right
 glyph index (2 bytes), a signed adjustment in pixels, and 1 byte of padding.
 Kerning entries are sorted by left and then right index.
 
+## Pack assets for external flash
+
+`mg_bake pack` joins baked `.bin` files into one image for external flash and
+writes a header with the address and the size of each asset.
+
+```
+mg_bake pack <manifest.txt> <out.bin> <out.h> [--align <n>] [--base <addr>]
+```
+
+The manifest is a text file with one asset on each line: a name, white space,
+and the path of a `.bin` file that `mg_bake font` or `mg_bake image` wrote.
+
+```
+# name     path
+font_body  build/font_body.bin
+logo       "C:/Users/John Smith/project/logo.bin"   # a path with a space
+```
+
+- A name can hold only letters, digits, and underscores. The header names the
+  asset in upper case: `MG_ASSET_LOGO_ADDR` and `MG_ASSET_LOGO_SIZE`.
+- Put a path that has a space in double quotes. A path without a space works
+  with or without quotes. A quoted path can't hold a double quote.
+- A relative path is relative to the folder that you run `mg_bake` in.
+- A `#` outside quotes starts a comment. Blank lines are ignored.
+- A line can hold up to 2,046 characters.
+
+If a line is malformed, `mg_bake` stops and names the manifest, the line
+number, and the problem. For example, an unquoted path with a space gives
+`assets.txt line 3: unexpected text after the path; put a path that has a
+space in double quotes`.
+
+`--align` sets the alignment of each asset in bytes. The default is 4.
+`--base` sets the address of the first byte of the image in flash. The default
+is 0. The header also defines `MG_ASSETS_TOTAL_SIZE`.
+
 ## Choose features
 
 Each decoder has a switch in `mg_config.h`. Turn off the ones that you don't

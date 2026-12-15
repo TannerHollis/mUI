@@ -207,3 +207,8 @@ endif()
 # Studio checks its own pages with the same script.
 add_test(NAME doc_links COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DFILES=README.md,docs
          -P ${CMAKE_CURRENT_SOURCE_DIR}/check_links.cmake)
+
+# mg_bake works in a folder whose name has a space, and its pack manifest
+# accepts quoted paths.
+add_test(NAME bake_paths COMMAND ${CMAKE_COMMAND} -DBAKE=$<TARGET_FILE:mg_bake> -DFONT=${FONT} -DPNG=${PNG}
+         "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/bake paths" -P ${CMAKE_CURRENT_SOURCE_DIR}/bake_paths.cmake)
