@@ -272,6 +272,22 @@ A timer names the function that it calls. Call
 `mg_rt_tick()` once per loop with the milliseconds since the last call, next to
 `mg_tick()`. This `mg_rt_tick()` is the same call that applies page changes. The runtime stops every timer when the last document unloads.
 
+**How often to call `mg_rt_tick()`.** A timer fires at most once per call, and
+it doesn't catch up. When a timer fires, its wait starts again at the full
+period, and the time that passed beyond the period is lost. Call `mg_rt_tick()`
+at least twice as often as your shortest timer period, and more often if you
+need the time to be exact.
+
+For example, a script calls `every(1000, "tick")`, and the loop calls
+`mg_rt_tick(2500)` because a slow redraw delayed it:
+
+- The timer fires once, not twice. It misses one period.
+- The next wait is 1,000 ms from that call. The 500 ms beyond the second period
+  is lost, so a counter of seconds runs slow.
+
+If your loop can run slowly, don't count time by counting timer calls. Read a
+clock in C, and give the value to the script with `call()`.
+
 ```c
 static int32_t set_backlight(const char *level) { return backlight_set(atoi(level)); }
 static const mg_rt_native_t native_backlight = { "backlight", set_backlight };
