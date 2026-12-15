@@ -98,7 +98,7 @@ static void step(void)
 {
     mg_obj_t *o = any(), *parent = o ? o : mg_screen();
     int k = o ? cur_kind : -1;
-    switch (pick(39)) {
+    switch (pick(42)) {
     case 0: note(mg_label_create(parent, texts[pick(6)]), K_LABEL); break;
     case 1: note(mg_button_create(parent, texts[pick(6)]), K_BUTTON); break;
     case 2: note(mg_image_create(parent, pick(2) ? &image_mem : &image_ext), K_IMAGE); break;
@@ -140,6 +140,30 @@ static void step(void)
              if (k == K_RADIO) mg_radio_select(o);
              if (k == K_TOGGLE) mg_toggle_set(o, pick(2));
              if (k == K_CHECK) mg_checkbox_set(o, pick(2)); break;
+    case 39:
+#if MG_USE_TEXTAREA
+        note(mg_textarea_create(parent, (uint16_t)(1 + pick(64))), K_PANEL);
+#endif
+        break;
+    case 40:
+#if MG_USE_TEXTAREA
+        if (o) {
+            static const uint32_t keys[] = { MG_KEY_LEFT, MG_KEY_RIGHT, MG_KEY_UP, MG_KEY_DOWN, MG_KEY_HOME, MG_KEY_END,
+                                             MG_KEY_DELETE, MG_KEY_BACKSPACE, MG_KEY_ENTER, 32, 0xE9, 0x20AC };
+            mg_focus(o);
+            for (int i = 0, n = 1 + pick(8); i < n; i++) mg_input_key(pick(3) ? keys[pick(12)] : (uint32_t)(33 + pick(90)));
+            mg_textarea_set_caret(o, (uint16_t)pick(80));
+            mg_textarea_set_placeholder(o, pick(2) ? "hint" : NULL);
+        }
+#endif
+        break;
+    case 41:
+#if MG_CFG_TEXT_SPACING
+        mg_style()->letter_spacing = (int8_t)(pick(9) - 3);
+        mg_style()->line_spacing = (int8_t)(pick(9) - 3);
+        if (o) { mg_label_set_spacing(o, (int8_t)(pick(5) - 2), (int8_t)(pick(5) - 2)); mg_textarea_set_spacing(o, (int8_t)(pick(5) - 2), 0); }
+#endif
+        break;
     case 36:
 #if MG_USE_FLEX
         note(mg_flex_create(parent, (mg_flex_dir_t)pick(2)), K_PANEL);

@@ -77,7 +77,7 @@ endforeach()
 option(MGUI_BUILD_MATRIX "Build the library once with each widget turned off" OFF)
 if(MGUI_BUILD_MATRIX)
     foreach(W NONE LABEL BUTTON IMAGE PANEL SEPARATOR PROGRESS SLIDER TOGGLE CHECKBOX RADIO
-              TEXTFIELD LISTBOX COMBOBOX SCROLLBAR TOOLTIP GRID SCROLLVIEW FLEX)
+              TEXTFIELD LISTBOX COMBOBOX SCROLLBAR TOOLTIP GRID SCROLLVIEW FLEX TEXTAREA)
         add_library(mgui_no_${W} STATIC ${MGUI_SOURCES})
         target_include_directories(mgui_no_${W} PUBLIC ${PROJECT_SOURCE_DIR}/include)
         target_compile_definitions(mgui_no_${W} PUBLIC MG_CFG_FORMAT=MG_FMT_RGB565 MG_USE_${W}=0)

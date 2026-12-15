@@ -84,6 +84,9 @@ namespace mgui
         Label& align(mg_text_align_t a) { mg_label_set_align(h_, a); return *this; }
         Label& color(mg_color_t c) { mg_label_set_color(h_, c); return *this; }
         Label& wrap(mg_wrap_t w) { mg_label_set_wrap(h_, w); return *this; }
+#if MG_CFG_TEXT_SPACING
+        Label& spacing(int8_t letter, int8_t line = 0) { mg_label_set_spacing(h_, letter, line); return *this; }
+#endif
     };
 #endif
 #if MG_USE_BUTTON
@@ -164,6 +167,22 @@ namespace mgui
         TextField(Obj parent, uint16_t capacity) : Obj(mg_textfield_create(parent.handle(), capacity)) {}
         TextField& text(const char* t) { mg_textfield_set(h_, t); return *this; }
         const char* text() const { return mg_textfield_text(h_); }
+    };
+#endif
+#if MG_USE_TEXTAREA
+    struct TextArea : Obj
+    {
+        explicit TextArea(Obj parent, uint16_t capacity = 128)
+            : Obj(mg_textarea_create(parent.handle(), capacity)) {}
+        TextArea& text(const char* t) { mg_textarea_set(h_, t); return *this; }
+        const char* text() const { return mg_textarea_text(h_); }
+        TextArea& caret(uint16_t offset) { mg_textarea_set_caret(h_, offset); return *this; }
+        uint16_t caret() const { return mg_textarea_caret(h_); }
+        // The string isn't copied, so it must outlive the text area.
+        TextArea& placeholder(const char* t) { mg_textarea_set_placeholder(h_, t); return *this; }
+#if MG_CFG_TEXT_SPACING
+        TextArea& spacing(int8_t letter, int8_t line = 0) { mg_textarea_set_spacing(h_, letter, line); return *this; }
+#endif
     };
 #endif
 #if MG_USE_LISTBOX

@@ -477,6 +477,27 @@ int16_t mg_font_height(const mg_font_t *font)
     return font_info(font, &i) ? i.height : 0;
 }
 
+/* ------------------------------------------------------------------ spacing */
+
+#if MG_CFG_TEXT_SPACING
+static mg_text_spacing_t g_spacing;
+#define LETTER ((int)g_spacing.letter)
+#define LINE_GAP ((int)g_spacing.line)
+
+mg_text_spacing_t mg_set_text_spacing(mg_text_spacing_t spacing)
+{
+    mg_text_spacing_t old = g_spacing;
+    g_spacing = spacing;
+    return old;
+}
+#else
+#define LETTER 0
+#define LINE_GAP 0
+#endif
+
+/* The distance between the tops of two lines */
+static int line_pitch(const font_info_t *i) { return i->height + LINE_GAP; }
+
 /* Measures a string, or the part of it before `end`. */
 static int16_t width_to(const mg_font_t *font, const char *text, const char *end)
 {
@@ -488,13 +509,19 @@ static int16_t width_to(const mg_font_t *font, const char *text, const char *end
     if (!text || !font_info(font, &i)) return 0;
     while (end ? text < end : *text)
         if (glyph_read(font, &i, utf8_next(&text), g, &bits, &idx)) {
-            w += g[8] + kerning(font, &i, prev, idx);
+            w += g[8] + kerning(font, &i, prev, idx) + LETTER;
             prev = idx;
         }
     return (int16_t)w;
 }
 
 int16_t mg_text_width(const mg_font_t *font, const char *text) { return width_to(font, text, NULL); }
+
+int16_t mg_text_width_n(const mg_font_t *font, const char *text, size_t bytes)
+{
+    size_t n = text ? strlen(text) : 0;
+    return width_to(font, text, text ? text + (bytes < n ? bytes : n) : NULL);
+}
 
 /* Draws a string, or the part of it before `end`. */
 static int16_t draw_to(mg_canvas_t *c, int16_t x, int16_t y, const mg_font_t *font,
@@ -524,7 +551,7 @@ static int16_t draw_to(mg_canvas_t *c, int16_t x, int16_t y, const mg_font_t *fo
             blit(c, pen + (int8_t)g[6], y + (int8_t)g[7], w, h, bits ? &cached : &font->asset,
                  bits ? 0u : mg_rd32(g), ((uint32_t)w * i.bpp + 7u) / 8u, &j);
         }
-        pen += g[8];
+        pen += g[8] + LETTER;
     }
     return (int16_t)(pen - x);
 }
@@ -543,45 +570,79 @@ static int align_x(mg_text_align_t align, int box_w, int line_w)
     return align == MG_TEXT_CENTER ? spare / 2 : align == MG_TEXT_RIGHT ? spare : 0;
 }
 
-/* Breaks text into lines at spaces and newlines, and draws them if c isn't
- * NULL. Returns the number of lines. */
+/* Finds the end of the line that starts at `s`. It breaks at a newline, or at
+ * the last space that fits, or in the middle of a word that is too long. The
+ * next line starts at `*pnext`, after the spaces that the break skips. */
+static int line_break(const mg_font_t *font, const font_info_t *info, const char *s, int box_w,
+                      const char **pend, const char **pnext)
+{
+    uint8_t g[GLYPH_SIZE];
+    const uint8_t *bits;
+    const char *p = s, *end, *next, *brk_end = NULL, *brk_next = NULL;
+    int w = 0, w_brk = 0;
+    uint32_t idx, prev = NO_GLYPH;
+    for (;;) {
+        if (!*p) { end = next = p; break; }
+        const char *q = p;
+        uint32_t cp = utf8_next(&q);
+        if (cp == '\n') { end = p; next = q; break; }
+        int a = 0;
+        if (glyph_read(font, info, cp, g, &bits, &idx)) {
+            a = g[8] + kerning(font, info, prev, idx) + LETTER;
+            prev = idx;
+        }
+        if (w + a > box_w && p > s) {
+            if (brk_end) { end = brk_end; next = brk_next; w = w_brk; }
+            else { end = next = p; }
+            break;
+        }
+        if (cp == ' ') { brk_end = p; brk_next = q; w_brk = w; }
+        w += a;
+        p = q;
+    }
+    if (*end != '\n')
+        while (*next == ' ') next++;
+    *pend = end;
+    *pnext = next;
+    return w;
+}
+
+int16_t mg_text_line(const mg_font_t *font, const char *text, int16_t width, const char **end, const char **next)
+{
+    font_info_t info;
+    const char *e, *n;
+    if (!text || !font_info(font, &info)) {
+        if (end) *end = text;
+        if (next) *next = text;
+        return 0;
+    }
+    int w = line_break(font, &info, text, width, &e, &n);
+    if (end) *end = e;
+    if (next) *next = n;
+    return (int16_t)w;
+}
+
+int16_t mg_font_line_pitch(const mg_font_t *font)
+{
+    font_info_t info;
+    return font_info(font, &info) ? (int16_t)line_pitch(&info) : 0;
+}
+
+/* Breaks text into lines and draws them if c isn't NULL. Returns the number of
+ * lines. */
 static int wrap_lines(mg_canvas_t *c, mg_rect_t box, const mg_font_t *font, const char *text,
                       mg_color_t color, mg_text_align_t align)
 {
     font_info_t info;
-    uint8_t g[GLYPH_SIZE];
-    const uint8_t *bits;
     int lines = 0;
     if (!text || !font_info(font, &info)) return 0;
-
     for (const char *s = text; *s;) {
-        const char *p = s, *end, *next, *brk_end = NULL, *brk_next = NULL;
-        int w = 0, w_brk = 0;
-        uint32_t idx, prev = NO_GLYPH;
-        for (;; ) {
-            if (!*p) { end = next = p; break; }
-            const char *q = p;
-            uint32_t cp = utf8_next(&q);
-            if (cp == '\n') { end = p; next = q; break; }
-            int a = 0;
-            if (glyph_read(font, &info, cp, g, &bits, &idx)) {
-                a = g[8] + kerning(font, &info, prev, idx);
-                prev = idx;
-            }
-            if (w + a > box.w && p > s) {
-                if (brk_end) { end = brk_end; next = brk_next; w = w_brk; }
-                else { end = next = p; }
-                break;
-            }
-            if (cp == ' ') { brk_end = p; brk_next = q; w_brk = w; }
-            w += a;
-            p = q;
-        }
+        const char *end, *next;
+        int w = line_break(font, &info, s, box.w, &end, &next);
         if (c)
-            draw_to(c, (int16_t)(box.x + align_x(align, box.w, w)), (int16_t)(box.y + lines * info.height),
+            draw_to(c, (int16_t)(box.x + align_x(align, box.w, w)), (int16_t)(box.y + lines * line_pitch(&info)),
                     font, s, end, color);
         lines++;
-        while (*next == ' ') next++;
         s = next;
     }
     return lines;
@@ -590,7 +651,8 @@ static int wrap_lines(mg_canvas_t *c, mg_rect_t box, const mg_font_t *font, cons
 int16_t mg_text_box_height(const mg_font_t *font, const char *text, int16_t width)
 {
     if (!font) font = mg_style()->font;
-    return (int16_t)(wrap_lines(NULL, mg_rect(0, 0, width, 0), font, text, 0, MG_TEXT_LEFT) * mg_font_height(font));
+    int n = wrap_lines(NULL, mg_rect(0, 0, width, 0), font, text, 0, MG_TEXT_LEFT);
+    return (int16_t)(n ? n * mg_font_line_pitch(font) - LINE_GAP : 0);
 }
 
 int16_t mg_draw_text_box(mg_canvas_t *c, mg_rect_t box, const mg_font_t *font, const char *text,
@@ -604,7 +666,8 @@ int16_t mg_draw_text_box(mg_canvas_t *c, mg_rect_t box, const mg_font_t *font, c
     c->clip = clip;
 
     if (wrap == MG_WRAP_WORDS) {
-        height = wrap_lines(c, box, font, text, color, align) * height;
+        int n = wrap_lines(c, box, font, text, color, align);
+        height = n ? n * mg_font_line_pitch(font) - LINE_GAP : 0;
     } else {
         int y = box.y + (box.h - height) / 2, w = mg_text_width(font, text);
         if (wrap == MG_WRAP_ELLIPSIS && w > box.w) {
@@ -627,4 +690,11 @@ int16_t mg_draw_text_box(mg_canvas_t *c, mg_rect_t box, const mg_font_t *font, c
     }
     c->clip = saved;
     return (int16_t)height;
+}
+
+int16_t mg_draw_text_n(mg_canvas_t *c, int16_t x, int16_t y, const mg_font_t *font,
+                       const char *text, size_t bytes, mg_color_t color)
+{
+    size_t n = text ? strlen(text) : 0;
+    return draw_to(c, x, y, font, text, text ? text + (bytes < n ? bytes : n) : NULL, color);
 }

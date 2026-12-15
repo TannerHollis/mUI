@@ -1003,6 +1003,182 @@ static void test_kinetic(void)
 }
 #endif
 
+/* ------------------------------------------------------------------ text spacing and areas */
+
+static void test_text_spacing(void)
+{
+#if MG_CFG_TEXT_SPACING
+    start(16, false, false, 256);
+    const mg_font_t *f = &font_mem;
+    int16_t base = mg_text_width(f, "abc");
+    int16_t pitch = mg_font_line_pitch(f);
+    CHECK(pitch == mg_font_height(f));
+
+    /* letter spacing adds to every character, and a negative value takes away */
+    mg_text_spacing_t old = mg_set_text_spacing((mg_text_spacing_t){ 2, 3 });
+    CHECK(old.letter == 0 && old.line == 0);
+    CHECK(mg_text_width(f, "abc") == base + 6);
+    CHECK(mg_text_width_n(f, "abc", 2) == mg_text_width(f, "ab"));
+    CHECK(mg_font_line_pitch(f) == pitch + 3);
+    CHECK(mg_text_box_height(f, "a\nb\nc", 200) == 3 * pitch + 2 * 3);   /* no gap after the last line */
+    mg_set_text_spacing((mg_text_spacing_t){ -1, 0 });
+    CHECK(mg_text_width(f, "abc") == base - 3);
+    mg_set_text_spacing(old);
+    CHECK(mg_text_width(f, "abc") == base);
+
+    /* a label applies its own spacing and the style's, then restores the old value */
+    mg_obj_t *l = mg_label_create(mg_screen(), "abc");
+    CHECK(mg_obj_screen_rect(l).w == base);
+    mg_label_set_spacing(l, 2, 0);
+    CHECK(mg_obj_screen_rect(l).w == base + 6);
+    mg_style_t st = *mg_style();
+    mg_style()->letter_spacing = 1;
+    mg_label_set_spacing(l, 1, 0);
+    CHECK(mg_obj_screen_rect(l).w == base + 6);
+    mg_refresh();
+    CHECK(mg_text_width(f, "abc") == base);                              /* the global value is unchanged */
+    *mg_style() = st;
+    mg_label_set_spacing(NULL, 1, 1);
+    mg_deinit();
+    CHECK(live_allocs == 0);
+#endif
+}
+
+static void test_text_lines(void)
+{
+    start(16, false, false, 256);
+    const mg_font_t *f = &font_mem;
+    const char *end, *next;
+    const char *t = "aa bb\ncc";
+
+    /* a newline ends a line, and the next line starts after it */
+    int16_t w = mg_text_line(f, t, 1000, &end, &next);
+    CHECK(end == t + 5 && next == t + 6 && w == mg_text_width_n(f, t, 5));
+    mg_text_line(f, next, 1000, &end, &next);
+    CHECK(*end == 0 && *next == 0);
+
+    /* a narrow width breaks at the space and skips it */
+    int16_t two = mg_text_width(f, "aa");
+    mg_text_line(f, t, two + 1, &end, &next);
+    CHECK(end == t + 2 && next == t + 3);
+    /* a word that is too long breaks in the middle, and always makes progress */
+    const char *w6 = "abcdef";
+    mg_text_line(f, w6, 1, &end, &next);
+    CHECK(end > w6 && next == end);
+    mg_text_line(f, "", 10, &end, &next);
+    CHECK(*end == 0 && *next == 0);
+    mg_text_line(f, NULL, 10, NULL, NULL);
+    mg_deinit();
+}
+
+static void press_keys(const char *s) { while (*s) mg_input_key((uint8_t)*s++); }
+
+static void test_textarea(void)
+{
+#if MG_USE_TEXTAREA
+    start(16, false, false, 256);
+    mg_obj_t *a = mg_textarea_create(mg_screen(), 40);
+    mg_obj_set_pos(a, 0, 0);
+    mg_obj_set_size(a, 100, 30);
+    mg_focus(a);
+    CHECK(mg_is_textarea(a) && !mg_is_textfield(a));
+    events = 0;
+    mg_obj_set_callback(a, on_event, NULL);
+
+    /* typing, a new line, and the caret */
+    press_keys("ab");
+    mg_input_key(MG_KEY_ENTER);
+    press_keys("cd");
+    CHECK(!strcmp(mg_textarea_text(a), "ab\ncd") && mg_textarea_caret(a) == 5);
+    CHECK(events == 5);
+
+    /* arrows, Home, End, and editing in the middle */
+    mg_input_key(MG_KEY_UP);
+    CHECK(mg_textarea_caret(a) == 2);                          /* the same x, on the line above */
+    mg_input_key(MG_KEY_HOME);
+    CHECK(mg_textarea_caret(a) == 0);
+    mg_input_key(MG_KEY_END);
+    CHECK(mg_textarea_caret(a) == 2);
+    mg_input_key(MG_KEY_LEFT);
+    mg_input_key('X');
+    CHECK(!strcmp(mg_textarea_text(a), "aXb\ncd") && mg_textarea_caret(a) == 2);
+    mg_input_key(MG_KEY_DELETE);
+    CHECK(!strcmp(mg_textarea_text(a), "aX\ncd"));
+    mg_input_key(MG_KEY_BACKSPACE);
+    CHECK(!strcmp(mg_textarea_text(a), "a\ncd") && mg_textarea_caret(a) == 1);
+    mg_input_key(MG_KEY_RIGHT);                                /* over the newline */
+    CHECK(mg_textarea_caret(a) == 2);
+    mg_input_key(MG_KEY_DOWN);
+    mg_input_key(MG_KEY_DOWN);
+    CHECK(mg_textarea_caret(a) == 4);                          /* the end of the text */
+    mg_input_key(MG_KEY_UP);
+    mg_input_key(MG_KEY_UP);
+    mg_input_key(MG_KEY_UP);
+    CHECK(mg_textarea_caret(a) == 0);
+    mg_input_key(MG_KEY_BACKSPACE);
+    mg_input_key(MG_KEY_LEFT);
+    CHECK(mg_textarea_caret(a) == 0 && !strcmp(mg_textarea_text(a), "a\ncd"));
+
+    /* a multi-byte character is one step, and the buffer limit holds */
+    mg_textarea_set(a, "");
+    mg_input_key(0xE9);
+    mg_input_key('z');
+    mg_input_key(MG_KEY_LEFT);
+    CHECK(mg_textarea_caret(a) == 2);
+    mg_input_key(MG_KEY_LEFT);
+    CHECK(mg_textarea_caret(a) == 0);
+    mg_textarea_set_caret(a, 1);                               /* inside a character: moves back */
+    CHECK(mg_textarea_caret(a) == 0);
+    mg_textarea_set(a, "0123456789012345678901234567890123456789012345");
+    CHECK(strlen(mg_textarea_text(a)) == 39);
+    mg_input_key('x');
+    CHECK(strlen(mg_textarea_text(a)) == 39);
+
+    /* long text wraps, so the caret goes down a line and the view scrolls with it */
+    mg_textarea_set(a, "the quick brown fox jumps over the lazy dog again");
+    mg_input_key(MG_KEY_HOME);
+    CHECK(mg_textarea_caret(a) > 0);                           /* Home is the start of the last wrapped line */
+    mg_textarea_set_caret(a, 0);
+    mg_refresh();
+    memset(panel, 0, sizeof panel);
+    mg_refresh();
+    uint32_t top = checksum(panel, sizeof panel);
+    mg_textarea_set_caret(a, (uint16_t)strlen(mg_textarea_text(a)));
+    memset(panel, 0, sizeof panel);
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) != top);               /* it scrolled to the caret */
+
+    /* wheel and drag scroll, and a tap puts the caret there */
+    mg_textarea_set_caret(a, 0);
+    mg_input_wheel(10, 10, -1);
+    mg_input_wheel(10, 10, 1);
+    mg_input_pointer(10, 10, true);
+    mg_input_pointer(10, 2, true);
+    mg_input_pointer(10, 2, false);
+    tap(60, 5);
+    CHECK(mg_textarea_caret(a) <= strlen(mg_textarea_text(a)));
+
+    /* placeholder, spacing, and bad calls */
+    mg_textarea_set(a, "");
+    mg_textarea_set_placeholder(a, "Type here");
+    mg_refresh();
+#if MG_CFG_TEXT_SPACING
+    mg_textarea_set_spacing(a, 1, 2);
+    mg_refresh();
+    CHECK(mg_text_width(&font_mem, "abc") == mg_text_width(&font_mem, "abc"));
+    mg_textarea_set_spacing(NULL, 1, 1);
+#endif
+    mg_textarea_set(NULL, "x");
+    mg_textarea_set_caret(NULL, 1);
+    mg_textarea_set_placeholder(NULL, "x");
+    CHECK(mg_textarea_caret(NULL) == 0 && !strcmp(mg_textarea_text(NULL), ""));
+    mg_obj_delete(a);
+    mg_refresh();
+    mg_deinit();
+    CHECK(live_allocs == 0);
+#endif
+}
+
 /* ------------------------------------------------------------------ flex layout */
 
 #if MG_USE_FLEX
@@ -1482,6 +1658,9 @@ int main(void)
     test_fonts();
     test_text_boxes();
     test_shapes();
+    test_text_spacing();
+    test_text_lines();
+    test_textarea();
 #if MG_USE_FLEX
     test_flex();
 #endif

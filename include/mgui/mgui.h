@@ -339,6 +339,36 @@ int16_t mg_draw_text(mg_canvas_t *c, int16_t x, int16_t y, const mg_font_t *font
                      const char *text, mg_color_t color);
 int16_t mg_text_width(const mg_font_t *font, const char *text);
 
+#if MG_CFG_TEXT_SPACING
+/* Extra pixels after every character, and between lines. Both can be negative.
+ * The text functions use the values that are set when you call them, so a
+ * widget's `draw` function sets them before it measures or draws text, and
+ * puts the old values back afterward. */
+typedef struct { int8_t letter, line; } mg_text_spacing_t;
+
+/* Sets the spacing and returns the previous spacing. */
+mg_text_spacing_t mg_set_text_spacing(mg_text_spacing_t spacing);
+#endif
+
+/* Returns the width of the first `bytes` bytes of a string. */
+int16_t mg_text_width_n(const mg_font_t *font, const char *text, size_t bytes);
+
+/* Draws the first `bytes` bytes of a string, like `mg_draw_text()`. */
+int16_t mg_draw_text_n(mg_canvas_t *c, int16_t x, int16_t y, const mg_font_t *font,
+                       const char *text, size_t bytes, mg_color_t color);
+
+/* Returns the distance between the tops of two lines of text: the font's
+ * height plus the line spacing. */
+int16_t mg_font_line_pitch(const mg_font_t *font);
+
+/* Finds the line that starts at `text` when text wraps at `width` pixels. It
+ * breaks at a newline, at the last space that fits, or inside a word that is
+ * too long. It returns the line's width. `*end` is the end of the line's
+ * characters, and `*next` is where the next line starts, after a newline or
+ * the spaces at the break. At the end of the text, `*next` points to the
+ * terminator. Either pointer may be NULL. */
+int16_t mg_text_line(const mg_font_t *font, const char *text, int16_t width, const char **end, const char **next);
+
 typedef enum { MG_TEXT_LEFT, MG_TEXT_CENTER, MG_TEXT_RIGHT } mg_text_align_t;
 
 typedef enum {
@@ -392,6 +422,9 @@ typedef struct {
     int8_t shadow_dx, shadow_dy;
     uint8_t shadow_alpha;
     mg_color_t shadow_color;
+#if MG_CFG_TEXT_SPACING
+    int8_t letter_spacing, line_spacing;    /* Extra pixels for text. Needs `MG_CFG_TEXT_SPACING`. */
+#endif
 } mg_style_t;
 
 #define MG_CORNER_TL 1
@@ -563,6 +596,9 @@ mg_obj_t *mg_focused(void);
 #define MG_KEY_DOWN      0x110003u
 #define MG_KEY_NEXT      0x110004u  /* Moves the focus forward. */
 #define MG_KEY_PREV      0x110005u  /* Moves the focus back. */
+#define MG_KEY_DELETE    0x110006u  /* Deletes the character after the caret. */
+#define MG_KEY_HOME      0x110007u  /* Moves the caret to the start of the line. */
+#define MG_KEY_END       0x110008u  /* Moves the caret to the end of the line. */
 
 /* Reports a touch or mouse position. Call it whenever the position or the
  * pressed state changes. Don't call it from an interrupt. */
@@ -662,6 +698,11 @@ void mg_label_set_color(mg_obj_t *o, mg_color_t color);
  * `MG_WRAP_WORDS` the label also sets its own height to fit the text at its
  * current width, and again whenever you change the text. */
 void mg_label_set_wrap(mg_obj_t *o, mg_wrap_t wrap);
+#if MG_CFG_TEXT_SPACING
+/* Adds pixels after every character and between lines, on top of the style's
+ * spacing. Both can be negative. */
+void mg_label_set_spacing(mg_obj_t *o, int8_t letter, int8_t line);
+#endif
 #endif
 
 #if MG_USE_BUTTON
@@ -736,6 +777,27 @@ bool mg_is_textfield(const mg_obj_t *o);
 mg_obj_t *mg_textfield_create(mg_obj_t *parent, uint16_t capacity);
 void mg_textfield_set(mg_obj_t *o, const char *text);
 const char *mg_textfield_text(const mg_obj_t *o);
+
+#endif
+#if MG_USE_TEXTAREA
+/* A multi-line text box. It wraps long lines at spaces, and breaks lines at
+ * Enter. It handles typing, Backspace, Delete, the arrow keys, Home, and End,
+ * and it scrolls to keep the caret in view. The user can also drag to scroll
+ * it, or use the wheel. `capacity` is the size of the text buffer in bytes,
+ * including the terminator. */
+bool mg_is_textarea(const mg_obj_t *o);
+mg_obj_t *mg_textarea_create(mg_obj_t *parent, uint16_t capacity);
+void mg_textarea_set(mg_obj_t *o, const char *text);
+const char *mg_textarea_text(const mg_obj_t *o);
+/* Sets the caret as a byte offset into the text, and scrolls to show it. The
+ * offset moves back to the start of a character if it points into one. */
+void mg_textarea_set_caret(mg_obj_t *o, uint16_t offset);
+uint16_t mg_textarea_caret(const mg_obj_t *o);
+/* Text that shows while the text area is empty. The string isn't copied. */
+void mg_textarea_set_placeholder(mg_obj_t *o, const char *text);
+#if MG_CFG_TEXT_SPACING
+void mg_textarea_set_spacing(mg_obj_t *o, int8_t letter, int8_t line);
+#endif
 #endif
 
 #if MG_USE_LISTBOX

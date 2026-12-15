@@ -342,6 +342,49 @@ container without calling `mg_flex_item()` or `mg_grid_place()` again.
 | `MG_CFG_FLEX_WRAP` | Wrapping onto more lines. |
 | `MG_CFG_FLEX_AUTOSIZE` | A container that fits its children. |
 
+## Control text spacing and edit several lines
+
+Set `MG_CFG_TEXT_SPACING` to 1 to adjust the space in text. A style has
+`letter_spacing`, which adds pixels after every character, and `line_spacing`,
+which adds pixels between lines. A label can add its own values with
+`mg_label_set_spacing()`. Both values can be negative. Wrapped text doesn't
+get the spacing after its last line, so a box is no taller than it needs to be.
+
+The text functions read the spacing that is set when you call them. A widget's
+`draw` function calls `mg_set_text_spacing()` before it measures or draws text,
+and puts the old value back afterward. Do the same in a widget that you write.
+
+```c
+mg_style()->letter_spacing = 1;              /* every label gets 1 pixel more */
+mg_label_set_spacing(title, 2, 0);           /* this label gets 3 in total */
+```
+
+`mg_text_line()` finds one wrapped line: where its characters end, where the
+next line starts, and how wide it is. Use it to build your own text layout.
+`mg_text_width_n()` and `mg_draw_text_n()` measure and draw the first bytes of a
+string.
+
+`mg_textarea_create()` makes a text box with several lines. It wraps at spaces,
+breaks lines at Enter, and handles Backspace, Delete, the arrow keys, Home, and
+End. It scrolls to keep the caret in view, and the user can scroll it with a
+drag, a flick, or the wheel. A tap puts the caret at that spot.
+
+```c
+mg_obj_t *notes = mg_textarea_create(screen, 200);   /* 200 bytes of text */
+mg_obj_set_size(notes, 180, 60);
+mg_textarea_set_placeholder(notes, "Notes");
+```
+
+The buffer has a fixed size. A text area ignores typing that doesn't fit. It
+sends `MG_EV_CHANGED` after each edit. It draws only the lines in view, and
+finds the caret by walking the text, so a very long text slows down on a slow
+MCU. Keep the buffer small, which also keeps the RAM small.
+
+| Define | Feature |
+|---|---|
+| `MG_CFG_TEXT_SPACING` | Letter and line spacing. |
+| `MG_USE_TEXTAREA` | The multi-line text area. |
+
 ## Prepare assets
 
 Build `mg_bake` on your PC, and then run it:

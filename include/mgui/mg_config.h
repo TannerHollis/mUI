@@ -191,6 +191,14 @@
 #define MG_CFG_FLEX_AUTOSIZE 1
 #endif
 
+/* Text. */
+
+/* Set to 1 for letter spacing and line spacing: the `letter_spacing` and
+ * `line_spacing` fields of a style, and `mg_label_set_spacing()`. */
+#ifndef MG_CFG_TEXT_SPACING
+#define MG_CFG_TEXT_SPACING 1
+#endif
+
 #ifndef MG_USE_LABEL
 #define MG_USE_LABEL 1
 #endif
@@ -238,6 +246,9 @@
 #endif
 #ifndef MG_USE_GRID
 #define MG_USE_GRID 1
+#endif
+#ifndef MG_USE_TEXTAREA
+#define MG_USE_TEXTAREA 1
 #endif
 #ifndef MG_USE_SCROLLVIEW
 #define MG_USE_SCROLLVIEW 1
