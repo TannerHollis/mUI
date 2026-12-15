@@ -1,0 +1,11 @@
+<mgui>
+  <slider id="level" x="10" y="10" w="100" h="14" min="0" max="100" value="80"/>
+  <button id="apply" x="10" y="34" onclick="on_apply">Apply</button>
+  <label id="was" x="10" y="64">-</label>
+  <script type="tinyscript"><![CDATA[
+    func on_apply(who, event) {
+      var before = call("backlight", level.value)
+      was.text = before
+    }
+  ]]></script>
+</mgui>

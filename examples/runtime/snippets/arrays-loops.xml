@@ -1,0 +1,21 @@
+<mgui>
+  <label id="sum" x="10" y="10">0</label>
+  <label id="verdict" x="10" y="30"></label>
+  <script type="tinyscript"><![CDATA[
+    array scores[4] = 10, 20, 30
+    var total = 0
+    var i = 0
+    while i < 4 {
+      total = total + scores[i]
+      i = i + 1
+    }
+    sum.text = total
+    if total > 50 {
+      verdict.text = "high"
+    } elseif total > 20 {
+      verdict.text = "middle"
+    } else {
+      verdict.text = "low"
+    }
+  ]]></script>
+</mgui>

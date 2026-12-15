@@ -1,0 +1,15 @@
+<mgui>
+  <label id="status" x="10" y="10">Ready</label>
+  <button id="ok" x="10" y="30" onclick="on_ok">Try it</button>
+  <script type="tinyscript"><![CDATA[
+    func on_ok(who, event) {
+      var ghost = find("nothing")
+      if ghost = 0 {
+        status.text = "no such element"
+      }
+      set(ghost, "text", "x")
+      missing.text = "never runs"
+      status.text = "never runs either"
+    }
+  ]]></script>
+</mgui>

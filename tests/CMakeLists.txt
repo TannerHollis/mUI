@@ -149,6 +149,11 @@ if(MGUI_RT_TS)
         target_compile_definitions(test_rt_ts_${fmt} PRIVATE MGUI_ROOT="${PROJECT_SOURCE_DIR}")
         add_test(NAME rt_ts_${fmt} COMMAND test_rt_ts_${fmt})
     endforeach()
+    # The examples of docs/RUNTIME_EXAMPLES.md: each file in examples/runtime/snippets runs.
+    add_executable(test_rt_examples test_rt_examples.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
+    target_link_libraries(test_rt_examples mgui_rt_ts_rgb565)
+    target_compile_definitions(test_rt_examples PRIVATE MGUI_ROOT="${PROJECT_SOURCE_DIR}")
+    add_test(NAME rt_examples COMMAND test_rt_examples)
     foreach(FMT MONO1 RGB565 ARGB8888)
         string(TOLOWER ${FMT} fmt)
         set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
@@ -175,6 +180,9 @@ endforeach()
 add_executable(mg_rt_schema_md ${PROJECT_SOURCE_DIR}/rt/tools/mg_rt_schema_md.c ${PROJECT_SOURCE_DIR}/rt/src/mg_rt_schema.c)
 target_include_directories(mg_rt_schema_md PRIVATE ${PROJECT_SOURCE_DIR}/rt/include)
 add_test(NAME schema_doc COMMAND mg_rt_schema_md ${PROJECT_SOURCE_DIR}/docs/RUNTIME_TAGS.md)
+
+# The documents on docs/RUNTIME_EXAMPLES.md are the files in examples/runtime/snippets.
+add_test(NAME examples_doc COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_snippets.cmake)
 
 # The size of a Cortex-M0+ firmware with the runtime and the script engine,
 # with arm-none-eabi-gcc. Set MGUI_ARM_GCC if the compiler isn't on the PATH.

@@ -1,0 +1,18 @@
+<mgui>
+  <button id="a" x="10" y="10">A</button>
+  <button id="b" x="60" y="10">B</button>
+  <label id="out" x="10" y="40">-</label>
+  <script type="tinyscript"><![CDATA[
+    var count = 0
+    func arm() {
+      on a.click {
+        count = count + 1
+        out.text = count
+      }
+    }
+    arm()
+    on b.click {
+      out.text = "B"
+    }
+  ]]></script>
+</mgui>

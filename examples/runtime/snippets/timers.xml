@@ -1,0 +1,16 @@
+<mgui>
+  <label id="clock" x="10" y="10">0</label>
+  <label id="note" x="10" y="30"></label>
+  <script type="tinyscript"><![CDATA[
+    var seconds = 0
+    func tick() {
+      seconds = seconds + 1
+      clock.text = seconds
+    }
+    func done() {
+      note.text = "Done"
+    }
+    every(1000, "tick")
+    after(3500, "done")
+  ]]></script>
+</mgui>

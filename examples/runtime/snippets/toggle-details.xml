@@ -1,0 +1,15 @@
+<mgui>
+  <toggle id="sw" x="10" y="10" onchange="on_sw"/>
+  <panel id="details" x="10" y="40" w="120" h="40" hidden>
+    <label x="4" y="4">The details</label>
+  </panel>
+  <script type="tinyscript"><![CDATA[
+    func on_sw(who, event) {
+      if who.checked {
+        details.show()
+      } else {
+        details.hide()
+      }
+    }
+  ]]></script>
+</mgui>

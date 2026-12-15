@@ -19,17 +19,17 @@ subset.
 
 **Script.** Variables, arrays with brackets, strings, `if`, `while`, `func`,
 `return`, `print`, element members, `find`, `set`, `get`, `animate`,
-`navigate`, `back`, `after`, `every`, `cancel`, `call`, `log`, and `begin()` and
-`text()`.
+`navigate`, `back`, `after`, `every`, `cancel`, `call`, `log`, `begin()` and
+`text()`, `on`, and `store`. A script can attach a handler with `on`, even inside
+a function, an `if`, or a `while`.
 
 **Runtime only.** A static export doesn't support these, because they need the
 runtime to build or watch elements while the program runs:
 
-- `append` and `remove`, and the methods `add` and `clear`.
-- `bind`.
-- `on`, which attaches a handler from a script. Use the `onclick` and `onchange`
-  attributes instead.
-- `store`.
+- `append` and `remove`, and the methods `add` and `clear`. The export is adding
+  them.
+- `bind`. The export is adding it, with the rules under "Bindings in an
+  export" below.
 
 A script that uses one of these still runs on the runtime.
 

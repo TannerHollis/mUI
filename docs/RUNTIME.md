@@ -12,6 +12,7 @@ it.
 
 - [Script language reference](RUNTIME_LANGUAGE.md): keywords, functions, methods, and events.
 - [Tags and attributes reference](RUNTIME_TAGS.md): every tag and attribute, layout, tab views, dialogs, and the table that tools read.
+- [Script examples](RUNTIME_EXAMPLES.md): short documents that show how to use the script, from a label and a button to timers, bindings, and `store`.
 - [The subset for a static export](RUNTIME_EXPORT.md): what the C export of Studio supports.
 - [Compressed documents](COMPRESSED_DOCUMENTS.md): the packed format.
 
