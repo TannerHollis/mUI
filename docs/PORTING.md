@@ -244,6 +244,57 @@ Anti-aliasing and opacity blend pixels, so they are slower than a solid fill.
 An accelerator hook still handles fills, but copies and blends take the
 software path while the alpha is below 255.
 
+## Animate
+
+Call `mg_tick(ms)` once in each loop with the time since the last call. It runs
+the animator, the color fades, and flick scrolling.
+
+To animate one property of an object, call `mg_obj_animate()`:
+
+```c
+mg_obj_animate(panel, MG_PROP_X, 120, 300, MG_EASE_OUT);   /* slide to x = 120 in 300 ms */
+mg_obj_animate(panel, MG_PROP_OPACITY, 0, 200, MG_EASE_LINEAR);
+```
+
+The properties are `MG_PROP_X`, `MG_PROP_Y`, `MG_PROP_WIDTH`, `MG_PROP_HEIGHT`,
+and `MG_PROP_OPACITY`. The curves are `MG_EASE_LINEAR`, `MG_EASE_IN`,
+`MG_EASE_OUT`, `MG_EASE_IN_OUT`, and, with `MG_CFG_EASING_EXTRA`,
+`MG_EASE_OVERSHOOT` and `MG_EASE_BOUNCE`.
+
+To animate anything else, fill in a `mg_anim_t` with a setter function:
+
+```c
+static void set_level(void *target, int32_t value) { mg_slider_set((mg_obj_t *)target, (int16_t)value); }
+
+mg_anim_t a = { .target = slider, .set = set_level, .from = 0, .to = 100,
+                .duration_ms = 500, .ease = MG_EASE_IN_OUT, .yoyo = true, .repeat = -1 };
+mg_anim_start(&a);
+```
+
+A new animation replaces a running one with the same `target` and `set`.
+`mg_anim_cancel(target)` stops them all, without calling `done`. Deleting an
+object cancels its animations for you. `MG_CFG_ANIM_MAX` slots can run at once,
+and `mg_anim_start()` returns false when they are full.
+
+### Color fades and flick scrolling
+
+With `MG_CFG_STATE_ANIM`, the accent color of a widget fades to the hover color
+in `MG_CFG_STATE_ANIM_MS` when the pointer enters, the focus arrives, or a press
+starts. If your program never calls `mg_tick()`, the color changes at once.
+
+With `MG_CFG_KINETIC`, a scroll view and a list box keep moving after a quick
+drag, and then slow down over about `MG_CFG_KINETIC_DECAY_MS`. A press stops
+the motion. The content stops at its ends and doesn't bounce.
+
+### Turn animation features off
+
+| Define | Feature | Also costs |
+|---|---|---|
+| `MG_CFG_ANIM` | The animator and `mg_obj_animate()`. | About 40 bytes of RAM for each slot |
+| `MG_CFG_EASING_EXTRA` | The overshoot and bounce curves. | |
+| `MG_CFG_STATE_ANIM` | Color fades. It needs `MG_CFG_ANIM`. | 1 byte of RAM for each object |
+| `MG_CFG_KINETIC` | Flick scrolling. | 16 bytes of RAM for each scroll view and list box |
+
 ## Prepare assets
 
 Build `mg_bake` on your PC, and then run it:
