@@ -6,6 +6,7 @@
 #   ENGINE_FILES  The engine sources, as a list of paths below ROOT.
 #   ENGINE_INC    The engine's include directory, below ROOT.
 #   FIRMWARE      The firmware's main, below ROOT.
+#   ENGINE_DEFS   Optional. Compiler definitions, such as -DTS_BIND=0.
 file(MAKE_DIRECTORY ${WORK})
 file(GLOB sources ${ROOT}/src/*.c ${ROOT}/src/widgets/*.c ${ROOT}/rt/src/*.c)
 foreach(file ${ENGINE_FILES})
@@ -23,7 +24,7 @@ foreach(src ${sources})
     execute_process(
         COMMAND ${GCC} -mcpu=cortex-m0plus -mthumb -Os -std=gnu11 -w
                 -ffunction-sections -fdata-sections
-                -I${ROOT}/include -I${ROOT}/rt/include -I${ROOT}/${ENGINE_INC}
+                ${ENGINE_DEFS} -I${ROOT}/include -I${ROOT}/rt/include -I${ROOT}/${ENGINE_INC}
                 -c ${src} -o ${obj}
         RESULT_VARIABLE rc ERROR_VARIABLE err)
     if(rc)

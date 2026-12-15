@@ -37,6 +37,25 @@ static const mg_rt_native_t native_sink = { "sink", sink };
 static int32_t shout(const char *arg) { snprintf(seen, sizeof seen, "%s", arg); return (int32_t)strlen(arg); }
 static const mg_rt_native_t native_shout = { "shout", shout };
 static const mg_rt_native_t *const natives[] = { &native_twice, &native_sink, &native_shout };
+static const char *store_key[4];
+static int32_t store_val[4];
+static int store_used;
+static bool store_get(const char *key, int32_t *v)
+{
+    for (int i = 0; i < store_used; i++) if (!strcmp(store_key[i], key)) { *v = store_val[i]; return true; }
+    return false;
+}
+static bool store_set(const char *key, int32_t v)
+{
+    static char names[4][16];
+    for (int i = 0; i < store_used; i++) if (!strcmp(store_key[i], key)) { store_val[i] = v; return true; }
+    if (store_used == 4) return false;
+    snprintf(names[store_used], sizeof names[0], "%s", key);
+    store_key[store_used] = names[store_used];
+    store_val[store_used++] = v;
+    return true;
+}
+static const mg_rt_ts_store_t store = { store_get, store_set };
 static char log_text[256];
 static void on_log(const char *text)
 {
@@ -60,6 +79,9 @@ static const char app[] =
     "  <checkbox id=\"cb\" x=\"5\" y=\"50\" text=\"x\" onchange=\"on_change\"/>\n"
     "  <slider id=\"vol\" x=\"5\" y=\"70\" w=\"80\" h=\"14\" min=\"0\" max=\"10\" value=\"2\"/>\n"
     "  <panel id=\"box\" x=\"90\" y=\"5\" w=\"60\" h=\"100\"/>\n"
+    "  <label id=\"echo\" x=\"5\" y=\"86\">e</label>\n"
+    "  <button id=\"b2\" x=\"5\" y=\"100\">B2</button>\n"
+    "  <checkbox id=\"cb2\" x=\"40\" y=\"50\" text=\"y\"/>\n"
     "  <script type=\"tinyscript\"><![CDATA[\n"
     "var count = 0\n"
     "var changes = 0\n"
@@ -157,7 +179,12 @@ int main(void)
     CHECK(mg_rt_ts_exec("begin()\nprint \"a\", 1, \"b\"\nvar s = text()"));
     CHECK(value_of("call(\"shout\", s)") == 3 && !strcmp(seen, "a1b"));
     CHECK(value_of("call(\"shout\", 5555555)") == 7);                   /* a number is not a string */
-    CHECK(value_of("set(title, \"text\", 7)") == 0);                    /* a label has no number "text" */
+    CHECK(value_of("set(title, \"text\", 7)") == 1);                    /* a number written to text is its digits */
+    CHECK(!strcmp(mg_label_text(title), "7"));
+    CHECK(mg_rt_ts_exec("title.text = 42 + 1"));
+    CHECK(!strcmp(mg_label_text(title), "43"));
+    CHECK(mg_rt_ts_exec("bind echo.text = 5 * 5"));
+    CHECK(!strcmp(mg_label_text(mg_rt_find(doc, "echo")), "25"));
 
     /* arrays use brackets, as in C */
     CHECK(mg_rt_ts_exec("array a[4] = 10, 20, 30\nvar t = 0"));
@@ -193,6 +220,78 @@ int main(void)
     CHECK(!mg_rt_ts_exec("var f = title + 4\nf.x = 1"));                  /* a made-up pointer is refused */
     CHECK(title->rect.x == 5);
     CHECK(mg_rt_ts_exec("title.y = 5"));
+
+    /* methods, and templates that fill in $1 to $9 */
+    mg_obj_t *box = mg_rt_find(doc, "box");
+    CHECK(mg_rt_ts_exec("var row = {<label id=\"r$1\">Row $1: $2</label>}"));
+    CHECK(mg_rt_ts_exec("box.add(row, 7, \"seven\")"));
+    CHECK(mg_rt_find(doc, "r7") && !strcmp(mg_label_text(mg_rt_find(doc, "r7")), "Row 7: seven"));
+    CHECK(value_of("box.add(row, 8, 9)") == 1);
+    CHECK(mg_rt_find(doc, "r8") && !strcmp(mg_label_text(mg_rt_find(doc, "r8")), "Row 8: 9"));
+    CHECK(mg_rt_ts_exec("var cost = {<label id=\"c1\">Cost $$$1</label>}\nbox.add(cost, 5)"));
+    CHECK(!strcmp(mg_label_text(mg_rt_find(doc, "c1")), "Cost $5"));       /* $$ is a dollar */
+    CHECK(value_of("box.add({<bogus/>})") == 0);                          /* a bad fragment adds nothing */
+    CHECK(mg_rt_ts_exec("r7.hide()"));
+    CHECK(mg_rt_find(doc, "r7")->flags & MG_F_HIDDEN);
+    CHECK(mg_rt_ts_exec("r7.show()"));
+    CHECK(!(mg_rt_find(doc, "r7")->flags & MG_F_HIDDEN));
+    CHECK(mg_rt_ts_exec("r8.disable()"));
+    CHECK(mg_rt_find(doc, "r8")->flags & MG_F_DISABLED);
+    CHECK(mg_rt_ts_exec("r8.enable()"));
+    CHECK(!(mg_rt_find(doc, "r8")->flags & MG_F_DISABLED));
+    CHECK(mg_rt_ts_exec("vol.animate(\"x\", 70, 100)"));
+    mg_tick(100);
+    CHECK(vol->rect.x == 70);
+    CHECK(mg_rt_ts_exec("r8.remove()"));
+    CHECK(mg_rt_find(doc, "r8") == NULL && mg_rt_find(doc, "r7") != NULL);
+    CHECK(mg_rt_ts_exec("box.clear()"));
+    CHECK(mg_rt_find(doc, "r7") == NULL && mg_rt_find(doc, "c1") == NULL);
+    mg_refresh();
+    CHECK(box->child == NULL);
+    CHECK(!mg_rt_ts_exec("title.nothing()"));                             /* no such method */
+    CHECK(!mg_rt_ts_exec("var four = 4\nfour.hide()"));                   /* not an element */
+    CHECK(mg_rt_ts_exec("vol.x = 12"));
+
+    /* bind: a member follows an expression, checked every MG_RT_TS_BIND_MS */
+    CHECK(mg_rt_ts_exec("vol.value = 4\nbind box.w = vol.value * 10"));
+    CHECK(box->rect.w == 40);                                             /* it runs at once */
+    CHECK(mg_rt_ts_exec("vol.value = 6"));
+    mg_rt_tick(10);
+    CHECK(box->rect.w == 40);                                             /* not yet */
+    mg_rt_tick(50);
+    CHECK(box->rect.w == 60);
+    CHECK(mg_rt_ts_exec("bind echo.text = title.text\ntitle.text = \"Bound\""));
+    mg_rt_tick(60);
+    CHECK(!strcmp(mg_label_text(mg_rt_find(doc, "echo")), "Bound"));      /* text follows too */
+    CHECK(mg_rt_ts_exec("bind box.w = 99"));                              /* bind again: the new rule wins */
+    CHECK(box->rect.w == 99);
+    mg_rt_tick(60);
+    CHECK(box->rect.w == 99);
+    CHECK(!mg_rt_ts_exec("bind box.h = nosuch.x"));                       /* a bad expression is refused */
+    CHECK(mg_rt_ts_exec("bind b2.x = 41"));
+    CHECK(mg_rt_ts_exec("b2.remove()"));
+    log_text[0] = 0;
+    mg_rt_tick(60);                                                       /* a binding to a gone element drops */
+    CHECK(strstr(log_text, "bind: dropped"));
+    log_text[0] = 0;
+    CHECK(mg_rt_ts_exec("bind box.w = 60"));
+    mg_rt_find(doc, "b2");
+
+    /* on: a handler written next to the code, and the store */
+    CHECK(mg_rt_ts_exec("var hits = 0\non cb2.change { hits = hits + 10 * event }"));
+    tap(mg_rt_find(doc, "cb2"));
+    CHECK(value_of("hits") == 10);                                        /* event is CHANGE, which is 1 */
+    CHECK(!mg_rt_ts_exec("on cb2.nothing { hits = 0 }"));
+    CHECK(!mg_rt_ts_exec("var z = store.volume"));                         /* no store, no name */
+    mg_rt_ts_set_store(&store);
+    CHECK(mg_rt_ts_exec("store.volume = 30"));
+    CHECK(value_of("store.volume") == 30);
+    CHECK(value_of("store.missing") == 0);
+    CHECK(value_of("store.get(\"missing\", 77)") == 77);
+    CHECK(value_of("store.get(\"volume\", 77)") == 30);
+    CHECK(!mg_rt_ts_exec("store.name = \"text\""));                      /* numbers only */
+    CHECK(mg_rt_ts_exec("vol.value = store.volume / 10"));
+    CHECK(mg_slider_value(vol) == 3);
 
     /* timers call a function by name */
     CHECK(mg_rt_ts_exec("var t1 = every(100, \"tick\")\nvar u = after(250, \"later\")"));

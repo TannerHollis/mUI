@@ -9,9 +9,9 @@
 
     <grid w="300" h="64" rows="28,28" cols="140,1fr" gap="8">
       <label row="0" col="0">Dark mode</label>
-      <toggle id="dark" row="0" col="1" cell="left" onchange="on_dark"/>
+      <toggle id="dark" row="0" col="1" cell="left"/>
       <label row="1" col="0">Sound</label>
-      <toggle id="sound" row="1" col="1" cell="left" onchange="on_sound"/>
+      <toggle id="sound" row="1" col="1" cell="left"/>
     </grid>
 
     <label id="status" class="muted">Nothing changed</label>
@@ -19,12 +19,17 @@
   </column>
 
   <script type="tinyscript"><![CDATA[
-    func on_dark(who, ev) {
-      if get(dark, "checked") { set(status, "text", "Dark mode on") } else { set(status, "text", "Dark mode off") }
+    dark.checked = store.get("dark", 0)
+    sound.checked = store.get("sound", 0)
+
+    on dark.change {
+      store.dark = dark.checked
+      if dark.checked { status.text = "Dark mode on" } else { status.text = "Dark mode off" }
     }
-    func on_sound(who, ev) {
-      call("beep", get(sound, "checked"))
-      set(status, "text", "Sound changed")
+    on sound.change {
+      store.sound = sound.checked
+      call("beep", sound.checked)
+      status.text = "Sound changed"
     }
   ]]></script>
 </mgui>

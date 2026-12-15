@@ -929,12 +929,17 @@ static mg_obj_t *last_child(const mg_obj_t *o)
 
 bool mg_rt_append(const char *parent_id, const char *xml, size_t len, mg_rt_error_t *error)
 {
-    mg_rt_error_t scratch;
     mg_obj_t *parent = NULL;
-    if (!error) error = &scratch;
-    memset(error, 0, sizeof *error);
     if (parent_id && *parent_id) parent = mg_rt_find_any(parent_id);
     else if (g_live) parent = g_live->root;
+    return mg_rt_append_to(parent, xml, len, error);
+}
+
+bool mg_rt_append_to(mg_obj_t *parent, const char *xml, size_t len, mg_rt_error_t *error)
+{
+    mg_rt_error_t scratch;
+    if (!error) error = &scratch;
+    memset(error, 0, sizeof *error);
     mg_rt_doc_t *doc = owner_of(parent);
     if (!doc) { error->status = MG_RT_E_ATTR; copy_str(error->tag, "parent", sizeof error->tag); return false; }
 
@@ -976,9 +981,8 @@ bool mg_rt_append(const char *parent_id, const char *xml, size_t len, mg_rt_erro
     return ok;
 }
 
-bool mg_rt_remove(const char *id)
+bool mg_rt_remove_obj(mg_obj_t *o)
 {
-    mg_obj_t *o = (id && *id) ? mg_rt_find_any(id) : NULL;
     mg_rt_doc_t *doc = owner_of(o);
     if (!o || !doc || doc->root == o) return false;         /* a document's root goes with unload */
 #if MG_RT_IDS
@@ -988,6 +992,36 @@ bool mg_rt_remove(const char *id)
     return true;
 }
 
+bool mg_rt_remove(const char *id)
+{
+    return mg_rt_remove_obj((id && *id) ? mg_rt_find_any(id) : NULL);
+}
+
+#if MG_RT_HANDLERS
+bool mg_rt_on(mg_obj_t *obj, mg_event_t ev, const char *function)
+{
+    mg_rt_doc_t *doc = owner_of(obj);
+    const handler_blk_t *old = (obj && obj->cb == trampoline) ? (const handler_blk_t *)obj->user : NULL;
+    size_t total;
+    handler_blk_t *h;
+    char *p;
+    if (!doc || ev > MG_EV_SUBMIT || !function || !*function) return false;
+    total = strlen(function) + 1;
+    for (int i = 0; old && i < 3; i++)
+        if (i != (int)ev && old->name[i]) total += strlen(old->name[i]) + 1;
+    h = (handler_blk_t *)doc_alloc(doc, sizeof *h + total);
+    if (!h) return false;
+    p = h->text;
+    for (int i = 0; i < 3; i++) {
+        const char *name = (i == (int)ev) ? function : (old ? old->name[i] : NULL);
+        h->name[i] = NULL;
+        if (name) { h->name[i] = p; p += copy_str(p, name, strlen(name) + 1) + 1; }
+    }
+    mg_obj_set_callback(obj, trampoline, h);
+    return true;
+}
+#endif
+
 void mg_rt_tick(uint32_t ms)
 {
 #if MG_RT_SCRIPTS && MG_RT_TIMERS
@@ -995,6 +1029,9 @@ void mg_rt_tick(uint32_t ms)
 #endif
 #if MG_RT_PAGES
     mg_rt_poll();
+#endif
+#if MG_RT_SCRIPTS
+    if (g_engine && g_engine->tick) g_engine->tick(g_engine_user, ms);
 #endif
     (void)ms;
 }

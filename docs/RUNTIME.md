@@ -206,6 +206,84 @@ func bump(by) {
 * A string literal takes room in a pool of `TS_STRING_POOL` bytes, 512 by default.
   An equal literal reuses its room.
 
+### Methods, templates, bindings, handlers, and the store
+
+An element has methods, and `add` builds new elements from a template. In a
+template, `$1` to `$9` stand for the arguments, and `$$` is a dollar sign:
+
+```
+var row = {<button id="r$1" class="danger" onclick="on_del">Delete item $1</button>}
+func on_add(who, event) {
+  n = n + 1
+  items.add(row, n)
+}
+func on_del(who, event) { who.remove() }
+```
+
+| Method | Does |
+|---|---|
+| `show()`, `hide()` | Sets `hidden` to 0 or 1. |
+| `enable()`, `disable()` | Sets `enabled` to 1 or 0. |
+| `remove()` | Deletes the element and everything under it. |
+| `clear()` | Deletes everything under the element. |
+| `add(template, a, b, c)` | Adds the elements of the filled-in template. Returns 1, or 0 if the XML is wrong. |
+| `animate("property", to, ms, ease)` | Animates `x`, `y`, `w`, `h`, or `opacity`. `ease` is optional: `"linear"`, `"in"`, `"out"`, `"inout"`, `"overshoot"`, or `"bounce"`. |
+
+A **binding** says that a member follows an expression. You write it once, and
+the engine keeps it true:
+
+```
+bind progress.value = slider.value
+bind clock.text = label.text
+bind panel.w = slider.value * 2 + 20
+```
+
+Every `MG_RT_TS_BIND_MS` (50 ms by default), the engine evaluates each
+expression and writes the result to the member if it changed. A binding sees the
+global variables and the elements, and not the locals of a function. A binding
+that fails, or whose element is gone, is dropped, and the log says so. Up to
+`MG_RT_TS_BINDS` (8) can be live. A page change drops them all.
+
+An **`on` handler** attaches code to an element without an `onclick` attribute.
+The events are `click`, `change`, and `submit`. The body is a function with the
+parameters `who` and `event`:
+
+```
+on toggle.change { panel.hidden = 1 - toggle.checked }
+```
+
+It replaces the handler that the element's attribute names for that event. Each
+`on` takes a few dozen bytes until the page unloads.
+
+The **store** keeps numbers that outlive a page. A page change throws away every
+script variable, so keep settings here:
+
+```
+store.volume = 30
+slider.value = store.get("volume", 50)     # 50 if there is no volume yet
+```
+
+You provide the storage with `mg_rt_ts_set_store()`: a table in RAM, or flash.
+A key that isn't there reads as 0. The store holds numbers only. Without a
+store, the name `store` doesn't exist.
+
+#### Leave out what you don't use
+
+Each feature has a switch. A firmware that doesn't use a feature turns it off,
+and the code goes away. The sizes are for a Cortex-M0+, with the runtime and two
+tags:
+
+| Switch | Turns off | Flash it saves |
+|---|---|---|
+| `TS_METHODS=0` | Methods and templates | about 1 KB |
+| `TS_BIND=0` | `bind` | about 0.6 KB |
+| `TS_ON=0` | `on` | about 0.5 KB |
+| `MG_RT_TS_STORE=0` | `store` | about 0.3 KB |
+
+With every switch off, the firmware is 40.9 KB of flash and 4.8 KB of RAM. With
+every switch on, it is 43.3 KB and 5.0 KB. `rt_ts` tests the features, and
+`size_ts_m0` and `size_ts_lean_m0` check both sizes.
+
 ### The script functions
 
 An element is a value with members. A name that no variable has is looked up as
@@ -232,7 +310,7 @@ later, so don't keep an element in a variable across a `remove()`.
 | `find("id")` | Returns an element, or 0. |
 | `animate(element, "property", to, ms)` | Animates `"x"`, `"y"`, `"w"`, `"h"`, or `"opacity"`. |
 | `append("parentId", xml)` | Adds the elements of an XML fragment to an element. An empty `parentId` means the root of the newest page. |
-| `remove(element)` | Deletes an element and everything under it. |
+| `remove(element)` | Deletes an element and everything under it. `element.remove()` does the same. |
 | `navigate("page")` | Shows another page after the handler returns. |
 | `back()` | Returns to the previous page. |
 | `after(ms, "function")` | Calls a function once after a delay. Returns a timer id. |

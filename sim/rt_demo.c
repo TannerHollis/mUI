@@ -53,6 +53,28 @@ static int32_t native_beep(const char *arg)
     return 0;
 }
 static const mg_rt_native_t beep = { "beep", native_beep };
+
+/* A store of numbers in RAM. A real firmware would keep it in flash. */
+static struct { char key[16]; int32_t value; } g_store[8];
+static bool store_get(const char *key, int32_t *value)
+{
+    for (int i = 0; i < 8; i++)
+        if (g_store[i].key[0] && !strcmp(g_store[i].key, key)) { *value = g_store[i].value; return true; }
+    return false;
+}
+static bool store_set(const char *key, int32_t value)
+{
+    int free_slot = -1;
+    for (int i = 0; i < 8; i++) {
+        if (g_store[i].key[0] && !strcmp(g_store[i].key, key)) { g_store[i].value = value; return true; }
+        if (!g_store[i].key[0] && free_slot < 0) free_slot = i;
+    }
+    if (free_slot < 0 || strlen(key) >= sizeof g_store[0].key) return false;
+    strcpy(g_store[free_slot].key, key);
+    g_store[free_slot].value = value;
+    return true;
+}
+static const mg_rt_ts_store_t store = { store_get, store_set };
 static const mg_rt_native_t *const natives[] = { &beep };
 
 static void on_log(const char *text) { printf("log: %s\n", text); }
@@ -91,6 +113,7 @@ int main(int argc, char **argv)
     mg_rt_set_natives(natives, 1);
     mg_rt_set_log(on_log);
     if (!mg_rt_ts_init(ts_memory, sizeof ts_memory)) return 1;
+    mg_rt_ts_set_store(&store);
     mg_rt_navigate("home");
     frame(0);
     if (!mg_rt_page()) { fprintf(stderr, "can't load %s/home.xml\n", pages_dir); return 1; }

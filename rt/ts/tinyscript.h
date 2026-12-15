@@ -11,8 +11,23 @@
 //   - A value can have members, as in `title.text = "Hi"` and `if box.w > 10`.
 //     The host reads and writes them through TinyScript_Host, and it can give
 //     a meaning to a name that no variable has, such as an element's id.
+//   - A value can have methods: `box.hide()` and `list.add(row, 3)`.
+//   - `bind box.w = slider.value * 2` hands an expression to the host, which
+//     evaluates it again with TinyScript_Eval() when it wants.
+//   - `on box.click { ... }` hands a body to the host to run on an event.
 //   - Arrays use brackets, as in C: `array a[3] = 1, 2, 3`, `a[i]`, and
 //     `a[i] = 5`. The length is `a[-1]`. The parenthesis form is gone.
+
+// Language features that mgui adds. Each costs code, so a build can turn it off.
+#ifndef TS_METHODS
+#define TS_METHODS 1    // value.method(args)
+#endif
+#ifndef TS_BIND
+#define TS_BIND 1       // bind element.member = expression
+#endif
+#ifndef TS_ON
+#define TS_ON 1         // on element.event { body }
+#endif
 
 // The size, in bytes, of the pool that holds string literals
 #ifndef TS_STRING_POOL
@@ -141,10 +156,22 @@ typedef struct {
     int (*get)(Val value, const char *member, Val *out);
     // Runs `value.member = new_value`. Returns TS_ERR_OK, or TS_ERR_MEMBER.
     int (*set)(Val value, const char *member, Val new_value);
+    // Runs `value.method(args)`. Writes the result to `out`.
+    int (*call)(Val value, const char *method, int nargs, const Val *args, Val *out);
+    // Handles `bind value.member = expr`. Both strings live until
+    // TinyScript_Init() runs again.
+    int (*bind)(Val value, const char *member, const char *expr);
+    // Handles `on value.event { body }`. The body is not a C string: it is the
+    // text between the braces, and it stays valid as long as the script.
+    int (*on)(Val value, const char *event, const char *body, unsigned len);
 } TinyScript_Host;
 
 // Tells the interpreter about the host. Call it after TinyScript_Init().
 void TinyScript_SetHost(const TinyScript_Host *host);
+
+// Evaluates the expression in `text`. Returns TS_ERR_OK, or an error code. It
+// sees the global variables and the host's names.
+int TinyScript_Eval(const char *text, Val *out);
 
 // Returns the text of a string value, or NULL if the value isn't one. A
 // builtin must call this before it reads a value as a string.

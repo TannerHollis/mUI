@@ -30,6 +30,31 @@
  * variable, and 0 if there is none. A member of something that isn't a live
  * element, or a property that the element lacks, is an error.
  *
+ * An element also has methods:
+ *   show(), hide(), enable(), disable()
+ *   remove()                  Deletes the element and everything under it.
+ *   clear()                   Deletes everything under the element.
+ *   add(template, a, b, c)    Adds the elements of an XML template. `$1` to `$9`
+ *                             in the template become the arguments, numbers or
+ *                             strings, and `$$` is a dollar sign.
+ *   animate("prop", to, ms, ease)  `ease` is optional.
+ * A template is a string value: `var row = {<label id="r$1">Row $1</label>}`.
+ *
+ * `bind box.w = slider.value * 2` keeps the expression, and every
+ * `MG_RT_TS_BIND_MS` the engine evaluates it again and writes a changed result to
+ * the member. A binding sees the global variables and the elements, not the locals
+ * of a function. One that fails, or whose element is gone, is dropped.
+ *
+ * `on box.click { ... }` runs the body when the event happens. `click`, `change`,
+ * and `submit` are the events. The body is a function with two parameters, named
+ * `who` and `event`.
+ *
+ * `store.volume = 30` and `x = store.volume` keep numbers in the store that you give
+ * `mg_rt_ts_set_store()`. A missing key reads as 0.
+ *
+ * Each of these costs code, and a small firmware can leave it out: define
+ * `TS_METHODS`, `TS_BIND`, `TS_ON`, or `MG_RT_TS_STORE` as 0.
+ *
  * The functions that a script can call:
  *   get(h, "prop")            Returns a number property. `h.prop` does the same, and
  *                             `get` takes a name that your script computes.
@@ -71,6 +96,19 @@
  * runtime. 2 KB runs small pages, and 4 KB is comfortable. Returns false on
  * failure. Call it once, after `mg_init()`. */
 bool mg_rt_ts_init(void *memory, size_t size);
+
+/* The firmware's store of numbers, for `store.volume = 30` and `x = store.volume`
+ * in a script. A key that `get` doesn't find reads as 0, and
+ * `store.get("key", fallback)` gives you another default. The firmware decides
+ * where the numbers live: in a table in RAM, or in flash. `get` and `set` return
+ * false on failure. Pass NULL to remove the store. The structure must stay valid.
+ * Without a store, the name `store` doesn't exist in a script. */
+typedef struct {
+    bool (*get)(const char *key, int32_t *value);
+    bool (*set)(const char *key, int32_t value);
+} mg_rt_ts_store_t;
+
+void mg_rt_ts_set_store(const mg_rt_ts_store_t *store);
 
 /* Stops the engine. Unload the documents first. */
 void mg_rt_ts_deinit(void);

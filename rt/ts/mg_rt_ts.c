@@ -8,7 +8,19 @@
 #if !MG_RT_SCRIPTS
 #error "The TinyScript binding needs MG_RT_SCRIPTS."
 #endif
+#if !MG_RT_HANDLERS
+#error "The TinyScript binding needs MG_RT_HANDLERS, because it runs the handlers."
+#endif
 
+#ifndef MG_RT_TS_STORE
+#define MG_RT_TS_STORE 1            /* The `store` object. */
+#endif
+#ifndef MG_RT_TS_BINDS
+#define MG_RT_TS_BINDS 8            /* Bindings that can be live at one time. */
+#endif
+#ifndef MG_RT_TS_BIND_MS
+#define MG_RT_TS_BIND_MS 50         /* How often the bindings run, in milliseconds. */
+#endif
 #ifndef MG_RT_TS_TEXT
 #define MG_RT_TS_TEXT 96            /* The longest text that `begin()` can collect. */
 #endif
@@ -27,7 +39,7 @@ static mg_obj_t *object_for(Val h)
     mg_obj_t *o = mg_screen();
     if (!want) return NULL;
     while (o) {                                 /* a walk of the tree, with no recursion */
-        if (o == want) return o;
+        if (o == want) return (o->flags & MG_F_DEAD) ? NULL : o;   /* a deleted element waits for the sweep */
         if (o->child) { o = o->child; continue; }
         while (o && !o->next) o = o->parent;
         if (o) o = o->next;
@@ -86,6 +98,18 @@ static const char *str_of(Val v)
     return s;
 }
 
+/* Writes a number or a string to a property. A number that goes to a text
+ * property becomes its decimal text, so `count.text = n` works. */
+static bool set_prop(mg_obj_t *o, const char *name, Val v)
+{
+    char number[12];
+    const char *text = str_of(v);
+    if (text) return mg_rt_prop_set_str(o, name, text);
+    if (mg_rt_prop_set_num(o, name, (int32_t)v)) return true;
+    snprintf(number, sizeof number, "%d", (int)v);
+    return mg_rt_prop_set_str(o, name, number);
+}
+
 /* ------------------------------------------------------------------ functions */
 
 static Val fail(const char *what)
@@ -107,12 +131,10 @@ static Val fn_get(Val h, Val prop, Val u2, Val u3)
 static Val fn_set(Val h, Val prop, Val value, Val u3)
 {
     mg_obj_t *o = object_for(h);
-    const char *name = str_of(prop), *text = str_of(value);
-    bool ok;
+    const char *name = str_of(prop);
     (void)u3;
     if (!o || !name) return fail("set: no such element or property");
-    ok = text ? mg_rt_prop_set_str(o, name, text) : mg_rt_prop_set_num(o, name, (int32_t)value);
-    return ok ? 1 : fail("set: no such element or property");
+    return set_prop(o, name, value) ? 1 : fail("set: no such element or property");
 }
 
 static Val fn_find(Val id, Val u1, Val u2, Val u3)
@@ -152,12 +174,8 @@ static Val fn_append(Val parent, Val xml, Val u2, Val u3)
 static Val fn_remove(Val h, Val u1, Val u2, Val u3)
 {
     mg_obj_t *o = object_for(h);
-    const char *id = o ? mg_rt_id(o) : NULL;
     (void)u1; (void)u2; (void)u3;
-    if (!o) return 0;
-    if (id) return mg_rt_remove(id);
-    mg_obj_delete(o);                       /* an element with no id can't be found by name */
-    return 1;
+    return o ? mg_rt_remove_obj(o) : 0;
 }
 
 #if MG_RT_PAGES
@@ -228,12 +246,152 @@ static Val fn_log(Val v, Val u1, Val u2, Val u3)
     return 0;
 }
 
+/* ----------------------------------------------------------------------- templates
+ * A template is a string with $1 to $9 where values go, and $$ for a dollar. */
+
+#if TS_METHODS
+static size_t expand(const char *tpl, const Val *a, int n, char *out)
+{
+    size_t len = 0;
+    for (; *tpl; tpl++) {
+        if (*tpl == '$' && tpl[1] == '$') {
+            if (out) out[len] = '$';
+            len++;
+            tpl++;
+        } else if (*tpl == '$' && tpl[1] >= '1' && tpl[1] <= '9') {
+            int i = tpl[1] - '1';
+            tpl++;
+            if (i < n) {
+                char number[12];
+                const char *s = str_of(a[i]);
+                size_t l;
+                if (!s) { snprintf(number, sizeof number, "%d", (int)a[i]); s = number; }
+                l = strlen(s);
+                if (out) memcpy(out + len, s, l);
+                len += l;
+            }
+        } else {
+            if (out) out[len] = *tpl;
+            len++;
+        }
+    }
+    if (out) out[len] = 0;
+    return len;
+}
+
+/* element.add(template, a, b, c): fills the template, and adds the result */
+static bool add_fragment(mg_obj_t *o, const Val *a, int n)
+{
+    const char *tpl = n > 0 ? str_of(a[0]) : NULL;
+    mg_rt_error_t err;
+    size_t len;
+    char *buf;
+    bool ok;
+    if (!tpl) return false;
+    len = expand(tpl, a + 1, n - 1, NULL);
+    buf = (char *)mg_malloc(len + 1);
+    if (!buf) return false;
+    expand(tpl, a + 1, n - 1, buf);
+    ok = mg_rt_append_to(o, buf, len, &err);
+    mg_free(buf);
+    return ok;
+}
+#endif
+
+/* ----------------------------------------------------------------------- the store */
+
+#if MG_RT_TS_STORE
+static const mg_rt_ts_store_t *g_store;
+static char g_store_token;              /* its address is the value of the name `store` */
+
+void mg_rt_ts_set_store(const mg_rt_ts_store_t *store) { g_store = store; }
+
+#if TS_METHODS
+/* store.get("key", default) */
+static int store_call(const char *method, int n, const Val *a, Val *out)
+{
+    const char *key = n > 0 ? str_of(a[0]) : NULL;
+    int32_t v;
+    if (strcmp(method, "get") || n < 2 || !key) return TS_ERR_MEMBER;
+    *out = g_store->get(key, &v) ? v : a[1];
+    return TS_ERR_OK;
+}
+#endif
+#endif
+
+/* ------------------------------------------------------------------------ bindings
+ * `bind box.w = slider.value * 2` keeps the expression, and every
+ * MG_RT_TS_BIND_MS the engine evaluates it again and writes a changed result to
+ * the member. A number is written when it changes. A string is written when it
+ * differs from the member's text. A binding whose expression fails, or whose
+ * element is gone, is dropped. */
+
+#if TS_BIND
+typedef struct { mg_obj_t *dst; const char *member; const char *expr; Val last; bool primed; } bind_t;
+static bind_t g_bind[MG_RT_TS_BINDS];
+static uint32_t g_bind_ms;
+
+static void bind_update(bind_t *b)
+{
+    Val v = 0;
+    int32_t num;
+    const char *text, *cur = NULL;
+    mg_obj_t *o = object_for((Val)b->dst);
+    if (!o || TinyScript_Eval(b->expr, &v) != TS_ERR_OK) {
+        b->dst = NULL;
+        mg_rt_log("bind: dropped");
+        return;
+    }
+    text = str_of(v);
+    if (text) {
+        if (mg_rt_prop_get(o, b->member, &num, &cur) != MG_RT_PROP_STR || strcmp(cur, text))
+            mg_rt_prop_set_str(o, b->member, text);
+    } else if (!b->primed || v != b->last) {
+        set_prop(o, b->member, v);
+        b->last = v;
+        b->primed = true;
+    }
+}
+
+static int host_bind(Val v, const char *member, const char *expr)
+{
+    mg_obj_t *o = object_for(v);
+    bind_t *slot = NULL;
+    if (!o) return TS_ERR_MEMBER;
+    for (int i = 0; i < MG_RT_TS_BINDS; i++) {
+        if (g_bind[i].dst == o && g_bind[i].member == member) { slot = &g_bind[i]; break; }   /* bind again */
+        if (!g_bind[i].dst && !slot) slot = &g_bind[i];
+    }
+    if (!slot) return TS_ERR_NOMEM;
+    slot->dst = o;
+    slot->member = member;
+    slot->expr = expr;
+    slot->primed = false;
+    bind_update(slot);
+    return slot->dst ? TS_ERR_OK : TS_ERR_MEMBER;
+}
+
+static void engine_tick(void *user, uint32_t ms)
+{
+    (void)user;
+    g_bind_ms += ms;
+    if (g_bind_ms < MG_RT_TS_BIND_MS) return;
+    g_bind_ms = 0;
+    for (int i = 0; i < MG_RT_TS_BINDS; i++)
+        if (g_bind[i].dst) bind_update(&g_bind[i]);
+}
+#endif
+
 /* ------------------------------------------------------------------------ members
  * `title.text`, `box.w = 20`, and a bare id such as `title` come from here. */
 
 static int host_resolve(const char *name, Val *out)
 {
-    mg_obj_t *o = mg_rt_find_any(name);
+    mg_obj_t *o;
+#if MG_RT_TS_STORE
+    if (g_store && !strcmp(name, "store")) { *out = (Val)&g_store_token; return 1; }
+#endif
+    o = mg_rt_find_any(name);
     if (o) *out = handle_for(o);
     return o != NULL;
 }
@@ -242,7 +400,14 @@ static int host_get(Val v, const char *member, Val *out)
 {
     int32_t num = 0;
     const char *str = NULL;
-    mg_obj_t *o = object_for(v);
+    mg_obj_t *o;
+#if MG_RT_TS_STORE
+    if (v == (Val)&g_store_token) {
+        *out = (g_store && g_store->get(member, &num)) ? num : 0;       /* a key that isn't there is 0 */
+        return g_store ? TS_ERR_OK : TS_ERR_MEMBER;
+    }
+#endif
+    o = object_for(v);
     if (!o) return TS_ERR_MEMBER;
     switch (mg_rt_prop_get(o, member, &num, &str)) {
     case MG_RT_PROP_NUM: *out = num; return TS_ERR_OK;
@@ -256,14 +421,52 @@ static int host_get(Val v, const char *member, Val *out)
 
 static int host_set(Val v, const char *member, Val value)
 {
-    mg_obj_t *o = object_for(v);
-    const char *text = str_of(value);
+    mg_obj_t *o;
+#if MG_RT_TS_STORE
+    if (v == (Val)&g_store_token) return (g_store && !str_of(value) && g_store->set(member, (int32_t)value)) ? TS_ERR_OK : TS_ERR_MEMBER;
+#endif
+    o = object_for(v);
     if (!o) return TS_ERR_MEMBER;
-    return (text ? mg_rt_prop_set_str(o, member, text) : mg_rt_prop_set_num(o, member, (int32_t)value))
-        ? TS_ERR_OK : TS_ERR_MEMBER;
+    return set_prop(o, member, value) ? TS_ERR_OK : TS_ERR_MEMBER;
 }
 
-static const TinyScript_Host k_host = { host_resolve, host_get, host_set };
+#if TS_METHODS
+static int host_call(Val v, const char *m, int n, const Val *a, Val *out)
+{
+    mg_obj_t *o;
+    *out = 0;
+#if MG_RT_TS_STORE
+    if (v == (Val)&g_store_token) return g_store ? store_call(m, n, a, out) : TS_ERR_MEMBER;
+#endif
+    o = object_for(v);
+    if (!o) return TS_ERR_MEMBER;
+    if (!strcmp(m, "show") || !strcmp(m, "hide")) {
+        *out = mg_rt_prop_set_num(o, "hidden", m[0] == 'h');
+    } else if (!strcmp(m, "enable") || !strcmp(m, "disable")) {
+        *out = mg_rt_prop_set_num(o, "enabled", m[0] == 'e');
+    } else if (!strcmp(m, "remove")) {
+        *out = mg_rt_remove_obj(o);
+    } else if (!strcmp(m, "clear")) {
+        for (mg_obj_t *c = o->child, *next; c; c = next) {
+            next = c->next;
+            mg_rt_remove_obj(c);
+        }
+    } else if (!strcmp(m, "add")) {
+        *out = add_fragment(o, a, n);
+    } else if (!strcmp(m, "animate")) {
+#if MG_CFG_ANIM
+        const char *prop = n >= 3 ? str_of(a[0]) : NULL;
+        if (!prop || a[2] < 0 || a[2] > 65535) return TS_ERR_MEMBER;
+        *out = mg_rt_prop_animate(o, prop, (int32_t)a[1], (uint16_t)a[2], n > 3 ? str_of(a[3]) : NULL);
+#else
+        return TS_ERR_MEMBER;
+#endif
+    } else {
+        return TS_ERR_MEMBER;
+    }
+    return TS_ERR_OK;
+}
+#endif
 
 /* --------------------------------------------------------------- the interpreter */
 
@@ -287,6 +490,54 @@ static bool run_text(const char *text, int save_strings, int top_level)
     mg_rt_log(g_error);
     return false;
 }
+
+#if TS_ON
+static unsigned g_on_count;
+
+/* on element.event { body }: makes the body a function, and attaches it */
+static int host_on(Val v, const char *event, const char *body, unsigned len)
+{
+    mg_obj_t *o = object_for(v);
+    mg_event_t ev;
+    char name[14];
+    src_blk_t *blk;
+    size_t head;
+    if (!o) return TS_ERR_MEMBER;
+    if (!strcmp(event, "click")) ev = MG_EV_CLICKED;
+    else if (!strcmp(event, "change")) ev = MG_EV_CHANGED;
+    else if (!strcmp(event, "submit")) ev = MG_EV_SUBMIT;
+    else return TS_ERR_MEMBER;
+    snprintf(name, sizeof name, "onh%u", g_on_count++);
+    blk = (src_blk_t *)mg_malloc(sizeof *blk + len + 48);
+    if (!blk) return TS_ERR_NOMEM;
+    head = (size_t)snprintf(blk->text, len + 48, "func %s(who, event) {", name);
+    memcpy(blk->text + head, body, len);
+    memcpy(blk->text + head + len, "}", 2);
+    blk->next = g_sources;                      /* the function points into this text */
+    g_sources = blk;
+    if (TinyScript_Run(blk->text, 1, 1) != TS_ERR_OK) return TS_ERR_SYNTAX;
+    return mg_rt_on(o, ev, name) ? TS_ERR_OK : TS_ERR_MEMBER;
+}
+#endif
+
+static const TinyScript_Host k_host = {
+    host_resolve, host_get, host_set,
+#if TS_METHODS
+    host_call,
+#else
+    NULL,
+#endif
+#if TS_BIND
+    host_bind,
+#else
+    NULL,
+#endif
+#if TS_ON
+    host_on,
+#else
+    NULL,
+#endif
+};
 
 /* Starts a fresh interpreter with the functions and constants that scripts use */
 static bool setup(void)
@@ -312,6 +563,13 @@ static bool setup(void)
     free_sources();
     g_collect = false;
     g_ready = TinyScript_Init(g_memory, (int)g_memory_size) == TS_ERR_OK;
+#if TS_BIND
+    memset(g_bind, 0, sizeof g_bind);
+    g_bind_ms = 0;
+#endif
+#if TS_ON
+    g_on_count = 0;
+#endif
     TinyScript_SetHost(&k_host);
     for (size_t i = 0; g_ready && i < sizeof defs / sizeof defs[0]; i++)
         g_ready = TinyScript_Define(defs[i].name, defs[i].type, defs[i].value) == TS_ERR_OK;
@@ -362,7 +620,14 @@ static void engine_reset(void *user)
     if (g_ready) setup();
 }
 
-static const mg_rt_script_engine_t k_engine = { engine_run, engine_unload, engine_call, engine_reset };
+static const mg_rt_script_engine_t k_engine = {
+    engine_run, engine_unload, engine_call, engine_reset,
+#if TS_BIND
+    engine_tick
+#else
+    NULL
+#endif
+};
 
 static void dispatch(mg_obj_t *obj, mg_event_t ev, const char *name, void *user)
 {

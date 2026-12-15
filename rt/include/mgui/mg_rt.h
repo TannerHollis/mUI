@@ -180,8 +180,8 @@ void mg_rt_set_handlers(const mg_rt_handler_entry_t *table, uint8_t count);
 /* A script engine runs the code in `<script type="...">` elements. The runtime
  * collects the scripts while it parses, and runs them in document order after
  * the whole document has loaded, so a script can use any element. Put code in a
- * CDATA section, so that `<` and `&` need no escapes. MicroPython is the engine
- * that the library provides, in `mg_rt_py.h`. */
+ * CDATA section, so that `<` and `&` need no escapes. The engine that the
+ * library provides is in `mg_rt_ts.h`. */
 typedef struct {
     /* Runs one script. `type` is the element's `type` attribute, and is
      * "micropython" if the document leaves it out. Return false if it fails. */
@@ -192,6 +192,9 @@ typedef struct {
     bool (*call)(void *user, const char *function);
     /* Throws away all script state, so the next page starts clean. Optional. */
     void (*reset)(void *user);
+    /* Called from `mg_rt_tick()` with the milliseconds since the last call.
+     * Optional. An engine that watches values needs it. */
+    void (*tick)(void *user, uint32_t ms);
 } mg_rt_script_engine_t;
 
 void mg_rt_set_script_engine(const mg_rt_script_engine_t *engine, void *user);
@@ -256,6 +259,10 @@ void mg_rt_timers_run(uint32_t ms);          /* `mg_rt_tick()` calls this. */
  * grows by a few dozen bytes each time, so reuse elements where you can. */
 bool mg_rt_append(const char *parent_id, const char *xml, size_t len, mg_rt_error_t *error);
 
+/* Does what `mg_rt_append()` does, for an element that you hold, whether or not
+ * it has an `id`. */
+bool mg_rt_append_to(mg_obj_t *parent, const char *xml, size_t len, mg_rt_error_t *error);
+
 /* Returns true if `doc` is loaded and not yet unloaded. */
 bool mg_rt_doc_live(const mg_rt_doc_t *doc);
 
@@ -263,6 +270,18 @@ bool mg_rt_doc_live(const mg_rt_doc_t *doc);
  * safe in an event handler. Returns false if there is no such element, or it
  * is a document's root. */
 bool mg_rt_remove(const char *id);
+
+/* Does what `mg_rt_remove()` does, for an element that you hold. */
+bool mg_rt_remove_obj(mg_obj_t *obj);
+
+#if MG_RT_HANDLERS
+/* Sets the function that runs for an event of an element, as `onclick`,
+ * `onchange`, and `onsubmit` do for an element in a document. `ev` is
+ * `MG_EV_CLICKED`, `MG_EV_CHANGED`, or `MG_EV_SUBMIT`. The name is copied, and
+ * it lives as long as the document. Each call takes a few bytes until the
+ * document unloads. Returns false if `obj` isn't in a document. */
+bool mg_rt_on(mg_obj_t *obj, mg_event_t ev, const char *function);
+#endif
 
 /* Call this once per loop with the milliseconds since the previous call, next
  * to `mg_tick()`. It runs the script timers, and then it applies a pending page

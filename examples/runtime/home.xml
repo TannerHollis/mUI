@@ -14,41 +14,35 @@
       <button class="primary" goto="settings">Settings</button>
     </row>
 
-    <slider id="vol" w="260" h="20" min="0" max="100" value="30" onchange="on_vol"/>
+    <slider id="vol" w="260" h="20" min="0" max="100" value="30"/>
     <progress id="bar" w="260" h="14" value="30"/>
-    <label id="clock" class="muted">0 s</label>
+    <label id="clock" class="muted">0</label>
 
     <button id="add" class="primary" onclick="on_add">Add an item</button>
     <column id="items" gap="4" autosize="true"></column>
   </column>
 
   <script type="tinyscript"><![CDATA[
-    var n = 0
+    var n = store.get("count", 0)           # the counter outlives a page change
     var secs = 0
     var rows = 0
+    var row = {<button id="r$1" class="danger" onclick="on_del">Delete item $1</button>}
+
+    count.text = n
+    bind bar.value = vol.value              # the progress bar follows the slider
+    bind clock.text = secs
 
     func on_inc(who, ev) {
       n = n + 1
-      begin()
-      print n
-      set(count, "text", text())
+      count.text = n
+      store.count = n
     }
-    func on_vol(who, ev) {
-      set(bar, "value", get(vol, "value"))
-    }
-    func tick() {
-      secs = secs + 1
-      begin()
-      print secs, " s"
-      set(clock, "text", text())
-    }
+    func tick() { secs = secs + 1 }
     func on_add(who, ev) {
       rows = rows + 1
-      begin()
-      print {<button id="r}, rows, {" class="danger" onclick="on_del">Delete item }, rows, {</button>}
-      append("items", text())
+      items.add(row, rows)
     }
-    func on_del(who, ev) { remove(who) }
+    func on_del(who, ev) { who.remove() }
 
     every(1000, "tick")
   ]]></script>

@@ -15,6 +15,7 @@ documentation.
 | --- | --- |
 | `6c7a642` | Forked TinyScript into `rt/ts` and removed Elk, its tests, and its submodule. |
 | `b59550b` | Added element members, such as `title.text = "Hi"`. |
+| the commit after `bfd22b4` | Added methods, templates, `bind`, `on`, and `store`. |
 | `e6632b8` | Added the `row`, `column`, and `grid` tags, the demo, and a clean script state for each page. |
 
 Nothing is pushed. The branch is `c-rewrite`.
@@ -95,20 +96,21 @@ without a script engine.
 **What a script cannot do.** It cannot create a closure, a float, a struct, or a
 two-dimensional array.
 
-## Work in progress, not yet committed
+## Features added after the first version of this note
 
-The runtime agent is adding the features below. They are in the working tree and
-not verified, so don't build on them yet. Each has a switch, so a small firmware
-can leave it out.
+These are in the language now, each behind a switch. The reference is the same
+header and `docs/RUNTIME.md`. A transpiler can leave any of them out and report
+an error for a script that uses it.
 
 - `element.method(args)`: `show`, `hide`, `enable`, `disable`, `remove`, `clear`,
   `add(template, a, b, c)`, and `animate(prop, to, ms, ease)`.
-- Templates: a string with `$1` to `$4` fill-ins, used by `add`.
-- `bind element.member = expression`: the member follows the expression.
-- `store.key`: numbers that the firmware keeps across pages and restarts.
+- Templates: a string with `$1` to `$9` fill-ins, used by `add`.
+- `bind element.member = expression`: the engine evaluates the expression again
+  every 50 ms and writes a changed result to the member. In static C, a
+  transpiler can turn this into a function that `ui_tick()` calls.
+- `store.key`: numbers that the firmware keeps. Map it to a pair of functions
+  that you add to `ui_hooks.h`.
 - `on element.event { body }`: a handler written next to the code.
-
-I will update this file when they land.
 
 ## Things you need to know about the repository
 

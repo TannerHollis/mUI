@@ -138,13 +138,24 @@ endif()
 if(MGUI_RT_TS)
     find_program(MGUI_ARM_GCC arm-none-eabi-gcc)
     find_program(MGUI_ARM_SIZE arm-none-eabi-size HINTS ${MGUI_ARM_GCC}/..)
-    set(MGUI_TS_FLASH_BUDGET 45000 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware")
-    set(MGUI_TS_RAM_BUDGET 5000 CACHE STRING "Largest allowed RAM use, in bytes, for the TinyScript firmware")
+    set(MGUI_TS_FLASH_BUDGET 46000 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware")
+    set(MGUI_TS_RAM_BUDGET 5200 CACHE STRING "Largest allowed RAM use, in bytes, for the TinyScript firmware")
     if(MGUI_ARM_GCC AND MGUI_ARM_SIZE)
         add_test(NAME size_ts_m0 COMMAND ${CMAKE_COMMAND}
             -DGCC=${MGUI_ARM_GCC} -DSIZE_TOOL=${MGUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_m0 -DFLASH_BUDGET=${MGUI_TS_FLASH_BUDGET}
             -DRAM_BUDGET=${MGUI_TS_RAM_BUDGET} -DENGINE=TinyScript
+            "-DENGINE_FILES=rt/ts/mg_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
+            -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+        # The same firmware with every optional language feature off.
+        set(MGUI_TS_LEAN_FLASH_BUDGET 41500 CACHE STRING "Largest allowed flash use, in bytes, for the lean TinyScript firmware")
+        set(MGUI_TS_LEAN_RAM_BUDGET 4900 CACHE STRING "Largest allowed RAM use, in bytes, for the lean TinyScript firmware")
+        add_test(NAME size_ts_lean_m0 COMMAND ${CMAKE_COMMAND}
+            -DGCC=${MGUI_ARM_GCC} -DSIZE_TOOL=${MGUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_lean_m0 -DFLASH_BUDGET=${MGUI_TS_LEAN_FLASH_BUDGET}
+            -DRAM_BUDGET=${MGUI_TS_LEAN_RAM_BUDGET} -DENGINE=TinyScript-lean
+            "-DENGINE_DEFS=-DTS_METHODS=0$<SEMICOLON>-DTS_BIND=0$<SEMICOLON>-DTS_ON=0$<SEMICOLON>-DMG_RT_TS_STORE=0"
             "-DENGINE_FILES=rt/ts/mg_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)

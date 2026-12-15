@@ -749,7 +749,35 @@ ParseMemberName(char *buf)
     return TS_ERR_OK;
 }
 
-// "value.name = expr" as a statement, with the current token on the "."
+#if TS_METHODS
+// mgui: read "( args )" for a method call, with the current token on the "("
+static int
+ParseCallArgs(Val *args, int *nargs)
+{
+    int count = 0;
+    int n;
+
+    NextToken();
+    if (curToken != ')') {
+        count = ParseExprList();
+        if (count < 0) return count;
+    }
+    if (curToken != ')') return SyntaxError();
+    n = count;
+    while (count > 0) {
+        Val v = Pop();
+        --count;
+        if (count < MAX_BUILTIN_PARAMS) args[count] = v;
+    }
+    if (n > MAX_BUILTIN_PARAMS) return TooManyArgs();
+    *nargs = n;
+    NextToken();
+    return TS_ERR_OK;
+}
+#endif
+
+// "value.name = expr" or "value.name(args)" as a statement, with the current
+// token on the "."
 static int
 ParseMemberStmt(Val base)
 {
@@ -757,6 +785,15 @@ ParseMemberStmt(Val base)
     Val val;
     int err = ParseMemberName(name);
     if (err != TS_ERR_OK) return err;
+#if TS_METHODS
+    if (curToken == '(' && host && host->call) {
+        Val args[MAX_BUILTIN_PARAMS];
+        int n = 0;
+        err = ParseCallArgs(args, &n);
+        if (err != TS_ERR_OK) return err;
+        return host->call(base, name, n, args, &val);
+    }
+#endif
     if (StringGetPtr(token)[0] != '=' || StringGetLen(token) != 1) return SyntaxError();
     NextToken();
     err = ParseExpr(&val);
@@ -902,16 +939,28 @@ ParsePrimary0(Val *vp)
     }
 }
 
-// mgui: a primary value, and then any ".member" reads after it
+// mgui: a primary value, and then any ".member" and ".method(args)" after it
 static int
 ParsePrimary(Val *vp)
 {
     int err = ParsePrimary0(vp);
-    while (err == TS_ERR_OK && curToken == '.' && host && host->get) {
+    while (err == TS_ERR_OK && curToken == '.' && host) {
         char name[NAME_MAX_LEN];
         Val base = *vp;
         err = ParseMemberName(name);
         if (err != TS_ERR_OK) return err;
+#if TS_METHODS
+        if (curToken == '(' && host->call) {
+            Val args[MAX_BUILTIN_PARAMS];
+            int n = 0;
+            err = ParseCallArgs(args, &n);
+            if (err != TS_ERR_OK) return err;
+            *vp = 0;
+            err = host->call(base, name, n, args, vp);
+            continue;
+        }
+#endif
+        if (!host->get) return SyntaxError();
         err = host->get(base, name, vp);
     }
     return err;
@@ -1462,6 +1511,117 @@ static Val le(Val x, Val y) { return x<=y; }
 static Val gt(Val x, Val y) { return x>y; }
 static Val ge(Val x, Val y) { return x>=y; }
 
+#if TS_BIND || TS_ON
+// mgui: the target of "bind" and "on": a variable or a host name, then ".name"
+static int
+ParseTarget(Val *basep, char *name)
+{
+    int c = NextToken();
+    int err;
+    if (c == TOK_VAR) {
+        *basep = tokenVal;
+    } else if (c == TOK_SYMBOL) {
+        err = ResolveToken(basep);
+        if (err != TS_ERR_OK) return err;
+    } else {
+        return SyntaxError();
+    }
+    if (NextToken() != '.') return SyntaxError();
+    return ParseMemberName(name);
+}
+#endif
+
+#if TS_BIND
+// bind element.member = expression
+// The host keeps the expression and evaluates it again whenever it likes, with
+// TinyScript_Eval(), and writes the result to the member.
+static int
+ParseBind(int saveStrings)
+{
+    char name[NAME_MAX_LEN];
+    String text;
+    Val base, member, expr;
+    const char *p;
+    unsigned n = 0;
+    int err = ParseTarget(&base, name);
+
+    (void)saveStrings;
+    if (err != TS_ERR_OK) return err;
+    if (StringGetPtr(token)[0] != '=' || StringGetLen(token) != 1) return SyntaxError();
+    // the expression is the rest of the line
+    p = StringGetPtr(parseptr);
+    while (n < StringGetLen(parseptr) && p[n] != '\n' && p[n] != ';') n++;
+    StringSetLen(&text, n);
+    StringSetPtr(&text, p);
+    expr = InternString(text);
+    StringSetLen(&text, (unsigned)strlen(name));
+    StringSetPtr(&text, name);
+    member = InternString(text);
+    if (!expr || !member) return OutOfMem();
+    StringSetPtr(&parseptr, p + n);
+    StringSetLen(&parseptr, StringGetLen(parseptr) - n);
+    NextToken();
+    if (!host || !host->bind) return SyntaxError();
+    return host->bind(base, (const char *)member, (const char *)expr);
+}
+#endif
+
+#if TS_ON
+// on element.event { body }
+// The host makes the body a function and calls it when the event happens.
+static int
+ParseOn(int saveStrings)
+{
+    char name[NAME_MAX_LEN];
+    Val base;
+    int err = ParseTarget(&base, name);
+
+    (void)saveStrings;
+    if (err != TS_ERR_OK) return err;
+    if (curToken != TOK_STRING) return SyntaxError();
+    {
+        const char *body = StringGetPtr(token);
+        unsigned len = StringGetLen(token);
+        if (!host || !host->on) return SyntaxError();
+        // The host may run a script of its own to make the function, and that
+        // restores the parse position, so call it before the next token.
+        err = host->on(base, name, body, len);
+        if (err != TS_ERR_OK) return err;
+        NextToken();
+        return TS_ERR_OK;
+    }
+}
+#endif
+
+// mgui: evaluates one expression, such as the text that a bind statement kept
+int
+TinyScript_Eval(const char *text, Val *out)
+{
+    String savepc = parseptr;
+    String savetoken = token;
+    int savecur = curToken;
+    int saveargs = tokenArgs;
+    Val saveval = tokenVal;
+    Sym *savesym = tokenSym;
+    Sym *savesymptr = symptr;
+    Val *savevalptr = valptr;
+    int err;
+
+    parseptr = Cstring(text);
+    NextToken();
+    err = ParseExpr(out);
+    if (err == TS_ERR_OK && curToken >= 0 && curToken != '\n' && curToken != ';') err = SyntaxError();
+    symptr = savesymptr;
+    valptr = savevalptr;
+    parseptr = savepc;
+    token = savetoken;
+    curToken = savecur;
+    tokenArgs = saveargs;
+    tokenVal = saveval;
+    tokenSym = savesym;
+    return err;
+}
+
 static struct def {
     const char *name;
     int toktype;
@@ -1478,6 +1638,12 @@ static struct def {
     { "return", TOK_RETURN, (intptr_t)ParseReturn },
 #ifdef ARRAY_SUPPORT
     { "array", TOK_ARYDEF, (intptr_t)ParseArrayDef },
+#endif
+#if TS_BIND
+    { "bind",  'b', (intptr_t)ParseBind },
+#endif
+#if TS_ON
+    { "on",    'n', (intptr_t)ParseOn },
 #endif
     // operators
     { "*",     BINOP(1), (intptr_t)prod },
