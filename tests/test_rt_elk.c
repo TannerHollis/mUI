@@ -1,10 +1,9 @@
-/* Tests for the MicroPython binding: scripts in documents, handlers in Python,
- * and the mgui module. */
+/* Tests for the Elk binding: JavaScript scripts, handlers, and errors. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include <mgui/mg_rt_py.h>
+#include <mgui/mg_rt_elk.h>
 
 extern const uint8_t test_font[];
 static const mg_font_t font_mem = MG_FONT_MEM(test_font);
@@ -34,21 +33,19 @@ static const char app[] =
     "  <button id=\"ok\" x=\"5\" y=\"25\" onclick=\"on_ok\">OK</button>\n"
     "  <checkbox id=\"cb\" x=\"5\" y=\"50\" text=\"x\" onchange=\"on_change\"/>\n"
     "  <slider id=\"vol\" x=\"5\" y=\"70\" w=\"80\" h=\"14\" min=\"0\" max=\"10\" value=\"2\"/>\n"
-    "  <script type=\"micropython\"><![CDATA[\n"
-    "import mgui\n"
-    "count = 0\n"
-    "changes = 0\n"
-    "mgui.find('title').text = 'Loaded'\n"
-    "mgui.find('cb').checked = True\n"
-    "mgui.find('vol').value = 7\n"
-    "mgui.find('vol').x = 12\n"
-    "def on_ok(w, e):\n"
-    "    global count\n"
-    "    count += 1\n"
-    "    mgui.find('title').text = 'Clicked ' + str(count)\n"
-    "def on_change(w, e):\n"
-    "    global changes\n"
-    "    changes += 1 if e == mgui.CHANGE else 100\n"
+    "  <script type=\"javascript\"><![CDATA[\n"
+    "let count = 0; let changes = 0;\n"
+    "set('title', 'text', 'Loaded');\n"
+    "set('cb', 'checked', true);\n"
+    "set('vol', 'value', 7);\n"
+    "set('vol', 'x', 12);\n"
+    "let on_ok = function(id, ev) {\n"
+    "  count = count + 1;\n"
+    "  set('title', 'text', 'Clicked ' + id + str(count));\n"
+    "};\n"
+    "let on_change = function(id, ev) {\n"
+    "  if (ev === CHANGE) { changes = changes + 1; } else { changes = changes + 100; }\n"
+    "};\n"
     "]]></script>\n"
     "</mgui>\n";
 
@@ -61,8 +58,7 @@ static void tap(mg_obj_t *o)
 
 int main(void)
 {
-    static char heap[96 * 1024];
-    int stack_top;
+    static char memory[8 * 1024];
     mg_display_t d = { 0 };
     mg_rt_error_t err;
 
@@ -71,12 +67,12 @@ int main(void)
     CHECK(mg_init(&d));
     mg_style()->font = &font_mem;
     mg_rt_register(tags, sizeof tags / sizeof tags[0]);
-    CHECK(mg_rt_py_init(heap, sizeof heap, &stack_top));
+    CHECK(mg_rt_elk_init(memory, sizeof memory));
 
-    /* a script runs after the whole document has loaded, and sees every element */
     mg_rt_doc_t *doc = mg_rt_load(mg_screen(), app, sizeof app - 1, &err);
     CHECK(doc && err.status == MG_RT_OK);
-    if (!doc) { printf("load: %s (%s)\n", mg_rt_error_text(&err), mg_rt_py_last_error()); return 1; }
+    if (err.status) printf("script error: %s\n", mg_rt_elk_last_error());
+    if (!doc) { printf("load: %s (%s)\n", mg_rt_error_text(&err), mg_rt_elk_last_error()); return 1; }
     mg_obj_t *title = mg_rt_find(doc, "title");
     CHECK(!strcmp(mg_label_text(title), "Loaded"));
     CHECK(mg_checkbox_checked(mg_rt_find(doc, "cb")));
@@ -84,59 +80,62 @@ int main(void)
     CHECK(mg_rt_find(doc, "vol")->rect.x == 12);
     mg_refresh();
 
-    /* clicking calls the Python function that onclick names */
+    /* a click calls the function that onclick names, with the element's id */
     tap(mg_rt_find(doc, "ok"));
-    CHECK(!strcmp(mg_label_text(title), "Clicked 1"));
+    CHECK(!strcmp(mg_label_text(title), "Clicked ok1"));
     tap(mg_rt_find(doc, "ok"));
-    CHECK(!strcmp(mg_label_text(title), "Clicked 2"));
-    tap(mg_rt_find(doc, "cb"));                 /* onchange, with the event number */
+    CHECK(!strcmp(mg_label_text(title), "Clicked ok2"));
+    tap(mg_rt_find(doc, "cb"));
     CHECK(!mg_checkbox_checked(mg_rt_find(doc, "cb")));
-    CHECK(mg_rt_py_exec("import mgui\nassert changes == 1\n"));
+    CHECK(mg_rt_elk_exec("if (changes !== 1) { nope(); }"));
 
-    /* Python errors are reported, not fatal */
-    CHECK(!mg_rt_py_exec("1 / 0"));
-    CHECK(strstr(mg_rt_py_last_error(), "ZeroDivisionError"));
-    CHECK(!mg_rt_py_exec("def broken(:\n"));
-    CHECK(!mg_rt_py_exec("import mgui\nmgui.find('title').checked = True\n"));       /* unsupported */
-    CHECK(strstr(mg_rt_py_last_error(), "ValueError"));
-    CHECK(mg_rt_py_exec("import mgui\nassert mgui.find('nope') is None\n"));
-    CHECK(mg_rt_py_exec("import mgui\nw = mgui.find('title')\nassert w.x == 5 and w.y == 5\nw.x = 20\nassert w.x == 20\n"));
+    /* reading properties */
+    CHECK(mg_rt_elk_exec("if (get('title', 'x') !== 5) { nope(); }"));
+    CHECK(mg_rt_elk_exec("if (get('cb', 'checked')) { nope(); }"));
+    CHECK(mg_rt_elk_exec("if (get('title', 'text') !== 'Clicked ok2') { nope(); }"));
 
-    /* a handler that doesn't exist, or that raises, doesn't break the program */
-    const char *bad_xml =
+    /* errors are reported, not fatal */
+    CHECK(!mg_rt_elk_exec("nope();"));
+    CHECK(!mg_rt_elk_exec("let = ;"));
+    CHECK(!mg_rt_elk_exec("set('title', 'checked', true);"));         /* unsupported */
+    CHECK(strstr(mg_rt_elk_last_error(), "isn't supported"));
+    CHECK(!mg_rt_elk_exec("get('missing', 'x');"));
+    CHECK(strstr(mg_rt_elk_last_error(), "no element"));
+    CHECK(!mg_rt_elk_exec("set('title');"));
+
+    /* a missing handler, or one that fails, doesn't stop the program */
+    const char *bad =
         "<mgui><button id=\"b\" onclick=\"missing\">B</button><button id=\"c\" onclick=\"raiser\">C</button>"
-        "<script><![CDATA[\ndef raiser(w, e):\n    raise ValueError('boom')\n]]></script></mgui>";
-    mg_rt_doc_t *doc2 = mg_rt_load(mg_screen(), bad_xml, strlen(bad_xml), &err);
+        "<script type=\"js\">let raiser = function(id, ev) { set('nothing', 'x', 1); };</script></mgui>";
+    mg_rt_doc_t *doc2 = mg_rt_load(mg_screen(), bad, strlen(bad), &err);
     CHECK(doc2 && err.status == MG_RT_OK);
     tap(mg_rt_find(doc2, "b"));
     tap(mg_rt_find(doc2, "c"));
-    CHECK(strstr(mg_rt_py_last_error(), "boom"));
+    CHECK(strstr(mg_rt_elk_last_error(), "no element"));
     mg_rt_unload(doc2);
 
     /* a failing script is reported, and the document still loads */
-    const char *fail_xml = "<mgui><label id=\"l\">x</label><script>this is not python</script></mgui>";
-    mg_rt_doc_t *doc3 = mg_rt_load(mg_screen(), fail_xml, strlen(fail_xml), &err);
+    const char *fail = "<mgui><label id=\"l\">x</label><script type=\"js\">this is not js</script></mgui>";
+    mg_rt_doc_t *doc3 = mg_rt_load(mg_screen(), fail, strlen(fail), &err);
     CHECK(doc3 && err.status == MG_RT_E_SCRIPT);
     mg_rt_unload(doc3);
 
     /* a script of another type is left for another engine */
-    const char *other = "<mgui><script type=\"lua\">garbage(</script></mgui>";
+    const char *other = "<mgui><script type=\"micropython\">garbage(</script></mgui>";
     mg_rt_doc_t *doc4 = mg_rt_load(mg_screen(), other, strlen(other), &err);
     CHECK(doc4 && err.status == MG_RT_OK);
     mg_rt_unload(doc4);
 
-    /* a widget handle that outlives its document is refused */
-    CHECK(mg_rt_py_exec("import mgui\nkeep = mgui.find('title')\n"));
+    /* an element that is gone can't be reached */
     mg_rt_unload(doc);
-    CHECK(!mg_rt_py_exec("keep.text = 'x'\n"));
-    CHECK(strstr(mg_rt_py_last_error(), "stale"));
+    CHECK(!mg_rt_elk_exec("set('title', 'text', 'x');"));
 
-    mg_rt_py_deinit();
+    mg_rt_elk_deinit();
     mg_refresh();
     mg_deinit();
     CHECK(live == 0);
 
     if (failures) { printf("%d failure(s)\n", failures); return 1; }
-    puts("all script tests passed");
+    puts("all Elk tests passed");
     return 0;
 }

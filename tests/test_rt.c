@@ -251,11 +251,53 @@ static void test_runtime_errors(void)
     mg_deinit();
 }
 
+#if MG_RT_CLASSES && MG_CFG_OBJ_STYLE
+static void test_classes(void)
+{
+    mg_rt_error_t err;
+    static const char sheet[] =
+        "<mgui>"
+        "<style>\n"
+        "  button { radius: 3; border: 1 }\n"
+        "  .round, .pill { radius: 9 }\n"
+        "  .thick { border: 4; bad line }\n"
+        "  garbage without braces\n"
+        "</style>"
+        "<button id=\"a\">A</button>"
+        "<button id=\"b\" class=\"round thick\">B</button>"
+        "<button id=\"c\" class=\"pill\" radius=\"12\">C</button>"
+        "<label id=\"d\" class=\"round\">D</label>"
+        "</mgui>";
+    mg_set_allocator(count_alloc, count_free, NULL);
+    start();
+    mg_rt_doc_t *doc = mg_rt_load(mg_screen(), sheet, sizeof sheet - 1, &err);
+    CHECK(doc && err.status == MG_RT_OK);
+    if (doc) {
+        const mg_style_t *a = mg_obj_style(mg_rt_find(doc, "a"));
+        const mg_style_t *b = mg_obj_style(mg_rt_find(doc, "b"));
+        const mg_style_t *c = mg_obj_style(mg_rt_find(doc, "c"));
+        const mg_style_t *d = mg_obj_style(mg_rt_find(doc, "d"));
+        CHECK(a->radius == 3);                      /* a tag rule */
+        CHECK(b->radius == 9 && b->border == 4);    /* classes beat tags, and more than one applies */
+        CHECK(c->radius == 12);                     /* inline beats a class */
+        CHECK(d->radius == 9);                      /* a class works on any element */
+        mg_refresh();
+        mg_rt_unload(doc);
+    }
+    mg_refresh();
+    mg_deinit();
+    CHECK(live == 0);
+}
+#endif
+
 int main(void)
 {
     test_parser();
     test_runtime();
     test_runtime_errors();
+#if MG_RT_CLASSES && MG_CFG_OBJ_STYLE
+    test_classes();
+#endif
     if (failures) { printf("%d failure(s)\n", failures); return 1; }
     puts("all runtime tests passed");
     return 0;

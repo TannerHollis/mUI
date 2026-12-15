@@ -151,6 +151,17 @@ typedef struct blk { struct blk *next; } blk_t;
 typedef struct id_blk { struct id_blk *next; mg_obj_t *obj; char id[1]; } id_blk_t;
 typedef struct { blk_t b; const char *name[3]; char text[1]; } handler_blk_t;
 typedef struct { blk_t b; mg_style_t style; } style_blk_t;
+#if MG_RT_CLASSES
+typedef struct rule_blk {
+    blk_t b;
+    struct rule_blk *next;
+    char sel[24];                               /* "tag" or ".class" */
+    uint8_t n;
+    struct { char key[14]; char val[24]; } decl[MG_RT_RULE_DECLS];
+} rule_blk_t;
+#define MG_RT_MERGED_MAX (MG_XML_ATTR_MAX + 3 * MG_RT_RULE_DECLS)
+static uint8_t merge_rules(const mg_rt_doc_t *doc, const char *tag, const mg_rt_attrs_t *a, mg_xml_attr_t *out);
+#endif
 #if MG_RT_SCRIPTS
 typedef struct script_blk { struct script_blk *next; char type[16]; char source[1]; } script_blk_t;
 #endif
@@ -159,6 +170,10 @@ struct mg_rt_doc {
     mg_obj_t *root;
     blk_t *blocks;          /* styles and handler records */
     id_blk_t *ids;
+    struct mg_rt_doc *live_next;                /* the list of loaded documents */
+#if MG_RT_CLASSES
+    struct rule_blk *rules, *rules_tail;
+#endif
 #if MG_RT_SCRIPTS
     struct script_blk *scripts, *scripts_tail;
 #endif
@@ -197,9 +212,36 @@ mg_obj_t *mg_rt_find(const mg_rt_doc_t *doc, const char *id)
 }
 #endif
 
+static mg_rt_doc_t *g_live;
+
+const char *mg_rt_id(const mg_obj_t *obj)
+{
+#if MG_RT_IDS
+    for (const mg_rt_doc_t *d = g_live; d; d = d->live_next)
+        for (const id_blk_t *e = d->ids; e; e = e->next)
+            if (e->obj == obj) return e->id;
+#endif
+    (void)obj;
+    return NULL;
+}
+
+mg_obj_t *mg_rt_find_any(const char *id)
+{
+#if MG_RT_IDS
+    for (mg_rt_doc_t *d = g_live; d; d = d->live_next) {
+        mg_obj_t *o = mg_rt_find(d, id);
+        if (o) return o;
+    }
+#endif
+    (void)id;
+    return NULL;
+}
+
 void mg_rt_unload(mg_rt_doc_t *doc)
 {
     if (!doc) return;
+    for (mg_rt_doc_t **p = &g_live; *p; p = &(*p)->live_next)
+        if (*p == doc) { *p = doc->live_next; break; }
 #if MG_RT_SCRIPTS
     if (g_engine && g_engine->unload) g_engine->unload(g_engine_user, doc);
     while (doc->scripts) { script_blk_t *n = doc->scripts->next; mg_free(doc->scripts); doc->scripts = n; }
@@ -276,8 +318,10 @@ struct mg_rt_load {
     uint8_t depth;
     uint16_t text_len;
     char text[MG_RT_TEXT_MAX];
-#if MG_RT_SCRIPTS
+#if MG_RT_SCRIPTS || MG_RT_CLASSES
     bool in_script;
+    uint8_t collect;            /* 1 for a script, 2 for a style sheet */
+    const char *cur_tag;
     char script_type[16];
     char *script;               /* the source so far */
     size_t script_len, script_cap;
@@ -370,12 +414,18 @@ static bool apply_common(struct mg_rt_load *L, mg_obj_t *obj, mg_obj_t *parent, 
     if (!attach_handlers(L->doc, obj, a)) return set_error(L, MG_RT_E_MEMORY, "handler");
 #endif
 #if MG_RT_STYLE_ATTRS && MG_CFG_OBJ_STYLE
+#if MG_RT_CLASSES
+    mg_xml_attr_t merged[MG_RT_MERGED_MAX];
+    mg_rt_attrs_t ma = { merged, merge_rules(L->doc, L->cur_tag, a, merged) };
+    if (!apply_style(L->doc, obj, &ma)) return set_error(L, MG_RT_E_MEMORY, "style");
+#else
     if (!apply_style(L->doc, obj, a)) return set_error(L, MG_RT_E_MEMORY, "style");
+#endif
 #endif
     return true;
 }
 
-#if MG_RT_SCRIPTS
+#if MG_RT_SCRIPTS || MG_RT_CLASSES
 /* Adds script text to the buffer, which grows by doubling up to the limit */
 static bool script_append(struct mg_rt_load *L, const char *text, size_t len)
 {
@@ -397,6 +447,7 @@ static bool script_append(struct mg_rt_load *L, const char *text, size_t len)
     return true;
 }
 
+#if MG_RT_SCRIPTS
 static bool script_finish(struct mg_rt_load *L)
 {
     mg_rt_doc_t *doc = L->doc;
@@ -417,17 +468,149 @@ static bool script_finish(struct mg_rt_load *L)
 }
 #endif
 
+#if MG_RT_CLASSES
+/* Adds one rule for one selector */
+static bool add_rule(struct mg_rt_load *L, const char *sel, size_t sel_len, const rule_blk_t *decls)
+{
+    if (!sel_len || sel_len >= sizeof decls->sel) return true;
+    rule_blk_t *r = (rule_blk_t *)doc_alloc(L->doc, sizeof *r);
+    if (!r) return set_error(L, MG_RT_E_MEMORY, "style");
+    r->n = decls->n;
+    memcpy(r->decl, decls->decl, sizeof r->decl);
+    memcpy(r->sel, sel, sel_len);
+    r->sel[sel_len] = 0;
+    r->next = NULL;
+    if (L->doc->rules_tail) L->doc->rules_tail->next = r; else L->doc->rules = r;
+    L->doc->rules_tail = r;
+    return true;
+}
+
+static char *trim(char *s, char **end_out)
+{
+    char *e = s + strlen(s);
+    while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n') s++;
+    while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n')) e--;
+    *end_out = e;
+    return s;
+}
+
+/* Parses the text of a style element: `selector, selector { key: value; ... }`.
+ * A rule that it can't read is skipped, like a rule that CSS can't read. */
+static bool style_finish(struct mg_rt_load *L)
+{
+    char *p = L->script;
+    bool ok = true;
+    while (ok && p && *p) {
+        char *open = strchr(p, '{');
+        char *close = open ? strchr(open, '}') : NULL;
+        if (!close) break;
+        *open = 0;
+        *close = 0;
+        rule_blk_t decls;
+        memset(&decls, 0, sizeof decls);
+        char *d = open + 1;
+        while (*d && decls.n < MG_RT_RULE_DECLS) {
+            char *semi = strchr(d, ';');
+            if (semi) *semi = 0;
+            char *colon = strchr(d, ':');
+            if (colon) {
+                *colon = 0;
+                char *ke, *ve;
+                char *k = trim(d, &ke), *v = trim(colon + 1, &ve);
+                size_t kl = (size_t)(ke - k), vl = (size_t)(ve - v);
+                if (kl && kl < sizeof decls.decl[0].key && vl < sizeof decls.decl[0].val) {
+                    memcpy(decls.decl[decls.n].key, k, kl);
+                    memcpy(decls.decl[decls.n].val, v, vl);
+                    decls.n++;
+                }
+            }
+            if (!semi) break;
+            d = semi + 1;
+        }
+        char *s = p;                                /* the selectors, separated by commas */
+        for (;;) {
+            char *comma = strchr(s, ',');
+            if (comma) *comma = 0;
+            char *se;
+            char *sel = trim(s, &se);
+            ok = add_rule(L, sel, (size_t)(se - sel), &decls);
+            if (!comma || !ok) break;
+            s = comma + 1;
+        }
+        p = close + 1;
+    }
+    mg_free(L->script);
+    L->script = NULL;
+    L->script_len = L->script_cap = 0;
+    L->in_script = false;
+    L->collect = 0;
+    return ok;
+}
+
+/* Builds the attributes that an element gets: its own first, then the
+ * declarations of the class rules, and last those of the tag rules. The first
+ * match wins, so an inline attribute beats a class, and a class beats a tag. */
+static uint8_t merge_rules(const mg_rt_doc_t *doc, const char *tag, const mg_rt_attrs_t *a,
+                           mg_xml_attr_t *out)
+{
+    uint8_t n = 0;
+    const char *cls = mg_rt_attr(a, "class");
+    for (uint8_t i = 0; i < a->count; i++) out[n++] = a->list[i];
+    if (!doc->rules) return n;
+    for (int pass = 0; pass < 2; pass++) {
+        /* rules later in the sheet win, so walk the list and keep a stack */
+        const rule_blk_t *hit[8];
+        int nh = 0;
+        for (const rule_blk_t *r = doc->rules; r; r = r->next) {
+            bool match = false;
+            if (pass == 0 && r->sel[0] == '.' && cls) {
+                size_t sl = strlen(r->sel + 1);
+                for (const char *c = cls; *c;) {
+                    while (*c == ' ') c++;
+                    size_t cl = 0;
+                    while (c[cl] && c[cl] != ' ') cl++;
+                    if (cl == sl && !memcmp(c, r->sel + 1, cl)) match = true;
+                    c += cl;
+                }
+            } else if (pass == 1 && r->sel[0] != '.') {
+                match = !strcmp(r->sel, tag);
+            }
+            if (match) {
+                if (nh == 8) { for (int k = 1; k < 8; k++) hit[k - 1] = hit[k]; nh--; }
+                hit[nh++] = r;
+            }
+        }
+        for (int h = nh - 1; h >= 0; h--)
+            for (uint8_t j = 0; j < hit[h]->n && n < MG_RT_MERGED_MAX; j++) {
+                out[n].name = hit[h]->decl[j].key;
+                out[n].value = hit[h]->decl[j].val;
+                n++;
+            }
+    }
+    return n;
+}
+#endif
+#endif
+
 static bool on_start(void *user, const char *name, const mg_xml_attr_t *attrs, uint8_t count)
 {
     struct mg_rt_load *L = (struct mg_rt_load *)user;
     mg_rt_attrs_t a = { attrs, count };
     mg_obj_t *parent = L->depth ? L->stack[L->depth - 1].obj : L->doc->root;
-#if MG_RT_SCRIPTS
+#if MG_RT_SCRIPTS || MG_RT_CLASSES
     if (L->in_script) return set_error(L, MG_RT_E_TAG, name);       /* no elements inside a script */
-    if (!strcmp(name, "script")) {
+    bool is_script = false, is_style = false;
+#if MG_RT_SCRIPTS
+    is_script = !strcmp(name, "script");
+#endif
+#if MG_RT_CLASSES
+    is_style = !strcmp(name, "style");
+#endif
+    if (is_script || is_style) {
         const char *type = mg_rt_attr(&a, "type");
         copy_str(L->script_type, type && *type ? type : "micropython", sizeof L->script_type);
         L->in_script = true;
+        L->collect = is_style ? 2 : 1;
         L->stack[L->depth].obj = parent;
         L->stack[L->depth].tag = NULL;
         L->stack[L->depth].fixed = 0;
@@ -442,6 +625,9 @@ static bool on_start(void *user, const char *name, const mg_xml_attr_t *attrs, u
     g_creating = NULL;
     if (!obj) return set_error(L, MG_RT_E_ATTR, name);
     uint8_t fixed;
+#if MG_RT_CLASSES
+    L->cur_tag = name;
+#endif
     if (!apply_common(L, obj, parent, &a, &fixed)) return false;
     L->stack[L->depth].obj = obj;
     L->stack[L->depth].tag = tag;
@@ -454,7 +640,7 @@ static bool on_start(void *user, const char *name, const mg_xml_attr_t *attrs, u
 static bool on_text(void *user, const char *text, uint16_t len)
 {
     struct mg_rt_load *L = (struct mg_rt_load *)user;
-#if MG_RT_SCRIPTS
+#if MG_RT_SCRIPTS || MG_RT_CLASSES
     if (L->in_script) return script_append(L, text, len);
 #endif
     if (!L->depth || !L->stack[L->depth - 1].tag->text) return true;
@@ -473,8 +659,17 @@ static bool on_end(void *user, const char *name)
     (void)name;
     if (!L->depth) return true;
     const frame_t *f = &L->stack[--L->depth];
+#if MG_RT_SCRIPTS || MG_RT_CLASSES
+    if (!f->tag) {
+#if MG_RT_CLASSES
+        if (L->collect == 2) return style_finish(L);
+#endif
 #if MG_RT_SCRIPTS
-    if (!f->tag) return script_finish(L);
+        return script_finish(L);
+#else
+        return true;
+#endif
+    }
 #endif
     if (f->tag->text && L->text_len) {
         if (L->text[L->text_len - 1] == ' ') L->text_len--;
@@ -501,6 +696,8 @@ mg_rt_load_t *mg_rt_begin(mg_obj_t *parent)
     memset(L->doc, 0, sizeof *L->doc);
     L->doc->root = mg_obj_new(parent, &mg_plain_class, sizeof(mg_obj_t));
     if (!L->doc->root) { mg_free(L->doc); mg_free(L); return NULL; }
+    L->doc->live_next = g_live;
+    g_live = L->doc;
     pr = mg_obj_screen_rect(parent);
     mg_obj_set_size(L->doc->root, pr.w, pr.h);
     mg_xml_init(&L->xml, &k_handler, L);
@@ -522,7 +719,7 @@ bool mg_rt_feed(mg_rt_load_t *L, const char *data, size_t len)
 void mg_rt_abort(mg_rt_load_t *L)
 {
     if (!L) return;
-#if MG_RT_SCRIPTS
+#if MG_RT_SCRIPTS || MG_RT_CLASSES
     mg_free(L->script);
 #endif
     mg_rt_unload(L->doc);
@@ -538,7 +735,7 @@ mg_rt_doc_t *mg_rt_end(mg_rt_load_t *L, mg_rt_error_t *error)
         L->error.xml = L->xml.error;
         L->error.line = L->xml.line;
     }
-#if MG_RT_SCRIPTS
+#if MG_RT_SCRIPTS || MG_RT_CLASSES
     mg_free(L->script);
     L->script = NULL;
 #endif

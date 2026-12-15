@@ -117,6 +117,29 @@ for the parser, which the runtime frees when the load ends. A tag whose widget
 keeps a pointer to its text, such as `checkbox`, must copy the text with
 `mg_rt_keep()`. The copy lives as long as the document.
 
+## Style a document
+
+A `<style>` element holds rules that set the style attributes of many
+elements at once:
+
+```xml
+<mgui>
+  <style>
+    button { radius: 4; border: 1 }
+    .primary, .danger { radius: 9 }
+    .danger { bg: red }
+  </style>
+  <button class="primary">Save</button>
+  <button class="danger" radius="12">Delete</button>
+</mgui>
+```
+
+A selector is a tag name or `.class`, and an element can have several
+classes. Put the `<style>` element before the elements that use it. An
+attribute on the element beats a class rule, a class rule beats a tag rule, and
+a later rule beats an earlier one. A rule that the parser can't read is skipped.
+Turn the feature off with `MG_RT_CLASSES`.
+
 ## Script a document
 
 A document can carry its own code, the way a web page carries JavaScript. Put
@@ -127,15 +150,12 @@ code need no escapes:
 <mgui>
   <label id="title" x="10" y="10">Hello</label>
   <button id="ok" x="10" y="40" onclick="on_ok">OK</button>
-  <script type="micropython"><![CDATA[
-import mgui
-
-count = 0
-
-def on_ok(widget, event):
-    global count
-    count += 1
-    mgui.find("title").text = "Clicked " + str(count)
+  <script type="javascript"><![CDATA[
+    let count = 0;
+    let on_ok = function(id, event) {
+      count = count + 1;
+      set("title", "text", "Clicked " + str(count));
+    };
   ]]></script>
 </mgui>
 ```
@@ -147,66 +167,68 @@ still succeeds, and `error.status` is `MG_RT_E_SCRIPT`.
 
 The runtime doesn't know any language itself. It hands each script to a script
 engine that you register with `mg_rt_set_script_engine()`. The engine that the
-library provides is MicroPython.
+library provides is [Elk](https://github.com/cesanta/elk), a very small subset
+of JavaScript. A firmware with the runtime, two tags, and Elk links to about
+72 KB of flash and 6 KB of RAM on a Cortex-M0+. Elk keeps all
+of its data in one block of memory that you give it, and 4 KB runs small pages.
 
-### The mgui module
+### The script functions
 
-`mgui.find(id)` returns a widget, or `None`. A widget has these properties. Each
-works for the widgets that have it, and raises `ValueError` for the others.
+An element has no object in a script. You name it with its `id`.
 
-| Property | Widgets |
+| Function | Does |
 |---|---|
-| `text` | label, button, text field |
-| `x`, `y`, `w`, `h` | all |
-| `hidden`, `enabled`, `opacity` | all |
-| `checked` | checkbox, toggle |
-| `value` | slider, progress bar (set only) |
+| `get(id, property)` | Returns a property of an element. |
+| `set(id, property, value)` | Sets a property. |
+| `str(value)` | Converts a number to text, so you can add it to a string. |
+| `CLICK`, `CHANGE`, `SUBMIT` | The event numbers that a handler receives. |
 
-`mgui.CLICK`, `mgui.CHANGE`, and `mgui.SUBMIT` are the event numbers that a
-handler receives. A handler is a function in the script's namespace that takes
-the widget and the event. The scripts and the handlers share one namespace, and
-an exception in a handler is reported and doesn't stop the program.
+The properties are `text` (label, button, text field), `x`, `y`, `w`, `h`,
+`hidden`, `enabled`, `opacity`, `checked` (checkbox, toggle), and `value`
+(slider, progress bar). A property that an element lacks is an error.
 
-Python never holds a pointer. A widget is a small integer handle that the
-runtime checks on every use. A handle that outlives its document raises
-`ValueError: stale widget`.
+A handler is a function in the script's namespace that takes the element's `id`
+and the event number. An error in a script or a handler is reported through
+`mg_rt_elk_last_error()` and doesn't stop the program.
 
-### Build with MicroPython
+Elk is a small language. It has no arrays, closures, `while`, `var`, or
+`function name() {}` declarations. Write `let name = function() {};`, loop with
+`for`, and compare with `===`. It doesn't add a number to a string, so use
+`str()`. See [the Elk README](../third_party/elk/README.md) for the full list.
 
-MicroPython is a git submodule in `third_party/micropython`. The library uses
-its embed port, which turns MicroPython into a folder of C files that you build
-into your project.
+### Build with Elk
 
-1. Generate the package. It needs GNU make, Python 3, and GCC on the path:
+Elk is a git submodule in `third_party/elk`. It is licensed under AGPLv3 or
+under a commercial license from Cesanta. The rest of the library doesn't
+depend on it, so the license applies only if you build the binding.
 
-   ```text
-   sh rt/py/generate.sh
-   ```
-
-   On Windows, run it from Git Bash, and set `CC` to a GCC that can preprocess,
-   for example `CC=arm-none-eabi-gcc`.
-
-2. Configure CMake with `-DMGUI_RT_PYTHON=ON`. This builds the `mgui_rt_py_*`
-   targets and the `rt_py` test. MicroPython needs a GCC-compatible compiler,
-   so on Windows use clang, because MSVC can't compile it.
-
-3. In your firmware, call `mg_rt_py_init()` with a heap and the stack top, and
-   register your tags as usual. Edit `rt/py/mpconfigport.h` to choose the
-   Python features. The defaults keep the interpreter small.
+1. Get the submodule: `git submodule update --init third_party/elk`.
+2. Configure CMake with `-DMGUI_RT_ELK=ON`. This builds the `mgui_rt_elk_*`
+   targets and the `rt_elk` test. In your own build, compile `rt/elk/mg_rt_elk.c`
+   and `third_party/elk/elk.c`.
+3. In your firmware, call `mg_rt_elk_init()` with a block of memory, and
+   register your tags as usual:
 
 ```c
-static char heap[32 * 1024];
+static char memory[4096];
 int main(void)
 {
-    int stack_top;
     /* ... mg_init(), mg_rt_register() ... */
-    mg_rt_py_init(heap, sizeof heap, &stack_top);
+    mg_rt_elk_init(memory, sizeof memory);
     mg_rt_load_asset(mg_screen(), &page, page_size, &error);
 }
 ```
 
-Each script and handler runs on the thread that calls `mg_rt_load()` or the
-input functions. Don't call into MicroPython from an interrupt.
+Scripts and handlers run on the thread that calls `mg_rt_load()` or the input
+functions. Don't call into Elk from an interrupt.
+
+### Add another engine
+
+To use a different language, fill in a `mg_rt_script_engine_t` with `run` and
+`unload`, register it with `mg_rt_set_script_engine()`, and call
+`mg_rt_set_dispatch()` to receive events. The functions `mg_rt_find_any()`,
+`mg_rt_id()`, and `mg_rt_prop_get()` and its siblings give your binding access
+to the elements without knowing the widgets.
 
 ## Limits
 

@@ -109,26 +109,27 @@ foreach(FMT MONO1 RGB565 ARGB8888)
     endforeach()
 endforeach()
 
-# The MicroPython tests, built only when the binding is on.
-if(MGUI_RT_PYTHON)
+
+# The Elk tests, built only when the binding is on.
+if(MGUI_RT_ELK)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/rgb565)
-    mgui_add_rt_py(mgui_rt_py_rgb565 mgui_rt_rgb565)
-    add_executable(test_rt_py test_rt_py.c ${dir}/test_font_all.c)
-    target_link_libraries(test_rt_py mgui_rt_py_rgb565)
-    add_test(NAME rt_py COMMAND test_rt_py)
+    mgui_add_rt_elk(mgui_rt_elk_rgb565 mgui_rt_rgb565)
+    add_executable(test_rt_elk test_rt_elk.c ${dir}/test_font_all.c)
+    target_link_libraries(test_rt_elk mgui_rt_elk_rgb565)
+    add_test(NAME rt_elk COMMAND test_rt_elk)
 endif()
 
-# The size of a Cortex-M0+ firmware with MicroPython, with arm-none-eabi-gcc.
-# Set MGUI_ARM_GCC if the compiler isn't on the PATH.
-if(MGUI_RT_PYTHON)
+# The size of a Cortex-M0+ firmware with the runtime and Elk, with
+# arm-none-eabi-gcc. Set MGUI_ARM_GCC if the compiler isn't on the PATH.
+if(MGUI_RT_ELK)
     find_program(MGUI_ARM_GCC arm-none-eabi-gcc)
     find_program(MGUI_ARM_SIZE arm-none-eabi-size HINTS ${MGUI_ARM_GCC}/..)
-    set(MGUI_PY_FLASH_BUDGET 200000 CACHE STRING "Largest allowed flash use, in bytes, for the MicroPython firmware")
-    set(MGUI_PY_RAM_BUDGET 32000 CACHE STRING "Largest allowed RAM use, in bytes, for the MicroPython firmware")
+    set(MGUI_ELK_FLASH_BUDGET 80000 CACHE STRING "Largest allowed flash use, in bytes, for the Elk firmware")
+    set(MGUI_ELK_RAM_BUDGET 8000 CACHE STRING "Largest allowed RAM use, in bytes, for the Elk firmware")
     if(MGUI_ARM_GCC AND MGUI_ARM_SIZE)
-        add_test(NAME size_py_m0 COMMAND ${CMAKE_COMMAND}
+        add_test(NAME size_elk_m0 COMMAND ${CMAKE_COMMAND}
             -DGCC=${MGUI_ARM_GCC} -DSIZE_TOOL=${MGUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/py_m0 -DFLASH_BUDGET=${MGUI_PY_FLASH_BUDGET}
-            -DRAM_BUDGET=${MGUI_PY_RAM_BUDGET} -P ${CMAKE_CURRENT_SOURCE_DIR}/size_py_m0.cmake)
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/elk_m0 -DFLASH_BUDGET=${MGUI_ELK_FLASH_BUDGET}
+            -DRAM_BUDGET=${MGUI_ELK_RAM_BUDGET} -P ${CMAKE_CURRENT_SOURCE_DIR}/size_elk_m0.cmake)
     endif()
 endif()

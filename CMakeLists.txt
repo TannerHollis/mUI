@@ -39,27 +39,14 @@ function(mgui_add_rt name core)
 endfunction()
 mgui_add_rt(mgui_rt mgui)
 
-# MicroPython for the runtime. Generate its package first, with
-# rt/py/generate.sh or rt/py/generate.bat, then configure with -DMGUI_RT_PYTHON=ON.
-option(MGUI_RT_PYTHON "Build the MicroPython binding for the runtime" OFF)
-set(MGUI_PY_PACKAGE ${PROJECT_SOURCE_DIR}/rt/py/micropython_embed)
-if(MGUI_RT_PYTHON AND NOT EXISTS ${MGUI_PY_PACKAGE}/py)
-    message(FATAL_ERROR "MGUI_RT_PYTHON is on, but ${MGUI_PY_PACKAGE} doesn't exist. Run rt/py/generate.sh or generate.bat.")
-endif()
-
-# mgui_add_rt_py(<name> <rt library>): the interpreter plus the binding
-function(mgui_add_rt_py name rt)
-    file(GLOB py_sources ${MGUI_PY_PACKAGE}/py/*.c)
-    add_library(${name} STATIC ${py_sources} ${MGUI_PY_PACKAGE}/shared/runtime/gchelper_generic.c
-                ${MGUI_PY_PACKAGE}/port/embed_util.c ${MGUI_PY_PACKAGE}/port/mphalport.c
-                ${PROJECT_SOURCE_DIR}/rt/py/mg_rt_py.c)
-    target_include_directories(${name} PUBLIC ${PROJECT_SOURCE_DIR}/rt/py ${MGUI_PY_PACKAGE})
+# Elk, a tiny JavaScript subset, for the smallest targets. Elk is AGPLv3 or
+# commercial, so it builds only if you ask for it.
+option(MGUI_RT_ELK "Build the Elk binding for the runtime" OFF)
+function(mgui_add_rt_elk name rt)
+    add_library(${name} STATIC ${PROJECT_SOURCE_DIR}/rt/elk/mg_rt_elk.c ${PROJECT_SOURCE_DIR}/third_party/elk/elk.c)
+    target_include_directories(${name} PUBLIC ${PROJECT_SOURCE_DIR}/rt/include)
+    target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/third_party/elk)
     target_link_libraries(${name} PUBLIC ${rt})
-    if(WIN32)
-        # Windows has no <unistd.h>, and MSVC itself cannot compile MicroPython: use clang.
-        target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/rt/py/msvc)
-        target_compile_definitions(${name} PRIVATE _CRT_SECURE_NO_WARNINGS)
-    endif()
     if(MSVC)
         target_compile_options(${name} PRIVATE /W1 /wd4996)
     else()

@@ -33,6 +33,12 @@ typedef struct mg_rt_doc mg_rt_doc_t;
 #ifndef MG_RT_STYLE_ATTRS
 #define MG_RT_STYLE_ATTRS 1         /* `bg`, `color`, `radius`, `border`, `shadow`. Needs `MG_CFG_OBJ_STYLE`. */
 #endif
+#ifndef MG_RT_CLASSES
+#define MG_RT_CLASSES 1             /* `<style>` rules and `class` attributes. Needs `MG_RT_STYLE_ATTRS`. */
+#endif
+#ifndef MG_RT_RULE_DECLS
+#define MG_RT_RULE_DECLS 8          /* Declarations in one rule. */
+#endif
 #ifndef MG_RT_PERCENT
 #define MG_RT_PERCENT 1             /* Sizes and positions such as `w="50%"`. */
 #endif
@@ -192,6 +198,27 @@ mg_obj_t *mg_rt_root(const mg_rt_doc_t *doc);
 /* Returns the element with this `id`, or NULL. */
 mg_obj_t *mg_rt_find(const mg_rt_doc_t *doc, const char *id);
 #endif
+
+
+/* Widget properties by name, for script engines. The names are `x`, `y`, `w`,
+ * `h`, `hidden`, `enabled`, `opacity`, `text`, `checked`, and `value`. Each
+ * works for the widgets that have it. Call these from the UI thread. */
+typedef enum { MG_RT_PROP_NONE, MG_RT_PROP_NUM, MG_RT_PROP_STR } mg_rt_prop_t;
+
+/* Reads a property into `*num` or `*str`, and returns which. A string stays
+ * valid until the widget changes. Returns `MG_RT_PROP_NONE` if the widget lacks it. */
+mg_rt_prop_t mg_rt_prop_get(mg_obj_t *o, const char *name, int32_t *num, const char **str);
+/* Writes a number, where booleans are 0 and 1. Returns false if the widget lacks it. */
+bool mg_rt_prop_set_num(mg_obj_t *o, const char *name, int32_t value);
+/* Writes a string, which the widget copies. Returns false if the widget lacks it. */
+bool mg_rt_prop_set_str(mg_obj_t *o, const char *name, const char *value);
+
+/* Returns the element with this `id` from the newest loaded document that has
+ * one, or NULL. */
+mg_obj_t *mg_rt_find_any(const char *id);
+/* Returns the `id` of an element, or NULL if it has none. The string lives as
+ * long as its document. */
+const char *mg_rt_id(const mg_obj_t *obj);
 
 /* Deletes the document's widgets and frees what the runtime allocated for it.
  * Do not call it from one of the document's own event handlers. */

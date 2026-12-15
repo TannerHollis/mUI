@@ -37,5 +37,3 @@ third_party/SDL/**/*.obj
 third_party/SDL/**/*.lib
 third_party/SDL/**/*.dll
 third_party/SDL/**/*.pdb
-rt/py/micropython_embed/
-rt/py/build-embed/
