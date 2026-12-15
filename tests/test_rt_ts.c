@@ -131,7 +131,7 @@ static void tap(mg_obj_t *o)
 
 int main(void)
 {
-    static char memory[4 * 1024];
+    static char memory[6 * 1024];
     mg_display_t d = { 0 };
     mg_rt_error_t err;
 
@@ -185,6 +185,22 @@ int main(void)
     CHECK(!strcmp(mg_label_text(title), "43"));
     CHECK(mg_rt_ts_exec("bind echo.text = 5 * 5"));
     CHECK(!strcmp(mg_label_text(mg_rt_find(doc, "echo")), "25"));
+
+    /* a function that doesn't return gives back 0, not the last result */
+    CHECK(mg_rt_ts_exec("func seven() { return 7 }\nfunc fallsoff() { var q = 1 }\nfunc early(x) { if x > 0 { return 5 } }"));
+    CHECK(value_of("seven()") == 7);
+    CHECK(value_of("fallsoff()") == 0);                                    /* after a call that returned 7 */
+    CHECK(value_of("early(1)") == 5);
+    CHECK(value_of("early(0)") == 0);                                     /* the branch that falls off the end */
+    CHECK(value_of("seven() + fallsoff()") == 7);
+
+    /* a script can't crash the device */
+    CHECK(value_of("7 / 0") == 0 && value_of("7 % 0") == 0);
+    CHECK(value_of("1 << 99") == 0 && value_of("5 - 8 / -1 - 8 % -1") == 13);
+
+    /* a loop that never ends is stopped, not left to freeze the device */
+    CHECK(mg_rt_ts_exec("var spin = 1\nwhile spin > 0 { spin = spin + 1 }") == false);
+    CHECK(value_of("1 + 1") == 2);                                        /* the engine still works */
 
     /* arrays use brackets, as in C */
     CHECK(mg_rt_ts_exec("array a[4] = 10, 20, 30\nvar t = 0"));

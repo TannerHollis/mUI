@@ -124,13 +124,26 @@ foreach(FMT MONO1 RGB565 ARGB8888)
 endforeach()
 
 
-# The script tests.
+# The script tests, for each format, and a mutation fuzzer for script text. Build
+# with a sanitizer to get the most out of them.
 if(MGUI_RT_TS)
-    set(dir ${CMAKE_CURRENT_BINARY_DIR}/rgb565)
-    mgui_add_rt_ts(mgui_rt_ts_rgb565 mgui_rt_rgb565)
-    add_executable(test_rt_ts test_rt_ts.c ${dir}/test_font_all.c)
-    target_link_libraries(test_rt_ts mgui_rt_ts_rgb565)
-    add_test(NAME rt_ts COMMAND test_rt_ts)
+    foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
+        string(TOLOWER ${FMT} fmt)
+        set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
+        mgui_add_rt_ts(mgui_rt_ts_${fmt} mgui_rt_${fmt})
+        add_executable(test_rt_ts_${fmt} test_rt_ts.c ${dir}/test_font_all.c)
+        target_link_libraries(test_rt_ts_${fmt} mgui_rt_ts_${fmt})
+        add_test(NAME rt_ts_${fmt} COMMAND test_rt_ts_${fmt})
+    endforeach()
+    foreach(FMT MONO1 RGB565 ARGB8888)
+        string(TOLOWER ${FMT} fmt)
+        set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
+        add_executable(fuzz_ts_${fmt} fuzz_ts.c ${dir}/test_font_all.c)
+        target_link_libraries(fuzz_ts_${fmt} mgui_rt_ts_${fmt})
+        foreach(seed 1 2 3)
+            add_test(NAME fuzz_ts_${fmt}_${seed} COMMAND fuzz_ts_${fmt} ${seed} 1500)
+        endforeach()
+    endforeach()
 endif()
 
 # The size of a Cortex-M0+ firmware with the runtime and the script engine,

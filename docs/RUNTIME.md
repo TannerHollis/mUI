@@ -203,6 +203,13 @@ func bump(by) {
 * Arrays use brackets, as in C: `array a[4]`, `a[i]`, `a[i] = 5`. Index `-1` is
   the length. To pass an array to a function, write `array v` in the function.
 * Variables use dynamic scope. A function sees the variables of its caller.
+* A function returns the value of `return`, or 0 if it ends without one. A 0 that
+  you write to a text member is the text "0", because the language can't tell
+  it from a number.
+* A script can't crash the device. Dividing by zero, or taking a remainder by zero,
+  gives 0. Arithmetic wraps. A shift by too many places gives 0. A `while` loop
+  stops the script with the error "stopped" after `TS_LOOP_LIMIT` laps, which
+  is 5000 by default. Set it to 0 for no limit.
 * A string literal takes room in a pool of `TS_STRING_POOL` bytes, 512 by default.
   An equal literal reuses its room.
 

@@ -53,6 +53,7 @@ static String parseptr;  // acts as instruction pointer
 
 #ifdef VERBOSE_ERRORS
 static const char *script_buffer;
+static const char *err_base;   // mgui: the start of the string being parsed, so ErrorAt never reads before it
 #endif
 
 // arguments to functions
@@ -70,7 +71,7 @@ static int didReturn = 0;
 #ifdef ARRAY_SUPPORT
 static int ParseArrayDef(int saveStrings);
 static int ParseArrayGet(Val *vp);
-static int ParseArraySet();
+static int ParseArraySet(void);
 #endif
 
 // compare two Strings for equality
@@ -188,7 +189,7 @@ static int charin(int c, const char *str)
 static void ErrorAt() {
     const char* ptr = StringGetPtr(parseptr);
 	// back up to beginning of statement
-    while (ptr > script_buffer && !charin(*(ptr - 1), ";\n")) {
+    while (ptr > err_base && !charin(*(ptr - 1), ";\n")) {
         ptr--;
     }
 	outcstr(" in: ");
@@ -851,6 +852,7 @@ ParseFuncCall(Cfunc op, Val *vp, UserFunc *uf)
             DefineSym(uf->argName[i], INT, fArgs[i]);
         }
         didReturn = 0;
+        fResult = 0;        // mgui: a function that doesn't return gives back 0, not the last result
         err = ParseString(uf->body, 0, 0);
         didReturn = 0;
         *vp = fResult;
@@ -1049,8 +1051,9 @@ static int ParseString(String str, int saveStrings, int topLevel);
 // this is slightly different in that it may return the non-erro TS_ERR_ELSE
 // to signify that the condition was false
 //
-static int ParseIf()
+static int ParseIf(int saveStrings)
 {
+    (void)saveStrings;
     String then;
     Val cond;
     int c;
@@ -1092,7 +1095,7 @@ static int ParseIf()
         NextToken();
         err = ParseString(then, 0, 0);
     } else if (c == TOK_ELSEIF) {
-        return ParseIf();
+        return ParseIf(0);
     }
     if (err == TS_ERR_OK && !cond) err = TS_ERR_OK_ELSE;
     return err;
@@ -1264,7 +1267,7 @@ ParseArrayDef(int saveStrings)
 
 // handle setting an array value
 static int 
-ParseArraySet()
+ParseArraySet(void)
 {
     int err;
     Val ix = 0;
@@ -1310,8 +1313,9 @@ ParseArrayGet(Val *vp)
 
 // handle print statement
 static int
-ParsePrint()
+ParsePrint(int saveStrings)
 {
+    (void)saveStrings;
     int c;
     int err = TS_ERR_OK;
 
@@ -1336,8 +1340,9 @@ print_more:
 }
 
 static int
-ParseReturn()
+ParseReturn(int saveStrings)
 {
+    (void)saveStrings;
     int err;
     NextToken();
     err = ParseExpr(&fResult);
@@ -1348,16 +1353,23 @@ ParseReturn()
 }
 
 static int
-ParseWhile()
+ParseWhile(int saveStrings)
 {
+    (void)saveStrings;
     int err;
     String savepc = parseptr;
+#if TS_LOOP_LIMIT
+    unsigned laps = 0;
+#endif
 
 again:
-    err = ParseIf();
+    err = ParseIf(0);
     if (err == TS_ERR_OK_ELSE || didReturn) {
         return TS_ERR_OK;
     } else if (err == TS_ERR_OK) {
+#if TS_LOOP_LIMIT
+        if (++laps >= TS_LOOP_LIMIT) return TS_ERR_STOPPED;
+#endif
         parseptr = savepc;
         goto again;
     }
@@ -1447,7 +1459,7 @@ ParseStmt(int saveStrings)
         if (err != TS_ERR_OK) return err;
         if (NextToken() != '.') return SyntaxError();
         return ParseMemberStmt(val);
-    } else if (tokenSym && tokenVal) {
+    } else if (tokenSym && tokenVal && (c & 0xff) != TOK_BINOP) {   // mgui: an operator is not a statement
         int (*func)(int) = (void *)tokenVal;
         err = (*func)(saveStrings);
     } else {
@@ -1459,8 +1471,21 @@ ParseStmt(int saveStrings)
     return err;
 }
 
+static int ParseStringInner(String str, int saveStrings, int topLevel);
+
 static int
 ParseString(String str, int saveStrings, int topLevel)
+{
+    const char *save = err_base;
+    int err;
+    err_base = StringGetPtr(str);
+    err = ParseStringInner(str, saveStrings, topLevel);
+    err_base = save;
+    return err;
+}
+
+static int
+ParseStringInner(String str, int saveStrings, int topLevel)
 {
     String savepc = parseptr;
     Sym* savesymptr = symptr;
@@ -1494,16 +1519,18 @@ ParseString(String str, int saveStrings, int topLevel)
 //
 // builtin functions
 //
-static Val prod(Val x, Val y) { return x*y; }
-static Val quot(Val x, Val y) { return x/y; }
-static Val mod(Val x, Val y) { return x%y; }
-static Val sum(Val x, Val y) { return x+y; }
-static Val diff(Val x, Val y) { return x-y; }
+// mgui: a script can't crash the device. Arithmetic wraps, dividing by zero
+// gives 0, and a shift by too many places gives 0.
+static Val prod(Val x, Val y) { return (Val)((uintptr_t)x * (uintptr_t)y); }
+static Val quot(Val x, Val y) { return y == 0 ? 0 : y == -1 ? (Val)(0 - (uintptr_t)x) : x/y; }
+static Val mod(Val x, Val y) { return (y == 0 || y == -1) ? 0 : x%y; }
+static Val sum(Val x, Val y) { return (Val)((uintptr_t)x + (uintptr_t)y); }
+static Val diff(Val x, Val y) { return (Val)((uintptr_t)x - (uintptr_t)y); }
 static Val bitand(Val x, Val y) { return x&y; }
 static Val bitor(Val x, Val y) { return x|y; }
 static Val bitxor(Val x, Val y) { return x^y; }
-static Val shl(Val x, Val y) { return x<<y; }
-static Val shr(Val x, Val y) { return x>>y; }
+static Val shl(Val x, Val y) { return (y < 0 || y >= (Val)(8 * sizeof(Val))) ? 0 : (Val)((uintptr_t)x << y); }
+static Val shr(Val x, Val y) { return (y < 0 || y >= (Val)(8 * sizeof(Val))) ? (x < 0 ? -1 : 0) : x>>y; }
 static Val equals(Val x, Val y) { return x==y; }
 static Val ne(Val x, Val y) { return x!=y; }
 static Val lt(Val x, Val y) { return x<y; }
@@ -1608,9 +1635,14 @@ TinyScript_Eval(const char *text, Val *out)
     int err;
 
     parseptr = Cstring(text);
-    NextToken();
-    err = ParseExpr(out);
-    if (err == TS_ERR_OK && curToken >= 0 && curToken != '\n' && curToken != ';') err = SyntaxError();
+    {
+        const char *saveBase = err_base;
+        err_base = text;
+        NextToken();
+        err = ParseExpr(out);
+        if (err == TS_ERR_OK && curToken >= 0 && curToken != '\n' && curToken != ';') err = SyntaxError();
+        err_base = saveBase;
+    }
     symptr = savesymptr;
     valptr = savevalptr;
     parseptr = savepc;

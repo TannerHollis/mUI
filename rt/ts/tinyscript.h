@@ -30,6 +30,13 @@
 #endif
 
 // The size, in bytes, of the pool that holds string literals
+// The most times one `while` statement repeats before the engine stops the
+// script with TS_ERR_STOPPED. A loop that never ends would freeze a device.
+// Set it to 0 for no limit.
+#ifndef TS_LOOP_LIMIT
+#define TS_LOOP_LIMIT 5000
+#endif
+
 #ifndef TS_STRING_POOL
 #define TS_STRING_POOL 512
 #endif
