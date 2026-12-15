@@ -37,7 +37,7 @@ white space reduced to single spaces. Every element accepts these attributes:
 
 The tags are `mgui` (an invisible container that fills its parent), `panel`,
 `label`, `button`, `checkbox`, `toggle`, `slider`, `progress`, `separator`,
-`textfield`, and `image`. Each tag has more attributes, such as `min` and `max`
+`textfield`, `image`, `tabview`, `tab`, `keyboard`, and `dialog`. Each tag has more attributes, such as `min` and `max`
 on a slider. Add your own tags by filling in a `mg_rt_tag_t`.
 
 ## Choose what to link
@@ -448,6 +448,86 @@ To use a different language, fill in a `mg_rt_script_engine_t` with `run` and
 `mg_rt_set_dispatch()` to receive events. The functions `mg_rt_find_any()`,
 `mg_rt_id()`, and `mg_rt_prop_get()` and its siblings give your binding access
 to the elements without knowing the widgets.
+
+## Tabs, dialogs, and the keyboard
+
+Three more tags need their widget, `MG_USE_TABVIEW`, `MG_USE_DIALOG`, or
+`MG_USE_KEYBOARD`, and your firmware registers them with `mg_rt_register()`.
+
+```xml
+<tabview id="tabs" w="200" h="120" selected="1" onchange="on_tab">
+  <tab title="Home"><label>Welcome</label></tab>
+  <tab title="Settings"><toggle id="dark"/></tab>
+</tabview>
+<keyboard y="130"/>
+<dialog id="ask" title="Save?" message="Keep your changes?" buttons="Cancel,Save" onchoice="on_pick"/>
+```
+
+- **`tabview` and `tab`.** A `tab` is a page, so the elements inside it are the
+  content of the page. A `tab` works only inside a `tabview`, and its `title` is
+  the text on the tab. The `selected` attribute on the `tabview` is the index of
+  the tab that shows first, and it starts at 0. The `onchange` handler runs when
+  the user picks a tab. A script reads and writes `tabs.selected`.
+- **`keyboard`.** It has no attributes of its own, only the position and size
+  that every element has. It sends its keys to the element that has the focus.
+- **`dialog`.** The attributes are `title`, `message`, and `buttons`, which is a
+  list separated by commas, such as `buttons="Cancel,Save"`. At most 6 buttons
+  fit, and the default is `OK`. A dialog is a popup that deletes itself when the
+  user answers, so a dialog is closed when the document loads. It opens when it
+  has `open="true"`. A script opens one by adding it with
+  `append("", "<dialog open=\"true\" .../>")`. The `onchoice` handler runs
+  when the user answers. Inside it, `who.choice` is the number of the button,
+  starting at 0, and -1 means that the user pressed Esc. A dialog is on the
+  screen and not in the page, so it stays when you load another page.
+
+To draw every dialog open, for example in a designer, call
+`mg_rt_set_preview(true)` before `mg_rt_load()`.
+
+## The table of tags and properties
+
+`mg_rt_schema.h` lists every tag, attribute, script member, and event as a
+plain C table. The runtime tests check the table against the widgets, so you
+can trust it. A tool such as mgui Studio reads this table and doesn't keep its
+own list. To use it, add `rt/include` to your include path and compile
+`rt/src/mg_rt_schema.c`. Then call `mg_rt_schema_count()` and
+`mg_rt_schema_at()`. A row with the tag `*` applies to every tag. A member can
+be write-only, because a few widgets, such as the button, have no getter.
+
+## The subset for a static export
+
+A tool can turn a document and its script into C that runs without the
+runtime. That export targets the subset in this section. The runtime keeps
+every item here stable, and changes it only with a note in this file.
+
+**Tags.** `mgui`, `panel`, `label`, `button`, `checkbox`, `toggle`, `slider`,
+`progress`, `separator`, `textfield`, `image`, `row`, `column`, `grid`,
+`tabview`, `tab`, `keyboard`, and `dialog`.
+
+**Attributes.** Every attribute in the schema table except `class`, including these on every
+element: `id`, `x`, `y`, `w`, `h`, `hidden`, `disabled`, `opacity`, `font`,
+`bg`, `color`, `radius`, `border`, `border-color`, `shadow`, `onclick`,
+`onchange`, `onsubmit`, and `onchoice`. Also `goto="page"` and `back`, which
+are a click handler that needs no script. The layout attributes `grow`,
+`margin`, `self`, `row`, `col`, `row-span`, `col-span`, and `cell` are in the
+subset.
+
+**Script.** Variables, arrays with brackets, strings, `if`, `while`, `func`,
+`return`, `print`, element members, `find`, `set`, `get`, `animate`,
+`navigate`, `back`, `after`, `every`, `cancel`, `call`, `log`, and `begin()` and
+`text()`.
+
+**Runtime only.** A static export doesn't support these, because they need the
+runtime to build or watch elements while the program runs:
+
+- `append` and `remove`, and the methods `add` and `clear`.
+- `bind`.
+- `on`, which attaches a handler from a script. Use the `onclick` and `onchange`
+  attributes instead.
+- `store`.
+- The `class` attribute and `<style>` rules, which the runtime merges when it
+  loads.
+
+A script that uses one of these still runs on the runtime.
 
 ## Lay out a document
 

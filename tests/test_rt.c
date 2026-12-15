@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include <mgui/mg_rt.h>
+#include <mgui/mg_rt_schema.h>
 
 extern const uint8_t test_font[];
 static const mg_font_t font_mem = MG_FONT_MEM(test_font);
@@ -139,12 +140,19 @@ static int clicks, changes;
 static char last_name[32];
 static void on_ok(mg_obj_t *o, mg_event_t ev, void *u) { (void)o; (void)u; if (ev == MG_EV_CLICKED) clicks++; }
 static void on_chg(mg_obj_t *o, mg_event_t ev, void *u) { (void)o; (void)u; if (ev == MG_EV_CHANGED) changes++; }
-static const mg_rt_handler_entry_t handlers[] = { { "on_ok", on_ok }, { "on_chg", on_chg } };
+static int picked = -99;
+static void on_pick(mg_obj_t *o, mg_event_t ev, void *u)
+{
+    (void)u;
+    if (ev == MG_EV_CLICKED) { clicks++; picked = mg_dialog_choice(o); }
+}
+static const mg_rt_handler_entry_t handlers[] = { { "on_ok", on_ok }, { "on_chg", on_chg }, { "on_pick", on_pick } };
 
 static const mg_rt_tag_t *const all_tags[] = {
     &mg_rt_tag_mgui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
     &mg_rt_tag_toggle, &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_separator,
     &mg_rt_tag_textfield, &mg_rt_tag_row, &mg_rt_tag_column, &mg_rt_tag_grid,
+    &mg_rt_tag_tabview, &mg_rt_tag_tab, &mg_rt_tag_keyboard, &mg_rt_tag_dialog,
 };
 
 static void start(void)
@@ -153,7 +161,7 @@ static void start(void)
     d.width = W; d.height = H; d.band_lines = 16; d.flush = flush;
     CHECK(mg_init(&d));
     mg_rt_register(all_tags, sizeof all_tags / sizeof all_tags[0]);
-    mg_rt_set_handlers(handlers, 2);
+    mg_rt_set_handlers(handlers, 3);
     mg_style()->font = &font_mem;
 }
 
@@ -336,6 +344,85 @@ static void test_layout(void)
 }
 #endif
 
+#if MG_USE_TABVIEW && MG_USE_KEYBOARD && MG_USE_DIALOG
+static void test_widget_tags(void)
+{
+    mg_rt_error_t err;
+    static const char page[] =
+        "<mgui>"
+        "<tabview id=\"tv\" w=\"150\" h=\"80\" selected=\"1\" onchange=\"on_chg\">"
+        "  <tab title=\"One\"><label id=\"l1\">a</label></tab>"
+        "  <tab title=\"Two\"><label id=\"l2\">b</label></tab>"
+        "</tabview>"
+        "<keyboard id=\"kb\" y=\"80\"/>"
+        "<dialog id=\"closed\" title=\"T\" message=\"M\" buttons=\"No,Yes\" onchoice=\"on_pick\"/>"
+        "<dialog id=\"d\" open=\"true\" title=\"Save?\" message=\"Sure\" buttons=\"Cancel,Save\" onchoice=\"on_pick\"/>"
+        "</mgui>";
+    mg_set_allocator(count_alloc, count_free, NULL);
+    start();
+    mg_rt_doc_t *doc = mg_rt_load(mg_screen(), page, sizeof page - 1, &err);
+    CHECK(doc && err.status == MG_RT_OK);
+    mg_refresh();
+    if (doc) {
+        mg_obj_t *tv = mg_rt_find(doc, "tv");
+        CHECK(mg_is_tabview(tv) && mg_tabview_selected(tv) == 1);       /* the selected attribute */
+        CHECK(mg_rt_find(doc, "l2")->parent->parent == tv);             /* a tab is the page */
+        CHECK(mg_is_keyboard(mg_rt_find(doc, "kb")));
+        CHECK(!mg_is_dialog(mg_rt_find(doc, "closed")));                /* closed until opened */
+        CHECK(mg_is_dialog(mg_rt_find(doc, "d")));
+        clicks = 0; picked = -99;
+        mg_input_key(MG_KEY_ENTER);                                     /* the first button has the focus */
+        CHECK(clicks == 1 && picked == 0);                              /* onchoice sees the choice */
+        mg_refresh();
+        mg_rt_unload(doc);
+    }
+    /* a designer asks for the preview, and a closed dialog is drawn open */
+    mg_rt_set_preview(true);
+    doc = mg_rt_load(mg_screen(), page, sizeof page - 1, &err);
+    CHECK(doc && mg_is_dialog(mg_rt_find(doc, "closed")));
+    mg_rt_set_preview(false);
+    mg_refresh();
+    if (doc) mg_rt_unload(doc);
+    mg_refresh();
+    mg_deinit();
+    CHECK(live == 0);
+}
+#endif
+
+/* Every member in the table works on its widget, so a tool can trust the table */
+static void test_schema(void)
+{
+    mg_set_allocator(count_alloc, count_free, NULL);
+    start();
+    CHECK(mg_rt_schema_count() > 40 && !mg_rt_schema_at(mg_rt_schema_count()));
+    for (size_t i = 0; i < mg_rt_schema_count(); i++) {
+        const mg_rt_schema_row_t *r = mg_rt_schema_at(i);
+        char xml[160];
+        mg_rt_error_t err;
+        mg_obj_t *o;
+        int32_t num = 0;
+        const char *str = NULL;
+        const char *tag = strcmp(r->tag, "*") ? r->tag : "panel";
+        CHECK(!strcmp(r->tag, "*") || mg_rt_schema_has_tag(r->tag));
+        if (r->kind != MG_RT_SCHEMA_MEMBER) continue;
+        if (!strcmp(tag, "tabview")) snprintf(xml, sizeof xml, "<mgui><tabview id=\"t\"><tab title=\"a\"/></tabview></mgui>");
+        else if (!strcmp(tag, "dialog")) snprintf(xml, sizeof xml, "<mgui><dialog id=\"t\" open=\"true\"/></mgui>");
+        else snprintf(xml, sizeof xml, "<mgui><%s id=\"t\"%s/></mgui>", tag, !strcmp(tag, "textfield") ? " capacity=\"8\"" : "");
+        mg_rt_doc_t *doc = mg_rt_load(mg_screen(), xml, strlen(xml), &err);
+        if (!doc) { CHECK(0); continue; }
+        o = mg_rt_find(doc, "t");
+        CHECK(o);
+        if (o && r->access != MG_RT_SCHEMA_WRITE_ONLY)
+            CHECK(mg_rt_prop_get(o, r->name, &num, &str) != MG_RT_PROP_NONE);
+        if (o && r->access != MG_RT_SCHEMA_READ_ONLY && r->type != MG_RT_SCHEMA_TEXT)
+            CHECK(mg_rt_prop_set_num(o, r->name, 1));
+        mg_rt_unload(doc);
+        mg_refresh();
+    }
+    mg_deinit();
+    CHECK(live == 0);
+}
+
 int main(void)
 {
     test_parser();
@@ -347,6 +434,10 @@ int main(void)
 #if MG_RT_CLASSES && MG_CFG_OBJ_STYLE
     test_classes();
 #endif
+#if MG_USE_TABVIEW && MG_USE_KEYBOARD && MG_USE_DIALOG
+    test_widget_tags();
+#endif
+    test_schema();
     if (failures) { printf("%d failure(s)\n", failures); return 1; }
     puts("all runtime tests passed");
     return 0;

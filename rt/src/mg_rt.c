@@ -334,6 +334,10 @@ static bool attach_handlers(mg_rt_doc_t *doc, mg_obj_t *obj, const mg_rt_attrs_t
         v[i] = mg_rt_attr(a, attr[i]);
         if (!v[i] || !*v[i]) v[i] = NULL;
     }
+    if (!v[0]) {                                    /* `onchoice` on a dialog is its click */
+        v[0] = mg_rt_attr(a, "onchoice");
+        if (v[0] && !*v[0]) v[0] = NULL;
+    }
 #if MG_RT_PAGES
     /* `goto="page"` and `back` are a click handler that needs no script */
     if (!v[0]) {

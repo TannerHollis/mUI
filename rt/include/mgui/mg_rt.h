@@ -129,7 +129,12 @@ typedef struct {
  * that fills its parent. */
 extern const mg_rt_tag_t mg_rt_tag_mgui, mg_rt_tag_panel, mg_rt_tag_label, mg_rt_tag_button,
     mg_rt_tag_checkbox, mg_rt_tag_toggle, mg_rt_tag_slider, mg_rt_tag_progress, mg_rt_tag_separator,
-    mg_rt_tag_textfield, mg_rt_tag_image, mg_rt_tag_row, mg_rt_tag_column, mg_rt_tag_grid;
+    mg_rt_tag_textfield, mg_rt_tag_image, mg_rt_tag_row, mg_rt_tag_column, mg_rt_tag_grid,
+    mg_rt_tag_tabview, mg_rt_tag_tab, mg_rt_tag_keyboard, mg_rt_tag_dialog;
+
+/* Makes every `<dialog>` open, so that a designer can draw it. A dialog that has
+ * no `open` attribute is closed otherwise. Call it before `mg_rt_load()`. */
+void mg_rt_set_preview(bool on);
 
 /* Chooses the tags that documents may use. The table must stay valid. Call it
  * again to replace the table. You can put your own tags in it. */

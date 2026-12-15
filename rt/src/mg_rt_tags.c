@@ -217,3 +217,76 @@ static mg_obj_t *create_grid(mg_obj_t *parent, const mg_rt_attrs_t *a)
 }
 const mg_rt_tag_t mg_rt_tag_grid = { "grid", create_grid, NULL };
 #endif
+
+/* ------------------------------------------------------------------ widgets */
+
+#if MG_USE_TABVIEW
+/* `selected` on a `tabview` picks the tab that shows first. The tabs come after
+ * the tabview, so the tabview leaves its choice here for its `tab` elements. */
+static const mg_obj_t *g_tabs_obj;
+static uint8_t g_tabs_added, g_tabs_want;
+
+static mg_obj_t *create_tabview(mg_obj_t *parent, const mg_rt_attrs_t *a)
+{
+    mg_obj_t *o = mg_tabview_create(parent);
+    if (o) {
+        g_tabs_obj = o;
+        g_tabs_added = 0;
+        g_tabs_want = (uint8_t)mg_rt_attr_int(a, "selected", 0);
+    }
+    return o;
+}
+const mg_rt_tag_t mg_rt_tag_tabview = { "tabview", create_tabview, NULL };
+
+/* A `tab` is the page, so the elements inside it are the page's content */
+static mg_obj_t *create_tab(mg_obj_t *parent, const mg_rt_attrs_t *a)
+{
+    mg_obj_t *page = mg_is_tabview(parent) ? mg_tabview_add(parent, mg_rt_attr(a, "title")) : NULL;
+    if (page && parent == g_tabs_obj && g_tabs_added++ == g_tabs_want) mg_tabview_select(parent, g_tabs_want);
+    return page;
+}
+const mg_rt_tag_t mg_rt_tag_tab = { "tab", create_tab, NULL };
+#endif
+
+#if MG_USE_KEYBOARD
+static mg_obj_t *create_keyboard(mg_obj_t *parent, const mg_rt_attrs_t *a)
+{
+    (void)a;
+    return mg_keyboard_create(parent);
+}
+const mg_rt_tag_t mg_rt_tag_keyboard = { "keyboard", create_keyboard, NULL };
+#endif
+
+#if MG_USE_DIALOG
+static bool g_preview;
+void mg_rt_set_preview(bool on) { g_preview = on; }
+
+/* A dialog is a popup on the screen that deletes itself when the user answers,
+ * so a closed dialog is a hidden, empty label that keeps the id. A script opens
+ * a dialog by appending a `<dialog open="true">` element. */
+static mg_obj_t *create_dialog(mg_obj_t *parent, const mg_rt_attrs_t *a)
+{
+    const char *list = mg_rt_attr(a, "buttons");
+    char text[96];
+    const char *names[6];
+    uint8_t n = 0;
+    if (!mg_rt_attr_bool(a, "open", false) && !g_preview) {
+        mg_obj_t *closed = mg_label_create(parent, "");
+        if (closed) mg_obj_set_hidden(closed, true);
+        return closed;
+    }
+    if (!list || !*list) list = "OK";
+    size_t len = strlen(list);
+    if (len > sizeof text - 1) len = sizeof text - 1;
+    memcpy(text, list, len);
+    text[len] = 0;
+    for (char *p = text; n < 6; ) {
+        names[n++] = p;
+        p = strchr(p, ',');
+        if (!p) break;
+        *p++ = 0;
+    }
+    return mg_dialog_create(mg_rt_attr(a, "title"), mg_rt_attr(a, "message"), names, n);
+}
+const mg_rt_tag_t mg_rt_tag_dialog = { "dialog", create_dialog, NULL };
+#endif
