@@ -6,7 +6,7 @@ typedef struct { mg_obj_t o; int16_t percent; } progress_t;
 
 static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
 {
-    const mg_style_t *s = mg_style();
+    const mg_style_t *s = mg_obj_style(o);
     if (s->outline) {           /* two-color styles: a frame with a solid bar inside */
         mg_draw_frame(c, r, s->control);
         mg_draw_fill(c, mg_rect(r.x + 2, r.y + 2, (int32_t)(r.w - 4) * ((progress_t *)o)->percent / 100, r.h - 4),

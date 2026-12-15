@@ -6,7 +6,7 @@ typedef struct { mg_obj_t o; mg_color_t color; } panel_t;
 
 static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
 {
-    mg_draw_round(c, r, mg_style()->radius, ((panel_t *)o)->color);
+    mg_draw_box(c, r, mg_obj_style(o), ((panel_t *)o)->color);
 }
 static const mg_class_t cls = { .draw = draw };
 

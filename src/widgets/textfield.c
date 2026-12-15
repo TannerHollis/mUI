@@ -13,7 +13,7 @@ typedef struct {
 static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
 {
     field_t *f = (field_t *)o;
-    const mg_style_t *s = mg_style();
+    const mg_style_t *s = mg_obj_style(o);
     mg_draw_fill(c, r, s->surface);
     mg_draw_frame(c, r, mg_widget_color(o, (o->flags & MG_F_FOCUSED) ? s->accent : s->control));
     mg_rect_t in = mg_rect(r.x + 4, r.y + 1, r.w - 8, r.h - 2);

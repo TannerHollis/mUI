@@ -292,6 +292,39 @@ void mg_draw_frame(mg_canvas_t *c, mg_rect_t r, mg_color_t color);
 void mg_draw_round(mg_canvas_t *c, mg_rect_t r, int16_t radius, mg_color_t color);
 void mg_draw_line(mg_canvas_t *c, int16_t x0, int16_t y0, int16_t x1, int16_t y1, mg_color_t color);
 
+/* Corner radii in pixels. A radius that is too big for the shape is reduced. */
+typedef struct { uint8_t tl, tr, br, bl; } mg_corners_t;
+#define MG_CORNERS(r) { (r), (r), (r), (r) }
+
+/* Fills a rectangle with a separate radius for each corner. */
+void mg_draw_corners(mg_canvas_t *c, mg_rect_t r, mg_corners_t radii, mg_color_t color);
+
+#if MG_CFG_BORDER
+/* Draws the inside edge of a rounded rectangle, `width` pixels wide. */
+void mg_draw_border(mg_canvas_t *c, mg_rect_t r, mg_corners_t radii, uint8_t width, mg_color_t color);
+#endif
+
+#if MG_CFG_GRADIENT
+/* Fills a rounded rectangle with a vertical gradient from `top` to `bottom`. */
+void mg_draw_gradient(mg_canvas_t *c, mg_rect_t r, mg_corners_t radii, mg_color_t top, mg_color_t bottom);
+#endif
+
+#if MG_CFG_SHADOW
+/* Draws a soft shadow for a rounded rectangle of the given radius. The shadow
+ * is offset by (dx, dy) and spreads `blur` pixels beyond that. `alpha` is its
+ * strongest value. Draw it before the shape that casts it. Objects clip their
+ * drawing to their parent, so a shadow shows only inside the parent. */
+void mg_draw_shadow(mg_canvas_t *c, mg_rect_t r, uint8_t radius, uint8_t blur, int8_t dx, int8_t dy,
+                    mg_color_t color, uint8_t alpha);
+#endif
+
+#if MG_CFG_OPACITY
+/* Sets the alpha that every later drawing operation uses, from 0 (invisible)
+ * to 255 (opaque), and returns the previous value. Restore the old value when
+ * you are done. Objects with `mg_obj_set_opacity()` do this for you. */
+uint8_t mg_set_draw_alpha(uint8_t alpha);
+#endif
+
 /* Draws a solid arrow head in a box. `dir` is 0 for up, 1 for right, 2 for
  * down, and 3 for left. */
 void mg_draw_arrow(mg_canvas_t *c, mg_rect_t r, int dir, mg_color_t color);
@@ -344,7 +377,23 @@ typedef struct {
     uint8_t radius;
     bool outline;               /* Two-color styles: draws bars as an outline with a fill inside. */
     const mg_font_t *font;      /* The default font. */
+    /* Shape options. Zero means off, so the presets need no change. */
+    uint8_t corners;            /* Rounded corners: a mask of `MG_CORNER_*`. 0 means all four. */
+    uint8_t border;             /* The border width in pixels. Needs `MG_CFG_BORDER`. */
+    mg_color_t border_color;
+    uint8_t padding;            /* The space inside the object, in pixels. */
+    bool gradient;              /* Fills from the object color to `gradient_to`. Needs `MG_CFG_GRADIENT`. */
+    mg_color_t gradient_to;
+    uint8_t shadow;             /* The blur radius in pixels. Needs `MG_CFG_SHADOW`. */
+    int8_t shadow_dx, shadow_dy;
+    uint8_t shadow_alpha;
+    mg_color_t shadow_color;
 } mg_style_t;
+
+#define MG_CORNER_TL 1
+#define MG_CORNER_TR 2
+#define MG_CORNER_BR 4
+#define MG_CORNER_BL 8
 
 /* Returns the global style. Edit it in place, then call `mg_invalidate_all()`.
  * The default style is `mg_style_mono()` in a 1-bit build, and
@@ -418,6 +467,12 @@ struct mg_obj {
     mg_rect_t rect;             /* Relative to the parent. */
     uint8_t flags;
     uint8_t row, col, row_span, col_span, align;        /* Grid placement. */
+#if MG_CFG_OBJ_STYLE
+    const mg_style_t *style;
+#endif
+#if MG_CFG_OPACITY
+    uint8_t fade;               /* 255 minus the opacity, so that 0 is opaque. */
+#endif
 };
 
 extern const mg_class_t mg_plain_class;
@@ -444,6 +499,26 @@ void mg_obj_delete(mg_obj_t *o);
  * font. A widget that sizes itself to its text does so when you create it, so
  * set the size yourself, or let a grid do it, after you change the font. */
 void mg_obj_set_font(mg_obj_t *o, const mg_font_t *font);
+
+/* Draws a box the way a style describes it: shadow, fill or gradient, and
+ * border, with the style's corners. Your own widgets can call it from `draw`. */
+void mg_draw_box(mg_canvas_t *c, mg_rect_t r, const mg_style_t *style, mg_color_t fill);
+
+/* Returns the style that an object uses: its own, the nearest one that a
+ * parent set, or the global style. */
+const mg_style_t *mg_obj_style(const mg_obj_t *o);
+
+#if MG_CFG_OBJ_STYLE
+/* Gives an object, and the objects inside it, a style. The object keeps the
+ * pointer, so the style must stay valid. NULL goes back to the parent's style. */
+void mg_obj_set_style(mg_obj_t *o, const mg_style_t *style);
+#endif
+
+#if MG_CFG_OPACITY
+/* Sets how opaque an object and its children are, from 0 to 255. The default
+ * is 255. */
+void mg_obj_set_opacity(mg_obj_t *o, uint8_t opacity);
+#endif
 
 /* Sets the position, relative to the parent. */
 void mg_obj_set_pos(mg_obj_t *o, int16_t x, int16_t y);

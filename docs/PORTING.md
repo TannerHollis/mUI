@@ -194,6 +194,56 @@ preset. A preset keeps your font. The mono preset uses only black and white,
 and it is the default in a 1-bit build. To change a single value, edit the
 structure that `mg_style()` returns, and then call `mg_invalidate_all()`.
 
+## Style one object
+
+The global style applies to every object. To give an object, and the objects
+inside it, a different look, make a `mg_style_t` and attach it:
+
+```c
+static mg_style_t card;
+
+card = *mg_style();             /* start from the global style */
+card.radius = 10;
+card.border = 2;
+card.border_color = MG_RGB(40, 90, 160);
+card.gradient = true;
+card.gradient_to = MG_RGB(30, 80, 150);
+card.shadow = 6;                /* blur radius */
+card.shadow_dy = 3;
+card.shadow_alpha = 120;
+mg_obj_set_style(button, &card);
+```
+
+The object keeps the pointer, so the style must stay valid. Pass `NULL` to go
+back to the parent's style. The `button` and `panel` widgets draw all of these
+options, and the other widgets use the colors and the radius. To draw the same
+box in your own widget, call `mg_draw_box()` from its `draw` function.
+
+A shadow draws outside the object, so it is clipped to the object's parent.
+`mg_obj_set_opacity()` fades an object and everything inside it.
+
+The lower-level calls are `mg_draw_corners()` for a separate radius in each
+corner, `mg_draw_border()`, `mg_draw_gradient()`, `mg_draw_shadow()`, and
+`mg_set_draw_alpha()`.
+
+### Turn shape features off
+
+Each feature has a switch in `mg_config.h`, so a product that doesn't use it
+doesn't carry its code:
+
+| Define | Feature | Also costs |
+|---|---|---|
+| `MG_CFG_AA` | Anti-aliased rounded edges. A 1-bit display never uses it. | |
+| `MG_CFG_BORDER` | Borders. | |
+| `MG_CFG_GRADIENT` | Vertical gradients. | |
+| `MG_CFG_SHADOW` | Soft shadows. | |
+| `MG_CFG_OPACITY` | Opacity for objects and drawing. | 1 byte of RAM for each object |
+| `MG_CFG_OBJ_STYLE` | A style for each object. | 1 pointer of RAM for each object |
+
+Anti-aliasing and opacity blend pixels, so they are slower than a solid fill.
+An accelerator hook still handles fills, but copies and blends take the
+software path while the alpha is below 255.
+
 ## Prepare assets
 
 Build `mg_bake` on your PC, and then run it:

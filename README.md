@@ -61,6 +61,8 @@ To bring the library up on your hardware, see [Porting mgui](docs/PORTING.md).
 - **Setters check the widget type.** If you pass the wrong kind of object, the
   call does nothing. Use `mg_is_slider()` and the matching functions for other
   widgets to check a type yourself.
+- **Objects can have their own style.** Borders, gradients, shadows, per-corner
+  radii, and opacity are options, each behind a `MG_CFG_*` switch.
 - **Styles are presets.** Call `mg_style_light()`, `mg_style_dark()`, or
   `mg_style_mono()`. A 1-bit build starts with the mono style.
 - **Transfers can time out.** If you set `timeout_ms` in a driver, the library
@@ -84,8 +86,8 @@ suite includes these checks:
   library once with each widget turned off.
 
 `examples/baremetal` shows how to build for an Arm Cortex-M with the GNU Arm
-Embedded toolchain. I haven't built it with `arm-none-eabi-gcc`, only with
-clang.
+Embedded toolchain. It builds and links with GNU Arm Embedded 13.3, and the
+library compiles clean there with `-Wall -Wextra -Wconversion -Wshadow -Wpedantic`.
 
 ## Repository layout
 

@@ -7,7 +7,7 @@ typedef struct { mg_obj_t o; int16_t min, max, value; } slider_t;
 static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
 {
     slider_t *s = (slider_t *)o;
-    const mg_style_t *st = mg_style();
+    const mg_style_t *st = mg_obj_style(o);
     int knob = r.h, span = s->max - s->min;
     int x = span ? (int)((int32_t)(r.w - knob) * (s->value - s->min) / span) : 0;
     mg_color_t accent = mg_widget_color(o, st->accent);

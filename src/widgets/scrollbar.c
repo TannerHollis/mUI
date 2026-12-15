@@ -53,7 +53,7 @@ static void change(mg_obj_t *o, int32_t v)
 static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
 {
     bar_t *b = (bar_t *)o;
-    const mg_style_t *s = mg_style();
+    const mg_style_t *s = mg_obj_style(o);
     geom_t g = geom(b);
     mg_color_t accent = mg_widget_color(o, s->accent);
     mg_draw_fill(c, r, s->control);

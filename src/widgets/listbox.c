@@ -25,7 +25,7 @@ static void scroll_to(mg_obj_t *o, int y)
 static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
 {
     list_t *l = (list_t *)o;
-    const mg_style_t *s = mg_style();
+    const mg_style_t *s = mg_obj_style(o);
     int h = mg_row_height();
     mg_draw_fill(c, r, s->surface);
     mg_draw_frame(c, r, mg_widget_color(o, (o->flags & MG_F_FOCUSED) ? s->accent : s->control));

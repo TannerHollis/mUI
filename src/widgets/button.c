@@ -6,9 +6,9 @@ typedef struct { mg_obj_t o; const mg_font_t *font; char *text; } button_t;
 
 static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
 {
-    const mg_style_t *s = mg_style();
+    const mg_style_t *s = mg_obj_style(o);
     mg_color_t fill = mg_widget_color(o, (o->flags & MG_F_PRESSED) ? s->control : s->accent);
-    mg_draw_round(c, r, s->radius, fill);
+    mg_draw_box(c, r, s, fill);
     mg_draw_text_in(c, r, ((button_t *)o)->font, ((button_t *)o)->text, s->surface, 1);
 }
 static bool input(mg_obj_t *o, const mg_input_t *in)

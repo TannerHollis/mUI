@@ -6,7 +6,7 @@ typedef struct { mg_obj_t o; bool on; } toggle_t;
 
 static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
 {
-    const mg_style_t *s = mg_style();
+    const mg_style_t *s = mg_obj_style(o);
     bool on = ((toggle_t *)o)->on;
     int knob = r.h - 4;
     mg_draw_round(c, r, (int16_t)(r.h / 2), mg_widget_color(o, on ? s->accent : s->control));

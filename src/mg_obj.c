@@ -9,15 +9,18 @@ static mg_obj_t g_screen = { .cls = &screen_class };
 
 /* Style presets. The mono preset uses two colors, and draws filled areas as
  * outlines where a fill would hide the content. */
-#define STYLE_LIGHT { MG_RGB(240, 240, 240), MG_RGB(255, 255, 255), MG_RGB(180, 180, 180), \
-                      MG_RGB(91, 155, 213), MG_RGB(96, 163, 223), MG_RGB(80, 80, 80),      \
-                      MG_RGB(205, 205, 205), 3, false, NULL }
-#define STYLE_DARK  { MG_RGB(32, 32, 36), MG_RGB(48, 48, 54), MG_RGB(80, 80, 88),          \
-                      MG_RGB(91, 155, 213), MG_RGB(116, 180, 238), MG_RGB(230, 230, 230),  \
-                      MG_RGB(110, 110, 118), 3, false, NULL }
-#define STYLE_MONO  { MG_RGB(255, 255, 255), MG_RGB(255, 255, 255), MG_RGB(0, 0, 0),       \
-                      MG_RGB(0, 0, 0), MG_RGB(0, 0, 0), MG_RGB(0, 0, 0),                   \
-                      MG_RGB(0, 0, 0), 0, true, NULL }
+#define STYLE_LIGHT { .background = MG_RGB(240, 240, 240), .surface = MG_RGB(255, 255, 255),      \
+                      .control = MG_RGB(180, 180, 180), .accent = MG_RGB(91, 155, 213),           \
+                      .accent_hover = MG_RGB(96, 163, 223), .text = MG_RGB(80, 80, 80),           \
+                      .disabled = MG_RGB(205, 205, 205), .radius = 3 }
+#define STYLE_DARK  { .background = MG_RGB(32, 32, 36), .surface = MG_RGB(48, 48, 54),            \
+                      .control = MG_RGB(80, 80, 88), .accent = MG_RGB(91, 155, 213),              \
+                      .accent_hover = MG_RGB(116, 180, 238), .text = MG_RGB(230, 230, 230),       \
+                      .disabled = MG_RGB(110, 110, 118), .radius = 3 }
+#define STYLE_MONO  { .background = MG_RGB(255, 255, 255), .surface = MG_RGB(255, 255, 255),      \
+                      .control = MG_RGB(0, 0, 0), .accent = MG_RGB(0, 0, 0),                      \
+                      .accent_hover = MG_RGB(0, 0, 0), .text = MG_RGB(0, 0, 0),                   \
+                      .disabled = MG_RGB(0, 0, 0), .outline = true }
 
 #if MG_CFG_FORMAT == MG_FMT_MONO1
 static mg_style_t g_style = STYLE_MONO;
@@ -144,10 +147,58 @@ mg_rect_t mg_obj_screen_rect(const mg_obj_t *o)
     return r;
 }
 
+const mg_style_t *mg_obj_style(const mg_obj_t *o)
+{
+#if MG_CFG_OBJ_STYLE
+    for (; o; o = o->parent)
+        if (o->style) return o->style;
+#else
+    (void)o;
+#endif
+    return &g_style;
+}
+
+#if MG_CFG_OBJ_STYLE
+void mg_obj_set_style(mg_obj_t *o, const mg_style_t *style)
+{
+    if (!live(o)) return;
+    mg_obj_invalidate(o);       /* the old style's shadow */
+    o->style = style;
+    mg_obj_invalidate(o);
+}
+#endif
+
+#if MG_CFG_OPACITY
+void mg_obj_set_opacity(mg_obj_t *o, uint8_t opacity)
+{
+    if (!live(o)) return;
+    o->fade = (uint8_t)(255u - opacity);
+    mg_obj_invalidate(o);
+}
+#endif
+
+/* How far an object's shadow reaches beyond its rectangle */
+static int bleed(const mg_obj_t *o)
+{
+#if MG_CFG_SHADOW && MG_CFG_OBJ_STYLE
+    const mg_style_t *s = mg_obj_style(o);
+    if (o->style && s->shadow) {
+        int dx = s->shadow_dx < 0 ? -s->shadow_dx : s->shadow_dx;
+        int dy = s->shadow_dy < 0 ? -s->shadow_dy : s->shadow_dy;
+        return s->shadow + (dx > dy ? dx : dy);
+    }
+#else
+    (void)o;
+#endif
+    return 0;
+}
+
 void mg_obj_invalidate(mg_obj_t *o)
 {
     if (!o) return;
     mg_rect_t r = mg_obj_screen_rect(o);
+    int b = bleed(o);
+    if (b) r = mg_rect(r.x - b, r.y - b, r.w + 2 * b, r.h + 2 * b);
     for (const mg_obj_t *p = o; p; p = p->parent) {
         if (p->flags & MG_F_GONE) return;
         if (p != o && !mg_rect_intersect(&r, mg_obj_screen_rect(p))) return;
@@ -303,10 +354,21 @@ static void draw(mg_obj_t *o, mg_canvas_t *c, int ox, int oy)
 {
     if (o->flags & MG_F_GONE) return;
     mg_rect_t r = mg_rect(ox + o->rect.x, oy + o->rect.y, o->rect.w, o->rect.h);
-    mg_rect_t saved = c->clip, clip = r;
+    mg_rect_t saved = c->clip, clip = r, inner = r;
+    int b = bleed(o);
+    if (b) clip = mg_rect(r.x - b, r.y - b, r.w + 2 * b, r.h + 2 * b);     /* the shadow */
     if (!mg_rect_intersect(&clip, saved)) return;
+#if MG_CFG_OPACITY
+    uint8_t outer_alpha = 255;
+    if (o->fade) {                  /* children inherit the object's opacity */
+        outer_alpha = mg_set_draw_alpha(255);
+        mg_set_draw_alpha((uint8_t)((uint32_t)outer_alpha * (255u - o->fade) / 255u));
+    }
+#endif
     c->clip = clip;
     if (o->cls->draw) o->cls->draw(o, c, r);
+    if (b && !mg_rect_intersect(&inner, saved)) inner = mg_rect(0, 0, 0, 0);
+    if (b) c->clip = inner;
     for (mg_obj_t *ch = o->child; ch; ch = ch->next)
         if (!(ch->flags & MG_F_OVERLAY)) draw(ch, c, r.x, r.y);
 #if MG_CFG_FOCUS_OUTLINE
@@ -315,6 +377,9 @@ static void draw(mg_obj_t *o, mg_canvas_t *c, int ox, int oy)
         if (o == g_focus && g_editing)      /* an encoder is adjusting it */
             mg_draw_frame(c, mg_rect(r.x + 1, r.y + 1, r.w - 2, r.h - 2), g_style.text);
     }
+#endif
+#if MG_CFG_OPACITY
+    if (o->fade) mg_set_draw_alpha(outer_alpha);
 #endif
     c->clip = saved;
 }

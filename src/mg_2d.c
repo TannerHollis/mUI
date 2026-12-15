@@ -4,6 +4,21 @@
 static mg_gfx_ops_t g_ops;
 static bool g_busy;     /* a hook may still be writing */
 
+#if MG_CFG_OPACITY
+static uint8_t g_alpha = 255;
+uint8_t mg_set_draw_alpha(uint8_t alpha)
+{
+    uint8_t old = g_alpha;
+    g_alpha = alpha;
+    return old;
+}
+#define SCALE(a) (g_alpha == 255 ? (uint32_t)(a) : ((uint32_t)(a) * g_alpha + 127u) / 255u)
+#define TRANSLUCENT (g_alpha < 255)
+#else
+#define SCALE(a) ((uint32_t)(a))
+#define TRANSLUCENT 0
+#endif
+
 void mg_set_gfx_ops(const mg_gfx_ops_t *ops)
 {
     mg_2d_sync();
@@ -113,6 +128,7 @@ static bool clip_to(const mg_surface_t *dst, mg_rect_t *r, int *sx, int *sy)
 
 void mg_2d_fill(const mg_surface_t *dst, mg_rect_t r, mg_color_t color, uint8_t alpha)
 {
+    alpha = (uint8_t)SCALE(alpha);
     if (!alpha || !clip_to(dst, &r, 0, 0)) return;
     if (g_ops.fill && hook_worth(&r) && g_ops.fill(g_ops.ctx, dst, &r, color, alpha)) { g_busy = true; return; }
     mg_2d_sync();
@@ -140,8 +156,18 @@ void mg_2d_copy(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, uint32
     if (!src || !clip_to(dst, &r, &sx, &sy)) return;
     src += (uint32_t)sy * src_stride;
     src_x = (int16_t)(src_x + sx);
-    if (g_ops.copy && hook_worth(&r) && g_ops.copy(g_ops.ctx, dst, &r, src, src_stride, src_x)) { g_busy = true; return; }
+    if (g_ops.copy && !TRANSLUCENT && hook_worth(&r) && g_ops.copy(g_ops.ctx, dst, &r, src, src_stride, src_x)) { g_busy = true; return; }
     mg_2d_sync();
+#if MG_CFG_OPACITY
+    if (TRANSLUCENT) {
+        for (int y = 0; y < r.h; y++) {
+            const uint8_t *s = src + (uint32_t)y * src_stride;
+            uint8_t *t = dst->pixels + (uint32_t)(r.y + y) * dst->stride;
+            for (int x = 0; x < r.w; x++) px_blend(t, r.x + x, px_read(s, src_x + x), SCALE(255));
+        }
+        return;
+    }
+#endif
 
     uint8_t *d = dst->pixels + (uint32_t)r.y * dst->stride;
     bool backwards = (uintptr_t)d > (uintptr_t)src;     /* overlap safety */
@@ -171,7 +197,7 @@ void mg_2d_blend_mask(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, 
     if (!src || !mask_bpp || !clip_to(dst, &r, &sx, &sy)) return;
     src += (uint32_t)sy * src_stride;
     src_x = (int16_t)(src_x + sx);
-    if (g_ops.blend_mask && hook_worth(&r) && g_ops.blend_mask(g_ops.ctx, dst, &r, src, src_stride, src_x, mask_bpp, color)) {
+    if (g_ops.blend_mask && !TRANSLUCENT && hook_worth(&r) && g_ops.blend_mask(g_ops.ctx, dst, &r, src, src_stride, src_x, mask_bpp, color)) {
         g_busy = true;
         return;
     }
@@ -185,7 +211,7 @@ void mg_2d_blend_mask(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, 
         for (int x = 0; x < r.w; x++) {
             uint32_t bit = (uint32_t)(src_x + x) * mask_bpp;
             uint32_t v = (s[bit >> 3] >> (8u - mask_bpp - (bit & 7u))) & max;
-            px_blend(d, r.x + x, color, v * scale);
+            px_blend(d, r.x + x, color, SCALE(v * scale));
         }
     }
 }
@@ -206,7 +232,7 @@ void mg_2d_blit_indexed(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src
         for (int x = 0; x < r.w; x++) {
             uint32_t bit = (uint32_t)(src_x + x) * index_bpp;
             uint32_t index = (s[bit >> 3] >> (8u - index_bpp - (bit & 7u))) & max;
-            if ((int)index != transparent) px_write(d, r.x + x, mg_rd32(pal + index * 4u) & 0xFFFFFFu);
+            if ((int)index != transparent) px_blend(d, r.x + x, mg_rd32(pal + index * 4u) & 0xFFFFFFu, SCALE(255));
         }
     }
 }
@@ -224,7 +250,7 @@ void mg_2d_blend_native_a(const mg_surface_t *dst, mg_rect_t r, const uint8_t *s
         const uint8_t *s = src + (uint32_t)y * stride, *alpha = s + px_stride;
         uint8_t *d = dst->pixels + (uint32_t)(r.y + y) * dst->stride;
         for (int x = 0; x < r.w; x++)
-            px_blend(d, r.x + x, px_read(s, src_x + x), alpha[src_x + x]);
+            px_blend(d, r.x + x, px_read(s, src_x + x), SCALE(alpha[src_x + x]));
     }
 }
 
@@ -234,7 +260,7 @@ void mg_2d_blend_argb(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, 
     if (!src || !clip_to(dst, &r, &sx, &sy)) return;
     src += (uint32_t)sy * src_stride;
     src_x = (int16_t)(src_x + sx);
-    if (g_ops.blend_argb && hook_worth(&r) && g_ops.blend_argb(g_ops.ctx, dst, &r, src, src_stride, src_x)) {
+    if (g_ops.blend_argb && !TRANSLUCENT && hook_worth(&r) && g_ops.blend_argb(g_ops.ctx, dst, &r, src, src_stride, src_x)) {
         g_busy = true;
         return;
     }
@@ -244,6 +270,6 @@ void mg_2d_blend_argb(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, 
         const uint8_t *s = src + (uint32_t)y * src_stride + (uint32_t)src_x * 4u;
         uint8_t *d = dst->pixels + (uint32_t)(r.y + y) * dst->stride;
         for (int x = 0; x < r.w; x++, s += 4)
-            px_blend(d, r.x + x, MG_RGB(s[2], s[1], s[0]), s[3]);
+            px_blend(d, r.x + x, MG_RGB(s[2], s[1], s[0]), SCALE(s[3]));
     }
 }

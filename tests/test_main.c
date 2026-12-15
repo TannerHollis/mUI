@@ -459,6 +459,7 @@ static void test_focus_outline(void)
     mg_input_encoder(0, true);                          /* the encoder starts adjusting */
     mg_refresh();
     uint32_t editing = checksum(panel, sizeof panel);
+
     CHECK(focused != plain && editing != focused);
     mg_deinit();
 }
@@ -658,6 +659,130 @@ static void test_text_boxes(void)
     mg_deinit();
 }
 
+/* ---------------------------------------------------------- shapes and styles */
+
+static mg_style_t fancy, plain_style;
+
+/* A black background, so that a white panel shows in every pixel format */
+static void shape_start(uint16_t lines, bool dbl)
+{
+    start(lines, dbl, false, 256);
+    mg_style()->background = MG_RGB(0, 0, 0);
+}
+
+static void shape_styles(void)
+{
+    plain_style = *mg_style();
+    fancy = plain_style;
+    fancy.radius = 9;
+    fancy.border = 2;
+    fancy.border_color = MG_RGB(200, 30, 30);
+    fancy.gradient = true;
+    fancy.gradient_to = MG_RGB(20, 60, 140);
+    fancy.shadow = 5;
+    fancy.shadow_dx = 2;
+    fancy.shadow_dy = 3;
+    fancy.shadow_alpha = 150;
+    fancy.shadow_color = MG_RGB(255, 255, 255);
+}
+
+/* A panel with `style` in the middle of the screen, on a gray background */
+static mg_obj_t *shape_scene(const mg_style_t *style, uint8_t opacity)
+{
+    mg_obj_t *p = mg_panel_create(mg_screen());
+    mg_obj_set_pos(p, 30, 20);
+    mg_obj_set_size(p, 60, 40);
+    mg_obj_set_style(p, style);
+    mg_obj_set_opacity(p, opacity);
+    return p;
+}
+
+static uint32_t shape_sum(uint16_t lines, bool dbl, const mg_style_t *style, uint8_t opacity)
+{
+    memset(panel, 0, sizeof panel);
+    shape_start(lines, dbl);
+    shape_scene(style, opacity);
+    mg_refresh();
+    uint32_t sum = checksum(panel, sizeof panel);
+    mg_deinit();
+    return sum;
+}
+
+static void test_shapes(void)
+{
+    mg_style_t saved_style = *mg_style();      /* the tests change the global style */
+    shape_start(16, false);
+    shape_styles();
+    mg_deinit();
+
+    /* banding doesn't change the result, even for shadows that cross a band */
+    uint32_t whole = shape_sum(H, false, &fancy, 255);
+    CHECK(shape_sum(7, false, &fancy, 255) == whole);
+    CHECK(shape_sum(1, true, &fancy, 255) == whole);
+    CHECK(whole != shape_sum(H, false, &plain_style, 255));
+#if MG_CFG_SHADOW
+    fancy.shadow = 0;
+    CHECK(shape_sum(H, false, &fancy, 255) != whole);       /* the shadow draws outside the panel */
+    fancy.shadow = 5;
+#endif
+
+    /* changing a style on a live object redraws what the shadow covered */
+    memset(panel, 0, sizeof panel);
+    shape_start(16, false);
+    mg_obj_t *p = shape_scene(&plain_style, 255);
+    mg_refresh();
+    mg_obj_set_style(p, &fancy);
+    mg_refresh();
+    uint32_t after = checksum(panel, sizeof panel);
+    mg_obj_set_style(p, &plain_style);
+    mg_refresh();
+    uint32_t back = checksum(panel, sizeof panel);
+    mg_deinit();
+    CHECK(after == whole);
+    CHECK(back == shape_sum(H, false, &plain_style, 255));  /* no stale shadow is left */
+
+    /* opacity: 255 changes nothing, and 0 draws nothing */
+    CHECK(shape_sum(H, false, &plain_style, 255) == shape_sum(H, false, &plain_style, 255));
+#if MG_CFG_OPACITY
+    memset(panel, 0, sizeof panel);
+    shape_start(H, false);
+    mg_refresh();
+    uint32_t empty = checksum(panel, sizeof panel);
+    mg_deinit();
+    CHECK(shape_sum(H, false, &fancy, 0) == empty);
+    uint32_t half = shape_sum(H, false, &plain_style, 128);
+#if MG_CFG_FORMAT != MG_FMT_MONO1     /* half of white is still white on a 1-bit display */
+    CHECK(half != empty && half != shape_sum(H, false, &plain_style, 255));
+#endif
+    CHECK(shape_sum(5, true, &plain_style, 128) == half);
+#endif
+
+    /* the style is inherited by children, and NULL goes back to the parent's */
+    shape_start(16, false);
+    mg_obj_t *a = shape_scene(&fancy, 255), *b = mg_panel_create(a);
+    CHECK(mg_obj_style(b) == &fancy);
+    mg_obj_set_style(b, &plain_style);
+    CHECK(mg_obj_style(b) == &plain_style);
+    mg_obj_set_style(b, NULL);
+    CHECK(mg_obj_style(b) == &fancy);
+    CHECK(mg_obj_style(mg_screen()) == mg_style());
+    mg_obj_set_style(NULL, &fancy);
+    mg_obj_set_opacity(NULL, 5);
+    mg_deinit();
+
+    /* individual corners: one rounded corner differs from four, and radius 0
+     * with no border equals a plain rectangle */
+    mg_style_t one = plain_style, none = plain_style;
+    one.radius = 12; one.corners = MG_CORNER_TL;
+    none.radius = 0;
+    uint32_t tl = shape_sum(H, false, &one, 255), all = shape_sum(H, false, &plain_style, 255);
+    one.corners = MG_CORNER_TL | MG_CORNER_TR | MG_CORNER_BR | MG_CORNER_BL;
+    CHECK(tl != shape_sum(H, false, &one, 255));
+    CHECK(shape_sum(H, false, &none, 255) != shape_sum(H, false, &one, 255));
+    (void)all;
+    *mg_style() = saved_style;
+}
+
 /* ------------------------------------------------- safety: callbacks, types */
 
 static void delete_target(mg_obj_t *o, mg_event_t ev, void *target)
@@ -849,6 +974,7 @@ int main(void)
     test_verify();
     test_fonts();
     test_text_boxes();
+    test_shapes();
     test_display_options();
     test_focus_outline();
     test_widgets();

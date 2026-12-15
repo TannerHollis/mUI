@@ -7,7 +7,7 @@ typedef struct { mg_obj_t o; const mg_font_t *font; const char *text; uint8_t gr
 static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
 {
     radio_t *b = (radio_t *)o;
-    const mg_style_t *s = mg_style();
+    const mg_style_t *s = mg_obj_style(o);
     int size = mg_font_height(s->font);
     int x = r.x + 2, y = r.y + (r.h - size) / 2;
     mg_draw_round(c, mg_rect(x, y, size, size), (int16_t)(size / 2), mg_widget_color(o, s->accent));

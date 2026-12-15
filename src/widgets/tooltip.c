@@ -11,7 +11,7 @@ typedef struct {
 
 static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
 {
-    const mg_style_t *s = mg_style();
+    const mg_style_t *s = mg_obj_style(o);
     mg_draw_fill(c, r, s->text);
     mg_draw_text_in(c, r, NULL, ((tip_t *)o)->text, s->surface, 1);
 }

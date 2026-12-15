@@ -92,6 +92,46 @@
 #endif
 
 /* Widgets. Set a value to 0 to leave that widget out of the build. */
+/* Shape and style features. Each one adds code and, for some, a few bytes of
+ * RAM for each object, so turn off the ones that your product doesn't use. */
+
+/* Set to 1 to anti-alias the edges of rounded shapes. A 1-bit display never
+ * uses it. */
+#ifndef MG_CFG_AA
+#define MG_CFG_AA 1
+#endif
+
+/* Set to 1 for `mg_draw_border()` and the border in a style. */
+#ifndef MG_CFG_BORDER
+#define MG_CFG_BORDER 1
+#endif
+
+/* Set to 1 for `mg_draw_gradient()` and the gradient in a style. */
+#ifndef MG_CFG_GRADIENT
+#define MG_CFG_GRADIENT 1
+#endif
+
+/* Set to 1 for `mg_draw_shadow()` and the shadow in a style. Soft shadows
+ * need `MG_CFG_AA` and `MG_CFG_BORDER` to look smooth. */
+#ifndef MG_CFG_SHADOW
+#define MG_CFG_SHADOW 1
+#endif
+
+/* Set to 1 for opacity: `mg_set_draw_alpha()` and `mg_obj_set_opacity()`.
+ * Every drawing operation then blends with a global alpha, and objects cost
+ * one more byte of RAM each. A hook in `mg_gfx_ops_t` is skipped while the
+ * alpha is below 255, except for fills. */
+#ifndef MG_CFG_OPACITY
+#define MG_CFG_OPACITY 1
+#endif
+
+/* Set to 1 so that each object can have its own style with
+ * `mg_obj_set_style()`. Each object costs one pointer of RAM. With 0, every
+ * widget uses the global style. */
+#ifndef MG_CFG_OBJ_STYLE
+#define MG_CFG_OBJ_STYLE 1
+#endif
+
 #ifndef MG_USE_LABEL
 #define MG_USE_LABEL 1
 #endif
