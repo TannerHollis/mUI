@@ -57,6 +57,8 @@ static void layout(mg_obj_t *o)
 }
 static const mg_class_t cls = { .layout = layout };
 
+bool mg_is_grid(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
+
 mg_obj_t *mg_grid_create(mg_obj_t *parent, const int16_t *rows, uint8_t nrows, const int16_t *cols, uint8_t ncols)
 {
     if (!parent || !rows || !cols || !nrows || !ncols || nrows > MG_CFG_GRID_MAX || ncols > MG_CFG_GRID_MAX)
@@ -69,17 +71,18 @@ mg_obj_t *mg_grid_create(mg_obj_t *parent, const int16_t *rows, uint8_t nrows, c
     g->nrows = nrows;
     g->ncols = ncols;
     mg_obj_set_size(o, parent->rect.w, parent->rect.h);
+    o->flags |= MG_F_FILL;      /* follows the parent until the size is set explicitly */
     return o;
 }
 void mg_grid_set_gap(mg_obj_t *o, uint8_t gap)
 {
-    if (!o) return;
+    if (!mg_is_grid(o)) return;
     ((grid_t *)o)->gap = gap;
     mg_request_layout();
 }
 void mg_grid_place_span(mg_obj_t *c, uint8_t row, uint8_t col, uint8_t row_span, uint8_t col_span, mg_align_t align)
 {
-    if (!c) return;
+    if (!c || (c->flags & MG_F_DEAD)) return;
     c->row = row;
     c->col = col;
     c->row_span = row_span;

@@ -6,14 +6,44 @@ static const mg_class_t screen_class = { .draw = screen_draw };
 const mg_class_t mg_plain_class = { 0 };
 
 static mg_obj_t g_screen = { .cls = &screen_class };
-static mg_style_t g_style = {
-    MG_RGB(240, 240, 240), MG_RGB(255, 255, 255), MG_RGB(180, 180, 180), MG_RGB(91, 155, 213),
-    MG_RGB(96, 163, 223), MG_RGB(80, 80, 80), MG_RGB(205, 205, 205), 3, NULL
-};
+
+/* Style presets. The mono preset uses two colors, and draws filled areas as
+ * outlines where a fill would hide the content. */
+#define STYLE_LIGHT { MG_RGB(240, 240, 240), MG_RGB(255, 255, 255), MG_RGB(180, 180, 180), \
+                      MG_RGB(91, 155, 213), MG_RGB(96, 163, 223), MG_RGB(80, 80, 80),      \
+                      MG_RGB(205, 205, 205), 3, false, NULL }
+#define STYLE_DARK  { MG_RGB(32, 32, 36), MG_RGB(48, 48, 54), MG_RGB(80, 80, 88),          \
+                      MG_RGB(91, 155, 213), MG_RGB(116, 180, 238), MG_RGB(230, 230, 230),  \
+                      MG_RGB(110, 110, 118), 3, false, NULL }
+#define STYLE_MONO  { MG_RGB(255, 255, 255), MG_RGB(255, 255, 255), MG_RGB(0, 0, 0),       \
+                      MG_RGB(0, 0, 0), MG_RGB(0, 0, 0), MG_RGB(0, 0, 0),                   \
+                      MG_RGB(0, 0, 0), 0, true, NULL }
+
+#if MG_CFG_FORMAT == MG_FMT_MONO1
+static mg_style_t g_style = STYLE_MONO;
+#else
+static mg_style_t g_style = STYLE_LIGHT;
+#endif
 
 static mg_obj_t *g_popup, *g_focus, *g_press, *g_hover;
 static bool g_layout_dirty, g_down, g_editing;
 static int16_t g_x, g_y, g_press_x, g_press_y;
+
+/* Deleted objects stay linked, marked MG_F_DEAD, while an event handler runs,
+ * because the handler's callers may still hold pointers to them. They are
+ * freed once the outermost handler returns. */
+static uint8_t g_depth;
+static bool g_dead_pending, g_sweeping;
+static void sweep(void);
+
+static void enter(void) { g_depth++; }
+
+static void leave(void)
+{
+    if (--g_depth == 0 && g_dead_pending && !g_sweeping) sweep();
+}
+
+static mg_obj_t *live(mg_obj_t *o) { return o && !(o->flags & MG_F_DEAD) ? o : NULL; }
 
 static void screen_draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
 {
@@ -22,6 +52,18 @@ static void screen_draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
 }
 
 mg_style_t *mg_style(void) { return &g_style; }
+
+static void apply_style(const mg_style_t *preset)
+{
+    const mg_font_t *font = g_style.font;
+    g_style = *preset;
+    g_style.font = font;
+    mg_invalidate_all();
+}
+
+void mg_style_light(void) { static const mg_style_t s = STYLE_LIGHT; apply_style(&s); }
+void mg_style_dark(void) { static const mg_style_t s = STYLE_DARK; apply_style(&s); }
+void mg_style_mono(void) { static const mg_style_t s = STYLE_MONO; apply_style(&s); }
 mg_obj_t *mg_screen(void) { return &g_screen; }
 mg_obj_t *mg_focused(void) { return g_focus; }
 void mg_request_layout(void) { g_layout_dirty = true; }
@@ -75,7 +117,7 @@ void mg_draw_text_in(mg_canvas_t *c, mg_rect_t r, const mg_font_t *font, const c
 
 mg_obj_t *mg_obj_new(mg_obj_t *parent, const mg_class_t *cls, size_t size)
 {
-    if (!parent || size < sizeof(mg_obj_t)) return NULL;
+    if (!live(parent) || size < sizeof(mg_obj_t)) return NULL;
     mg_obj_t *o = (mg_obj_t *)mg_malloc(size);
     if (!o) return NULL;
     o->cls = cls ? cls : &mg_plain_class;
@@ -85,6 +127,11 @@ mg_obj_t *mg_obj_new(mg_obj_t *parent, const mg_class_t *cls, size_t size)
     *link = o;
     g_layout_dirty = true;
     return o;
+}
+
+bool mg_obj_is(const mg_obj_t *o, const mg_class_t *cls)
+{
+    return o && o->cls == cls && !(o->flags & MG_F_DEAD);
 }
 
 mg_rect_t mg_obj_screen_rect(const mg_obj_t *o)
@@ -102,7 +149,7 @@ void mg_obj_invalidate(mg_obj_t *o)
     if (!o) return;
     mg_rect_t r = mg_obj_screen_rect(o);
     for (const mg_obj_t *p = o; p; p = p->parent) {
-        if (p->flags & MG_F_HIDDEN) return;
+        if (p->flags & MG_F_GONE) return;
         if (p != o && !mg_rect_intersect(&r, mg_obj_screen_rect(p))) return;
     }
     mg_invalidate(r);
@@ -124,7 +171,9 @@ void mg_obj_set_pos(mg_obj_t *o, int16_t x, int16_t y)
 
 void mg_obj_set_size(mg_obj_t *o, int16_t w, int16_t h)
 {
-    if (o) set_rect(o, mg_rect(o->rect.x, o->rect.y, w, h));
+    if (!o) return;
+    o->flags = (uint8_t)(o->flags & ~MG_F_FILL);
+    set_rect(o, mg_rect(o->rect.x, o->rect.y, w, h));
 }
 
 static void set_flag(mg_obj_t *o, uint8_t flag, bool on)
@@ -147,7 +196,10 @@ void mg_obj_set_callback(mg_obj_t *o, mg_event_cb_t cb, void *user)
 
 void mg_emit(mg_obj_t *o, mg_event_t ev)
 {
-    if (o && o->cb) o->cb(o, ev, o->user);
+    if (!live(o) || !o->cb) return;
+    enter();
+    o->cb(o, ev, o->user);
+    leave();
 }
 
 static void forget_in(mg_obj_t *o, const mg_obj_t *dead)
@@ -156,32 +208,81 @@ static void forget_in(mg_obj_t *o, const mg_obj_t *dead)
     for (mg_obj_t *ch = o->child; ch; ch = ch->next) forget_in(ch, dead);
 }
 
-void mg_obj_delete(mg_obj_t *o)
+/* Marks o and its children as deleted and drops every reference to them. */
+static void mark_dead(mg_obj_t *o)
 {
-    if (!o) return;
-    while (o->child) mg_obj_delete(o->child);
-    if (o == &g_screen) return;
-
-    mg_obj_invalidate(o);
+    for (mg_obj_t *ch = o->child; ch; ch = ch->next) mark_dead(ch);
+    o->flags = (uint8_t)((o->flags | MG_F_DEAD) & ~(MG_F_PRESSED | MG_F_HOVERED | MG_F_FOCUSED));
     if (o == g_popup) g_popup = NULL;
     if (o == g_focus) { g_focus = NULL; g_editing = false; }
     if (o == g_press) g_press = NULL;
     if (o == g_hover) g_hover = NULL;
-    mg_obj_t **link = &o->parent->child;
-    while (*link != o) link = &(*link)->next;
-    *link = o->next;
     forget_in(&g_screen, o);
+}
+
+static void free_tree(mg_obj_t *o)
+{
+    while (o->child) {
+        mg_obj_t *ch = o->child;
+        o->child = ch->next;
+        free_tree(ch);
+    }
     if (o->cls->destroy) o->cls->destroy(o);
     mg_free(o);
+}
+
+static void sweep_children(mg_obj_t *parent)
+{
+    mg_obj_t **link = &parent->child;
+    while (*link) {
+        mg_obj_t *ch = *link;
+        if (ch->flags & MG_F_DEAD) {
+            *link = ch->next;
+            free_tree(ch);
+        } else {
+            sweep_children(ch);
+            link = &ch->next;
+        }
+    }
+}
+
+/* A destroy hook can delete more objects, so repeat until none are left. */
+static void sweep(void)
+{
+    g_sweeping = true;
+    while (g_dead_pending) {
+        g_dead_pending = false;
+        sweep_children(&g_screen);
+    }
+    g_sweeping = false;
+}
+
+void mg_obj_delete(mg_obj_t *o)
+{
+    if (!o || (o->flags & MG_F_DEAD)) return;
+    if (o == &g_screen) {
+        enter();                /* keep the children linked while we walk them */
+        for (mg_obj_t *ch = o->child; ch; ch = ch->next) mg_obj_delete(ch);
+        leave();
+        return;
+    }
+    mg_obj_invalidate(o);
+    mark_dead(o);
+    g_dead_pending = true;
     g_layout_dirty = true;
+    if (g_depth == 0 && !g_sweeping) sweep();
 }
 
 /* ----------------------------------------------------------- layout, draw */
 
 static void layout(mg_obj_t *o)
 {
+    if (o->flags & MG_F_DEAD) return;
     if (o->cls->layout) o->cls->layout(o);
-    for (mg_obj_t *ch = o->child; ch; ch = ch->next) layout(ch);
+    for (mg_obj_t *ch = o->child; ch; ch = ch->next) {
+        if (ch->flags & MG_F_FILL) set_rect(ch, mg_rect(0, 0, o->rect.w, o->rect.h));
+        layout(ch);
+    }
 }
 
 void mg_tree_layout(void)
@@ -193,7 +294,7 @@ void mg_tree_layout(void)
 
 static void draw(mg_obj_t *o, mg_canvas_t *c, int ox, int oy)
 {
-    if (o->flags & MG_F_HIDDEN) return;
+    if (o->flags & MG_F_GONE) return;
     mg_rect_t r = mg_rect(ox + o->rect.x, oy + o->rect.y, o->rect.w, o->rect.h);
     mg_rect_t saved = c->clip, clip = r;
     if (!mg_rect_intersect(&clip, saved)) return;
@@ -213,17 +314,23 @@ void mg_tree_draw(mg_canvas_t *c)
 
 static void tick(mg_obj_t *o, uint32_t ms)
 {
+    if (o->flags & MG_F_DEAD) return;
     if (o->cls->tick) o->cls->tick(o, ms);
     for (mg_obj_t *ch = o->child; ch; ch = ch->next) tick(ch, ms);
 }
 
-void mg_tick(uint32_t ms) { tick(&g_screen, ms); }
+void mg_tick(uint32_t ms)
+{
+    enter();
+    tick(&g_screen, ms);
+    leave();
+}
 
 /* ------------------------------------------------------------------ focus */
 
 void mg_focus(mg_obj_t *o)
 {
-    if (o == g_focus) return;
+    if (o == g_focus || (o && (o->flags & MG_F_DEAD))) return;
     set_flag(g_focus, MG_F_FOCUSED, false);
     g_focus = o;
     g_editing = false;
@@ -232,6 +339,7 @@ void mg_focus(mg_obj_t *o)
 
 void mg_popup_set(mg_obj_t *o)
 {
+    if (o && (o->flags & MG_F_DEAD)) return;
     if (g_popup && g_popup != o) mg_obj_set_hidden(g_popup, true);
     g_popup = o;
     if (o) {
@@ -246,7 +354,7 @@ typedef struct { mg_obj_t *first, *last, *prev, *next; bool seen; } walk_t;
 
 static void walk(mg_obj_t *o, walk_t *w)
 {
-    if (o->flags & (MG_F_HIDDEN | MG_F_DISABLED)) return;
+    if (o->flags & (MG_F_GONE | MG_F_DISABLED)) return;
     if (o->cls->focus) {
         if (!w->first) w->first = o;
         if (o == g_focus) { w->seen = true; w->prev = w->last; }
@@ -269,7 +377,7 @@ static void focus_step(int dir)
 
 static mg_obj_t *hit(mg_obj_t *o, int ox, int oy, int x, int y)
 {
-    if (o->flags & MG_F_HIDDEN) return NULL;
+    if (o->flags & MG_F_GONE) return NULL;
     mg_rect_t r = mg_rect(ox + o->rect.x, oy + o->rect.y, o->rect.w, o->rect.h);
     if (!mg_rect_has(r, x, y)) return NULL;
     mg_obj_t *found = o;
@@ -296,9 +404,10 @@ static mg_obj_t *pick(int x, int y)
     return hit(&g_screen, 0, 0, x, y);
 }
 
-void mg_input_pointer(int16_t x, int16_t y, bool pressed)
+static void pointer(int16_t x, int16_t y, bool pressed)
 {
-    mg_input_t in = { MG_IN_PRESS, x, y, (int16_t)(x - g_x), (int16_t)(y - g_y), 0, false };
+    mg_input_t in = { .type = MG_IN_PRESS, .x = x, .y = y,
+                      .dx = (int16_t)(x - g_x), .dy = (int16_t)(y - g_y) };
     bool moved = x != g_x || y != g_y;
     mg_tree_layout();
     g_x = x;
@@ -314,7 +423,7 @@ void mg_input_pointer(int16_t x, int16_t y, bool pressed)
             return;
         }
         g_hover = target;
-        g_press = bubble(target, &in);
+        g_press = live(bubble(target, &in));    /* the handler may have deleted it */
         if (g_press) {
             set_flag(g_press, MG_F_PRESSED, true);
             if (g_press->cls->focus) mg_focus(g_press);
@@ -323,8 +432,8 @@ void mg_input_pointer(int16_t x, int16_t y, bool pressed)
         in.type = MG_IN_DRAG;
         in.travel = mg_clamp16((x > g_press_x ? x - g_press_x : g_press_x - x) +
                                (y > g_press_y ? y - g_press_y : g_press_y - y), 0, 32767);
-        mg_obj_t *taker = bubble(g_press, &in);
-        if (taker && taker != g_press) {    /* e.g. a scroll view takes over */
+        mg_obj_t *taker = live(bubble(g_press, &in));
+        if (g_press && taker && taker != g_press) {     /* e.g. a scroll view takes over */
             set_flag(g_press, MG_F_PRESSED, false);
             g_press = taker;
         }
@@ -348,6 +457,13 @@ void mg_input_pointer(int16_t x, int16_t y, bool pressed)
     }
 }
 
+void mg_input_pointer(int16_t x, int16_t y, bool pressed)
+{
+    enter();
+    pointer(x, y, pressed);
+    leave();
+}
+
 bool mg_hovering(const mg_obj_t *target)
 {
     for (const mg_obj_t *o = g_hover; o; o = o->parent)
@@ -357,20 +473,24 @@ bool mg_hovering(const mg_obj_t *target)
 
 void mg_input_wheel(int16_t x, int16_t y, int16_t delta)
 {
-    mg_input_t in = { MG_IN_WHEEL, x, y, 0, delta, 0, false };
+    mg_input_t in = { .type = MG_IN_WHEEL, .x = x, .y = y, .dy = delta };
+    enter();
     mg_tree_layout();
     mg_obj_t *target = pick(x, y);
     if (target) bubble(target, &in);
+    leave();
 }
 
 void mg_input_key(uint32_t key)
 {
-    mg_input_t in = { MG_IN_KEY, 0, 0, 0, 0, key, false };
+    mg_input_t in = { .type = MG_IN_KEY, .key = key };
+    enter();
     mg_tree_layout();
-    if (key == MG_KEY_ESC && g_popup) { mg_popup_set(NULL); return; }
-    if (g_focus && key != MG_KEY_NEXT && key != MG_KEY_PREV && bubble(g_focus, &in)) return;
-    if (key == MG_KEY_NEXT || key == MG_KEY_DOWN || key == MG_KEY_RIGHT) focus_step(1);
+    if (key == MG_KEY_ESC && g_popup) mg_popup_set(NULL);
+    else if (g_focus && key != MG_KEY_NEXT && key != MG_KEY_PREV && bubble(g_focus, &in)) { /* handled */ }
+    else if (key == MG_KEY_NEXT || key == MG_KEY_DOWN || key == MG_KEY_RIGHT) focus_step(1);
     else if (key == MG_KEY_PREV || key == MG_KEY_UP || key == MG_KEY_LEFT) focus_step(-1);
+    leave();
 }
 
 void mg_input_encoder(int16_t steps, bool button_clicked)

@@ -77,6 +77,8 @@ static void destroy(mg_obj_t *o) { mg_obj_delete(((combo_t *)o)->list); }
 static const mg_class_t cls = { .draw = draw, .input = input, .destroy = destroy, .forget = forget,
                                 .focus = MG_FOCUS_CLICK };
 
+bool mg_is_combobox(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
+
 mg_obj_t *mg_combobox_create(mg_obj_t *parent)
 {
     mg_obj_t *o = mg_obj_new(parent, &cls, sizeof(combo_t));
@@ -88,7 +90,7 @@ mg_obj_t *mg_combobox_create(mg_obj_t *parent)
 void mg_combobox_set_items(mg_obj_t *o, const char *const *items, uint16_t count)
 {
     combo_t *b = (combo_t *)o;
-    if (!b) return;
+    if (!mg_is_combobox(o)) return;
     b->items = items;
     b->count = items ? count : 0;
     b->selected = -1;
@@ -97,11 +99,11 @@ void mg_combobox_set_items(mg_obj_t *o, const char *const *items, uint16_t count
 void mg_combobox_select(mg_obj_t *o, int16_t index)
 {
     combo_t *b = (combo_t *)o;
-    if (!b || index < -1 || index >= (int)b->count) return;
+    if (!mg_is_combobox(o) || index < -1 || index >= (int)b->count) return;
     b->selected = index;
     mg_obj_invalidate(o);
 }
-int16_t mg_combobox_selected(const mg_obj_t *o) { return o ? ((const combo_t *)o)->selected : -1; }
+int16_t mg_combobox_selected(const mg_obj_t *o) { return mg_is_combobox(o) ? ((const combo_t *)o)->selected : -1; }
 
 #else
 typedef int mg_unused_t;

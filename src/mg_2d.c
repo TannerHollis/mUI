@@ -94,6 +94,13 @@ static inline void px_blend(uint8_t *row, int x, mg_color_t c, uint32_t a)
 
 /* ------------------------------------------------------------- operations */
 
+/* Returns true if the rectangle is big enough for the accelerator. Small
+ * operations cost more to start in hardware than to run on the CPU. */
+static bool hook_worth(const mg_rect_t *r)
+{
+    return (uint32_t)r->w * (uint32_t)r->h >= g_ops.min_pixels;
+}
+
 /* Clip r to the surface; sx/sy receive how far the origin moved */
 static bool clip_to(const mg_surface_t *dst, mg_rect_t *r, int *sx, int *sy)
 {
@@ -107,7 +114,7 @@ static bool clip_to(const mg_surface_t *dst, mg_rect_t *r, int *sx, int *sy)
 void mg_2d_fill(const mg_surface_t *dst, mg_rect_t r, mg_color_t color, uint8_t alpha)
 {
     if (!alpha || !clip_to(dst, &r, 0, 0)) return;
-    if (g_ops.fill && g_ops.fill(g_ops.ctx, dst, &r, color, alpha)) { g_busy = true; return; }
+    if (g_ops.fill && hook_worth(&r) && g_ops.fill(g_ops.ctx, dst, &r, color, alpha)) { g_busy = true; return; }
     mg_2d_sync();
     uint8_t *row = dst->pixels + (uint32_t)r.y * dst->stride;
     for (int y = 0; y < r.h; y++, row += dst->stride) {
@@ -133,7 +140,7 @@ void mg_2d_copy(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, uint32
     if (!src || !clip_to(dst, &r, &sx, &sy)) return;
     src += (uint32_t)sy * src_stride;
     src_x = (int16_t)(src_x + sx);
-    if (g_ops.copy && g_ops.copy(g_ops.ctx, dst, &r, src, src_stride, src_x)) { g_busy = true; return; }
+    if (g_ops.copy && hook_worth(&r) && g_ops.copy(g_ops.ctx, dst, &r, src, src_stride, src_x)) { g_busy = true; return; }
     mg_2d_sync();
 
     uint8_t *d = dst->pixels + (uint32_t)r.y * dst->stride;
@@ -146,7 +153,9 @@ void mg_2d_copy(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, uint32
         memmove(t + (uint32_t)r.x * (MG_BPP / 8), s + (uint32_t)src_x * (MG_BPP / 8),
                 (uint32_t)r.w * (MG_BPP / 8));
 #else
-        bool rtl = backwards && r.x > src_x;
+        /* Rows only overlap when source and destination are the same row of
+         * one buffer. Copy right to left when the pixels move right. */
+        bool rtl = (const uint8_t *)t == s && r.x > src_x;
         for (int j = 0; j < r.w; j++) {
             int x = rtl ? r.w - 1 - j : j;
             px_write(t, r.x + x, px_read(s, src_x + x));
@@ -162,7 +171,7 @@ void mg_2d_blend_mask(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, 
     if (!src || !mask_bpp || !clip_to(dst, &r, &sx, &sy)) return;
     src += (uint32_t)sy * src_stride;
     src_x = (int16_t)(src_x + sx);
-    if (g_ops.blend_mask && g_ops.blend_mask(g_ops.ctx, dst, &r, src, src_stride, src_x, mask_bpp, color)) {
+    if (g_ops.blend_mask && hook_worth(&r) && g_ops.blend_mask(g_ops.ctx, dst, &r, src, src_stride, src_x, mask_bpp, color)) {
         g_busy = true;
         return;
     }
@@ -187,7 +196,7 @@ void mg_2d_blend_argb(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, 
     if (!src || !clip_to(dst, &r, &sx, &sy)) return;
     src += (uint32_t)sy * src_stride;
     src_x = (int16_t)(src_x + sx);
-    if (g_ops.blend_argb && g_ops.blend_argb(g_ops.ctx, dst, &r, src, src_stride, src_x)) {
+    if (g_ops.blend_argb && hook_worth(&r) && g_ops.blend_argb(g_ops.ctx, dst, &r, src, src_stride, src_x)) {
         g_busy = true;
         return;
     }

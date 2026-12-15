@@ -39,6 +39,8 @@ static void forget(mg_obj_t *o, const mg_obj_t *dead)
 }
 static const mg_class_t cls = { .draw = draw, .tick = tick, .forget = forget };
 
+bool mg_is_tooltip(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
+
 mg_obj_t *mg_tooltip_create(mg_obj_t *target, const char *text, uint16_t delay_ms)
 {
     if (!target) return NULL;

@@ -1,52 +1,79 @@
 # mgui
 
-A small UI library for microcontrollers: C99 core, integer only, with an
-optional header-only C++ wrapper.
+mgui is a small user interface library for microcontrollers. The core is C99
+and uses integer math only. A header-only C++ wrapper is optional.
 
-- Renders in horizontal bands, so no full framebuffer is needed
-- 1, 4, 8, 16, 24 or 32 bits per pixel (chosen at build time)
-- Interrupt/DMA driven display output and asset streaming from external memory
-- Optional hooks for a 2D accelerator
-- Pre-baked bitmap fonts and images (`tools/mg_bake.c`)
-- Widgets: label, button, image, panel, separator, progress bar, slider, toggle,
-  checkbox, radio, text field, list box, combo box, scrollbar, tooltip, grid,
-  scroll view
+Key features:
+
+- Draws the screen in horizontal bands, so you don't need a full framebuffer.
+- Supports 1-, 4-, 8-, 16-, 24-, and 32-bit pixels. You choose the format when
+  you build the library.
+- Sends bands to the display and reads assets from external memory by using
+  interrupts or DMA.
+- Calls optional hooks that you can connect to a 2D accelerator.
+- Draws pre-baked bitmap fonts and images. A PC tool, `tools/mg_bake.c`,
+  produces them.
+- Includes these widgets: label, button, image, panel, separator, progress bar,
+  slider, toggle, checkbox, radio button, text field, list box, combo box,
+  scroll bar, tooltip, grid, and scroll view.
+- Recovers from a lost transfer interrupt by using timeouts that you control.
 
 ## Build on Windows
+
+To build the library, tools, simulator, and tests, and then run the tests, run:
 
 ```powershell
 scripts\configure_and_build.bat
 ```
 
+To start the desktop simulator, run:
+
 ```powershell
 out\build\release\sim\mgui_sim.exe
 ```
 
-## Use
+## Use the library
+
+In C:
 
 ```c
-mg_style()->font = &my_font;                /* before creating widgets */
+mg_style()->font = &my_font;                /* Set this before you create widgets. */
 mg_obj_t *b = mg_button_create(mg_screen(), "OK");
 mg_obj_set_callback(b, on_ok, NULL);
 mg_refresh();
 ```
 
+In C++:
+
 ```cpp
 mgui::Button ok(mgui::screen(), "OK");
 auto on_ok = [](mgui::Obj, mg_event_t) { /* ... */ };
-ok.on(on_ok);                               // on_ok must outlive the button
+ok.on(on_ok);                               // on_ok must outlive the button.
 ```
 
-See [docs/PORTING.md](docs/PORTING.md) to bring it up on hardware.
+To bring the library up on your hardware, see [Porting mgui](docs/PORTING.md).
 
-## Layout
+## Things to know
+
+- **Deleting objects in callbacks is safe.** `mg_obj_delete()` hides an object
+  at once and frees it after the running event handler returns.
+- **Setters check the widget type.** If you pass the wrong kind of object, the
+  call does nothing. Use `mg_is_slider()` and the matching functions for other
+  widgets to check a type yourself.
+- **Styles are presets.** Call `mg_style_light()`, `mg_style_dark()`, or
+  `mg_style_mono()`. A 1-bit build starts with the mono style.
+- **Transfers can time out.** If you set `timeout_ms` in a driver, the library
+  gives up on a lost transfer, reports it to your error handler, and carries on.
+
+## Repository layout
 
 ```text
 include/mgui/   mgui.h, mgui.hpp, mg_config.h
 src/            core and widgets
-tools/          asset converter (runs on the PC)
+tools/          asset converter (runs on your PC)
 sim/            SDL2 simulator with fake DMA and interrupts
-tests/          behaviour tests, built once per pixel format
+tests/          behavior tests, built once for each pixel format
+docs/           porting guide
 ```
 
 The earlier C++ implementation is in the git history.

@@ -25,6 +25,8 @@ static bool input(mg_obj_t *o, const mg_input_t *in)
 }
 static const mg_class_t cls = { .draw = draw, .input = input, .focus = MG_FOCUS_CLICK };
 
+bool mg_is_toggle(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
+
 mg_obj_t *mg_toggle_create(mg_obj_t *parent)
 {
     mg_obj_t *o = mg_obj_new(parent, &cls, sizeof(toggle_t));
@@ -33,11 +35,11 @@ mg_obj_t *mg_toggle_create(mg_obj_t *parent)
 }
 void mg_toggle_set(mg_obj_t *o, bool on)
 {
-    if (!o) return;
+    if (!mg_is_toggle(o)) return;
     ((toggle_t *)o)->on = on;
     mg_obj_invalidate(o);
 }
-bool mg_toggle_on(const mg_obj_t *o) { return o && ((const toggle_t *)o)->on; }
+bool mg_toggle_on(const mg_obj_t *o) { return mg_is_toggle(o) && ((const toggle_t *)o)->on; }
 
 #else
 typedef int mg_unused_t;

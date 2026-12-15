@@ -5,12 +5,15 @@
 static mg_storage_t g_drv;
 static uint8_t *g_buf;
 static uint32_t g_half;
-static volatile bool g_reading;
+static volatile bool g_reading, g_failed;
+static uint32_t g_start, g_len;
+static void *g_dst;
 
 bool mg_storage_init(const mg_storage_t *drv, uint32_t buf_size)
 {
     mg_storage_deinit();
     if (!drv || !drv->read_async || buf_size < 64) return false;
+    if (drv->timeout_ms && !mg_has_clock()) return false;
     g_buf = (uint8_t *)mg_malloc(buf_size & ~7u);
     if (!g_buf) return false;
     g_half = (buf_size & ~7u) / 2;
@@ -29,16 +32,40 @@ void mg_storage_deinit(void)
 
 void mg_storage_read_done(void) { g_reading = false; }
 
+void mg_storage_read_failed(void)
+{
+    g_failed = true;            /* set first, so the waiter sees it */
+    g_reading = false;
+}
+
+/* Waits for the current read. A failed or timed out read leaves zeros in the
+ * destination and goes to the error handler, so drawing carries on. */
 void mg_storage_wait(void)
 {
-    while (g_reading)
+    bool timed_out = false;
+    while (g_reading) {
+        if (mg_timed_out(g_start, g_drv.timeout_ms)) {
+            if (g_drv.abort) g_drv.abort(g_drv.ctx);
+            g_reading = false;
+            timed_out = true;
+            break;
+        }
         if (g_drv.idle) g_drv.idle(g_drv.ctx);
+    }
+    if (timed_out || g_failed) {
+        g_failed = false;
+        if (g_dst) memset(g_dst, 0, g_len);
+        mg_report(timed_out ? MG_ERR_STORAGE_TIMEOUT : MG_ERR_STORAGE_FAILED);
+    }
 }
 
 static void start_read(uint32_t addr, void *dst, uint32_t len)
 {
     mg_storage_wait();
     if (mg_display_shared_bus()) mg_display_wait();
+    g_dst = dst;
+    g_len = len;
+    g_start = mg_now();
     g_reading = true;
     g_drv.read_async(g_drv.ctx, addr, dst, len);
 }

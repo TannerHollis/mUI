@@ -1,36 +1,5 @@
-/* Memory, invalid areas and the banded refresh pipeline */
+/* Invalid areas and the banded refresh pipeline. */
 #include "mg_internal.h"
-
-#if MG_CFG_STDLIB_ALLOC
-#include <stdlib.h>
-static void *std_alloc(size_t n, void *ctx) { (void)ctx; return malloc(n); }
-static void std_free(void *p, void *ctx) { (void)ctx; free(p); }
-static void *(*g_alloc)(size_t, void *) = std_alloc;
-static void (*g_release)(void *, void *) = std_free;
-#else
-static void *(*g_alloc)(size_t, void *);
-static void (*g_release)(void *, void *);
-#endif
-static void *g_alloc_ctx;
-
-void mg_set_allocator(void *(*alloc)(size_t, void *), void (*release)(void *, void *), void *ctx)
-{
-    g_alloc = alloc;
-    g_release = release;
-    g_alloc_ctx = ctx;
-}
-
-void *mg_malloc(size_t n)
-{
-    void *p = g_alloc ? g_alloc(n, g_alloc_ctx) : NULL;
-    if (p) memset(p, 0, n);
-    return p;
-}
-
-void mg_free(void *p)
-{
-    if (p && g_release) g_release(p, g_alloc_ctx);
-}
 
 /* ------------------------------------------------------------------ state */
 
@@ -45,18 +14,39 @@ static struct {
     uint8_t next_buf;
 } d;
 
-static volatile bool g_flushing;
+static volatile bool g_flushing, g_flush_failed;
+static uint32_t g_flush_start;
 
 void mg_display_flush_done(void) { g_flushing = false; }
+
+void mg_display_flush_failed(void)
+{
+    g_flush_failed = true;      /* set first, so the waiter sees it */
+    g_flushing = false;
+}
+
 bool mg_display_busy(void) { return g_flushing; }
 bool mg_display_shared_bus(void) { return d.drv.shared_bus; }
 int16_t mg_display_width(void) { return d.drv.width; }
 int16_t mg_display_height(void) { return d.drv.height; }
 
+/* Waits for the current transfer. Gives up after the driver's timeout, and
+ * reports a failed or timed out transfer to the error handler. */
 void mg_display_wait(void)
 {
-    while (g_flushing)
+    while (g_flushing) {
+        if (mg_timed_out(g_flush_start, d.drv.timeout_ms)) {
+            if (d.drv.abort) d.drv.abort(d.drv.ctx);
+            g_flushing = false;
+            mg_report(MG_ERR_DISPLAY_TIMEOUT);
+            break;
+        }
         if (d.drv.idle) d.drv.idle(d.drv.ctx);
+    }
+    if (g_flush_failed) {
+        g_flush_failed = false;
+        mg_report(MG_ERR_DISPLAY_FAILED);
+    }
 }
 
 bool mg_init(const mg_display_t *display)
@@ -64,6 +54,7 @@ bool mg_init(const mg_display_t *display)
     mg_deinit();
     if (!display || !display->flush || display->width <= 0 || display->height <= 0 || !display->band_lines)
         return false;
+    if (display->timeout_ms && !mg_has_clock()) return false;
     d.drv = *display;
     d.buf_size = MG_STRIDE(display->width) * display->band_lines;
     d.buf[0] = (uint8_t *)mg_malloc(d.buf_size);
@@ -131,6 +122,10 @@ bool mg_refresh_step(void)
 {
     if (!d.buf[0]) return false;
 
+    /* a lost interrupt must not stall a loop that never blocks */
+    if (g_flush_failed || (g_flushing && mg_timed_out(g_flush_start, d.drv.timeout_ms)))
+        mg_display_wait();
+
     if (d.area >= d.nframe) {
         /* start a new frame */
         mg_tree_layout();
@@ -163,6 +158,7 @@ bool mg_refresh_step(void)
     mg_2d_sync();
 
     mg_display_wait();      /* double buffering: previous band must be gone */
+    g_flush_start = mg_now();
     g_flushing = true;
     d.drv.flush(d.drv.ctx, &c.clip, c.surf.pixels, stride * (uint32_t)lines);
     if (d.drv.double_buffer) d.next_buf ^= 1;

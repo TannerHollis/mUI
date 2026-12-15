@@ -43,6 +43,8 @@ static bool input(mg_obj_t *o, const mg_input_t *in)
 }
 static const mg_class_t cls = { .draw = draw, .input = input, .focus = MG_FOCUS_CLICK };
 
+bool mg_is_radio(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
+
 mg_obj_t *mg_radio_create(mg_obj_t *parent, const char *text, uint8_t group)
 {
     mg_obj_t *o = mg_obj_new(parent, &cls, sizeof(radio_t));
@@ -53,8 +55,8 @@ mg_obj_t *mg_radio_create(mg_obj_t *parent, const char *text, uint8_t group)
                     mg_row_height());
     return o;
 }
-void mg_radio_select(mg_obj_t *o) { if (o) choose(o); }
-bool mg_radio_selected(const mg_obj_t *o) { return o && ((const radio_t *)o)->on; }
+void mg_radio_select(mg_obj_t *o) { if (mg_is_radio(o)) choose(o); }
+bool mg_radio_selected(const mg_obj_t *o) { return mg_is_radio(o) && ((const radio_t *)o)->on; }
 
 #else
 typedef int mg_unused_t;

@@ -1,7 +1,12 @@
-// Thin header-only C++ wrapper over the C API.
-// No heap use of its own, no STL containers, no exceptions, no RTTI.
-// Wrapper objects are non-owning handles: copying one copies the pointer and
-// letting it go out of scope does not delete the widget (call remove()).
+// A thin, header-only C++ wrapper over the C API.
+//
+// The wrapper doesn't use the heap, STL containers, exceptions, or RTTI.
+// A wrapper object is a non-owning handle. Copying it copies the pointer, and
+// letting it go out of scope doesn't delete the widget. To delete a widget,
+// call remove().
+//
+// The C++ setters have the same safety as the C functions. A setter does
+// nothing if the handle is empty, deleted, or the wrong kind of widget.
 #ifndef MGUI_HPP
 #define MGUI_HPP
 
@@ -11,6 +16,15 @@ namespace mgui
 {
     using Color = mg_color_t;
     constexpr Color rgb(uint8_t r, uint8_t g, uint8_t b) { return MG_RGB(r, g, b); }
+
+    // Style presets. Each one keeps the current font.
+    inline void light_style() { mg_style_light(); }
+    inline void dark_style() { mg_style_dark(); }
+    inline void mono_style() { mg_style_mono(); }
+
+    // Installs a function that receives library errors, such as a transfer that
+    // timed out. Pass nullptr to remove it.
+    inline void on_error(mg_error_cb_t handler, void* user = nullptr) { mg_set_error_handler(handler, user); }
 
     class Obj
     {
@@ -23,6 +37,8 @@ namespace mgui
         Obj& size(int16_t w, int16_t h) { mg_obj_set_size(h_, w, h); return *this; }
         Obj& hidden(bool v) { mg_obj_set_hidden(h_, v); return *this; }
         Obj& enabled(bool v) { mg_obj_set_enabled(h_, v); return *this; }
+        // Deletes the widget. This is safe inside an event callback. The
+        // library frees the memory after the running handler returns.
         void remove() { mg_obj_delete(h_); h_ = nullptr; }
 
 #if MG_USE_GRID
@@ -33,17 +49,18 @@ namespace mgui
         }
 #endif
 
-        // C-style callback
+        // Sets a C-style callback.
         Obj& on(mg_event_cb_t cb, void* user = nullptr) { mg_obj_set_callback(h_, cb, user); return *this; }
 
-        // Member function: obj.on<App, &App::save>(app);
+        // Sets a member function as the callback: obj.on<App, &App::save>(app);
         template <class T, void (T::*Method)(Obj, mg_event_t)>
         Obj& on(T& self)
         {
             return on([](mg_obj_t* o, mg_event_t ev, void* u) { (static_cast<T*>(u)->*Method)(Obj(o), ev); }, &self);
         }
 
-        // Lambda or functor kept alive by the caller: auto f = [&](Obj, mg_event_t) {...}; obj.on(f);
+        // Sets a lambda or functor as the callback. You keep it alive:
+        // auto f = [&](Obj, mg_event_t) {...}; obj.on(f);
         template <class F>
         Obj& on(F& f)
         {
@@ -185,7 +202,8 @@ namespace mgui
 #if MG_USE_GRID
     struct Grid : Obj
     {
-        // the track arrays must outlive the grid
+        // The track arrays must outlive the grid. The grid fills its parent
+        // until you call size().
         template <uint8_t R, uint8_t C>
         Grid(Obj parent, const int16_t (&rows)[R], const int16_t (&cols)[C])
             : Obj(mg_grid_create(parent.handle(), rows, R, cols, C)) {}

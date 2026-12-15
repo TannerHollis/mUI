@@ -23,6 +23,8 @@ static bool input(mg_obj_t *o, const mg_input_t *in)
 static void destroy(mg_obj_t *o) { mg_free(((button_t *)o)->text); }
 static const mg_class_t cls = { .draw = draw, .input = input, .destroy = destroy, .focus = MG_FOCUS_CLICK };
 
+bool mg_is_button(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
+
 mg_obj_t *mg_button_create(mg_obj_t *parent, const char *text)
 {
     mg_obj_t *o = mg_obj_new(parent, &cls, sizeof(button_t));
@@ -34,7 +36,7 @@ mg_obj_t *mg_button_create(mg_obj_t *parent, const char *text)
 void mg_button_set_text(mg_obj_t *o, const char *text)
 {
     button_t *b = (button_t *)o;
-    if (!b) return;
+    if (!mg_is_button(o)) return;
     mg_free(b->text);
     b->text = mg_strdup(text);
     mg_obj_invalidate(o);

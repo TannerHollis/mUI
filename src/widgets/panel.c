@@ -10,6 +10,8 @@ static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
 }
 static const mg_class_t cls = { .draw = draw };
 
+bool mg_is_panel(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
+
 mg_obj_t *mg_panel_create(mg_obj_t *parent)
 {
     mg_obj_t *o = mg_obj_new(parent, &cls, sizeof(panel_t));
@@ -18,7 +20,7 @@ mg_obj_t *mg_panel_create(mg_obj_t *parent)
 }
 void mg_panel_set_color(mg_obj_t *o, mg_color_t color)
 {
-    if (!o) return;
+    if (!mg_is_panel(o)) return;
     ((panel_t *)o)->color = color;
     mg_obj_invalidate(o);
 }

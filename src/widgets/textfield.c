@@ -64,6 +64,8 @@ static void tick(mg_obj_t *o, uint32_t ms)
 static void destroy(mg_obj_t *o) { mg_free(((field_t *)o)->text); }
 static const mg_class_t cls = { .draw = draw, .input = input, .tick = tick, .destroy = destroy, .focus = MG_FOCUS_CLICK };
 
+bool mg_is_textfield(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
+
 mg_obj_t *mg_textfield_create(mg_obj_t *parent, uint16_t capacity)
 {
     mg_obj_t *o = mg_obj_new(parent, &cls, sizeof(field_t));
@@ -79,7 +81,7 @@ mg_obj_t *mg_textfield_create(mg_obj_t *parent, uint16_t capacity)
 void mg_textfield_set(mg_obj_t *o, const char *text)
 {
     field_t *f = (field_t *)o;
-    if (!f || !text) return;
+    if (!mg_is_textfield(o) || !text) return;
     size_t n = strlen(text);
     if (n >= f->cap) {
         n = f->cap - 1u;
@@ -90,7 +92,7 @@ void mg_textfield_set(mg_obj_t *o, const char *text)
     f->len = (uint16_t)n;
     mg_obj_invalidate(o);
 }
-const char *mg_textfield_text(const mg_obj_t *o) { return o ? ((const field_t *)o)->text : ""; }
+const char *mg_textfield_text(const mg_obj_t *o) { return mg_is_textfield(o) ? ((const field_t *)o)->text : ""; }
 
 #else
 typedef int mg_unused_t;

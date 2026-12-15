@@ -11,10 +11,12 @@ static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
 }
 static const mg_class_t cls = { .draw = draw };
 
+bool mg_is_image(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
+
 void mg_image_set_source(mg_obj_t *o, const mg_image_t *img)
 {
     int16_t w = 0, h = 0;
-    if (!o) return;
+    if (!mg_is_image(o)) return;
     ((image_t *)o)->img = img;
     mg_image_size(img, &w, &h);
     mg_obj_set_size(o, w, h);
@@ -30,7 +32,7 @@ mg_obj_t *mg_image_create(mg_obj_t *parent, const mg_image_t *img)
 }
 void mg_image_set_tint(mg_obj_t *o, mg_color_t tint)
 {
-    if (!o) return;
+    if (!mg_is_image(o)) return;
     ((image_t *)o)->tint = tint;
     mg_obj_invalidate(o);
 }

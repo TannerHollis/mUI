@@ -92,6 +92,8 @@ static bool input(mg_obj_t *o, const mg_input_t *in)
 }
 static const mg_class_t cls = { .draw = draw, .input = input, .focus = MG_FOCUS_ADJUST };
 
+bool mg_is_listbox(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
+
 mg_obj_t *mg_listbox_create(mg_obj_t *parent)
 {
     mg_obj_t *o = mg_obj_new(parent, &cls, sizeof(list_t));
@@ -103,15 +105,15 @@ mg_obj_t *mg_listbox_create(mg_obj_t *parent)
 void mg_listbox_set_items(mg_obj_t *o, const char *const *items, uint16_t count)
 {
     list_t *l = (list_t *)o;
-    if (!l) return;
+    if (!mg_is_listbox(o)) return;
     l->items = items;
     l->count = items ? count : 0;
     l->selected = -1;
     l->scroll = 0;
     mg_obj_invalidate(o);
 }
-void mg_listbox_select(mg_obj_t *o, int16_t index) { if (o) pick_item(o, index); }
-int16_t mg_listbox_selected(const mg_obj_t *o) { return o ? ((const list_t *)o)->selected : -1; }
+void mg_listbox_select(mg_obj_t *o, int16_t index) { if (mg_is_listbox(o)) pick_item(o, index); }
+int16_t mg_listbox_selected(const mg_obj_t *o) { return mg_is_listbox(o) ? ((const list_t *)o)->selected : -1; }
 
 #else
 typedef int mg_unused_t;

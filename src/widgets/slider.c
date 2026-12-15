@@ -46,6 +46,8 @@ static bool input(mg_obj_t *o, const mg_input_t *in)
 }
 static const mg_class_t cls = { .draw = draw, .input = input, .focus = MG_FOCUS_ADJUST };
 
+bool mg_is_slider(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
+
 mg_obj_t *mg_slider_create(mg_obj_t *parent, int16_t min, int16_t max)
 {
     mg_obj_t *o = mg_obj_new(parent, &cls, sizeof(slider_t));
@@ -60,11 +62,11 @@ mg_obj_t *mg_slider_create(mg_obj_t *parent, int16_t min, int16_t max)
 void mg_slider_set(mg_obj_t *o, int16_t value)
 {
     slider_t *s = (slider_t *)o;
-    if (!s) return;
+    if (!mg_is_slider(o)) return;
     s->value = mg_clamp16(value, s->min, s->max);
     mg_obj_invalidate(o);
 }
-int16_t mg_slider_value(const mg_obj_t *o) { return o ? ((const slider_t *)o)->value : 0; }
+int16_t mg_slider_value(const mg_obj_t *o) { return mg_is_slider(o) ? ((const slider_t *)o)->value : 0; }
 
 #else
 typedef int mg_unused_t;

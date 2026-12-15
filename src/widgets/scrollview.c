@@ -36,7 +36,7 @@ void mg_scrollview_set_offset(mg_obj_t *o, int16_t x, int16_t y)
 {
     view_t *v = (view_t *)o;
     int w, h;
-    if (!v) return;
+    if (!mg_is_scrollview(o)) return;
     content(o, &w, &h);
     x = mg_clamp16(x, 0, w > o->rect.w ? w - o->rect.w : 0);
     y = mg_clamp16(y, 0, h > o->rect.h ? h - o->rect.h : 0);
@@ -56,8 +56,8 @@ void mg_scrollview_set_offset(mg_obj_t *o, int16_t x, int16_t y)
 void mg_scrollview_offset(const mg_obj_t *o, int16_t *x, int16_t *y)
 {
     const view_t *v = (const view_t *)o;
-    if (x) *x = v ? v->x : 0;
-    if (y) *y = v ? v->y : 0;
+    if (x) *x = mg_is_scrollview(o) ? v->x : 0;
+    if (y) *y = mg_is_scrollview(o) ? v->y : 0;
 }
 
 static bool input(mg_obj_t *o, const mg_input_t *in)
@@ -90,6 +90,8 @@ static void forget(mg_obj_t *o, const mg_obj_t *dead)
 }
 static const mg_class_t cls = { .input = input, .layout = layout, .forget = forget };
 
+bool mg_is_scrollview(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
+
 mg_obj_t *mg_scrollview_create(mg_obj_t *parent)
 {
     mg_obj_t *o = mg_obj_new(parent, &cls, sizeof(view_t));
@@ -99,7 +101,7 @@ mg_obj_t *mg_scrollview_create(mg_obj_t *parent)
 #if MG_USE_SCROLLBAR
 void mg_scrollview_set_bar(mg_obj_t *view, mg_obj_t *bar)
 {
-    if (!view) return;
+    if (!mg_is_scrollview(view) || (bar && !mg_is_scrollbar(bar))) return;
     ((view_t *)view)->bar = bar;
     mg_scrollbar_link(bar, view);
     mg_request_layout();

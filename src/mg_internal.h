@@ -34,6 +34,15 @@ static inline bool mg_rect_has(mg_rect_t r, int x, int y)
 static inline uint16_t mg_rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 static inline uint32_t mg_rd32(const uint8_t *p) { return (uint32_t)mg_rd16(p) | ((uint32_t)mg_rd16(p + 2) << 16); }
 
+/* Objects that are hidden or deleted take no part in drawing or input. */
+#define MG_F_GONE (MG_F_HIDDEN | MG_F_DEAD)
+
+/* system services (mg_sys.c) */
+void mg_report(mg_error_t error);
+bool mg_has_clock(void);
+uint32_t mg_now(void);
+bool mg_timed_out(uint32_t start, uint32_t timeout_ms);
+
 /* asset access */
 void mg_asset_read(const mg_asset_t *a, uint32_t offset, void *dst, uint32_t len);
 void mg_storage_wait(void);

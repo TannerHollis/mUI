@@ -59,6 +59,8 @@ static void tick(mg_obj_t *o, uint32_t ms)
 }
 static const mg_class_t cls = { .draw = draw, .input = input, .tick = tick, .focus = MG_FOCUS_CLICK };
 
+bool mg_is_checkbox(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
+
 mg_obj_t *mg_checkbox_create(mg_obj_t *parent, const char *text)
 {
     mg_obj_t *o = mg_obj_new(parent, &cls, sizeof(checkbox_t));
@@ -71,16 +73,16 @@ mg_obj_t *mg_checkbox_create(mg_obj_t *parent, const char *text)
 void mg_checkbox_set(mg_obj_t *o, bool checked)
 {
     checkbox_t *b = (checkbox_t *)o;
-    if (!b) return;
+    if (!mg_is_checkbox(o)) return;
     b->checked = checked;
     b->frame = checked && b->count ? (uint8_t)(b->count - 1) : 0;
     mg_obj_invalidate(o);
 }
-bool mg_checkbox_checked(const mg_obj_t *o) { return o && ((const checkbox_t *)o)->checked; }
+bool mg_checkbox_checked(const mg_obj_t *o) { return mg_is_checkbox(o) && ((const checkbox_t *)o)->checked; }
 void mg_checkbox_set_animation(mg_obj_t *o, const mg_image_t *frames, uint8_t count, uint16_t frame_ms)
 {
     checkbox_t *b = (checkbox_t *)o;
-    if (!b) return;
+    if (!mg_is_checkbox(o)) return;
     b->frames = count ? frames : NULL;
     b->count = count;
     b->frame_ms = frame_ms ? frame_ms : 1;

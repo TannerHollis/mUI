@@ -1,7 +1,16 @@
-/* mgui - a small UI library for microcontrollers. C99, integer only.
+/* mgui: a small user interface library for microcontrollers.
  *
- * One UI instance per program. All functions must be called from one context,
- * except the two *_done() functions, which are meant for interrupts. */
+ * The library is written in C99, uses integer math only, and draws the screen
+ * in horizontal bands, so it doesn't need a full framebuffer.
+ *
+ * Threading model: the library has one global instance. Call every function
+ * from a single context, such as your main loop. The only exceptions are the
+ * four functions that report the end of a transfer, which you call from an
+ * interrupt handler:
+ *
+ *   mg_display_flush_done(), mg_display_flush_failed(),
+ *   mg_storage_read_done(),  mg_storage_read_failed()
+ */
 #ifndef MGUI_H
 #define MGUI_H
 
@@ -15,9 +24,10 @@
 extern "C" {
 #endif
 
-/* ------------------------------------------------------------------ types */
+/* ---------------------------------------------------------------- basic types */
 
-typedef uint32_t mg_color_t;    /* 0x00RRGGBB, converted to the build format */
+/* A color as 0x00RRGGBB. The library converts it to the build's pixel format. */
+typedef uint32_t mg_color_t;
 #define MG_RGB(r, g, b) (((uint32_t)(r) << 16) | ((uint32_t)(g) << 8) | (uint32_t)(b))
 
 typedef struct { int16_t x, y, w, h; } mg_rect_t;
@@ -38,76 +48,135 @@ typedef struct { int16_t x, y, w, h; } mg_rect_t;
 #error "Unknown MG_CFG_FORMAT"
 #endif
 
-/* Bytes needed for one row of w pixels */
+/* Number of bytes in one row of `w` pixels. */
 #define MG_STRIDE(w) ((((uint32_t)(w) * MG_BPP) + 7u) / 8u)
 
-/* ----------------------------------------------------------------- memory */
+/* ------------------------------------------------------------ system services */
 
+/* Errors that the library reports through the error handler. */
+typedef enum {
+    MG_ERR_NO_MEMORY,           /* An allocation failed. */
+    MG_ERR_DISPLAY_TIMEOUT,     /* A display transfer didn't finish in time. */
+    MG_ERR_DISPLAY_FAILED,      /* The driver reported a failed display transfer. */
+    MG_ERR_STORAGE_TIMEOUT,     /* A storage read didn't finish in time. */
+    MG_ERR_STORAGE_FAILED       /* The driver reported a failed storage read. */
+} mg_error_t;
+
+typedef void (*mg_error_cb_t)(mg_error_t error, void *user);
+
+/* Sets the function that the library calls to report an error. The handler
+ * runs in the context that called into the library, never in an interrupt.
+ * After a display or storage error the library carries on. It doesn't redraw
+ * the lost band, so call `mg_invalidate_all()` if you want to retry. Pass NULL
+ * to remove the handler. */
+void mg_set_error_handler(mg_error_cb_t handler, void *user);
+
+/* Sets the millisecond counter that the library uses for timeouts. The counter
+ * can wrap around. Call this before `mg_init()` if any driver sets
+ * `timeout_ms`. */
+void mg_set_clock(uint32_t (*now_ms)(void));
+
+/* Sets the allocator. Call this before `mg_init()`, and don't change it while
+ * the library holds memory. By default the library uses `malloc` and `free`,
+ * unless you build with `MG_CFG_STDLIB_ALLOC=0`. */
 void mg_set_allocator(void *(*alloc)(size_t, void *), void (*release)(void *, void *), void *ctx);
-void *mg_malloc(size_t n);      /* returns zeroed memory, or NULL */
+
+/* Allocates zeroed memory. Returns NULL and reports `MG_ERR_NO_MEMORY` when
+ * the allocation fails. */
+void *mg_malloc(size_t n);
 void mg_free(void *p);
 
-/* --------------------------------------------------- 2D operations + hooks */
+/* ---------------------------------------------------- 2D operations and hooks */
 
 typedef struct {
-    uint8_t *pixels;            /* MG_CFG_FORMAT */
-    uint32_t stride;            /* bytes per row */
+    uint8_t *pixels;            /* Pixels in the build's format. */
+    uint32_t stride;            /* Bytes from one row to the next. */
     int16_t w, h;
 } mg_surface_t;
 
-/* Optional 2D accelerator (DMA2D, PXP, blitter, ...).
+/* Hooks for a 2D accelerator, such as DMA2D or a blitter.
  *
- * The rectangle is already clipped to dst. Return true if the operation was
- * taken (it may still be running), false to let the software path do it.
- * If a hook returns before finishing, wait() must block until it has. The
- * library calls wait() before the CPU touches pixels, before a source buffer
- * is reused and before a buffer is sent to the display. */
+ * The library passes a rectangle that it already clipped to `dst`. A hook
+ * returns true if it took the operation, even if the hardware is still
+ * running, and false to let the software path do the work.
+ *
+ * If a hook returns before the hardware finishes, `wait()` must block until
+ * the hardware is idle. The library calls `wait()` before the CPU touches
+ * pixels, before it reuses a source buffer, and before it sends a buffer to
+ * the display. Don't start a second operation in a hook while the first is
+ * running unless your hardware queues them.
+ *
+ * A hook never sees an operation that covers fewer than `min_pixels` pixels.
+ * Small operations cost more to start in hardware than to run on the CPU. */
 typedef struct {
     bool (*fill)(void *ctx, const mg_surface_t *dst, const mg_rect_t *r, mg_color_t color, uint8_t alpha);
-    /* Opaque copy of pixels already in the build format. src points at the
-     * first row; src_x is the first pixel within that row. */
+    /* Copies pixels that are already in the build's format. `src` points at
+     * the first row, and `src_x` is the first pixel within that row. */
     bool (*copy)(void *ctx, const mg_surface_t *dst, const mg_rect_t *r,
                  const uint8_t *src, uint32_t src_stride, int16_t src_x);
-    /* Paint color through a 1/2/4/8-bit coverage mask (text, icons) */
+    /* Paints `color` through a 1-, 2-, 4-, or 8-bit coverage mask, as used for
+     * text and icons. */
     bool (*blend_mask)(void *ctx, const mg_surface_t *dst, const mg_rect_t *r,
                        const uint8_t *src, uint32_t src_stride, int16_t src_x,
                        uint8_t mask_bpp, mg_color_t color);
-    /* Blend ARGB8888 source (bytes B,G,R,A) over dst */
+    /* Blends ARGB8888 pixels (bytes B, G, R, A) over `dst`. */
     bool (*blend_argb)(void *ctx, const mg_surface_t *dst, const mg_rect_t *r,
                        const uint8_t *src, uint32_t src_stride, int16_t src_x);
     void (*wait)(void *ctx);
     void *ctx;
+    uint16_t min_pixels;        /* 0 sends every operation to the hooks. */
 } mg_gfx_ops_t;
 
-void mg_set_gfx_ops(const mg_gfx_ops_t *ops);   /* NULL = software only */
+/* Installs the hooks. Pass NULL to use software only. */
+void mg_set_gfx_ops(const mg_gfx_ops_t *ops);
 
-/* Usable on any surface, including your own buffers. All clip to dst.
- * copy() is safe for overlapping regions of one buffer in software; a hook
- * that cannot handle overlap should return false. */
+/* The functions below also work on your own buffers. Each one clips to `dst`.
+ *
+ * `mg_2d_copy()` is safe when the source and destination overlap in one
+ * buffer, in every pixel format. A hook that can't handle overlap returns
+ * false. */
 void mg_2d_fill(const mg_surface_t *dst, mg_rect_t r, mg_color_t color, uint8_t alpha);
 void mg_2d_copy(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, uint32_t src_stride, int16_t src_x);
 void mg_2d_blend_mask(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, uint32_t src_stride,
                       int16_t src_x, uint8_t mask_bpp, mg_color_t color);
 void mg_2d_blend_argb(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, uint32_t src_stride, int16_t src_x);
+
+/* Waits until the accelerator finishes. The library calls this for you. */
 void mg_2d_sync(void);
 
-/* ------------------------------------------------- storage (asset stream) */
+/* ------------------------------------------------- storage (asset streaming) */
 
-/* External, non memory-mapped storage (SPI flash, SD card, ...). */
+/* Describes external storage that the CPU can't address directly, such as SPI
+ * flash or an SD card. */
 typedef struct {
-    /* Start reading len bytes at addr into dst and return at once. Call
-     * mg_storage_read_done() when complete (typically from the DMA ISR).
-     * Calling it from inside read_async is also allowed. */
+    /* Starts reading `len` bytes at `addr` into `dst` and returns at once.
+     * Call `mg_storage_read_done()` when the read completes, usually from the
+     * DMA interrupt. It's also fine to call it from inside `read_async`. */
     void (*read_async)(void *ctx, uint32_t addr, void *dst, uint32_t len);
-    void (*idle)(void *ctx);    /* optional, called while waiting (e.g. WFI) */
+    /* Optional. The library calls this while it waits, so you can sleep. */
+    void (*idle)(void *ctx);
+    /* Optional. The library calls this after a timeout, so you can cancel the
+     * transfer. After `abort` returns, the transfer must not call
+     * `mg_storage_read_done()` any more. */
+    void (*abort)(void *ctx);
     void *ctx;
+    uint32_t timeout_ms;        /* 0 waits forever. Needs `mg_set_clock()`. */
 } mg_storage_t;
 
-/* buf_size is split into two halves so one can fill while the other is drawn */
+/* Allocates the streaming buffer and installs the driver. The library splits
+ * `buf_size` into two halves, so it can read one half while it draws from the
+ * other. Returns false if the parameters are invalid or memory runs out. */
 bool mg_storage_init(const mg_storage_t *drv, uint32_t buf_size);
+
+/* Tells the library that the current read finished. Interrupt-safe. */
 void mg_storage_read_done(void);
 
-/* An asset lives either in addressable memory (mem) or in storage (addr) */
+/* Tells the library that the current read failed. The library fills the
+ * destination with zeros and reports `MG_ERR_STORAGE_FAILED`. Interrupt-safe. */
+void mg_storage_read_failed(void);
+
+/* An asset is either in memory that the CPU can address (`mem`), or in
+ * storage (`addr`). */
 typedef struct {
     const uint8_t *mem;
     uint32_t addr;
@@ -116,7 +185,7 @@ typedef struct {
 #define MG_ASSET_MEM(p)  { (p), 0u }
 #define MG_ASSET_EXT(a)  { NULL, (a) }
 
-/* Image formats produced by mg_bake */
+/* Image formats that `mg_bake` produces. */
 #define MG_IMG_NATIVE 0
 #define MG_IMG_A1     1
 #define MG_IMG_A2     2
@@ -124,37 +193,56 @@ typedef struct {
 #define MG_IMG_A8     8
 #define MG_IMG_ARGB   32
 
-/* ---------------------------------------------------------------- display */
+/* -------------------------------------------------------------------- display */
 
 typedef struct {
     int16_t width, height;
-    uint16_t band_lines;        /* buffer size = MG_STRIDE(width) * band_lines */
-    bool double_buffer;         /* draw the next band while one is being sent  */
-    bool shared_bus;            /* display and storage use the same bus        */
-    /* Start sending one band. pixels stays valid until
-     * mg_display_flush_done() is called (typically from the DMA ISR).
-     * Rows are MG_STRIDE(area->w) bytes apart. */
+    uint16_t band_lines;        /* Buffer size is MG_STRIDE(width) * band_lines. */
+    bool double_buffer;         /* Draws the next band while one is being sent. */
+    bool shared_bus;            /* The display and storage use the same bus. */
+    /* Starts sending one band and returns at once. `pixels` stays valid until
+     * you call `mg_display_flush_done()`, usually from the DMA interrupt. Rows
+     * are `MG_STRIDE(area->w)` bytes apart. */
     void (*flush)(void *ctx, const mg_rect_t *area, const uint8_t *pixels, uint32_t len);
-    void (*idle)(void *ctx);    /* optional */
+    /* Optional. The library calls this while it waits, so you can sleep. */
+    void (*idle)(void *ctx);
+    /* Optional. The library calls this after a timeout, so you can cancel the
+     * transfer. After `abort` returns, the transfer must not call
+     * `mg_display_flush_done()` any more. */
+    void (*abort)(void *ctx);
     void *ctx;
+    uint32_t timeout_ms;        /* 0 waits forever. Needs `mg_set_clock()`. */
 } mg_display_t;
 
+/* Initializes the library and sizes the screen object. Returns false if the
+ * parameters are invalid, a timeout is set without a clock, or memory runs
+ * out. */
 bool mg_init(const mg_display_t *display);
+
+/* Deletes all objects and frees every buffer. */
 void mg_deinit(void);
+
+/* Tells the library that the current band reached the display. Interrupt-safe. */
 void mg_display_flush_done(void);
 
-/* Draw at most one band. Returns true while there is more to do; never blocks
- * on the display, so it can live in a main loop. */
+/* Tells the library that the current band failed. The library reports
+ * `MG_ERR_DISPLAY_FAILED`. Interrupt-safe. */
+void mg_display_flush_failed(void);
+
+/* Draws at most one band and returns true while work remains. The function
+ * doesn't wait for the display unless it needs the buffer back, so you can call
+ * it from a main loop. */
 bool mg_refresh_step(void);
-/* Draw everything that is invalid and wait for the last transfer */
+
+/* Draws everything that changed and waits for the last transfer. */
 void mg_refresh(void);
 
-/* ----------------------------------------------------------------- canvas */
+/* --------------------------------------------------------------------- canvas */
 
 typedef struct {
     mg_surface_t surf;
-    int16_t ox, oy;             /* screen position of surf pixel (0,0) */
-    mg_rect_t clip;             /* screen coordinates */
+    int16_t ox, oy;             /* Screen position of pixel (0, 0) in `surf`. */
+    mg_rect_t clip;             /* In screen coordinates. */
 } mg_canvas_t;
 
 typedef struct { mg_asset_t asset; } mg_font_t;
@@ -165,67 +253,82 @@ typedef struct { mg_asset_t asset; } mg_image_t;
 #define MG_IMAGE_MEM(p)  { MG_ASSET_MEM(p) }
 #define MG_IMAGE_EXT(a)  { MG_ASSET_EXT(a) }
 
-/* All coordinates are screen coordinates; drawing is clipped */
+/* The drawing functions take screen coordinates and clip to the canvas. */
 void mg_draw_fill(mg_canvas_t *c, mg_rect_t r, mg_color_t color);
 void mg_draw_frame(mg_canvas_t *c, mg_rect_t r, mg_color_t color);
 void mg_draw_round(mg_canvas_t *c, mg_rect_t r, int16_t radius, mg_color_t color);
 void mg_draw_line(mg_canvas_t *c, int16_t x0, int16_t y0, int16_t x1, int16_t y1, mg_color_t color);
-/* Solid arrow head in a box; dir: 0 up, 1 right, 2 down, 3 left */
+
+/* Draws a solid arrow head in a box. `dir` is 0 for up, 1 for right, 2 for
+ * down, and 3 for left. */
 void mg_draw_arrow(mg_canvas_t *c, mg_rect_t r, int dir, mg_color_t color);
 void mg_draw_image(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, mg_color_t tint);
-/* Draws UTF-8 text with its top-left corner at x,y. Returns the width. */
+
+/* Draws UTF-8 text with its top-left corner at (x, y) and returns the width. */
 int16_t mg_draw_text(mg_canvas_t *c, int16_t x, int16_t y, const mg_font_t *font,
                      const char *text, mg_color_t color);
 int16_t mg_text_width(const mg_font_t *font, const char *text);
 int16_t mg_font_height(const mg_font_t *font);
 bool mg_image_size(const mg_image_t *img, int16_t *w, int16_t *h);
 
-/* ------------------------------------------------------------------ style */
+/* ---------------------------------------------------------------------- style */
 
 typedef struct {
     mg_color_t background, surface, control, accent, accent_hover, text, disabled;
     uint8_t radius;
-    const mg_font_t *font;      /* default font */
+    bool outline;               /* Two-color styles: draws bars as an outline with a fill inside. */
+    const mg_font_t *font;      /* The default font. */
 } mg_style_t;
 
-mg_style_t *mg_style(void);     /* edit in place, then mg_invalidate_all() */
+/* Returns the global style. Edit it in place, then call `mg_invalidate_all()`.
+ * The default style is `mg_style_mono()` in a 1-bit build, and
+ * `mg_style_light()` in every other build. */
+mg_style_t *mg_style(void);
 
-/* ---------------------------------------------------------------- objects */
+/* Replace the colors and shape settings with a preset and redraw the screen.
+ * The presets keep the font. `mg_style_mono()` uses only black and white, so it
+ * stays readable on a 1-bit display. */
+void mg_style_light(void);
+void mg_style_dark(void);
+void mg_style_mono(void);
+
+/* --------------------------------------------------------------------- objects */
 
 typedef struct mg_obj mg_obj_t;
 
 typedef enum {
     MG_EV_CLICKED,
-    MG_EV_CHANGED,              /* value, check state or selection */
-    MG_EV_SUBMIT                /* enter pressed in a text field   */
+    MG_EV_CHANGED,              /* A value, check state, or selection changed. */
+    MG_EV_SUBMIT                /* The user pressed Enter in a text field. */
 } mg_event_t;
 
+/* An event callback may delete any object, including the one it runs for. */
 typedef void (*mg_event_cb_t)(mg_obj_t *obj, mg_event_t ev, void *user);
 
-/* Internal input messages delivered to widget classes */
+/* Input messages that the library delivers to widget classes. */
 typedef enum { MG_IN_PRESS, MG_IN_DRAG, MG_IN_RELEASE, MG_IN_WHEEL, MG_IN_KEY } mg_in_type_t;
 typedef struct {
     mg_in_type_t type;
-    int16_t x, y;               /* screen coordinates */
-    int16_t dx, dy;             /* drag delta, or wheel in dy */
+    int16_t x, y;               /* Screen coordinates. */
+    int16_t dx, dy;             /* The drag distance, or the wheel in `dy`. */
     uint32_t key;
-    bool inside;                /* release happened over the object */
-    int16_t travel;             /* drag: distance from the press point */
+    bool inside;                /* The release happened over the object. */
+    int16_t travel;             /* A drag's distance from the press point. */
 } mg_input_t;
 
 #define MG_FOCUS_NONE   0
-#define MG_FOCUS_CLICK  1       /* reacts to enter                  */
-#define MG_FOCUS_ADJUST 2       /* enter lets an encoder change it  */
+#define MG_FOCUS_CLICK  1       /* Reacts to Enter. */
+#define MG_FOCUS_ADJUST 2       /* Enter lets an encoder change the value. */
 
-/* Implement one of these to make your own widget */
+/* Fill in this structure to make your own widget. */
 typedef struct {
     void (*draw)(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r);
-    bool (*input)(mg_obj_t *o, const mg_input_t *in);   /* true = handled */
+    bool (*input)(mg_obj_t *o, const mg_input_t *in);   /* Returns true if handled. */
     void (*layout)(mg_obj_t *o);
     void (*tick)(mg_obj_t *o, uint32_t ms);
     void (*destroy)(mg_obj_t *o);
-    uint8_t focus;              /* MG_FOCUS_* */
-    void (*forget)(mg_obj_t *o, const mg_obj_t *dead);  /* drop references */
+    uint8_t focus;              /* One of MG_FOCUS_*. */
+    void (*forget)(mg_obj_t *o, const mg_obj_t *dead);  /* Drops references to `dead`. */
 } mg_class_t;
 
 #define MG_F_HIDDEN   0x01u
@@ -233,141 +336,199 @@ typedef struct {
 #define MG_F_PRESSED  0x04u
 #define MG_F_HOVERED  0x08u
 #define MG_F_FOCUSED  0x10u
-#define MG_F_OVERLAY  0x20u     /* screen children only: drawn on top */
+#define MG_F_OVERLAY  0x20u     /* Screen children only: drawn on top. */
+#define MG_F_DEAD     0x40u     /* Deleted, and waiting to be freed. */
+#define MG_F_FILL     0x80u     /* The size follows the parent's size. */
 
 struct mg_obj {
     const mg_class_t *cls;
     mg_obj_t *parent, *child, *next;
     mg_event_cb_t cb;
     void *user;
-    mg_rect_t rect;             /* relative to parent */
+    mg_rect_t rect;             /* Relative to the parent. */
     uint8_t flags;
-    uint8_t row, col, row_span, col_span, align;        /* grid placement */
+    uint8_t row, col, row_span, col_span, align;        /* Grid placement. */
 };
 
 extern const mg_class_t mg_plain_class;
 
+/* Returns the root object. It has the size of the display. */
 mg_obj_t *mg_screen(void);
-/* Allocates size bytes (struct starting with mg_obj_t) and links it to parent */
+
+/* Allocates `size` bytes for a structure that starts with `mg_obj_t`, and
+ * links it to `parent`. Returns NULL when memory runs out. */
 mg_obj_t *mg_obj_new(mg_obj_t *parent, const mg_class_t *cls, size_t size);
-/* Do not delete an object from inside its own event callback */
+
+/* Returns true if `o` is a live object of class `cls`. The widget type checks,
+ * such as `mg_is_slider()`, use this function. */
+bool mg_obj_is(const mg_obj_t *o, const mg_class_t *cls);
+
+/* Deletes an object and its children. The object disappears at once, and the
+ * library frees its memory at the next point where no event handler is
+ * running. You can call this from any callback, including the callback of the
+ * object itself. Don't use the pointer afterward. */
 void mg_obj_delete(mg_obj_t *o);
+
+/* Sets the position, relative to the parent. */
 void mg_obj_set_pos(mg_obj_t *o, int16_t x, int16_t y);
+
+/* Sets the size. An explicit size turns off `MG_F_FILL`. */
 void mg_obj_set_size(mg_obj_t *o, int16_t w, int16_t h);
 void mg_obj_set_hidden(mg_obj_t *o, bool hidden);
 void mg_obj_set_enabled(mg_obj_t *o, bool enabled);
 void mg_obj_set_callback(mg_obj_t *o, mg_event_cb_t cb, void *user);
 mg_rect_t mg_obj_screen_rect(const mg_obj_t *o);
+
+/* Marks the area of `o` as changed, so the next refresh redraws it. */
 void mg_obj_invalidate(mg_obj_t *o);
 void mg_invalidate(mg_rect_t screen_rect);
 void mg_invalidate_all(void);
 void mg_request_layout(void);
+
+/* Calls the callback of `o`. Widgets call this when something happens. */
 void mg_emit(mg_obj_t *o, mg_event_t ev);
-/* A popup draws above everything and gets input first */
+
+/* Makes `o` a popup. A popup draws above everything and receives input first.
+ * Pass NULL to close the current popup. */
 void mg_popup_set(mg_obj_t *o);
 void mg_focus(mg_obj_t *o);
 mg_obj_t *mg_focused(void);
 
-/* ------------------------------------------------------------------ input */
+/* ---------------------------------------------------------------------- input */
 
 #define MG_KEY_BACKSPACE 8u
 #define MG_KEY_ENTER     13u
 #define MG_KEY_ESC       27u
-#define MG_KEY_LEFT      0x110000u  /* above the Unicode range */
+#define MG_KEY_LEFT      0x110000u  /* Above the Unicode range. */
 #define MG_KEY_RIGHT     0x110001u
 #define MG_KEY_UP        0x110002u
 #define MG_KEY_DOWN      0x110003u
-#define MG_KEY_NEXT      0x110004u  /* move focus */
-#define MG_KEY_PREV      0x110005u
+#define MG_KEY_NEXT      0x110004u  /* Moves the focus forward. */
+#define MG_KEY_PREV      0x110005u  /* Moves the focus back. */
 
-void mg_input_pointer(int16_t x, int16_t y, bool pressed);  /* touch or mouse */
+/* Reports a touch or mouse position. Call it whenever the position or the
+ * pressed state changes. Don't call it from an interrupt. */
+void mg_input_pointer(int16_t x, int16_t y, bool pressed);
 void mg_input_wheel(int16_t x, int16_t y, int16_t delta);
+
+/* Sends a key. Pass a Unicode code point for text, or one of `MG_KEY_*`. */
 void mg_input_key(uint32_t key);
+
+/* Reports a rotary encoder. `steps` is positive for clockwise turns. */
 void mg_input_encoder(int16_t steps, bool button_clicked);
 
-/* Call once per frame with elapsed milliseconds (animations, repeats) */
+/* Advances animations and timers. Call it once per loop with the milliseconds
+ * since the previous call. */
 void mg_tick(uint32_t ms);
 
-/* ---------------------------------------------------------------- widgets */
-/* Constructors return NULL when out of memory; every setter accepts NULL. */
+/* --------------------------------------------------------------------- widgets */
+
+/* Every constructor returns NULL when memory runs out. Every setter and getter
+ * checks the widget type, so a call with an object of another kind, a deleted
+ * object, or NULL does nothing, and a getter returns a default value. Each
+ * widget has a function such as `mg_is_slider()` that you can use to check a
+ * type yourself. */
 
 #if MG_USE_LABEL
 typedef enum { MG_TEXT_LEFT, MG_TEXT_CENTER, MG_TEXT_RIGHT } mg_text_align_t;
-mg_obj_t *mg_label_create(mg_obj_t *parent, const char *text);       /* copies text */
-/* The label is sized to its text when created; later changes keep the size */
+bool mg_is_label(const mg_obj_t *o);
+/* Creates a label that copies `text`, and sizes it to the text. Later text
+ * changes keep the size. */
+mg_obj_t *mg_label_create(mg_obj_t *parent, const char *text);
 void mg_label_set_text(mg_obj_t *o, const char *text);
-void mg_label_set_text_static(mg_obj_t *o, const char *text);       /* keeps pointer */
+/* Keeps the pointer instead of copying the text. */
+void mg_label_set_text_static(mg_obj_t *o, const char *text);
 const char *mg_label_text(const mg_obj_t *o);
 void mg_label_set_font(mg_obj_t *o, const mg_font_t *font);
 void mg_label_set_align(mg_obj_t *o, mg_text_align_t align);
 #endif
 
 #if MG_USE_BUTTON
+bool mg_is_button(const mg_obj_t *o);
 mg_obj_t *mg_button_create(mg_obj_t *parent, const char *text);
 void mg_button_set_text(mg_obj_t *o, const char *text);
 #endif
 
 #if MG_USE_IMAGE
+bool mg_is_image(const mg_obj_t *o);
 mg_obj_t *mg_image_create(mg_obj_t *parent, const mg_image_t *img);
 void mg_image_set_source(mg_obj_t *o, const mg_image_t *img);
-void mg_image_set_tint(mg_obj_t *o, mg_color_t tint);               /* mask images */
+/* Sets the color of mask images. */
+void mg_image_set_tint(mg_obj_t *o, mg_color_t tint);
 #endif
 
 #if MG_USE_PANEL
+bool mg_is_panel(const mg_obj_t *o);
 mg_obj_t *mg_panel_create(mg_obj_t *parent);
 void mg_panel_set_color(mg_obj_t *o, mg_color_t color);
 #endif
 
 #if MG_USE_SEPARATOR
-mg_obj_t *mg_separator_create(mg_obj_t *parent);    /* orientation follows size */
+bool mg_is_separator(const mg_obj_t *o);
+/* The line is horizontal when the object is wider than it is tall. */
+mg_obj_t *mg_separator_create(mg_obj_t *parent);
 #endif
 
 #if MG_USE_PROGRESS
+bool mg_is_progress(const mg_obj_t *o);
 mg_obj_t *mg_progress_create(mg_obj_t *parent);
 void mg_progress_set(mg_obj_t *o, int16_t percent);
 #endif
 
 #if MG_USE_SLIDER
+bool mg_is_slider(const mg_obj_t *o);
 mg_obj_t *mg_slider_create(mg_obj_t *parent, int16_t min, int16_t max);
 void mg_slider_set(mg_obj_t *o, int16_t value);
 int16_t mg_slider_value(const mg_obj_t *o);
 #endif
 
 #if MG_USE_TOGGLE
+bool mg_is_toggle(const mg_obj_t *o);
 mg_obj_t *mg_toggle_create(mg_obj_t *parent);
 void mg_toggle_set(mg_obj_t *o, bool on);
 bool mg_toggle_on(const mg_obj_t *o);
 #endif
 
 #if MG_USE_CHECKBOX
-mg_obj_t *mg_checkbox_create(mg_obj_t *parent, const char *text);   /* keeps pointer */
+bool mg_is_checkbox(const mg_obj_t *o);
+/* Keeps the `text` pointer, so the string must outlive the checkbox. */
+mg_obj_t *mg_checkbox_create(mg_obj_t *parent, const char *text);
 void mg_checkbox_set(mg_obj_t *o, bool checked);
 bool mg_checkbox_checked(const mg_obj_t *o);
-/* Frames from unchecked (first) to checked (last); array must stay valid */
+/* Plays `frames` from unchecked (first) to checked (last). The array must
+ * outlive the checkbox. */
 void mg_checkbox_set_animation(mg_obj_t *o, const mg_image_t *frames, uint8_t count, uint16_t frame_ms);
 #endif
 
 #if MG_USE_RADIO
-/* Radios that share a parent and group number are exclusive */
+bool mg_is_radio(const mg_obj_t *o);
+/* Radio buttons with the same parent and group number exclude each other.
+ * Keeps the `text` pointer. */
 mg_obj_t *mg_radio_create(mg_obj_t *parent, const char *text, uint8_t group);
 void mg_radio_select(mg_obj_t *o);
 bool mg_radio_selected(const mg_obj_t *o);
 #endif
 
 #if MG_USE_TEXTFIELD
-mg_obj_t *mg_textfield_create(mg_obj_t *parent, uint16_t capacity); /* bytes incl. NUL */
+bool mg_is_textfield(const mg_obj_t *o);
+/* `capacity` is the buffer size in bytes, including the terminating NUL. */
+mg_obj_t *mg_textfield_create(mg_obj_t *parent, uint16_t capacity);
 void mg_textfield_set(mg_obj_t *o, const char *text);
 const char *mg_textfield_text(const mg_obj_t *o);
 #endif
 
 #if MG_USE_LISTBOX
+bool mg_is_listbox(const mg_obj_t *o);
 mg_obj_t *mg_listbox_create(mg_obj_t *parent);
+/* Keeps the `items` array and strings, so they must outlive the list. */
 void mg_listbox_set_items(mg_obj_t *o, const char *const *items, uint16_t count);
 void mg_listbox_select(mg_obj_t *o, int16_t index);
-int16_t mg_listbox_selected(const mg_obj_t *o);                     /* -1 = none */
+/* Returns the selected index, or -1 for none. */
+int16_t mg_listbox_selected(const mg_obj_t *o);
 #endif
 
 #if MG_USE_COMBOBOX
+bool mg_is_combobox(const mg_obj_t *o);
 mg_obj_t *mg_combobox_create(mg_obj_t *parent);
 void mg_combobox_set_items(mg_obj_t *o, const char *const *items, uint16_t count);
 void mg_combobox_select(mg_obj_t *o, int16_t index);
@@ -375,7 +536,9 @@ int16_t mg_combobox_selected(const mg_obj_t *o);
 #endif
 
 #if MG_USE_SCROLLBAR
-/* Vertical when taller than wide. value ranges over 0 .. total - page */
+bool mg_is_scrollbar(const mg_obj_t *o);
+/* The scrollbar is vertical when it is taller than it is wide. Its value
+ * ranges from 0 to `total - page`. */
 mg_obj_t *mg_scrollbar_create(mg_obj_t *parent);
 void mg_scrollbar_set_range(mg_obj_t *o, int16_t total, int16_t page);
 void mg_scrollbar_set(mg_obj_t *o, int16_t value);
@@ -383,19 +546,25 @@ int16_t mg_scrollbar_value(const mg_obj_t *o);
 #endif
 
 #if MG_USE_TOOLTIP
-/* Shows text after the pointer rests on target. Delete with mg_obj_delete. */
+bool mg_is_tooltip(const mg_obj_t *o);
+/* Shows `text` after the pointer rests on `target`. Delete it with
+ * `mg_obj_delete()`. Keeps the `text` pointer. */
 mg_obj_t *mg_tooltip_create(mg_obj_t *target, const char *text, uint16_t delay_ms);
 #endif
 
 #if MG_USE_GRID
-/* Track sizes: a positive value is pixels, MG_FR(n) takes n shares of the rest */
+/* A positive track size is a number of pixels. `MG_FR(n)` takes n shares of
+ * the space that remains. */
 #define MG_FR(n) ((int16_t)-(n))
 typedef enum {
     MG_ALIGN_FILL, MG_ALIGN_CENTER, MG_ALIGN_LEFT, MG_ALIGN_RIGHT, MG_ALIGN_TOP,
     MG_ALIGN_BOTTOM, MG_ALIGN_TOP_LEFT, MG_ALIGN_TOP_RIGHT, MG_ALIGN_BOTTOM_LEFT,
     MG_ALIGN_BOTTOM_RIGHT
 } mg_align_t;
-/* rows and cols are not copied */
+bool mg_is_grid(const mg_obj_t *o);
+/* Creates a grid that fills its parent, and keeps filling it when the parent's
+ * size changes, until you call `mg_obj_set_size()` on the grid. The library
+ * doesn't copy `rows` and `cols`, so they must outlive the grid. */
 mg_obj_t *mg_grid_create(mg_obj_t *parent, const int16_t *rows, uint8_t nrows,
                          const int16_t *cols, uint8_t ncols);
 void mg_grid_set_gap(mg_obj_t *o, uint8_t gap);
@@ -405,9 +574,12 @@ void mg_grid_place(mg_obj_t *child, uint8_t row, uint8_t col, mg_align_t align);
 #endif
 
 #if MG_USE_SCROLLVIEW
-/* Add children to the returned object; drag or wheel to scroll them */
+bool mg_is_scrollview(const mg_obj_t *o);
+/* Add children to the returned object. The user can drag or use the wheel to
+ * scroll them. */
 mg_obj_t *mg_scrollview_create(mg_obj_t *parent);
 void mg_scrollview_set_offset(mg_obj_t *o, int16_t x, int16_t y);
+/* Returns the offset. Either output pointer can be NULL. */
 void mg_scrollview_offset(const mg_obj_t *o, int16_t *x, int16_t *y);
 #if MG_USE_SCROLLBAR
 void mg_scrollview_set_bar(mg_obj_t *view, mg_obj_t *vertical_scrollbar);

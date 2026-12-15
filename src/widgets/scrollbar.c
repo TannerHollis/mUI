@@ -127,6 +127,8 @@ static void forget(mg_obj_t *o, const mg_obj_t *dead)
 }
 static const mg_class_t cls = { .draw = draw, .input = input, .tick = tick, .forget = forget, .focus = MG_FOCUS_ADJUST };
 
+bool mg_is_scrollbar(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
+
 mg_obj_t *mg_scrollbar_create(mg_obj_t *parent)
 {
     mg_obj_t *o = mg_obj_new(parent, &cls, sizeof(bar_t));
@@ -139,7 +141,7 @@ mg_obj_t *mg_scrollbar_create(mg_obj_t *parent)
 void mg_scrollbar_set_range(mg_obj_t *o, int16_t total, int16_t page)
 {
     bar_t *b = (bar_t *)o;
-    if (!b || (b->total == total && b->page == page)) return;
+    if (!mg_is_scrollbar(o) || (b->total == total && b->page == page)) return;
     b->total = total;
     b->page = page;
     b->value = mg_clamp16(b->value, 0, total > page ? total - page : 0);
@@ -148,14 +150,14 @@ void mg_scrollbar_set_range(mg_obj_t *o, int16_t total, int16_t page)
 void mg_scrollbar_set(mg_obj_t *o, int16_t value)
 {
     bar_t *b = (bar_t *)o;
-    if (!b) return;
+    if (!mg_is_scrollbar(o)) return;
     int16_t v = mg_clamp16(value, 0, b->total > b->page ? b->total - b->page : 0);
     if (v == b->value) return;
     b->value = v;
     mg_obj_invalidate(o);
 }
-int16_t mg_scrollbar_value(const mg_obj_t *o) { return o ? ((const bar_t *)o)->value : 0; }
-void mg_scrollbar_link(mg_obj_t *bar, mg_obj_t *view) { if (bar) ((bar_t *)bar)->view = view; }
+int16_t mg_scrollbar_value(const mg_obj_t *o) { return mg_is_scrollbar(o) ? ((const bar_t *)o)->value : 0; }
+void mg_scrollbar_link(mg_obj_t *bar, mg_obj_t *view) { if (mg_is_scrollbar(bar)) ((bar_t *)bar)->view = view; }
 
 #else
 typedef int mg_unused_t;
