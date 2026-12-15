@@ -32,6 +32,25 @@ static mg_obj_t *g_popup, *g_focus, *g_press, *g_hover;
 static bool g_layout_dirty, g_down, g_editing;
 static int16_t g_x, g_y, g_press_x, g_press_y;
 
+#if MG_CFG_LONG_PRESS || MG_CFG_SWIPE
+static mg_obj_t *g_gtarget;         /* the object under the finger, which may not take input */
+#endif
+#if MG_CFG_LONG_PRESS
+static bool g_lp_armed, g_long;     /* waiting for a long press, and one has happened */
+static uint32_t g_lp_ms;
+#endif
+#if MG_CFG_SWIPE
+static uint32_t g_press_t;          /* the clock when the press started */
+static mg_gesture_t g_gesture;
+#endif
+#if MG_CFG_MULTITOUCH
+static bool g_down2;
+static int16_t g_x2, g_y2;
+static uint16_t g_pinch_d0;
+static mg_pinch_t g_pinch;
+static mg_obj_t *g_pinch_target;
+#endif
+
 /* Deleted objects stay linked, marked MG_F_DEAD, while an event handler runs,
  * because the handler's callers may still hold pointers to them. They are
  * freed once the outermost handler returns. */
@@ -284,6 +303,15 @@ void mg_obj_set_callback(mg_obj_t *o, mg_event_cb_t cb, void *user)
     o->user = user;
 }
 
+#if MG_CFG_LONG_PRESS || MG_CFG_SWIPE || MG_CFG_MULTITOUCH
+/* Sends a gesture event to the nearest object, from o up, that has a callback */
+static void emit_up(mg_obj_t *o, mg_event_t ev)
+{
+    for (; o; o = o->parent)
+        if (o->cb && live(o)) { mg_emit(o, ev); return; }
+}
+#endif
+
 void mg_emit(mg_obj_t *o, mg_event_t ev)
 {
     if (!live(o) || !o->cb) return;
@@ -310,6 +338,12 @@ static void mark_dead(mg_obj_t *o)
     if (o == g_focus) { g_focus = NULL; g_editing = false; }
     if (o == g_press) g_press = NULL;
     if (o == g_hover) g_hover = NULL;
+#if MG_CFG_LONG_PRESS || MG_CFG_SWIPE
+    if (o == g_gtarget) g_gtarget = NULL;
+#endif
+#if MG_CFG_MULTITOUCH
+    if (o == g_pinch_target) g_pinch_target = NULL;
+#endif
     forget_in(&g_screen, o);
 }
 
@@ -443,6 +477,16 @@ void mg_tick(uint32_t ms)
 #if MG_CFG_ANIM
     mg_anim_tick(ms);
 #endif
+#if MG_CFG_LONG_PRESS
+    if (g_lp_armed && g_gtarget) {
+        g_lp_ms += ms;
+        if (g_lp_ms >= MG_CFG_LONG_PRESS_MS) {
+            g_lp_armed = false;
+            g_long = true;
+            emit_up(g_gtarget, MG_EV_LONG_PRESS);
+        }
+    }
+#endif
     tick(&g_screen, ms);
     leave();
 }
@@ -525,6 +569,68 @@ static mg_obj_t *pick(int x, int y)
     return hit(&g_screen, 0, 0, x, y);
 }
 
+#if MG_CFG_MULTITOUCH
+static uint16_t isqrt(uint32_t v)
+{
+    uint32_t r = 0, bit = 1u << 30;
+    while (bit > v) bit >>= 2;
+    while (bit) {
+        if (v >= r + bit) { v -= r + bit; r = (r >> 1) + bit; }
+        else r >>= 1;
+        bit >>= 2;
+    }
+    return (uint16_t)(r > 65535u ? 65535u : r);
+}
+
+/* Updates the pinch from the two points */
+static void pinch_measure(void)
+{
+    int32_t dx = g_x2 - g_x, dy = g_y2 - g_y;
+    uint32_t scale;
+    g_pinch.distance = isqrt((uint32_t)(dx * dx + dy * dy));
+    g_pinch.cx = (int16_t)((g_x + g_x2) / 2);
+    g_pinch.cy = (int16_t)((g_y + g_y2) / 2);
+    scale = g_pinch_d0 ? (uint32_t)g_pinch.distance * 256u / g_pinch_d0 : 256u;
+    g_pinch.scale = (uint16_t)(scale > 65535u ? 65535u : scale);
+}
+
+static void pinch_update(void)
+{
+    pinch_measure();
+    emit_up(g_pinch_target, MG_EV_PINCH);
+}
+
+static void pinch_end(void)
+{
+    if (!g_pinch.active) return;
+    g_pinch.active = false;
+    emit_up(g_pinch_target, MG_EV_PINCH_END);
+}
+
+const mg_pinch_t *mg_pinch(void) { return &g_pinch; }
+#endif
+
+#if MG_CFG_SWIPE
+const mg_gesture_t *mg_gesture(void) { return &g_gesture; }
+
+/* Sends MG_EV_SWIPE to o if the press that just ended was a quick move */
+static void swipe_check(mg_obj_t *o, int x, int y)
+{
+    int dx = x - g_press_x, dy = y - g_press_y;
+    int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy, major = ax >= ay ? ax : ay;
+    uint32_t dt = mg_ticks() - g_press_t, speed;
+    if (major < MG_CFG_SWIPE_MIN) return;
+    speed = dt ? (uint32_t)major * 1000u / dt : 65535u;
+    if (speed > 65535u) speed = 65535u;
+    if (speed < MG_CFG_SWIPE_SPEED) return;
+    g_gesture.dx = (int16_t)dx;
+    g_gesture.dy = (int16_t)dy;
+    g_gesture.speed = (uint16_t)speed;
+    g_gesture.dir = ax >= ay ? (dx < 0 ? MG_SWIPE_LEFT : MG_SWIPE_RIGHT) : (dy < 0 ? MG_SWIPE_UP : MG_SWIPE_DOWN);
+    emit_up(o, MG_EV_SWIPE);
+}
+#endif
+
 static void pointer(int16_t x, int16_t y, bool pressed)
 {
     mg_input_t in = { .type = MG_IN_PRESS, .x = x, .y = y,
@@ -533,6 +639,9 @@ static void pointer(int16_t x, int16_t y, bool pressed)
     mg_tree_layout();
     g_x = x;
     g_y = y;
+#if MG_CFG_MULTITOUCH
+    if (g_pinch.active && g_down && pressed && moved) pinch_update();
+#endif
 
     if (pressed && !g_down) {
         g_down = true;
@@ -544,7 +653,18 @@ static void pointer(int16_t x, int16_t y, bool pressed)
             return;
         }
         g_hover = target;
+#if MG_CFG_LONG_PRESS || MG_CFG_SWIPE
+        g_gtarget = target;
+#endif
         g_press = live(bubble(target, &in));    /* the handler may have deleted it */
+#if MG_CFG_LONG_PRESS
+        g_lp_ms = 0;
+        g_lp_armed = g_gtarget != NULL;
+        g_long = false;
+#endif
+#if MG_CFG_SWIPE
+        g_press_t = mg_ticks();
+#endif
         if (g_press) {
             set_flag(g_press, MG_F_PRESSED, true);
             if (g_press->cls->focus) mg_focus(g_press);
@@ -553,6 +673,9 @@ static void pointer(int16_t x, int16_t y, bool pressed)
         in.type = MG_IN_DRAG;
         in.travel = mg_clamp16((x > g_press_x ? x - g_press_x : g_press_x - x) +
                                (y > g_press_y ? y - g_press_y : g_press_y - y), 0, 32767);
+#if MG_CFG_LONG_PRESS
+        if (in.travel > MG_CFG_TOUCH_SLOP) g_lp_armed = false;
+#endif
         mg_obj_t *taker = live(bubble(g_press, &in));
         if (g_press && taker && taker != g_press) {     /* e.g. a scroll view takes over */
             set_flag(g_press, MG_F_PRESSED, false);
@@ -562,12 +685,30 @@ static void pointer(int16_t x, int16_t y, bool pressed)
         g_down = false;
         mg_obj_t *o = g_press;
         g_press = NULL;
+#if MG_CFG_LONG_PRESS || MG_CFG_SWIPE
+#if MG_CFG_SWIPE
+        mg_obj_t *gt = g_gtarget;
+#endif
+        g_gtarget = NULL;
+#endif
+#if MG_CFG_MULTITOUCH
+        pinch_end();
+#endif
+#if MG_CFG_LONG_PRESS
+        bool was_long = g_long;         /* a long press ends without a click */
+        g_lp_armed = g_long = false;
+#else
+        bool was_long = false;
+#endif
         if (o) {
             in.type = MG_IN_RELEASE;
-            in.inside = mg_rect_has(mg_obj_screen_rect(o), x, y);
+            in.inside = !was_long && mg_rect_has(mg_obj_screen_rect(o), x, y);
             set_flag(o, MG_F_PRESSED, false);
             if (!mg_is_disabled(o) && o->cls->input) o->cls->input(o, &in);
         }
+#if MG_CFG_SWIPE
+        if (!was_long) swipe_check(gt, x, y);
+#endif
     } else if (!pressed && moved) {
         mg_obj_t *h = pick(x, y);
         if (h != g_hover) {
@@ -584,6 +725,44 @@ void mg_input_pointer(int16_t x, int16_t y, bool pressed)
     pointer(x, y, pressed);
     leave();
 }
+
+#if MG_CFG_MULTITOUCH
+void mg_input_pointer2(int16_t x, int16_t y, bool pressed)
+{
+    enter();
+    mg_tree_layout();
+    if (pressed && !g_down2) {
+        if (g_down) {
+            g_down2 = true;
+            g_x2 = x;
+            g_y2 = y;
+            if (g_press) { set_flag(g_press, MG_F_PRESSED, false); g_press = NULL; }   /* no click, no drag */
+#if MG_CFG_LONG_PRESS
+            g_lp_armed = false;
+#endif
+#if MG_CFG_LONG_PRESS || MG_CFG_SWIPE
+            g_gtarget = NULL;            /* a pinch is no long press and no swipe */
+#endif
+            g_pinch_d0 = 1;
+            pinch_measure();
+            g_pinch_d0 = g_pinch.distance ? g_pinch.distance : 1;
+            g_pinch.scale = 256;
+            g_pinch.active = true;
+            g_pinch_target = live(pick(g_pinch.cx, g_pinch.cy));
+        }
+    } else if (pressed && g_down2) {
+        if (x != g_x2 || y != g_y2) {
+            g_x2 = x;
+            g_y2 = y;
+            if (g_pinch.active) pinch_update();
+        }
+    } else if (!pressed && g_down2) {
+        g_down2 = false;
+        pinch_end();
+    }
+    leave();
+}
+#endif
 
 bool mg_hovering(const mg_obj_t *target)
 {

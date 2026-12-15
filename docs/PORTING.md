@@ -166,9 +166,47 @@ You can also call the `mg_2d_*` functions on your own buffers.
 
 ## Send input and time
 
-Call `mg_input_pointer()`, `mg_input_key()`, `mg_input_wheel()`, and
+Call `mg_input_pointer()`, `mg_input_pointer2()`, `mg_input_key()`, `mg_input_wheel()`, and
 `mg_input_encoder()` from the same context as `mg_refresh()`, not from an
 interrupt. Call `mg_tick(elapsed_ms)` once for each pass of your main loop.
+
+## Use gestures
+
+Three switches add gestures on top of the pointer input. Each one sends an
+event to an object's callback, so you handle it like a click. The event goes to
+the object under the finger. If that object has no callback, it goes to the
+nearest parent that has one, so a panel with a callback can receive swipes that
+start on the labels inside it.
+
+| Define | Event | When it happens |
+|---|---|---|
+| `MG_CFG_LONG_PRESS` | `MG_EV_LONG_PRESS` | A press stays within `MG_CFG_TOUCH_SLOP` pixels for `MG_CFG_LONG_PRESS_MS`. |
+| `MG_CFG_SWIPE` | `MG_EV_SWIPE` | A press ends after a move of `MG_CFG_SWIPE_MIN` pixels or more, at `MG_CFG_SWIPE_SPEED` pixels per second or faster. |
+| `MG_CFG_MULTITOUCH` | `MG_EV_PINCH`, `MG_EV_PINCH_END` | A second finger is down. |
+
+A long press fires once, while the finger is still down. The release after it
+isn't a click, so a button doesn't do its normal action. Long press needs
+`mg_tick()`, and swipe uses the clock that `mg_tick()` keeps to measure speed.
+
+```c
+static void on_event(mg_obj_t *o, mg_event_t ev, void *user)
+{
+    if (ev == MG_EV_SWIPE && mg_gesture()->dir == MG_SWIPE_LEFT) show_next_page();
+    if (ev == MG_EV_LONG_PRESS) show_menu(o);
+}
+```
+
+Read a swipe with `mg_gesture()`, inside the callback. It has the direction, the
+move in pixels, and the speed in pixels per second.
+
+For two fingers, report the second touch point with `mg_input_pointer2()`, in
+the same way as the first. It does nothing until the first finger is down. When
+the second finger goes down, the first press is cancelled, so neither finger
+clicks or swipes. `mg_pinch()` gives the point between the fingers, their
+distance, and `scale`, where 256 means the distance at the start, 512 means
+twice as far, and 128 means half as far. The events go to the object under the
+point between the fingers when the second finger went down. Use `scale` to
+zoom an image or a chart.
 
 ## Handle events safely
 

@@ -26,6 +26,17 @@ namespace mgui
     // timed out. Pass nullptr to remove it.
     inline void on_error(mg_error_cb_t handler, void* user = nullptr) { mg_set_error_handler(handler, user); }
 
+#if MG_CFG_MULTITOUCH
+    // Reports a second touch point. See mg_input_pointer2().
+    inline void pointer2(int16_t x, int16_t y, bool pressed) { mg_input_pointer2(x, y, pressed); }
+    // The state of the pinch. The pointer stays valid.
+    inline const mg_pinch_t& pinch() { return *mg_pinch(); }
+#endif
+#if MG_CFG_SWIPE
+    // The most recent swipe. Read it inside the MG_EV_SWIPE callback.
+    inline const mg_gesture_t& gesture() { return *mg_gesture(); }
+#endif
+
     class Obj
     {
     public:

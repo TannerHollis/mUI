@@ -475,7 +475,11 @@ typedef struct mg_obj mg_obj_t;
 typedef enum {
     MG_EV_CLICKED,
     MG_EV_CHANGED,              /* A value, check state, or selection changed. */
-    MG_EV_SUBMIT                /* The user pressed Enter in a text field. */
+    MG_EV_SUBMIT,               /* The user pressed Enter in a text field. */
+    MG_EV_LONG_PRESS,           /* A press stayed in place. See `MG_CFG_LONG_PRESS`. */
+    MG_EV_SWIPE,                /* A quick drag ended. Read it with `mg_gesture()`. */
+    MG_EV_PINCH,                /* Two fingers moved. Read it with `mg_pinch()`. */
+    MG_EV_PINCH_END             /* One of the two fingers lifted. */
 } mg_event_t;
 
 /* An event callback may delete any object, including the one it runs for. */
@@ -628,6 +632,40 @@ mg_obj_t *mg_focused(void);
  * pressed state changes. Don't call it from an interrupt. */
 void mg_input_pointer(int16_t x, int16_t y, bool pressed);
 void mg_input_wheel(int16_t x, int16_t y, int16_t delta);
+
+#if MG_CFG_MULTITOUCH
+/* Reports a second touch point, with the same rules as `mg_input_pointer()`.
+ * It has an effect only while the first point is pressed. When the second
+ * finger goes down, the press of the first one is cancelled, so it doesn't
+ * click, and the pinch starts. */
+void mg_input_pointer2(int16_t x, int16_t y, bool pressed);
+
+typedef struct {
+    bool active;                /* Two fingers are down. */
+    int16_t cx, cy;             /* The point between the fingers. */
+    uint16_t distance;          /* The distance between the fingers, in pixels. */
+    uint16_t scale;             /* The distance now, compared with the distance at the
+                                 * start: 256 means no change, 512 means twice as far. */
+} mg_pinch_t;
+
+/* Returns the state of the pinch. `MG_EV_PINCH` goes to the object under the point
+ * between the fingers when the second finger went down. After `MG_EV_PINCH_END`,
+ * `active` is false and `scale` keeps its last value. */
+const mg_pinch_t *mg_pinch(void);
+#endif
+
+#if MG_CFG_SWIPE
+typedef enum { MG_SWIPE_LEFT, MG_SWIPE_RIGHT, MG_SWIPE_UP, MG_SWIPE_DOWN } mg_swipe_dir_t;
+
+typedef struct {
+    mg_swipe_dir_t dir;         /* The direction of the longer side of the move. */
+    int16_t dx, dy;             /* The move from the press to the release. */
+    uint16_t speed;             /* In pixels per second, along the longer side. */
+} mg_gesture_t;
+
+/* Returns the most recent swipe. Read it in the `MG_EV_SWIPE` callback. */
+const mg_gesture_t *mg_gesture(void);
+#endif
 
 /* Sends a key. Pass a Unicode code point for text, or one of `MG_KEY_*`. */
 void mg_input_key(uint32_t key);

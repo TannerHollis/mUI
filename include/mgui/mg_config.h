@@ -180,6 +180,41 @@
 #define MG_CFG_KINETIC_DECAY_MS 300
 #endif
 
+/* Gestures. Each one is a separate switch. */
+
+/* Set to 1 to send `MG_EV_LONG_PRESS` when a press stays in place for
+ * `MG_CFG_LONG_PRESS_MS`. The release after a long press isn't a click. It
+ * needs `mg_tick()`. */
+#ifndef MG_CFG_LONG_PRESS
+#define MG_CFG_LONG_PRESS 1
+#endif
+#ifndef MG_CFG_LONG_PRESS_MS
+#define MG_CFG_LONG_PRESS_MS 500
+#endif
+/* How far, in pixels, a press can move and still count as staying in place. */
+#ifndef MG_CFG_TOUCH_SLOP
+#define MG_CFG_TOUCH_SLOP 10
+#endif
+
+/* Set to 1 to send `MG_EV_SWIPE` when a press ends after a quick move of at
+ * least `MG_CFG_SWIPE_MIN` pixels at `MG_CFG_SWIPE_SPEED` pixels per second or
+ * more. The speed needs the clock that `mg_tick()` keeps. */
+#ifndef MG_CFG_SWIPE
+#define MG_CFG_SWIPE 1
+#endif
+#ifndef MG_CFG_SWIPE_MIN
+#define MG_CFG_SWIPE_MIN 30
+#endif
+#ifndef MG_CFG_SWIPE_SPEED
+#define MG_CFG_SWIPE_SPEED 250
+#endif
+
+/* Set to 1 for a second touch point and the pinch gesture
+ * (`mg_input_pointer2()`). */
+#ifndef MG_CFG_MULTITOUCH
+#define MG_CFG_MULTITOUCH 1
+#endif
+
 #if MG_CFG_STATE_ANIM && !MG_CFG_ANIM          /* state fades need the animator */
 #undef MG_CFG_STATE_ANIM
 #define MG_CFG_STATE_ANIM 0

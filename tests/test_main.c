@@ -1003,6 +1003,172 @@ static void test_kinetic(void)
 }
 #endif
 
+/* ------------------------------------------------------------------ gestures */
+
+static int ev_count[16];
+static mg_obj_t *ev_last;
+static void on_gesture(mg_obj_t *o, mg_event_t ev, void *u)
+{
+    (void)u;
+    ev_count[ev]++;
+    ev_last = o;
+}
+static void gesture_reset(void) { memset(ev_count, 0, sizeof ev_count); ev_last = NULL; }
+
+static void on_delete_cb(mg_obj_t *o, mg_event_t ev, void *u)
+{
+    (void)u;
+    if (ev == MG_EV_LONG_PRESS) mg_obj_delete(o);
+}
+static void test_gestures(void)
+{
+    start(16, false, false, 256);
+    mg_obj_t *btn = mg_button_create(mg_screen(), "Press");
+    mg_obj_set_pos(btn, 10, 10);
+    mg_obj_set_size(btn, 60, 30);
+    mg_obj_set_callback(btn, on_gesture, NULL);
+    mg_obj_t *box = mg_panel_create(mg_screen());               /* takes no input */
+    mg_obj_set_pos(box, 0, 60);
+    mg_obj_set_size(box, 150, 50);
+    mg_obj_set_callback(box, on_gesture, NULL);
+    mg_label_create(box, "inside");
+
+#if MG_CFG_LONG_PRESS
+    /* a short tap clicks, and does not long-press */
+    gesture_reset();
+    tap(20, 20);
+    CHECK(ev_count[MG_EV_CLICKED] == 1 && ev_count[MG_EV_LONG_PRESS] == 0);
+
+    /* holding in place fires once, at the time, and the release doesn't click */
+    gesture_reset();
+    mg_input_pointer(20, 20, true);
+    mg_tick(MG_CFG_LONG_PRESS_MS - 1);
+    CHECK(ev_count[MG_EV_LONG_PRESS] == 0);
+    mg_tick(1);
+    CHECK(ev_count[MG_EV_LONG_PRESS] == 1 && ev_last == btn);
+    mg_tick(2000);
+    CHECK(ev_count[MG_EV_LONG_PRESS] == 1);
+    mg_input_pointer(20, 20, false);
+    CHECK(ev_count[MG_EV_CLICKED] == 0);
+    tap(20, 20);                                                /* the next tap is normal */
+    CHECK(ev_count[MG_EV_CLICKED] == 1);
+
+    /* moving more than the slop cancels it, and small movement doesn't */
+    gesture_reset();
+    mg_input_pointer(20, 20, true);
+    mg_input_pointer(20 + MG_CFG_TOUCH_SLOP / 2, 20, true);
+    mg_tick(MG_CFG_LONG_PRESS_MS);
+    CHECK(ev_count[MG_EV_LONG_PRESS] == 1);
+    mg_input_pointer(20, 20, false);
+    gesture_reset();
+    mg_input_pointer(20, 20, true);
+    mg_input_pointer(20 + MG_CFG_TOUCH_SLOP + 5, 20, true);
+    mg_tick(MG_CFG_LONG_PRESS_MS * 2);
+    CHECK(ev_count[MG_EV_LONG_PRESS] == 0);
+    mg_input_pointer(20, 20, false);
+
+    /* an object that takes no input still gets the event, from its child's spot */
+    gesture_reset();
+    mg_input_pointer(30, 80, true);
+    mg_tick(MG_CFG_LONG_PRESS_MS);
+    CHECK(ev_count[MG_EV_LONG_PRESS] == 1 && ev_last == box);
+    mg_input_pointer(30, 80, false);
+
+    /* pressing nothing, or an object with no callback up the tree, is harmless */
+    mg_input_pointer(155, 118, true);
+    mg_tick(MG_CFG_LONG_PRESS_MS);
+    mg_input_pointer(155, 118, false);
+
+    /* a handler can delete the object that was pressed */
+    mg_obj_t *tmp = mg_button_create(mg_screen(), "gone");
+    mg_obj_set_pos(tmp, 100, 10);
+    mg_obj_set_callback(tmp, on_delete_cb, NULL);
+    mg_input_pointer(105, 15, true);
+    mg_tick(MG_CFG_LONG_PRESS_MS);
+    mg_input_pointer(105, 15, false);
+    mg_refresh();
+#endif
+
+#if MG_CFG_SWIPE
+    /* a fast, long move is a swipe, in the direction of its longer side */
+    gesture_reset();
+    mg_tick(10);
+    mg_input_pointer(20, 80, true);
+    mg_tick(50);
+    mg_input_pointer(100, 90, false);
+    CHECK(ev_count[MG_EV_SWIPE] == 1 && ev_last == box);
+    CHECK(mg_gesture()->dir == MG_SWIPE_RIGHT && mg_gesture()->dx == 80 && mg_gesture()->dy == 10);
+    CHECK(mg_gesture()->speed == 1600);
+    gesture_reset();
+    mg_input_pointer(100, 100, true);
+    mg_tick(40);
+    mg_input_pointer(95, 70, false);
+    CHECK(ev_count[MG_EV_SWIPE] == 1 && mg_gesture()->dir == MG_SWIPE_UP);
+    mg_input_pointer(100, 70, true);
+    mg_tick(40);
+    mg_input_pointer(40, 75, false);
+    CHECK(mg_gesture()->dir == MG_SWIPE_LEFT);
+    mg_input_pointer(100, 62, true);
+    mg_tick(40);
+    mg_input_pointer(100, 100, false);
+    CHECK(mg_gesture()->dir == MG_SWIPE_DOWN);
+
+    /* too slow, and too short, are not swipes */
+    gesture_reset();
+    mg_input_pointer(20, 80, true);
+    mg_tick(800);                                               /* 80 pixels in 800 ms */
+    mg_input_pointer(100, 80, false);
+    CHECK(ev_count[MG_EV_SWIPE] == 0);
+    mg_input_pointer(20, 80, true);
+    mg_tick(10);
+    mg_input_pointer(20 + MG_CFG_SWIPE_MIN - 1, 80, false);
+    CHECK(ev_count[MG_EV_SWIPE] == 0);
+#endif
+
+#if MG_CFG_MULTITOUCH
+    /* two fingers pinch, and the first press doesn't click */
+    gesture_reset();
+    mg_input_pointer2(100, 100, true);                          /* no first finger: ignored */
+    CHECK(!mg_pinch()->active);
+    mg_input_pointer2(100, 100, false);
+    mg_input_pointer(60, 80, true);
+    mg_input_pointer2(100, 80, true);
+    CHECK(mg_pinch()->active && mg_pinch()->distance == 40 && mg_pinch()->scale == 256);
+    CHECK(mg_pinch()->cx == 80 && mg_pinch()->cy == 80);
+    mg_input_pointer2(140, 80, true);                           /* twice as far apart */
+    CHECK(ev_count[MG_EV_PINCH] == 1 && mg_pinch()->scale == 512 && ev_last == box);
+    mg_input_pointer(40, 80, true);                             /* the first finger moves too */
+    CHECK(ev_count[MG_EV_PINCH] == 2 && mg_pinch()->distance == 100 && mg_pinch()->scale == 640);
+    mg_input_pointer2(140, 80, true);                           /* no change: no event */
+    CHECK(ev_count[MG_EV_PINCH] == 2);
+    mg_input_pointer2(140, 80, false);
+    CHECK(!mg_pinch()->active && ev_count[MG_EV_PINCH_END] == 1 && mg_pinch()->scale == 640);
+    mg_input_pointer(40, 80, false);
+    CHECK(ev_count[MG_EV_SWIPE] == 0 && ev_count[MG_EV_LONG_PRESS] == 0);
+
+    /* a pinch on a button doesn't click it, and lifting the first finger ends the pinch */
+    gesture_reset();
+    mg_input_pointer(20, 20, true);
+    mg_input_pointer2(50, 20, true);
+    mg_input_pointer(20, 20, false);
+    CHECK(ev_count[MG_EV_CLICKED] == 0 && ev_count[MG_EV_PINCH_END] == 1 && !mg_pinch()->active);
+    mg_input_pointer2(50, 20, false);
+    mg_input_pointer2(50, 20, false);
+    tap(20, 20);
+    CHECK(ev_count[MG_EV_CLICKED] == 1);
+
+    /* identical fingers have no distance, and the pinch survives it */
+    mg_input_pointer(60, 80, true);
+    mg_input_pointer2(60, 80, true);
+    mg_input_pointer2(90, 80, true);
+    mg_input_pointer2(90, 80, false);
+    mg_input_pointer(60, 80, false);
+#endif
+    mg_obj_delete(box);
+    mg_deinit();
+    CHECK(live_allocs == 0);
+}
+
 /* ------------------------------------------------------------------ image scaling and nine-slice */
 
 #if MG_CFG_IMG_SCALE || MG_CFG_IMG_NINE
@@ -1820,6 +1986,7 @@ int main(void)
     test_fonts();
     test_text_boxes();
     test_shapes();
+    test_gestures();
     test_image_scale();
     test_image_nine();
     test_text_spacing();
