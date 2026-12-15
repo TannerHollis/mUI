@@ -13,6 +13,19 @@ static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
     mg_color_t fill = mg_widget_color(o, (o->flags & MG_F_PRESSED) ? s->control : s->accent);
 #endif
     mg_draw_box(c, r, s, fill);
+#if MG_CFG_BUTTON_DEPTH
+    /* A light line on the top edge and a dark line on the bottom edge give the
+     * button depth. The lines stay inside the rounded corners. A pressed button
+     * loses the light line, and its text moves down by one pixel. */
+    bool down = (o->flags & MG_F_PRESSED) != 0;
+    if (!s->outline && !mg_is_disabled(o) && r.h > 2 * s->radius + 2 && r.w > 2 * s->radius) {
+        mg_rect_t line = mg_rect(r.x + s->radius, r.y, r.w - 2 * s->radius, 1);
+        if (!down) mg_draw_fill(c, line, mg_color_mix(fill, MG_RGB(255, 255, 255), 64));
+        line.y = (int16_t)(r.y + r.h - 1);
+        mg_draw_fill(c, line, mg_color_mix(fill, MG_RGB(0, 0, 0), 64));
+    }
+    if (down) r.y++;
+#endif
     mg_draw_text_in(c, r, ((button_t *)o)->font, ((button_t *)o)->text, s->surface, 1);
 }
 static bool input(mg_obj_t *o, const mg_input_t *in)

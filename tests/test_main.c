@@ -1171,7 +1171,7 @@ static void test_gestures(void)
 
 /* ------------------------------------------------------------------ image scaling and nine-slice */
 
-#if MG_CFG_IMG_SCALE || MG_CFG_IMG_NINE || MG_USE_ARC || MG_USE_CHART
+#if MG_CFG_IMG_SCALE || MG_CFG_IMG_NINE || MG_USE_ARC || MG_USE_CHART || MG_CFG_BUTTON_DEPTH
 
 static uint8_t shot_a[sizeof panel], shot_b[sizeof panel], shot_c[sizeof panel];
 
@@ -1358,6 +1358,42 @@ static bool whole_ring(int dx, int dy) { (void)dx; (void)dy; return true; }
 static bool lower_right(int dx, int dy) { return dx >= 0 && dy >= 0; }
 static bool not_bottom_wedge(int dx, int dy) { return !(dy >= (dx < 0 ? -dx : dx)); }
 #endif
+
+static void test_button_depth(void)
+{
+#if MG_CFG_BUTTON_DEPTH && MG_USE_BUTTON && MG_CFG_FORMAT != MG_FMT_MONO1
+    memset(panel, 0, sizeof panel);
+    start(16, false, false, 256);
+    mg_obj_t *b = mg_button_create(mg_screen(), "");
+    mg_obj_set_pos(b, 10, 10);
+    mg_obj_set_size(b, 60, 24);
+    mg_refresh();
+    /* the top edge is lighter than the face, and the bottom edge is darker */
+    uint32_t top = pixel_at(panel, 40, 10), face = pixel_at(panel, 40, 20), bottom = pixel_at(panel, 40, 33);
+    CHECK(top != face && bottom != face && top != bottom);
+    CHECK(pixel_at(panel, 40, 11) == face && pixel_at(panel, 40, 32) == face);
+    /* the lines stay inside the rounded corners */
+    CHECK(pixel_at(panel, 10, 10) != top && pixel_at(panel, 69, 33) != bottom);
+
+    /* a pressed button has no light line. The press also gives it the focus, and
+     * the focus outline covers the edge rows. */
+    mg_input_pointer(40, 20, true);
+    mg_refresh();
+    CHECK(pixel_at(panel, 40, 10) != top);
+#if !MG_CFG_FOCUS_OUTLINE
+    CHECK(pixel_at(panel, 40, 10) == pixel_at(panel, 40, 20) && pixel_at(panel, 40, 33) != pixel_at(panel, 40, 20));
+#endif
+    mg_input_pointer(40, 20, false);
+
+    /* a disabled button is flat */
+    mg_focus(NULL);
+    mg_obj_set_enabled(b, false);
+    mg_refresh();
+    CHECK(pixel_at(panel, 40, 10) == pixel_at(panel, 40, 20) && pixel_at(panel, 40, 33) == pixel_at(panel, 40, 20));
+    mg_deinit();
+    CHECK(live_allocs == 0);
+#endif
+}
 
 static void test_arc(void)
 {
@@ -2533,6 +2569,7 @@ int main(void)
     test_dialog();
     test_tabview();
     test_keyboard();
+    test_button_depth();
     test_arc();
     test_spinner();
     test_roller();

@@ -27,7 +27,7 @@ line, for example `-DMG_CFG_SHADOW=0` or `-DMG_USE_CHART=0`.
 
 | Area | Features | Defines |
 |---|---|---|
-| Shapes and styles | Borders, gradients, shadows, opacity, antialiasing, per-object styles | `MG_CFG_BORDER`, `MG_CFG_GRADIENT`, `MG_CFG_SHADOW`, `MG_CFG_OPACITY`, `MG_CFG_AA`, `MG_CFG_OBJ_STYLE` |
+| Shapes and styles | Borders, gradients, shadows, opacity, antialiasing, per-object styles, button depth | `MG_CFG_BORDER`, `MG_CFG_GRADIENT`, `MG_CFG_SHADOW`, `MG_CFG_OPACITY`, `MG_CFG_AA`, `MG_CFG_OBJ_STYLE`, `MG_CFG_BUTTON_DEPTH` |
 | Animation | Tweens, easing curves, state transitions, kinetic scrolling | `MG_CFG_ANIM`, `MG_CFG_EASING_EXTRA`, `MG_CFG_STATE_ANIM`, `MG_CFG_KINETIC` |
 | Layout | Flex rows and columns, wrapping, auto size | `MG_USE_FLEX`, `MG_CFG_FLEX_WRAP`, `MG_CFG_FLEX_AUTOSIZE` |
 | Text | Letter spacing, multiline text, text area | `MG_CFG_TEXT_SPACING`, `MG_USE_TEXTAREA` |

@@ -159,6 +159,12 @@
 #define MG_CFG_EASING_EXTRA 1
 #endif
 
+/* Set to 1 to draw a light line on the top edge of a button and a dark line on
+ * the bottom edge, and to move the text down by one pixel while it is pressed. */
+#ifndef MG_CFG_BUTTON_DEPTH
+#define MG_CFG_BUTTON_DEPTH 1
+#endif
+
 /* Set to 1 to fade widget colors when the pointer enters, the focus moves, or a
  * press starts. It turns itself off when `MG_CFG_ANIM` is 0, and it costs one byte of RAM for
  * each object. `MG_CFG_STATE_ANIM_MS` is how long a fade takes. */
