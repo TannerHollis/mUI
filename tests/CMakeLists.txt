@@ -147,6 +147,17 @@ if(MGUI_RT_TS)
     endforeach()
 endif()
 
+# Packed documents: the encoder against the decoder, the real documents, damaged
+# data, and a fuzzer. Build with a sanitizer to get the most out of them.
+foreach(FMT MONO1 RGB565)
+    string(TOLOWER ${FMT} fmt)
+    set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
+    add_executable(test_rt_packed_${fmt} test_rt_packed.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_rt_pack.c ${dir}/test_font_all.c)
+    target_link_libraries(test_rt_packed_${fmt} mgui_rt_${fmt})
+    target_compile_definitions(test_rt_packed_${fmt} PRIVATE MGUI_ROOT="${PROJECT_SOURCE_DIR}")
+    add_test(NAME rt_packed_${fmt} COMMAND test_rt_packed_${fmt})
+endforeach()
+
 # The size of a Cortex-M0+ firmware with the runtime and the script engine,
 # with arm-none-eabi-gcc. Set MGUI_ARM_GCC if the compiler isn't on the PATH.
 if(MGUI_RT_TS)
@@ -169,7 +180,7 @@ if(MGUI_RT_TS)
             -DGCC=${MGUI_ARM_GCC} -DSIZE_TOOL=${MGUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_lean_m0 -DFLASH_BUDGET=${MGUI_TS_LEAN_FLASH_BUDGET}
             -DRAM_BUDGET=${MGUI_TS_LEAN_RAM_BUDGET} -DENGINE=TinyScript-lean
-            "-DENGINE_DEFS=-DTS_METHODS=0$<SEMICOLON>-DTS_BIND=0$<SEMICOLON>-DTS_ON=0$<SEMICOLON>-DMG_RT_TS_STORE=0$<SEMICOLON>-DMG_RT_PROPS_EXTRA=0"
+            "-DENGINE_DEFS=-DTS_METHODS=0$<SEMICOLON>-DTS_BIND=0$<SEMICOLON>-DTS_ON=0$<SEMICOLON>-DMG_RT_TS_STORE=0$<SEMICOLON>-DMG_RT_PROPS_EXTRA=0$<SEMICOLON>-DMG_RT_PACKED=0"
             "-DENGINE_FILES=rt/ts/mg_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)

@@ -30,6 +30,15 @@ typedef struct mg_rt_doc mg_rt_doc_t;
 #ifndef MG_RT_PROPS_EXTRA
 #define MG_RT_PROPS_EXTRA 1         /* Scripts read a button's `text`, a progress `value`, and `opacity`. Writing them always works. */
 #endif
+#ifndef MG_RT_PACKED
+#define MG_RT_PACKED 1              /* `mg_rt_load_packed()`, which reads a compressed document. */
+#endif
+#ifndef MG_RT_PACKED_WINDOW
+#define MG_RT_PACKED_WINDOW 10      /* The largest window that it accepts, as a base-2 logarithm: 10 is 1 KB, and it is RAM while it loads. */
+#endif
+#ifndef MG_RT_PACKED_MAX
+#define MG_RT_PACKED_MAX 262144u    /* The largest original document that it accepts, in bytes. */
+#endif
 #ifndef MG_RT_HANDLERS
 #define MG_RT_HANDLERS 1            /* `onclick`, `onchange` and `onsubmit`. */
 #endif
@@ -356,6 +365,18 @@ void mg_rt_abort(mg_rt_load_t *load);
  * storage, in pieces that fit in a small buffer. */
 mg_rt_doc_t *mg_rt_load_asset(mg_obj_t *parent, const mg_asset_t *asset, uint32_t size,
                               mg_rt_error_t *error);
+
+#if MG_RT_PACKED
+/* Loads a packed document, which a tool made with `mg_rt_pack()`, from an asset
+ * of `size` bytes in memory or in external storage. See
+ * `docs/COMPRESSED_DOCUMENTS.md`. A document that doesn't start with the packed
+ * magic loads as plain XML. The function decodes 32 bytes at a time and feeds
+ * the parser, and it takes a window of up to `1 << MG_RT_PACKED_WINDOW` bytes
+ * from the heap until it returns. If the data is damaged, it discards the
+ * partial document, and `error` has the status `MG_RT_E_READ`. Call it from the
+ * main loop, because it waits for external storage. */
+mg_rt_doc_t *mg_rt_load_packed(mg_obj_t *parent, const mg_asset_t *asset, uint32_t size, mg_rt_error_t *error);
+#endif
 
 /* The container that holds the document's widgets. */
 mg_obj_t *mg_rt_root(const mg_rt_doc_t *doc);

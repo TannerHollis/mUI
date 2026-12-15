@@ -515,6 +515,14 @@ nothing the engine lacks, so a new builtin fails the build until you add its
 row. Set `MG_RT_LANG` to 0 to leave the table out. A firmware doesn't link the
 table unless it calls it.
 
+## Packed documents
+
+`mg_rt_load_packed()` loads a document that a tool compressed, from internal
+flash or from external storage, and it feeds the parser a piece at a time. The
+decoder is 922 B of flash, the window is 1 KB of heap while it loads, and the
+documents are about a third smaller. `MG_RT_PACKED` turns it off. The format,
+the encoder, and the numbers are in [Compressed documents](COMPRESSED_DOCUMENTS.md).
+
 ## The subset for a static export
 
 A tool can turn a document and its script into C that runs without the
