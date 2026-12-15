@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include <mgui/mg_rt_ts.h>
+#include <mgui/mg_rt_lang.h>
 
 extern const uint8_t test_font[];
 static const mg_font_t font_mem = MG_FONT_MEM(test_font);
@@ -128,6 +129,128 @@ static void tap(mg_obj_t *o)
     mg_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), true);
     mg_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), false);
 }
+
+/* ---------------------------------------------------- the language table */
+#if MG_RT_LANG
+static char *slurp(const char *name)
+{
+    char path[512];
+    snprintf(path, sizeof path, "%s/%s", MGUI_ROOT, name);
+    FILE *f = fopen(path, "rb");
+    char *buf;
+    long n;
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    buf = (char *)malloc((size_t)n + 1);
+    if (buf && fread(buf, 1, (size_t)n, f) != (size_t)n) { free(buf); buf = NULL; }
+    if (buf) buf[n] = 0;
+    fclose(f);
+    return buf;
+}
+
+/* Collects the names in `text` that sit between `before` and `after`, for
+ * example `strcmp(m, "` and `")`. A name ends at the closing quote. */
+static int names_in(const char *text, const char *end, const char *before, char out[][16], int max)
+{
+    int n = 0;
+    size_t bl = strlen(before);
+    for (const char *p = text; (p = strstr(p, before)) && (!end || p < end); p += bl) {
+        const char *q = strchr(p + bl, '"');
+        if (q && q - (p + bl) < 16 && n < max) {
+            memcpy(out[n], p + bl, (size_t)(q - (p + bl)));
+            out[n][q - (p + bl)] = 0;
+            n++;
+        }
+    }
+    return n;
+}
+
+static bool in_list(char names[][16], int n, const char *name)
+{
+    for (int i = 0; i < n; i++) if (!strcmp(names[i], name)) return true;
+    return false;
+}
+
+static void test_language_table(void)
+{
+    char names[64][16];
+    char *engine = slurp("rt/ts/mg_rt_ts.c"), *core = slurp("rt/ts/tinyscript.c");
+    CHECK(engine && core);
+    if (!engine || !core) { free(engine); free(core); return; }
+
+    /* functions: the engine's table is `{ "name", CFUNC(` */
+    int n = 0;
+    {
+        const char *p = engine;
+        while ((p = strstr(p, "\", CFUNC("))) {
+            const char *q = p;
+            while (q > engine && q[-1] != '"') q--;
+            if (n < 64 && p - q < 16) { memcpy(names[n], q, (size_t)(p - q)); names[n][p - q] = 0; n++; }
+            p += 3;
+        }
+    }
+    CHECK(n > 10);
+    for (int i = 0; i < n; i++) {                                         /* the engine's, in the table */
+        bool found = false;
+        for (size_t j = 0; j < mg_rt_lang_function_count(); j++)
+            if (!strcmp(mg_rt_lang_function(j)->name, names[i])) found = true;
+        if (!found) printf("function missing from the language table: %s\n", names[i]);
+        CHECK(found);
+    }
+    for (size_t j = 0; j < mg_rt_lang_function_count(); j++) {            /* the table's, in the engine */
+        if (!in_list(names, n, mg_rt_lang_function(j)->name))
+            printf("function in the table, not in the engine: %s\n", mg_rt_lang_function(j)->name);
+        CHECK(in_list(names, n, mg_rt_lang_function(j)->name));
+    }
+
+    /* methods: `strcmp(m, "name")` */
+    n = names_in(engine, NULL, "strcmp(m, \"", names, 64);
+    for (int i = 0; i < n; i++) {
+        bool found = false;
+        for (size_t j = 0; j < mg_rt_lang_method_count(); j++)
+            if (!strcmp(mg_rt_lang_method(j)->name, names[i])) found = true;
+        if (!found) printf("method missing from the language table: %s\n", names[i]);
+        CHECK(found);
+    }
+    for (size_t j = 0; j < mg_rt_lang_method_count(); j++) {
+        if (!in_list(names, n, mg_rt_lang_method(j)->name))
+            printf("method in the table, not in the engine: %s\n", mg_rt_lang_method(j)->name);
+        CHECK(in_list(names, n, mg_rt_lang_method(j)->name));
+    }
+
+    /* keywords: the entries between "// keywords" and "// operators" */
+    {
+        const char *from = strstr(core, "// keywords"), *to = from ? strstr(from, "// operators") : NULL;
+        CHECK(from && to);
+        n = from && to ? names_in(from, to, "{ \"", names, 64) : 0;
+        CHECK(n >= 9);
+        for (int i = 0; i < n; i++) {
+            bool found = false;
+            for (size_t j = 0; j < mg_rt_lang_keyword_count(); j++)
+                if (!strcmp(mg_rt_lang_keyword(j)->name, names[i])) found = true;
+            if (!found) printf("keyword missing from the language table: %s\n", names[i]);
+            CHECK(found);
+        }
+        for (size_t j = 0; j < mg_rt_lang_keyword_count(); j++) {
+            if (!in_list(names, n, mg_rt_lang_keyword(j)->name))
+                printf("keyword in the table, not in the engine: %s\n", mg_rt_lang_keyword(j)->name);
+            CHECK(in_list(names, n, mg_rt_lang_keyword(j)->name));
+        }
+    }
+
+    /* the events' constants exist in the engine */
+    for (size_t j = 0; j < mg_rt_lang_event_count(); j++) {
+        const mg_rt_lang_event_t *e = mg_rt_lang_event(j);
+        if (e->constant) CHECK(strstr(engine, e->constant) != NULL);
+        CHECK(strstr(engine, e->name) != NULL || !strcmp(e->name, "choice"));
+    }
+    CHECK(!mg_rt_lang_keyword(mg_rt_lang_keyword_count()) && !mg_rt_lang_function(mg_rt_lang_function_count()));
+    free(engine);
+    free(core);
+}
+#endif
 
 int main(void)
 {
@@ -386,6 +509,9 @@ int main(void)
     mg_deinit();
     CHECK(live == 0);
 
+#if MG_RT_LANG
+    test_language_table();
+#endif
     if (failures) { printf("%d failure(s)\n", failures); return 1; }
     puts("all TinyScript tests passed");
     return 0;

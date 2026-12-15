@@ -494,6 +494,25 @@ own list. To use it, add `rt/include` to your include path and compile
 `mg_rt_schema_at()`. A row with the tag `*` applies to every tag. A member can
 be read-only or write-only.
 
+## The table of the script language
+
+`mg_rt_lang.h` describes the script language as plain C data: the keywords, the
+built-in functions, the element methods, and the events. A tool reads it to
+offer completion and help. Each function and method has parameter names and
+kinds, how many parameters are required, a result kind, a one-line
+description, and a flag for whether the static C export supports it. The
+members of an element are in the table of tags and properties, the rows of kind
+`MG_RT_SCHEMA_MEMBER`.
+
+To use it, add `rt/include` to your include path and compile
+`rt/src/mg_rt_lang.c`. Call `mg_rt_lang_keyword_count()` and
+`mg_rt_lang_keyword()`, and the matching functions for functions, methods, and
+events. A test in `test_rt_ts.c` reads the engine's source and checks that
+every keyword, function, and method is in the table, and that the table has
+nothing the engine lacks, so a new builtin fails the build until you add its
+row. Set `MG_RT_LANG` to 0 to leave the table out. A firmware doesn't link the
+table unless it calls it.
+
 ## The subset for a static export
 
 A tool can turn a document and its script into C that runs without the
