@@ -15,7 +15,7 @@ documentation.
 | --- | --- |
 | `6c7a642` | Forked TinyScript into `rt/ts` and removed Elk, its tests, and its submodule. |
 | `b59550b` | Added element members, such as `title.text = "Hi"`. |
-| the commit after `bfd22b4` | Added methods, templates, `bind`, `on`, and `store`. |
+| `d2e0415` | Added methods, templates, `bind`, `on`, and `store`. |
 | `e6632b8` | Added the `row`, `column`, and `grid` tags, the demo, and a clean script state for each page. |
 
 Nothing is pushed. The branch is `c-rewrite`.
