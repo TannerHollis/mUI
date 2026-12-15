@@ -122,6 +122,12 @@ typedef struct {
      * has `MG_RT_FIXED_W` and `MG_RT_FIXED_H` set for each size that the
      * document gave, so the tag can size the rest to fit the text. */
     void (*text)(mg_obj_t *obj, const char *text, uint8_t fixed);
+    /* Optional. Reads (`write` is false) or writes (`write` is true) a number
+     * member that only this tag has, such as `selected`. Return true if the
+     * object is yours and the member exists. Scripts reach it through
+     * `mg_rt_prop_get()` and `mg_rt_prop_set_num()`. Keeping the member here
+     * means a firmware that doesn't register the tag doesn't link the widget. */
+    bool (*member)(mg_obj_t *obj, const char *name, bool write, int32_t *value);
 } mg_rt_tag_t;
 
 /* The tags that the library provides. Each exists only if its widget is
@@ -152,6 +158,11 @@ void mg_rt_set_resolver(mg_rt_resolve_t resolve, void *user);
  * checkbox. Attribute values are only valid during the call. Returns NULL if
  * memory runs out, or if you call it outside `create`. */
 const char *mg_rt_keep(const char *text);
+/* Makes the document delete `obj` when it unloads. Use it in a tag's `create`
+ * for a widget that lives outside the document's tree, such as a popup. It does
+ * nothing for an object that is already gone. Returns false if memory runs out,
+ * or if you call it outside `create`. */
+bool mg_rt_own(mg_obj_t *obj);
 /* Like `mg_rt_keep()`, for bytes, for example an array that a widget keeps. The
  * copy is aligned for any type. */
 const void *mg_rt_keep_data(const void *data, size_t size);
@@ -366,6 +377,8 @@ typedef enum { MG_RT_PROP_NONE, MG_RT_PROP_NUM, MG_RT_PROP_STR } mg_rt_prop_t;
 mg_rt_prop_t mg_rt_prop_get(mg_obj_t *o, const char *name, int32_t *num, const char **str);
 /* Writes a number, where booleans are 0 and 1. Returns false if the widget lacks it. */
 bool mg_rt_prop_set_num(mg_obj_t *o, const char *name, int32_t value);
+/* Asks the registered tags for a member. Used by the property functions. */
+bool mg_rt_member(mg_obj_t *o, const char *name, bool write, int32_t *value);
 /* Writes a string, which the widget copies. Returns false if the widget lacks it. */
 bool mg_rt_prop_set_str(mg_obj_t *o, const char *name, const char *value);
 

@@ -32,7 +32,7 @@ static mg_obj_t *create_mgui(mg_obj_t *parent, const mg_rt_attrs_t *a)
     }
     return o;
 }
-const mg_rt_tag_t mg_rt_tag_mgui = { "mgui", create_mgui, NULL };
+const mg_rt_tag_t mg_rt_tag_mgui = { "mgui", create_mgui, NULL, NULL };
 
 #if MG_USE_PANEL
 static mg_obj_t *create_panel(mg_obj_t *parent, const mg_rt_attrs_t *a)
@@ -40,7 +40,7 @@ static mg_obj_t *create_panel(mg_obj_t *parent, const mg_rt_attrs_t *a)
     (void)a;
     return mg_panel_create(parent);
 }
-const mg_rt_tag_t mg_rt_tag_panel = { "panel", create_panel, NULL };
+const mg_rt_tag_t mg_rt_tag_panel = { "panel", create_panel, NULL, NULL };
 #endif
 
 #if MG_USE_LABEL
@@ -60,7 +60,7 @@ static void text_label(mg_obj_t *o, const char *text, uint8_t fixed)
     mg_label_set_text(o, text);
     fit(o, fixed, 0, 0, text);
 }
-const mg_rt_tag_t mg_rt_tag_label = { "label", create_label, text_label };
+const mg_rt_tag_t mg_rt_tag_label = { "label", create_label, text_label, NULL };
 #endif
 
 #if MG_USE_BUTTON
@@ -73,7 +73,7 @@ static void text_button(mg_obj_t *o, const char *text, uint8_t fixed)
     mg_button_set_text(o, text);
     fit(o, fixed, 16, 8, text);
 }
-const mg_rt_tag_t mg_rt_tag_button = { "button", create_button, text_button };
+const mg_rt_tag_t mg_rt_tag_button = { "button", create_button, text_button, NULL };
 #endif
 
 #if MG_USE_CHECKBOX
@@ -84,7 +84,7 @@ static mg_obj_t *create_checkbox(mg_obj_t *parent, const mg_rt_attrs_t *a)
     if (o) mg_checkbox_set(o, mg_rt_attr_bool(a, "checked", false));
     return o;
 }
-const mg_rt_tag_t mg_rt_tag_checkbox = { "checkbox", create_checkbox, NULL };
+const mg_rt_tag_t mg_rt_tag_checkbox = { "checkbox", create_checkbox, NULL, NULL };
 #endif
 
 #if MG_USE_TOGGLE
@@ -94,7 +94,7 @@ static mg_obj_t *create_toggle(mg_obj_t *parent, const mg_rt_attrs_t *a)
     if (o) mg_toggle_set(o, mg_rt_attr_bool(a, "on", false));
     return o;
 }
-const mg_rt_tag_t mg_rt_tag_toggle = { "toggle", create_toggle, NULL };
+const mg_rt_tag_t mg_rt_tag_toggle = { "toggle", create_toggle, NULL, NULL };
 #endif
 
 #if MG_USE_SLIDER
@@ -106,7 +106,7 @@ static mg_obj_t *create_slider(mg_obj_t *parent, const mg_rt_attrs_t *a)
     if (o) mg_slider_set(o, (int16_t)mg_rt_attr_int(a, "value", min));
     return o;
 }
-const mg_rt_tag_t mg_rt_tag_slider = { "slider", create_slider, NULL };
+const mg_rt_tag_t mg_rt_tag_slider = { "slider", create_slider, NULL, NULL };
 #endif
 
 #if MG_USE_PROGRESS
@@ -116,7 +116,7 @@ static mg_obj_t *create_progress(mg_obj_t *parent, const mg_rt_attrs_t *a)
     if (o) mg_progress_set(o, (int16_t)mg_rt_attr_int(a, "value", 0));
     return o;
 }
-const mg_rt_tag_t mg_rt_tag_progress = { "progress", create_progress, NULL };
+const mg_rt_tag_t mg_rt_tag_progress = { "progress", create_progress, NULL, NULL };
 #endif
 
 #if MG_USE_SEPARATOR
@@ -125,7 +125,7 @@ static mg_obj_t *create_separator(mg_obj_t *parent, const mg_rt_attrs_t *a)
     (void)a;
     return mg_separator_create(parent);
 }
-const mg_rt_tag_t mg_rt_tag_separator = { "separator", create_separator, NULL };
+const mg_rt_tag_t mg_rt_tag_separator = { "separator", create_separator, NULL, NULL };
 #endif
 
 #if MG_USE_TEXTFIELD
@@ -136,7 +136,7 @@ static mg_obj_t *create_textfield(mg_obj_t *parent, const mg_rt_attrs_t *a)
     if (o && mg_rt_attr(a, "text")) mg_textfield_set(o, mg_rt_attr(a, "text"));
     return o;
 }
-const mg_rt_tag_t mg_rt_tag_textfield = { "textfield", create_textfield, NULL };
+const mg_rt_tag_t mg_rt_tag_textfield = { "textfield", create_textfield, NULL, NULL };
 #endif
 
 #if MG_USE_IMAGE
@@ -145,7 +145,7 @@ static mg_obj_t *create_image(mg_obj_t *parent, const mg_rt_attrs_t *a)
     const mg_image_t *img = (const mg_image_t *)mg_rt_resolve('i', mg_rt_attr(a, "src"));
     return img ? mg_image_create(parent, img) : NULL;
 }
-const mg_rt_tag_t mg_rt_tag_image = { "image", create_image, NULL };
+const mg_rt_tag_t mg_rt_tag_image = { "image", create_image, NULL, NULL };
 #endif
 
 /* -------------------------------------------------------------------- layout */
@@ -178,8 +178,8 @@ static mg_obj_t *create_flex(mg_obj_t *parent, const mg_rt_attrs_t *a, mg_flex_d
 }
 static mg_obj_t *create_row(mg_obj_t *parent, const mg_rt_attrs_t *a) { return create_flex(parent, a, MG_FLEX_ROW); }
 static mg_obj_t *create_column(mg_obj_t *parent, const mg_rt_attrs_t *a) { return create_flex(parent, a, MG_FLEX_COLUMN); }
-const mg_rt_tag_t mg_rt_tag_row = { "row", create_row, NULL };
-const mg_rt_tag_t mg_rt_tag_column = { "column", create_column, NULL };
+const mg_rt_tag_t mg_rt_tag_row = { "row", create_row, NULL, NULL };
+const mg_rt_tag_t mg_rt_tag_column = { "column", create_column, NULL, NULL };
 #endif
 
 #if MG_USE_GRID
@@ -215,7 +215,7 @@ static mg_obj_t *create_grid(mg_obj_t *parent, const mg_rt_attrs_t *a)
     if (o) mg_grid_set_gap(o, (uint8_t)mg_rt_attr_int(a, "gap", 0));
     return o;
 }
-const mg_rt_tag_t mg_rt_tag_grid = { "grid", create_grid, NULL };
+const mg_rt_tag_t mg_rt_tag_grid = { "grid", create_grid, NULL, NULL };
 #endif
 
 /* ------------------------------------------------------------------ widgets */
@@ -236,7 +236,14 @@ static mg_obj_t *create_tabview(mg_obj_t *parent, const mg_rt_attrs_t *a)
     }
     return o;
 }
-const mg_rt_tag_t mg_rt_tag_tabview = { "tabview", create_tabview, NULL };
+static bool member_tabview(mg_obj_t *o, const char *name, bool write, int32_t *v)
+{
+    if (!mg_is_tabview(o) || strcmp(name, "selected")) return false;
+    if (write) mg_tabview_select(o, (uint8_t)(*v < 0 ? 0 : *v > 255 ? 255 : *v));
+    else *v = mg_tabview_selected(o);
+    return true;
+}
+const mg_rt_tag_t mg_rt_tag_tabview = { "tabview", create_tabview, NULL, member_tabview };
 
 /* A `tab` is the page, so the elements inside it are the page's content */
 static mg_obj_t *create_tab(mg_obj_t *parent, const mg_rt_attrs_t *a)
@@ -245,7 +252,7 @@ static mg_obj_t *create_tab(mg_obj_t *parent, const mg_rt_attrs_t *a)
     if (page && parent == g_tabs_obj && g_tabs_added++ == g_tabs_want) mg_tabview_select(parent, g_tabs_want);
     return page;
 }
-const mg_rt_tag_t mg_rt_tag_tab = { "tab", create_tab, NULL };
+const mg_rt_tag_t mg_rt_tag_tab = { "tab", create_tab, NULL, NULL };
 #endif
 
 #if MG_USE_KEYBOARD
@@ -254,7 +261,7 @@ static mg_obj_t *create_keyboard(mg_obj_t *parent, const mg_rt_attrs_t *a)
     (void)a;
     return mg_keyboard_create(parent);
 }
-const mg_rt_tag_t mg_rt_tag_keyboard = { "keyboard", create_keyboard, NULL };
+const mg_rt_tag_t mg_rt_tag_keyboard = { "keyboard", create_keyboard, NULL, NULL };
 #endif
 
 #if MG_USE_DIALOG
@@ -286,7 +293,15 @@ static mg_obj_t *create_dialog(mg_obj_t *parent, const mg_rt_attrs_t *a)
         if (!p) break;
         *p++ = 0;
     }
-    return mg_dialog_create(mg_rt_attr(a, "title"), mg_rt_attr(a, "message"), names, n);
+    mg_obj_t *d = mg_dialog_create(mg_rt_attr(a, "title"), mg_rt_attr(a, "message"), names, n);
+    if (d && !mg_rt_own(d)) { mg_obj_delete(d); return NULL; }
+    return d;
 }
-const mg_rt_tag_t mg_rt_tag_dialog = { "dialog", create_dialog, NULL };
+static bool member_dialog(mg_obj_t *o, const char *name, bool write, int32_t *v)
+{
+    if (write || !mg_is_dialog(o) || strcmp(name, "choice")) return false;
+    *v = mg_dialog_choice(o);
+    return true;
+}
+const mg_rt_tag_t mg_rt_tag_dialog = { "dialog", create_dialog, NULL, member_dialog };
 #endif

@@ -30,15 +30,10 @@ mg_rt_prop_t mg_rt_prop_get(mg_obj_t *o, const char *n, int32_t *num, const char
 #if MG_USE_TOGGLE
     if (!strcmp(n, "checked") && mg_is_toggle(o)) { *num = mg_toggle_on(o); return MG_RT_PROP_NUM; }
 #endif
-#if MG_USE_DIALOG
-    if (!strcmp(n, "choice") && mg_is_dialog(o)) { *num = mg_dialog_choice(o); return MG_RT_PROP_NUM; }
-#endif
-#if MG_USE_TABVIEW
-    if (!strcmp(n, "selected") && mg_is_tabview(o)) { *num = mg_tabview_selected(o); return MG_RT_PROP_NUM; }
-#endif
 #if MG_USE_SLIDER
     if (!strcmp(n, "value") && mg_is_slider(o)) { *num = mg_slider_value(o); return MG_RT_PROP_NUM; }
 #endif
+    if (mg_rt_member(o, n, false, num)) return MG_RT_PROP_NUM;
     return MG_RT_PROP_NONE;
 }
 
@@ -52,13 +47,6 @@ bool mg_rt_prop_set_num(mg_obj_t *o, const char *n, int32_t v)
     else if (!strcmp(n, "enabled")) mg_obj_set_enabled(o, v != 0);
 #if MG_CFG_OPACITY
     else if (!strcmp(n, "opacity")) mg_obj_set_opacity(o, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v));
-#endif
-#if MG_USE_TABVIEW
-    else if (!strcmp(n, "selected")) {
-        if (!mg_is_tabview(o)) return false;
-        mg_tabview_select(o, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v));
-        return true;
-    }
 #endif
     else if (!strcmp(n, "checked")) {
 #if MG_USE_CHECKBOX
@@ -77,7 +65,8 @@ bool mg_rt_prop_set_num(mg_obj_t *o, const char *n, int32_t v)
 #endif
         return false;
     } else {
-        return false;
+        int32_t value = v;
+        return mg_rt_member(o, n, true, &value);
     }
     return true;
 }

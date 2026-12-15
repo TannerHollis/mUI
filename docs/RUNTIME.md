@@ -477,8 +477,9 @@ Three more tags need their widget, `MG_USE_TABVIEW`, `MG_USE_DIALOG`, or
   has `open="true"`. A script opens one by adding it with
   `append("", "<dialog open=\"true\" .../>")`. The `onchoice` handler runs
   when the user answers. Inside it, `who.choice` is the number of the button,
-  starting at 0, and -1 means that the user pressed Esc. A dialog is on the
-  screen and not in the page, so it stays when you load another page.
+  starting at 0, and -1 means that the user pressed Esc. A dialog belongs to the
+  page that opened it, so it closes when that page unloads, for example when you
+  navigate to another page.
 
 To draw every dialog open, for example in a designer, call
 `mg_rt_set_preview(true)` before `mg_rt_load()`.

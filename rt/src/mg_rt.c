@@ -15,6 +15,13 @@ static mg_rt_resolve_t g_resolve;
 static void *g_resolve_user;
 
 void mg_rt_register(const mg_rt_tag_t *const *tags, uint8_t count) { g_tags = tags; g_ntags = count; }
+
+bool mg_rt_member(mg_obj_t *o, const char *name, bool write, int32_t *value)
+{
+    for (uint8_t i = 0; i < g_ntags; i++)
+        if (g_tags[i] && g_tags[i]->member && g_tags[i]->member(o, name, write, value)) return true;
+    return false;
+}
 void mg_rt_set_resolver(mg_rt_resolve_t resolve, void *user) { g_resolve = resolve; g_resolve_user = user; }
 #if MG_RT_SCRIPTS
 static const mg_rt_script_engine_t *g_engine;
@@ -176,8 +183,11 @@ static uint8_t merge_rules(const mg_rt_doc_t *doc, const char *tag, const mg_rt_
 typedef struct script_blk { struct script_blk *next; char type[16]; char source[1]; } script_blk_t;
 #endif
 
+typedef struct own_blk { struct own_blk *next; mg_obj_t *obj; } own_blk_t;
+
 struct mg_rt_doc {
     mg_obj_t *root;
+    own_blk_t *owned;       /* popups that the document opened, outside its tree */
     blk_t *blocks;          /* styles and handler records */
     id_blk_t *ids;
     struct mg_rt_doc *live_next;                /* the list of loaded documents */
@@ -217,6 +227,17 @@ const char *mg_rt_keep(const char *text)
     if (!b) return NULL;
     memcpy(b + 1, text, n);
     return (const char *)(b + 1);
+}
+
+bool mg_rt_own(mg_obj_t *obj)
+{
+    if (!g_creating || !obj) return false;
+    own_blk_t *o = (own_blk_t *)mg_malloc(sizeof *o);
+    if (!o) return false;
+    o->obj = obj;
+    o->next = g_creating->owned;
+    g_creating->owned = o;
+    return true;
 }
 
 mg_obj_t *mg_rt_root(const mg_rt_doc_t *doc) { return doc ? doc->root : NULL; }
@@ -275,6 +296,12 @@ void mg_rt_unload(mg_rt_doc_t *doc)
     if (g_engine && g_engine->unload) g_engine->unload(g_engine_user, doc);
     while (doc->scripts) { script_blk_t *n = doc->scripts->next; mg_free(doc->scripts); doc->scripts = n; }
 #endif
+    while (doc->owned) {                            /* a popup belongs to the page that opened it */
+        own_blk_t *n = doc->owned->next;
+        if (mg_obj_valid(doc->owned->obj)) mg_obj_delete(doc->owned->obj);
+        mg_free(doc->owned);
+        doc->owned = n;
+    }
     mg_obj_delete(doc->root);
     while (doc->ids) { id_blk_t *n = doc->ids->next; mg_free(doc->ids); doc->ids = n; }
     while (doc->blocks) { blk_t *n = doc->blocks->next; mg_free(doc->blocks); doc->blocks = n; }

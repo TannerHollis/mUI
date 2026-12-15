@@ -376,6 +376,16 @@ static void test_widget_tags(void)
         mg_refresh();
         mg_rt_unload(doc);
     }
+    {
+        /* a dialog belongs to its page: unloading the page closes it */
+        static const char open_doc[] = "<mgui><dialog id=\"d\" open=\"true\" buttons=\"A\"/></mgui>";
+        mg_rt_doc_t *p = mg_rt_load(mg_screen(), open_doc, sizeof open_doc - 1, &err);
+        mg_obj_t *dlg = p ? mg_rt_find(p, "d") : NULL;
+        CHECK(dlg && mg_obj_valid(dlg));
+        mg_rt_unload(p);
+        CHECK(!mg_obj_valid(dlg));
+        mg_refresh();
+    }
     /* a designer asks for the preview, and a closed dialog is drawn open */
     mg_rt_set_preview(true);
     doc = mg_rt_load(mg_screen(), page, sizeof page - 1, &err);
