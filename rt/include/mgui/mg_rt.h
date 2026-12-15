@@ -45,6 +45,15 @@ typedef struct mg_rt_doc mg_rt_doc_t;
 #ifndef MG_RT_SCRIPTS
 #define MG_RT_SCRIPTS 1             /* `<script>` elements and the script engine hook. */
 #endif
+#ifndef MG_RT_TIMERS
+#define MG_RT_TIMERS 1              /* Script timers. Needs `MG_RT_SCRIPTS`. */
+#endif
+#ifndef MG_RT_TIMER_MAX
+#define MG_RT_TIMER_MAX 8           /* Timers that run at one time. */
+#endif
+#ifndef MG_RT_TIMER_NAME
+#define MG_RT_TIMER_NAME 24         /* The longest handler name, with its NUL. */
+#endif
 #ifndef MG_RT_SCRIPT_MAX
 #define MG_RT_SCRIPT_MAX 8192       /* The longest script, in bytes. */
 #endif
@@ -164,9 +173,54 @@ typedef struct {
     bool (*run)(void *user, const char *type, const char *source, mg_rt_doc_t *doc);
     /* Called before a document is unloaded. Drop everything that refers to it. */
     void (*unload)(void *user, mg_rt_doc_t *doc);
+    /* Calls a function by name with no arguments. Optional. Timers need it. */
+    bool (*call)(void *user, const char *function);
 } mg_rt_script_engine_t;
 
 void mg_rt_set_script_engine(const mg_rt_script_engine_t *engine, void *user);
+#endif
+
+
+/* ------------------------------------------------------- script services */
+
+#if MG_RT_SCRIPTS
+
+/* Calls a function by name, with no arguments, in the script engine. Returns
+ * false if there is no engine, or if the call fails. */
+bool mg_rt_call_function(const char *name);
+
+/* Receives the text that scripts log, and the errors that they raise. Call it
+ * with NULL to turn the log off. */
+typedef void (*mg_rt_log_t)(const char *text);
+void mg_rt_set_log(mg_rt_log_t log);
+void mg_rt_log(const char *text);
+
+/* A function in C that scripts can call by name. It takes one string, and a
+ * number converts to its text. It returns a number. Make each one a separate
+ * const, so the linker removes the ones that you don't list. */
+typedef struct {
+    const char *name;
+    int32_t (*fn)(const char *arg);
+} mg_rt_native_t;
+
+void mg_rt_set_natives(const mg_rt_native_t *const *natives, size_t count);
+/* Returns false if no native has this name. */
+bool mg_rt_call_native(const char *name, const char *arg, int32_t *result);
+
+#if MG_RT_TIMERS
+/* Timers call a script function by name, because not every language has
+ * closures. They run from `mg_rt_tick()`. Start one from a script, or from C.
+ * `mg_rt_timer_start()` returns an id above 0, or 0 if every slot is busy or
+ * the name is too long. A one-shot timer frees its slot when it fires. */
+int mg_rt_timer_start(uint32_t ms, bool repeat, const char *handler);
+bool mg_rt_timer_cancel(int id);
+void mg_rt_timer_cancel_all(void);
+
+/* Advances the timers. Call it once per loop with the milliseconds since the
+ * previous call, next to `mg_tick()`. */
+void mg_rt_tick(uint32_t ms);
+#endif
+
 #endif
 
 /* ----------------------------------------------------------------- documents */
@@ -212,6 +266,13 @@ mg_rt_prop_t mg_rt_prop_get(mg_obj_t *o, const char *name, int32_t *num, const c
 bool mg_rt_prop_set_num(mg_obj_t *o, const char *name, int32_t value);
 /* Writes a string, which the widget copies. Returns false if the widget lacks it. */
 bool mg_rt_prop_set_str(mg_obj_t *o, const char *name, const char *value);
+
+#if MG_CFG_ANIM
+/* Animates `x`, `y`, `w`, `h`, or `opacity` to a value over `ms` milliseconds.
+ * `ease` is "linear", "in", "out", "inout", "overshoot", or "bounce", and NULL
+ * means "out". Returns false for an unknown name or if the animator is full. */
+bool mg_rt_prop_animate(mg_obj_t *o, const char *name, int32_t to, uint16_t ms, const char *ease);
+#endif
 
 /* Returns the element with this `id` from the newest loaded document that has
  * one, or NULL. */

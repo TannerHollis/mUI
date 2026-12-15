@@ -84,3 +84,29 @@ bool mg_rt_prop_set_str(mg_obj_t *o, const char *n, const char *v)
     (void)o; (void)v;
     return false;
 }
+
+#if MG_CFG_ANIM
+bool mg_rt_prop_animate(mg_obj_t *o, const char *n, int32_t to, uint16_t ms, const char *ease)
+{
+    mg_prop_t p;
+    mg_ease_t e = MG_EASE_OUT;
+    if (!strcmp(n, "x")) p = MG_PROP_X;
+    else if (!strcmp(n, "y")) p = MG_PROP_Y;
+    else if (!strcmp(n, "w")) p = MG_PROP_WIDTH;
+    else if (!strcmp(n, "h")) p = MG_PROP_HEIGHT;
+    else if (!strcmp(n, "opacity")) p = MG_PROP_OPACITY;
+    else return false;
+    if (ease) {
+        if (!strcmp(ease, "linear")) e = MG_EASE_LINEAR;
+        else if (!strcmp(ease, "in")) e = MG_EASE_IN;
+        else if (!strcmp(ease, "out")) e = MG_EASE_OUT;
+        else if (!strcmp(ease, "inout")) e = MG_EASE_IN_OUT;
+#if MG_CFG_EASING_EXTRA
+        else if (!strcmp(ease, "overshoot")) e = MG_EASE_OVERSHOOT;
+        else if (!strcmp(ease, "bounce")) e = MG_EASE_BOUNCE;
+#endif
+        else return false;
+    }
+    return mg_obj_animate(o, p, to, ms, e);
+}
+#endif

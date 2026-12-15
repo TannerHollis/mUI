@@ -49,6 +49,15 @@ static const char app[] =
     "]]></script>\n"
     "</mgui>\n";
 
+static int32_t twice(const char *arg) { return 2 * atoi(arg); }
+static const mg_rt_native_t native_twice = { "double", twice };
+static const mg_rt_native_t *const natives[] = { &native_twice };
+static char log_text[256];
+static void on_log(const char *text)
+{
+    if (strlen(log_text) + strlen(text) + 2 < sizeof log_text) { strcat(log_text, text); strcat(log_text, ";"); }
+}
+
 static void tap(mg_obj_t *o)
 {
     mg_rect_t r = mg_obj_screen_rect(o);
@@ -93,6 +102,32 @@ int main(void)
     CHECK(mg_rt_elk_exec("if (get('title', 'x') !== 5) { nope(); }"));
     CHECK(mg_rt_elk_exec("if (get('cb', 'checked')) { nope(); }"));
     CHECK(mg_rt_elk_exec("if (get('title', 'text') !== 'Clicked ok2') { nope(); }"));
+
+    /* timers, animation, natives, and the log */
+    mg_rt_set_natives(natives, 1);
+    mg_rt_set_log(on_log);
+    CHECK(mg_rt_elk_exec(
+        "let ticks = 0; let once = 0; let tid = 0;"
+        "let on_tick = function() { ticks = ticks + 1; if (ticks === 3) { cancel(tid); } };"
+        "let on_once = function() { once = once + 1; set('title', 'text', 'Fired'); };"
+        "tid = every(100, 'on_tick'); after(250, 'on_once');"
+        "log('started'); log(7);"));
+    mg_rt_tick(99);  CHECK(mg_rt_elk_exec("if (ticks !== 0) { nope(); }"));
+    mg_rt_tick(1);   CHECK(mg_rt_elk_exec("if (ticks !== 1) { nope(); }"));
+    mg_rt_tick(150); CHECK(mg_rt_elk_exec("if (once !== 1) { nope(); }"));    /* both fired once more */
+    CHECK(!strcmp(mg_label_text(title), "Fired"));
+    mg_rt_tick(1000);                                                          /* cancelled after the third tick */
+    CHECK(mg_rt_elk_exec("if (ticks !== 3 || once !== 1) { nope(); }"));
+    CHECK(!mg_rt_elk_exec("after(10, 'a_name_that_is_far_too_long_for_a_timer');"));
+    CHECK(mg_rt_elk_exec("if (call('double', 21) !== 42) { nope(); }"));
+    CHECK(mg_rt_elk_exec("if (call('double', '5') !== 10) { nope(); }"));
+    CHECK(!mg_rt_elk_exec("call('missing', 1);"));
+    CHECK(strstr(log_text, "started") && strstr(log_text, "7"));
+    CHECK(mg_rt_elk_exec("animate('vol', 'x', 50, 100, 'linear');"));
+    mg_tick(100);
+    CHECK(mg_rt_find(doc, "vol")->rect.x == 50);
+    CHECK(!mg_rt_elk_exec("animate('vol', 'bogus', 50, 100);"));
+    CHECK(mg_rt_elk_exec("after(1000, 'on_once');"));                         /* left pending, and cleaned up on unload */
 
     /* errors are reported, not fatal */
     CHECK(!mg_rt_elk_exec("nope();"));

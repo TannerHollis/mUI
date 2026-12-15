@@ -5,6 +5,10 @@
 #include "elk.h"
 #include "mgui/mg_rt_elk.h"
 
+#if !MG_RT_SCRIPTS
+#error "The Elk binding needs MG_RT_SCRIPTS."
+#endif
+
 #ifndef MG_RT_ELK_STR
 #define MG_RT_ELK_STR 128           /* The longest string that a script can pass in. */
 #endif
@@ -95,6 +99,71 @@ static jsval_t fn_str(struct js *js, jsval_t *args, int nargs)
     return js_mkstr(js, buf, strlen(buf));
 }
 
+#if MG_RT_TIMERS
+/* after(ms, "handler") and every(ms, "handler") return a timer id */
+static jsval_t start_timer(struct js *js, jsval_t *args, int nargs, bool repeat)
+{
+    char name[MG_RT_TIMER_NAME];
+    if (!js_chkargs(args, nargs, "ds")) return js_mkerr(js, "after(ms, \"handler\")");
+    if (!take(js, args[1], name, sizeof name)) return js_mkerr(js, "handler name too long");
+    int id = mg_rt_timer_start((uint32_t)js_getnum(args[0]), repeat, name);
+    return id ? js_mknum(id) : js_mkerr(js, "no free timer");
+}
+static jsval_t fn_after(struct js *js, jsval_t *args, int nargs) { return start_timer(js, args, nargs, false); }
+static jsval_t fn_every(struct js *js, jsval_t *args, int nargs) { return start_timer(js, args, nargs, true); }
+
+static jsval_t fn_cancel(struct js *js, jsval_t *args, int nargs)
+{
+    if (!js_chkargs(args, nargs, "d")) return js_mkerr(js, "cancel(timer)");
+    return mg_rt_timer_cancel((int)js_getnum(args[0])) ? js_mktrue() : js_mkfalse();
+}
+#endif
+
+#if MG_CFG_ANIM
+/* animate(id, property, to, ms) or animate(id, property, to, ms, "ease") */
+static jsval_t fn_animate(struct js *js, jsval_t *args, int nargs)
+{
+    char id[MG_RT_ELK_STR], prop[24], ease[16];
+    jsval_t err = js_mkundef();
+    bool has_ease = nargs == 5;
+    if (!js_chkargs(args, nargs, has_ease ? "ssdds" : "ssdd")) return js_mkerr(js, "animate(id, property, to, ms, ease)");
+    mg_obj_t *o = widget(js, args[0], id, &err);
+    if (!o) return err;
+    if (!take(js, args[1], prop, sizeof prop)) return js_mkerr(js, "bad property");
+    if (has_ease && !take(js, args[4], ease, sizeof ease)) return js_mkerr(js, "bad easing");
+    double ms = js_getnum(args[3]);
+    if (ms < 0 || ms > 65535) return js_mkerr(js, "bad duration");
+    return mg_rt_prop_animate(o, prop, (int32_t)js_getnum(args[2]), (uint16_t)ms, has_ease ? ease : NULL)
+        ? js_mkundef() : js_mkerr(js, "can't animate '%s'", prop);
+}
+#endif
+
+/* call("name", arg) runs a function that the firmware registered, and returns its number */
+static jsval_t fn_call(struct js *js, jsval_t *args, int nargs)
+{
+    char name[24], arg[MG_RT_ELK_STR];
+    int32_t result = 0;
+    if (nargs < 1 || nargs > 2 || !take(js, args[0], name, sizeof name)) return js_mkerr(js, "call(name, argument)");
+    arg[0] = 0;
+    if (nargs == 2) {
+        if (js_type(args[1]) == JS_NUM) snprintf(arg, sizeof arg, "%d", (int)js_getnum(args[1]));
+        else if (!take(js, args[1], arg, sizeof arg)) return js_mkerr(js, "bad argument");
+    }
+    if (!mg_rt_call_native(name, arg, &result)) return js_mkerr(js, "no function '%s'", name);
+    return js_mknum((double)result);
+}
+
+/* log(text) sends text to the firmware's log */
+static jsval_t fn_log(struct js *js, jsval_t *args, int nargs)
+{
+    char text[MG_RT_ELK_STR];
+    if (nargs != 1) return js_mkerr(js, "log(text)");
+    if (js_type(args[0]) == JS_NUM) snprintf(text, sizeof text, "%d", (int)js_getnum(args[0]));
+    else if (!take(js, args[0], text, sizeof text)) return js_mkerr(js, "bad text");
+    mg_rt_log(text);
+    return js_mkundef();
+}
+
 /* Runs source, and returns false if it ends in an error */
 static bool run(const char *source)
 {
@@ -102,6 +171,7 @@ static bool run(const char *source)
     jsval_t r = js_eval(g_js, source, strlen(source));
     if (js_type(r) == JS_ERR) {
         remember(js_str(g_js, r));
+        mg_rt_log(g_error);
         return false;
     }
     return true;
@@ -125,7 +195,15 @@ static bool engine_run(void *user, const char *type, const char *source, mg_rt_d
 
 static void engine_unload(void *user, mg_rt_doc_t *doc) { (void)user; (void)doc; }
 
-static const mg_rt_script_engine_t k_engine = { engine_run, engine_unload };
+static bool engine_call(void *user, const char *function)
+{
+    char call[MG_RT_ELK_STR];
+    (void)user;
+    if (snprintf(call, sizeof call, "%s();", function) >= (int)sizeof call) return false;
+    return run(call);
+}
+
+static const mg_rt_script_engine_t k_engine = { engine_run, engine_unload, engine_call };
 
 static void dispatch(mg_obj_t *obj, mg_event_t ev, const char *name, void *user)
 {
@@ -149,6 +227,16 @@ bool mg_rt_elk_init(void *memory, size_t size)
     js_set(g_js, glob, "get", js_mkfun(fn_get));
     js_set(g_js, glob, "set", js_mkfun(fn_set));
     js_set(g_js, glob, "str", js_mkfun(fn_str));
+    js_set(g_js, glob, "call", js_mkfun(fn_call));
+    js_set(g_js, glob, "log", js_mkfun(fn_log));
+#if MG_RT_TIMERS
+    js_set(g_js, glob, "after", js_mkfun(fn_after));
+    js_set(g_js, glob, "every", js_mkfun(fn_every));
+    js_set(g_js, glob, "cancel", js_mkfun(fn_cancel));
+#endif
+#if MG_CFG_ANIM
+    js_set(g_js, glob, "animate", js_mkfun(fn_animate));
+#endif
     js_set(g_js, glob, "CLICK", js_mknum(0));
     js_set(g_js, glob, "CHANGE", js_mknum(1));
     js_set(g_js, glob, "SUBMIT", js_mknum(2));

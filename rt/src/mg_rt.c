@@ -19,6 +19,11 @@ void mg_rt_set_resolver(mg_rt_resolve_t resolve, void *user) { g_resolve = resol
 #if MG_RT_SCRIPTS
 static const mg_rt_script_engine_t *g_engine;
 static void *g_engine_user;
+bool mg_rt_call_function(const char *name)
+{
+    return g_engine && g_engine->call && g_engine->call(g_engine_user, name);
+}
+
 void mg_rt_set_script_engine(const mg_rt_script_engine_t *engine, void *user)
 {
     g_engine = engine;
@@ -242,6 +247,9 @@ void mg_rt_unload(mg_rt_doc_t *doc)
     if (!doc) return;
     for (mg_rt_doc_t **p = &g_live; *p; p = &(*p)->live_next)
         if (*p == doc) { *p = doc->live_next; break; }
+#if MG_RT_SCRIPTS && MG_RT_TIMERS
+    if (!g_live) mg_rt_timer_cancel_all();        /* a timer must not outlive every document */
+#endif
 #if MG_RT_SCRIPTS
     if (g_engine && g_engine->unload) g_engine->unload(g_engine_user, doc);
     while (doc->scripts) { script_blk_t *n = doc->scripts->next; mg_free(doc->scripts); doc->scripts = n; }

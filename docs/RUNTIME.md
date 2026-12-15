@@ -169,7 +169,7 @@ The runtime doesn't know any language itself. It hands each script to a script
 engine that you register with `mg_rt_set_script_engine()`. The engine that the
 library provides is [Elk](https://github.com/cesanta/elk), a very small subset
 of JavaScript. A firmware with the runtime, two tags, and Elk links to about
-72 KB of flash and 6 KB of RAM on a Cortex-M0+. Elk keeps all
+74 KB of flash and 6 KB of RAM on a Cortex-M0+. Elk keeps all
 of its data in one block of memory that you give it, and 4 KB runs small pages.
 
 ### The script functions
@@ -181,6 +181,12 @@ An element has no object in a script. You name it with its `id`.
 | `get(id, property)` | Returns a property of an element. |
 | `set(id, property, value)` | Sets a property. |
 | `str(value)` | Converts a number to text, so you can add it to a string. |
+| `after(ms, "handler")` | Calls a function once after a delay. Returns a timer id. |
+| `every(ms, "handler")` | Calls a function again and again. Returns a timer id. |
+| `cancel(timer)` | Stops a timer. |
+| `animate(id, property, to, ms, ease)` | Animates `x`, `y`, `w`, `h`, or `opacity`. `ease` is optional: `"linear"`, `"in"`, `"out"`, `"inout"`, `"overshoot"`, or `"bounce"`. |
+| `call(name, argument)` | Calls a function in your C code, and returns its number. |
+| `log(text)` | Sends text to the firmware's log. |
 | `CLICK`, `CHANGE`, `SUBMIT` | The event numbers that a handler receives. |
 
 The properties are `text` (label, button, text field), `x`, `y`, `w`, `h`,
@@ -222,10 +228,35 @@ int main(void)
 Scripts and handlers run on the thread that calls `mg_rt_load()` or the input
 functions. Don't call into Elk from an interrupt.
 
+### Timers, native functions, and the log
+
+Elk has no closures, so a timer names the function that it calls. Call
+`mg_rt_tick()` once per loop with the milliseconds since the last call, next to
+`mg_tick()`. The runtime stops every timer when the last document unloads.
+
+```c
+static int32_t set_backlight(const char *level) { return backlight_set(atoi(level)); }
+static const mg_rt_native_t native_backlight = { "backlight", set_backlight };
+static const mg_rt_native_t *const natives[] = { &native_backlight };
+
+mg_rt_set_natives(natives, 1);
+mg_rt_set_log(uart_puts);               /* Optional. Script errors go here too. */
+```
+
+```js
+let blink = function() { set("led", "hidden", !get("led", "hidden")); };
+every(500, "blink");
+call("backlight", 80);
+```
+
+Make each native a separate `const`, so the linker removes the ones that you
+don't list. A native takes one string, and a number arrives as its text.
+Turn the timers off with `MG_RT_TIMERS`.
+
 ### Add another engine
 
 To use a different language, fill in a `mg_rt_script_engine_t` with `run` and
-`unload`, register it with `mg_rt_set_script_engine()`, and call
+`unload`, and `call` (for timers), register it with `mg_rt_set_script_engine()`, and call
 `mg_rt_set_dispatch()` to receive events. The functions `mg_rt_find_any()`,
 `mg_rt_id()`, and `mg_rt_prop_get()` and its siblings give your binding access
 to the elements without knowing the widgets.
@@ -237,5 +268,5 @@ to the elements without knowing the widgets.
   `MG_XML_DEPTH_MAX`, and `MG_XML_TEXT_MAX`.
 - The tests include a mutation fuzzer that loads thousands of damaged
   documents under the sanitizers.
-- Scripts run on the thread that drives the UI. There are no timers or threads
-  for scripts yet, so a script reacts to events and doesn't run on a schedule.
+- Scripts run on the thread that drives the UI, and timers run from `mg_rt_tick()`.
+  There are no threads.
