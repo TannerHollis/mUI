@@ -19,8 +19,8 @@ static const mg_rt_lang_keyword_t keywords[] = {
     { "else", "The block that runs when no condition held.", 1 },
     { "while", "Repeats a block while the condition is not 0. It stops after a fixed number of laps.", 1 },
     { "print", "Adds numbers and strings to the text that `text()` returns.", 1 },
-    { "bind", "Keeps a member equal to an expression, and runs it again when something that it reads changes: `bind bar.value = vol.value`.", 0 },
-    { "on", "Attaches a handler to an event: `on toggle.change { ... }`.", 0 },
+    { "bind", "Keeps a member equal to an expression, and runs it again when something that it reads changes: `bind bar.value = vol.value`.", 1 },
+    { "on", "Attaches a handler to an event: `on toggle.change { ... }`.", 1 },
 };
 
 #define P0 { NULL, NULL, NULL, NULL }
@@ -30,8 +30,8 @@ static const mg_rt_lang_func_t functions[] = {
     { "find", "Returns the element with an id, or 0 if there is none.", { "id" }, { T }, 1, 1, E, 1 },
     { "begin", "Starts a new text for `print` to fill.", P0, { 0 }, 0, 0, V, 1 },
     { "text", "Returns the text that `print` built since `begin()`.", P0, { 0 }, 0, 0, T, 1 },
-    { "append", "Loads an XML fragment into the element with an id. Returns 1 if it worked.", { "parent_id", "xml" }, { T, T }, 2, 2, N, 0 },
-    { "remove", "Deletes an element.", { "element" }, { E }, 1, 1, V, 0 },
+    { "append", "Loads an XML fragment into the element with an id. Returns 1 if it worked.", { "parent_id", "xml" }, { T, T }, 2, 2, N, 1 },
+    { "remove", "Deletes an element.", { "element" }, { E }, 1, 1, V, 1 },
     { "call", "Calls a native function that the firmware registered.", { "name", "argument" }, { T, X }, 2, 2, N, 1 },
     { "log", "Writes a value to the log.", { "value" }, { X }, 1, 1, V, 1 },
     { "navigate", "Shows another page of the document.", { "page" }, { T }, 1, 1, V, 1 },
@@ -47,10 +47,10 @@ static const mg_rt_lang_func_t methods[] = {
     { "hide", "Hides the element.", P0, { 0 }, 0, 0, V, 1 },
     { "enable", "Lets the user use the element.", P0, { 0 }, 0, 0, V, 1 },
     { "disable", "Stops the user from using the element.", P0, { 0 }, 0, 0, V, 1 },
-    { "remove", "Deletes the element.", P0, { 0 }, 0, 0, V, 0 },
-    { "clear", "Deletes all the children of the element.", P0, { 0 }, 0, 0, V, 0 },
-    { "add", "Fills a template, in which $1 to $9 are the arguments, and adds the result as a child.",
-      { "template", "arg1", "arg2", "arg3" }, { T, X, X, X }, 4, 1, N, 0 },
+    { "remove", "Deletes the element.", P0, { 0 }, 0, 0, V, 1 },
+    { "clear", "Deletes all the children of the element.", P0, { 0 }, 0, 0, V, 1 },
+    { "add", "Fills a template, in which $1 to $9 are the arguments, and adds the result as a child. A static export fills no slot: put the changing part in a variable, and set it after the add.",
+      { "template", "arg1", "arg2", "arg3" }, { T, X, X, X }, 4, 1, N, 1 },
     { "animate", "Moves a property to a value over a time, with an optional easing.",
       { "property", "to", "ms", "ease" }, { T, N, N, T }, 4, 3, N, 1 },
 };

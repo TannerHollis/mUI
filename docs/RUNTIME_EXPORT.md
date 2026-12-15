@@ -23,13 +23,27 @@ subset.
 `text()`, `on`, and `store`. A script can attach a handler with `on`, even inside
 a function, an `if`, or a `while`.
 
-**Runtime only.** A static export doesn't support these, because they need the
-runtime to build or watch elements while the program runs:
+The subset also has `bind` (with the rules under "Bindings in an export"
+below), `append`, `remove`, and the methods `add`, `remove`, and `clear`.
 
-- `append` and `remove`, and the methods `add` and `clear`. The export is adding
-  them.
-- `bind`. The export is adding it, with the rules under "Bindings in an
-  export" below.
+**Runtime only.** A static export builds each template as a function when it
+compiles, and it can't build one while the program runs. These limits remain, and
+the export reports each one as an error when it builds:
+
+- **A template that the script builds at run time.** `add` and `append` need the
+  XML as a text in the script. `var row = {<label/>}` followed by `list.add(row)`
+  doesn't export.
+- **`$1` to `$9` slots in `add()`.** The export fills no slot. Put the changing
+  part in a variable, and set it after the `add`.
+- **A `dialog` in a template.** A template can't add a dialog.
+- **`on` for a `dialog`.** The runtime refuses it too. Name a function in the
+  `onchoice` attribute.
+- **Layout attributes on the top-level elements of a template.** `grow`, `margin`,
+  `self`, `row`, `col`, the spans, and `cell` need the parent, which the export
+  doesn't know when it builds.
+- **A handle that you keep across `remove()`.** The memory of a deleted element
+  can belong to a new element later, so keep the id and call `find()` again. The
+  runtime has the same rule.
 
 A script that uses one of these still runs on the runtime.
 

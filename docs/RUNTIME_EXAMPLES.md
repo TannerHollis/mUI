@@ -38,7 +38,7 @@ storage hook, with `mg_rt_ts_set_store()`. See [Runtime guide](RUNTIME.md).
 
 Each example says where it works. **Runtime and export** means that it works in
 the runtime and in the C that Studio exports. **Runtime only** means that the
-export doesn't support it yet. The list of what the export supports is in
+export doesn't support it. The list of what the export supports is in
 [The subset for a static export](RUNTIME_EXPORT.md).
 
 ## Update a label from a button
@@ -177,8 +177,8 @@ writes the result to the element on the left. You don't write any event code.
 The runtime sees that the expression reads `level.value`, and it runs the
 binding when the user moves the slider.
 
-Works in: runtime only. The export is adding `bind`. The rules that it follows
-are in [Bindings in an export](RUNTIME_EXPORT.md).
+Works in: runtime and export. The rules that both follow are in
+[Bindings in an export](RUNTIME_EXPORT.md).
 
 <!-- snippet:slider-bind -->
 ```xml
@@ -281,7 +281,10 @@ A template is text in braces. `$1` to `$9` hold the values that you pass to
 `who.remove()` deletes the element that sent the event. An element that you
 create has its own handlers, because the template names them.
 
-Works in: runtime only. The export is adding `add`, `append`, and `remove`.
+Works in: runtime only, because of the `$1` slot. The export fills no slot in
+`add()`, so a script that exports puts the changing part in a variable and sets
+it after the `add`. Everything else in this example, `add` with a template,
+`remove()`, and a handler that the template names, exports.
 
 <!-- snippet:rows -->
 ```xml
