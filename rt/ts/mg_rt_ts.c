@@ -204,8 +204,9 @@ static Val fn_remove(Val h, Val u1, Val u2, Val u3)
 {
     mg_obj_t *o = object_for(h);
     (void)u1; (void)u2; (void)u3;
+    Val ok = o ? mg_rt_remove_obj(o) : 0;
     TOUCH_ALL();
-    return o ? mg_rt_remove_obj(o) : 0;
+    return ok;
 }
 
 #if MG_RT_PAGES
@@ -344,6 +345,9 @@ static int store_call(const char *method, int n, const Val *a, Val *out)
     const char *key = n > 0 ? str_of(a[0]) : NULL;
     int32_t v;
     if (strcmp(method, "get") || n < 2 || !key) return TS_ERR_MEMBER;
+#if TS_BIND
+    TinyScript_var_reads++;
+#endif
     *out = g_store->get(key, &v) ? v : a[1];
     return TS_ERR_OK;
 }
@@ -390,6 +394,12 @@ static void note_read(mg_obj_t *o)
     mg_rt_watch(o);
 }
 
+static void bind_drop(bind_t *b, const char *why)
+{
+    b->dst = NULL;
+    mg_rt_log(why);
+}
+
 /* Sets the bit of each binding that reads `o` in `mask` */
 static void mark_readers(mg_obj_t *o, uint16_t *mask)
 {
@@ -398,8 +408,13 @@ static void mark_readers(mg_obj_t *o, uint16_t *mask)
             if (g_bind[i].dep[d] == o) *mask |= (uint16_t)(1u << i);
 }
 
-/* An element changed, so the bindings that read it must run */
-static void touch(mg_obj_t *o) { mark_readers(o, &g_pending); }
+/* An element changed, so the bindings that read it must run. NULL means that
+ * anything may have changed. */
+static void touch(mg_obj_t *o)
+{
+    if (o) mark_readers(o, &g_pending);
+    else touch_all();
+}
 
 /* Script code ran, so a variable may have changed */
 static void touch_variables(void)
@@ -408,23 +423,26 @@ static void touch_variables(void)
         if (g_bind[i].dst && g_bind[i].vars) g_pending |= (uint16_t)(1u << i);
 }
 
-/* Script code removed an element, so every binding must find out */
+/* An element was removed, or C code changed something that the runtime can't see.
+ * A binding whose element is gone is dropped at once. A deleted element stays in the
+ * tree, marked dead, until the core sweeps it, so the check can't mistake a new
+ * element at the same address for the old one. Then every binding runs again. */
 static void touch_all(void)
 {
-    for (int i = 0; i < MG_RT_TS_BINDS; i++)
-        if (g_bind[i].dst) g_pending |= (uint16_t)(1u << i);
+    for (int i = 0; i < MG_RT_TS_BINDS; i++) {
+        bind_t *b = &g_bind[i];
+        bool gone = b->dst && !mg_obj_valid(b->dst);
+        for (uint8_t d = 0; b->dst && d < b->ndep; d++)
+            if (!mg_obj_valid(b->dep[d])) gone = true;
+        if (gone) bind_drop(b, "bind: dropped");
+        else if (b->dst) g_pending |= (uint16_t)(1u << i);
+    }
 }
 
 #if MG_CFG_ANIM
 /* A script animated an element: the bindings that read it run when it stops */
 static void touch_animation(mg_obj_t *o) { mark_readers(o, &g_animating); }
 #endif
-
-static void bind_drop(bind_t *b, const char *why)
-{
-    b->dst = NULL;
-    mg_rt_log(why);
-}
 
 static void bind_update(bind_t *b)
 {
@@ -517,6 +535,9 @@ static int host_get(Val v, const char *member, Val *out)
     mg_obj_t *o;
 #if MG_RT_TS_STORE
     if (v == (Val)&g_store_token) {
+#if TS_BIND
+        TinyScript_var_reads++;                                         /* the store counts as a variable */
+#endif
         *out = (g_store && g_store->get(member, &num)) ? num : 0;       /* a key that isn't there is 0 */
         return g_store ? TS_ERR_OK : TS_ERR_MEMBER;
     }
@@ -562,14 +583,14 @@ static int host_call(Val v, const char *m, int n, const Val *a, Val *out)
         *out = mg_rt_prop_set_num(o, "enabled", m[0] == 'e');
         TOUCH(o);
     } else if (!strcmp(m, "remove")) {
-        TOUCH_ALL();
         *out = mg_rt_remove_obj(o);
-    } else if (!strcmp(m, "clear")) {
         TOUCH_ALL();
+    } else if (!strcmp(m, "clear")) {
         for (mg_obj_t *c = o->child, *next; c; c = next) {
             next = c->next;
             mg_rt_remove_obj(c);
         }
+        TOUCH_ALL();
     } else if (!strcmp(m, "add")) {
         *out = add_fragment(o, a, n);
     } else if (!strcmp(m, "animate")) {

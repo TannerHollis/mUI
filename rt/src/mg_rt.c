@@ -358,7 +358,7 @@ static void trampoline(mg_obj_t *obj, mg_event_t ev, void *user)
 }
 
 void mg_rt_set_watch(mg_rt_watch_t fn) { g_watch = fn; }
-void mg_rt_changed(mg_obj_t *obj) { if (g_watch && obj) g_watch(obj); }
+void mg_rt_changed(mg_obj_t *obj) { if (g_watch) g_watch(obj); }
 #else
 #define trampoline run_handler
 #endif

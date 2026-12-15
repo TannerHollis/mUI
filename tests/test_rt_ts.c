@@ -254,7 +254,7 @@ static void test_language_table(void)
 
 int main(void)
 {
-    static char memory[6 * 1024];
+    static char memory[8 * 1024];
     mg_display_t d = { 0 };
     mg_rt_error_t err;
 
@@ -407,10 +407,10 @@ int main(void)
     CHECK(box->rect.w == 99);
     CHECK(!mg_rt_ts_exec("bind box.h = nosuch.x"));                       /* a bad expression is refused */
     CHECK(mg_rt_ts_exec("bind b2.x = 41"));
-    CHECK(mg_rt_ts_exec("b2.remove()"));
     log_text[0] = 0;
-    mg_rt_tick(60);                                                       /* a binding to a gone element drops */
+    CHECK(mg_rt_ts_exec("b2.remove()"));                                  /* a binding to a gone element drops at once */
     CHECK(strstr(log_text, "bind: dropped"));
+    mg_rt_tick(60);
     log_text[0] = 0;
     CHECK(mg_rt_ts_exec("bind box.w = 60"));
     mg_rt_find(doc, "b2");
@@ -459,6 +459,31 @@ int main(void)
     log_text[0] = 0;
     CHECK(!mg_rt_ts_exec("bind box.w = title.x + vol.x + cb2.x + echo.x"));
     CHECK(strstr(log_text, "bind: too many sources"));
+
+    /* the store counts as a variable, and C code that changes it calls mg_rt_changed(NULL) */
+    mg_rt_ts_set_store(&store);
+    CHECK(mg_rt_ts_exec("store.level = 11\nbind box.x = store.level"));
+    CHECK(box->rect.x == 11);
+    CHECK(mg_rt_ts_exec("store.level = 12"));
+    mg_rt_tick(0);
+    CHECK(box->rect.x == 12);                                             /* a script wrote it */
+    store_set("level", 13);                                               /* C wrote it */
+    mg_rt_tick(0);
+    CHECK(box->rect.x == 12);
+    mg_rt_changed(NULL);
+    mg_rt_tick(0);
+    CHECK(box->rect.x == 13);
+    mg_rt_ts_set_store(NULL);                                             /* the later tests start without a store */
+
+    /* an element that a script removes ends the bindings that read it, and a new element with the same id doesn't inherit them */
+    CHECK(mg_rt_ts_exec("append(\"\", {<label id=\"tmp\" x=\"1\">t</label>})\nbind box.y = tmp.x + 50"));
+    CHECK(box->rect.y == 51);
+    log_text[0] = 0;
+    CHECK(mg_rt_ts_exec("tmp.remove()\nappend(\"\", {<label id=\"tmp\" x=\"7\">t</label>})"));
+    CHECK(strstr(log_text, "bind: dropped"));                             /* at once, not at the next tick */
+    mg_rt_tick(0);
+    CHECK(box->rect.y == 51);                                             /* the new element's x is 7, and the binding is gone */
+    CHECK(mg_rt_ts_exec("tmp.remove()"));
 
     /* an element that a script removes ends the bindings that read it */
     CHECK(mg_rt_ts_exec("bind box.h = echo.x + 30"));

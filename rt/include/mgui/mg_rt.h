@@ -231,7 +231,9 @@ bool mg_rt_watch(mg_obj_t *obj);
 
 /* Tells the watch function that `obj` has changed. The library's setters, such
  * as `mg_slider_set()`, are quiet, so call this after your code sets a value
- * that a script binding reads. Call it from the main context. */
+ * that a script binding reads. Pass NULL after code removes an element, or
+ * changes a value in the script `store`: every binding then runs again, and a
+ * binding whose element is gone is dropped. Call it from the main context. */
 void mg_rt_changed(mg_obj_t *obj);
 #endif
 
