@@ -420,7 +420,7 @@ void mg_rt_each_id(const mg_rt_doc_t *doc, void (*fn)(const char *id, mg_obj_t *
 
 /* Widget properties by name, for script engines. The names are `x`, `y`, `w`,
  * `h`, `hidden`, `enabled`, `opacity`, `text`, `checked`, and `value`. Each
- * works for the widgets that have it. Call these from the UI thread. */
+ * works for the widgets that have it. Call these from the main context. */
 typedef enum { MG_RT_PROP_NONE, MG_RT_PROP_NUM, MG_RT_PROP_STR } mg_rt_prop_t;
 
 /* Reads a property into `*num` or `*str`, and returns which. A string stays

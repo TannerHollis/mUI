@@ -85,7 +85,7 @@
  * to a function at once. A string literal is valid until `mg_rt_ts_deinit()`.
  *
  * Variables use dynamic scope: a function sees the variables of the function that
- * called it. Call these functions from the thread that runs `mg_rt_tick()` and
+ * called it. Call these functions from the main context, which also runs `mg_rt_tick()` and
  * the input functions, and never from an interrupt. */
 #ifndef MG_RT_TS_H
 #define MG_RT_TS_H

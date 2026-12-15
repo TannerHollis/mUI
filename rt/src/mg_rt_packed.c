@@ -18,7 +18,7 @@ typedef struct {
     mg_rt_load_t *load;
     uint8_t *win;
     uint32_t wmask, wsize;
-    uint32_t total, out;                /* the size that the header promised, and what we have made */
+    uint32_t total, out;                /* the size that the header promised, and the bytes made so far */
     uint16_t crc;
     uint8_t buf[CHUNK];
     uint8_t nb;
