@@ -78,7 +78,7 @@ bool mg_rt_timer_cancel(int id)
 
 void mg_rt_timer_cancel_all(void) { memset(g_timer, 0, sizeof g_timer); }
 
-void mg_rt_tick(uint32_t ms)
+void mg_rt_timers_run(uint32_t ms)
 {
     for (int i = 0; i < MG_RT_TIMER_MAX; i++) {
         timer_t_ *t = &g_timer[i];

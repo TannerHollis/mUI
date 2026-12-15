@@ -90,11 +90,24 @@ endif()
 # The Cortex-M0 size check needs clang and llvm-size. It adds a ctest test.
 find_program(MGUI_CLANG clang HINTS "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin")
 find_program(MGUI_LLVM_SIZE llvm-size HINTS "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin")
-set(MGUI_M0_BUDGET 40000 CACHE STRING "Largest allowed flash use, in bytes, for the Cortex-M0 size check")
+set(MGUI_M0_BUDGET 48000 CACHE STRING "Largest allowed flash use, in bytes, for the Cortex-M0 size check")
 if(MGUI_CLANG AND MGUI_LLVM_SIZE)
     add_test(NAME size_m0 COMMAND ${CMAKE_COMMAND}
         -DCLANG=${MGUI_CLANG} -DSIZE_TOOL=${MGUI_LLVM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
         -DWORK=${CMAKE_CURRENT_BINARY_DIR}/m0 -DBUDGET=${MGUI_M0_BUDGET}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/size_m0.cmake)
+    # The same library with every modern feature turned off, to keep the small build small.
+    set(MGUI_M0_LEAN_BUDGET 30000 CACHE STRING "Largest allowed flash use, in bytes, for the lean Cortex-M0 build")
+    set(lean "")
+    foreach(F AA BORDER GRADIENT SHADOW OPACITY OBJ_STYLE ANIM EASING_EXTRA STATE_ANIM KINETIC TEXT_SPACING
+              IMG_SCALE IMG_NINE LONG_PRESS SWIPE MULTITOUCH FLEX_WRAP FLEX_AUTOSIZE)
+        list(APPEND lean -DMG_CFG_${F}=0)
+    endforeach()
+    list(APPEND lean -DMG_USE_FLEX=0 -DMG_USE_TEXTAREA=0)
+    add_test(NAME size_m0_lean COMMAND ${CMAKE_COMMAND}
+        -DCLANG=${MGUI_CLANG} -DSIZE_TOOL=${MGUI_LLVM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+        "-DDEFINES=${lean}" -DLABEL=" (lean)"
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/m0_lean -DBUDGET=${MGUI_M0_LEAN_BUDGET}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/size_m0.cmake)
 endif()
 
@@ -124,7 +137,7 @@ endif()
 if(MGUI_RT_ELK)
     find_program(MGUI_ARM_GCC arm-none-eabi-gcc)
     find_program(MGUI_ARM_SIZE arm-none-eabi-size HINTS ${MGUI_ARM_GCC}/..)
-    set(MGUI_ELK_FLASH_BUDGET 80000 CACHE STRING "Largest allowed flash use, in bytes, for the Elk firmware")
+    set(MGUI_ELK_FLASH_BUDGET 90000 CACHE STRING "Largest allowed flash use, in bytes, for the Elk firmware")
     set(MGUI_ELK_RAM_BUDGET 8000 CACHE STRING "Largest allowed RAM use, in bytes, for the Elk firmware")
     if(MGUI_ARM_GCC AND MGUI_ARM_SIZE)
         add_test(NAME size_elk_m0 COMMAND ${CMAKE_COMMAND}

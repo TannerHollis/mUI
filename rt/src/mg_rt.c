@@ -219,6 +219,13 @@ mg_obj_t *mg_rt_find(const mg_rt_doc_t *doc, const char *id)
 
 static mg_rt_doc_t *g_live;
 
+bool mg_rt_doc_live(const mg_rt_doc_t *doc)
+{
+    for (const mg_rt_doc_t *d = g_live; d; d = d->live_next)
+        if (d == doc) return true;
+    return false;
+}
+
 const char *mg_rt_id(const mg_obj_t *obj)
 {
 #if MG_RT_IDS
@@ -324,6 +331,8 @@ struct mg_rt_load {
     mg_rt_error_t error;
     frame_t stack[MG_XML_DEPTH_MAX];
     uint8_t depth;
+    mg_obj_t *base;             /* where top-level elements go; NULL means the document root */
+    bool fragment;              /* true when appending to a loaded document */
     uint16_t text_len;
     char text[MG_RT_TEXT_MAX];
 #if MG_RT_SCRIPTS || MG_RT_CLASSES
@@ -604,7 +613,7 @@ static bool on_start(void *user, const char *name, const mg_xml_attr_t *attrs, u
 {
     struct mg_rt_load *L = (struct mg_rt_load *)user;
     mg_rt_attrs_t a = { attrs, count };
-    mg_obj_t *parent = L->depth ? L->stack[L->depth - 1].obj : L->doc->root;
+    mg_obj_t *parent = L->depth ? L->stack[L->depth - 1].obj : (L->base ? L->base : L->doc->root);
 #if MG_RT_SCRIPTS || MG_RT_CLASSES
     if (L->in_script) return set_error(L, MG_RT_E_TAG, name);       /* no elements inside a script */
     bool is_script = false, is_style = false;
@@ -614,6 +623,7 @@ static bool on_start(void *user, const char *name, const mg_xml_attr_t *attrs, u
 #if MG_RT_CLASSES
     is_style = !strcmp(name, "style");
 #endif
+    if ((is_script || is_style) && L->fragment) return set_error(L, MG_RT_E_TAG, name);   /* not in a fragment */
     if (is_script || is_style) {
         const char *type = mg_rt_attr(&a, "type");
         copy_str(L->script_type, type && *type ? type : "micropython", sizeof L->script_type);
@@ -812,4 +822,106 @@ const char *mg_rt_error_text(const mg_rt_error_t *e)
     case MG_RT_E_SCRIPT: return "a script failed";
     }
     return "unknown error";
+}
+
+/* ------------------------------------------------------- changing a document */
+
+/* Returns the loaded document that holds `o`, or NULL */
+static mg_rt_doc_t *owner_of(const mg_obj_t *o)
+{
+    for (; o; o = o->parent)
+        for (mg_rt_doc_t *d = g_live; d; d = d->live_next)
+            if (d->root == o) return d;
+    return NULL;
+}
+
+#if MG_RT_IDS
+/* Forgets the ids of an element and of everything under it */
+static void purge_ids(mg_rt_doc_t *doc, const mg_obj_t *o)
+{
+    for (const mg_obj_t *c = o->child; c; c = c->next) purge_ids(doc, c);
+    for (id_blk_t **p = &doc->ids; *p;) {
+        if ((*p)->obj == o) { id_blk_t *dead = *p; *p = dead->next; mg_free(dead); }
+        else p = &(*p)->next;
+    }
+}
+#endif
+
+static mg_obj_t *last_child(const mg_obj_t *o)
+{
+    mg_obj_t *c = o->child;
+    while (c && c->next) c = c->next;
+    return c;
+}
+
+bool mg_rt_append(const char *parent_id, const char *xml, size_t len, mg_rt_error_t *error)
+{
+    mg_rt_error_t scratch;
+    mg_obj_t *parent = NULL;
+    if (!error) error = &scratch;
+    memset(error, 0, sizeof *error);
+    if (parent_id && *parent_id) parent = mg_rt_find_any(parent_id);
+    else if (g_live) parent = g_live->root;
+    mg_rt_doc_t *doc = owner_of(parent);
+    if (!doc) { error->status = MG_RT_E_ATTR; copy_str(error->tag, "parent", sizeof error->tag); return false; }
+
+    struct mg_rt_load *L = (struct mg_rt_load *)mg_malloc(sizeof *L);
+    if (!L) { error->status = MG_RT_E_MEMORY; return false; }
+    memset(L, 0, sizeof *L);
+    L->doc = doc;
+    L->base = parent;
+    L->fragment = true;
+    mg_xml_init(&L->xml, &k_handler, L);
+    mg_obj_t *before = last_child(parent);
+
+    bool ok = mg_xml_feed(&L->xml, xml, len) && mg_xml_finish(&L->xml);
+    if (!ok && !L->error.status) {
+        L->error.status = MG_RT_E_XML;
+        L->error.xml = L->xml.error;
+        L->error.line = L->xml.line;
+    }
+    if (L->error.status) {
+        /* Take back what the fragment added, so that a failure changes nothing */
+        mg_obj_t *c = before ? before->next : parent->child;
+        while (c) {
+            mg_obj_t *next = c->next;
+#if MG_RT_IDS
+            purge_ids(doc, c);
+#endif
+            mg_obj_delete(c);
+            c = next;
+        }
+        ok = false;
+    } else {
+        mg_obj_invalidate(parent);
+    }
+    *error = L->error;
+#if MG_RT_SCRIPTS || MG_RT_CLASSES
+    mg_free(L->script);
+#endif
+    mg_free(L);
+    return ok;
+}
+
+bool mg_rt_remove(const char *id)
+{
+    mg_obj_t *o = (id && *id) ? mg_rt_find_any(id) : NULL;
+    mg_rt_doc_t *doc = owner_of(o);
+    if (!o || !doc || doc->root == o) return false;         /* a document's root goes with unload */
+#if MG_RT_IDS
+    purge_ids(doc, o);
+#endif
+    mg_obj_delete(o);
+    return true;
+}
+
+void mg_rt_tick(uint32_t ms)
+{
+#if MG_RT_SCRIPTS && MG_RT_TIMERS
+    mg_rt_timers_run(ms);
+#endif
+#if MG_RT_PAGES
+    mg_rt_poll();
+#endif
+    (void)ms;
 }

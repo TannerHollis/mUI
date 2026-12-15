@@ -58,6 +58,22 @@ static void on_log(const char *text)
     if (strlen(log_text) + strlen(text) + 2 < sizeof log_text) { strcat(log_text, text); strcat(log_text, ";"); }
 }
 
+static const char *page_source(const char *name, size_t *len, void *user)
+{
+    static const char home[] =
+        "<mgui><button id=\"go\" onclick=\"to_about\">Go</button>"
+        "<script type=\"javascript\">let to_about = function(id, ev) { navigate('about'); };</script></mgui>";
+    static const char about[] =
+        "<mgui><button id=\"back\">Back</button>"
+        "<script type=\"javascript\">let visits = 1;</script></mgui>";
+    static const char broken[] = "<mgui><nonsense/></mgui>";
+    (void)user;
+    if (!strcmp(name, "home")) { *len = sizeof home - 1; return home; }
+    if (!strcmp(name, "about")) { *len = sizeof about - 1; return about; }
+    if (!strcmp(name, "broken")) { *len = sizeof broken - 1; return broken; }
+    return NULL;
+}
+
 static void tap(mg_obj_t *o)
 {
     mg_rect_t r = mg_obj_screen_rect(o);
@@ -129,6 +145,23 @@ int main(void)
     CHECK(!mg_rt_elk_exec("animate('vol', 'bogus', 50, 100);"));
     CHECK(mg_rt_elk_exec("after(1000, 'on_once');"));                         /* left pending, and cleaned up on unload */
 
+    /* adding and removing elements */
+    CHECK(mg_rt_elk_exec("append('', \"<button id='dyn' x='5' y='95' onclick='on_ok' class='k'>New</button>\");"));
+    CHECK(mg_rt_find(doc, "dyn") != NULL);
+    tap(mg_rt_find(doc, "dyn"));                                  /* handlers work in a fragment */
+    CHECK(!strcmp(mg_label_text(title), "Clicked dyn3"));
+    CHECK(mg_rt_elk_exec("append('', \"<label id='a'>A</label><label id='b'>B</label>\");"));   /* more than one root */
+    CHECK(mg_rt_find(doc, "a") && mg_rt_find(doc, "b"));
+    CHECK(!mg_rt_elk_exec("append('', \"<label id='gone'>x</label><nonsense/>\");"));          /* a failure adds nothing */
+    CHECK(strstr(mg_rt_elk_last_error(), "append failed"));
+    CHECK(mg_rt_find(doc, "gone") == NULL);
+    CHECK(!mg_rt_elk_exec("append('', '<script>1</script>');"));                              /* not in a fragment */
+    CHECK(!mg_rt_elk_exec("append('nothing', '<label/>');"));
+    CHECK(mg_rt_elk_exec("remove('dyn');"));
+    CHECK(mg_rt_find(doc, "dyn") == NULL);
+    CHECK(!mg_rt_elk_exec("remove('dyn');"));
+    mg_refresh();
+
     /* errors are reported, not fatal */
     CHECK(!mg_rt_elk_exec("nope();"));
     CHECK(!mg_rt_elk_exec("let = ;"));
@@ -160,6 +193,36 @@ int main(void)
     mg_rt_doc_t *doc4 = mg_rt_load(mg_screen(), other, strlen(other), &err);
     CHECK(doc4 && err.status == MG_RT_OK);
     mg_rt_unload(doc4);
+
+    /* pages: a handler asks, and the change happens after it returns */
+    mg_rt_set_pages(page_source, NULL);
+    CHECK(mg_rt_navigate("home"));
+    mg_rt_tick(0);
+    CHECK(mg_rt_page() != NULL);
+    CHECK(mg_rt_find(mg_rt_page(), "go") != NULL);
+    mg_rt_doc_t *home = mg_rt_page();
+    tap(mg_rt_find(home, "go"));                                   /* its handler calls navigate("about") */
+    CHECK(mg_rt_page() == home);                                    /* nothing changed inside the handler */
+    mg_rt_tick(0);
+    CHECK(mg_rt_page() != home);
+    CHECK(mg_rt_find(mg_rt_page(), "back") != NULL && mg_rt_find(mg_rt_page(), "go") == NULL);
+    CHECK(mg_rt_elk_exec("if (visits !== 1) { nope(); }"));        /* the page's script ran when it loaded */
+    CHECK(mg_rt_back());
+    mg_rt_tick(0);
+    CHECK(mg_rt_find(mg_rt_page(), "go") != NULL);                 /* back to home */
+    CHECK(!mg_rt_back());                                          /* nothing left to go back to */
+    CHECK(mg_rt_elk_exec("navigate('missing');"));
+    mg_rt_tick(0);
+    CHECK(mg_rt_find(mg_rt_page(), "go") != NULL);                 /* the page stays */
+    CHECK(mg_rt_elk_exec("navigate('broken');"));
+    mg_rt_tick(0);
+    CHECK(mg_rt_find(mg_rt_page(), "go") != NULL);                 /* so it does for a page that fails */
+    CHECK(!mg_rt_elk_exec("navigate('a_page_name_that_is_much_too_long');"));
+    CHECK(mg_rt_elk_exec("every(50, 'tick_nothing'); navigate('about');"));
+    mg_rt_tick(0);                                                  /* the timer stops with the old page */
+    mg_rt_tick(500);
+    mg_rt_unload(mg_rt_page());
+    CHECK(mg_rt_page() == NULL);                                    /* unloading it yourself is safe */
 
     /* an element that is gone can't be reached */
     mg_rt_unload(doc);

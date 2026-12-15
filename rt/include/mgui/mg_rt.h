@@ -48,6 +48,15 @@ typedef struct mg_rt_doc mg_rt_doc_t;
 #ifndef MG_RT_TIMERS
 #define MG_RT_TIMERS 1              /* Script timers. Needs `MG_RT_SCRIPTS`. */
 #endif
+#ifndef MG_RT_PAGES
+#define MG_RT_PAGES 1               /* Named pages, `mg_rt_navigate()`, and `mg_rt_back()`. */
+#endif
+#ifndef MG_RT_NAV_DEPTH
+#define MG_RT_NAV_DEPTH 4           /* Pages that `mg_rt_back()` can return to. */
+#endif
+#ifndef MG_RT_PAGE_NAME
+#define MG_RT_PAGE_NAME 24          /* The longest page name, with its NUL. */
+#endif
 #ifndef MG_RT_TIMER_MAX
 #define MG_RT_TIMER_MAX 8           /* Timers that run at one time. */
 #endif
@@ -216,11 +225,65 @@ int mg_rt_timer_start(uint32_t ms, bool repeat, const char *handler);
 bool mg_rt_timer_cancel(int id);
 void mg_rt_timer_cancel_all(void);
 
-/* Advances the timers. Call it once per loop with the milliseconds since the
- * previous call, next to `mg_tick()`. */
-void mg_rt_tick(uint32_t ms);
+/* Advances the timers. `mg_rt_tick()` does this for you. */
+void mg_rt_timers_run(uint32_t ms);          /* `mg_rt_tick()` calls this. */
 #endif
 
+#endif
+
+
+/* -------------------------------------------------- changing a document */
+
+/* Parses an XML fragment and adds its elements as the last children of the
+ * element `parent_id`. An empty `parent_id` means the root of the newest
+ * document. The fragment can use any tag, attribute, class, and handler, but
+ * not `<script>` or `<style>`. If the fragment fails, nothing is added, and
+ * `error` says why. Returns false on failure.
+ *
+ * What an element needs for its style, handlers, and text stays with its
+ * document until you unload it. An app that adds and removes elements all day
+ * grows by a few dozen bytes each time, so reuse elements where you can. */
+bool mg_rt_append(const char *parent_id, const char *xml, size_t len, mg_rt_error_t *error);
+
+/* Returns true if `doc` is loaded and not yet unloaded. */
+bool mg_rt_doc_live(const mg_rt_doc_t *doc);
+
+/* Deletes an element and everything under it, and forgets their ids. It is
+ * safe in an event handler. Returns false if there is no such element, or it
+ * is a document's root. */
+bool mg_rt_remove(const char *id);
+
+/* Call this once per loop with the milliseconds since the previous call, next
+ * to `mg_tick()`. It runs the script timers, and then it applies a pending page
+ * change. */
+void mg_rt_tick(uint32_t ms);
+
+#if MG_RT_PAGES
+/* ------------------------------------------------------------------- pages */
+
+/* Returns the XML of a page by name, and its length in `*len`, or NULL if you
+ * don't have it. The text must stay valid until the page loads. */
+typedef const char *(*mg_rt_page_t)(const char *name, size_t *len, void *user);
+void mg_rt_set_pages(mg_rt_page_t pages, void *user);
+
+/* Sets the object that the pages load into. The default is `mg_screen()`. */
+void mg_rt_set_page_parent(mg_obj_t *parent);
+
+/* Asks to show a page. The change happens in the next `mg_rt_tick()` or
+ * `mg_rt_poll()`, so an event handler or a script can call this on its own
+ * page. The old page unloads, its timers stop, and it goes on the back stack.
+ * If the new page fails to load, the old one stays. Returns false if there is
+ * no page source or the name is too long. */
+bool mg_rt_navigate(const char *name);
+
+/* Asks to return to the previous page. Returns false if there is none. */
+bool mg_rt_back(void);
+
+/* Applies a pending page change now. `mg_rt_tick()` calls this. */
+void mg_rt_poll(void);
+
+/* Returns the document of the page that shows now, or NULL. */
+mg_rt_doc_t *mg_rt_page(void);
 #endif
 
 /* ----------------------------------------------------------------- documents */

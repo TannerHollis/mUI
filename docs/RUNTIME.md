@@ -169,7 +169,7 @@ The runtime doesn't know any language itself. It hands each script to a script
 engine that you register with `mg_rt_set_script_engine()`. The engine that the
 library provides is [Elk](https://github.com/cesanta/elk), a very small subset
 of JavaScript. A firmware with the runtime, two tags, and Elk links to about
-74 KB of flash and 6 KB of RAM on a Cortex-M0+. Elk keeps all
+76 KB of flash and 6 KB of RAM on a Cortex-M0+. Elk keeps all
 of its data in one block of memory that you give it, and 4 KB runs small pages.
 
 ### The script functions
@@ -185,6 +185,10 @@ An element has no object in a script. You name it with its `id`.
 | `every(ms, "handler")` | Calls a function again and again. Returns a timer id. |
 | `cancel(timer)` | Stops a timer. |
 | `animate(id, property, to, ms, ease)` | Animates `x`, `y`, `w`, `h`, or `opacity`. `ease` is optional: `"linear"`, `"in"`, `"out"`, `"inout"`, `"overshoot"`, or `"bounce"`. |
+| `append(parentId, xml)` | Adds the elements of an XML fragment to an element. An empty `parentId` means the root of the newest page. |
+| `remove(id)` | Deletes an element and everything under it. |
+| `navigate(page)` | Shows another page after the handler returns. |
+| `back()` | Returns to the previous page. |
 | `call(name, argument)` | Calls a function in your C code, and returns its number. |
 | `log(text)` | Sends text to the firmware's log. |
 | `CLICK`, `CHANGE`, `SUBMIT` | The event numbers that a handler receives. |
@@ -228,11 +232,64 @@ int main(void)
 Scripts and handlers run on the thread that calls `mg_rt_load()` or the input
 functions. Don't call into Elk from an interrupt.
 
+### Add and remove elements
+
+A script builds new elements from XML text, so every tag, attribute, class and
+handler works in them:
+
+```js
+let add_row = function(id, event) {
+  append("list", "<button id='row" + str(n) + "' onclick='pick'>Row " + str(n) + "</button>");
+  n = n + 1;
+};
+let drop = function(id, event) { remove(id); };
+```
+
+A fragment can't contain `<script>` or `<style>`. If any part of it fails, the
+fragment adds nothing. From C, call `mg_rt_append()` and `mg_rt_remove()`.
+You can call `remove()` from the element's own handler.
+
+What an element needs for its style, handlers and text stays with its document
+until you unload it, so a page that adds and removes elements all day grows
+by a few dozen bytes each time. Reuse elements where you can, and use `hidden`
+for rows that come and go.
+
+### Pages
+
+An app is usually several pages. Give the runtime a function that returns the
+XML for a page name, and then ask for pages by name:
+
+```c
+static const char *pages(const char *name, size_t *len, void *user)
+{
+    if (!strcmp(name, "home"))     { *len = sizeof home_xml - 1;     return home_xml; }
+    if (!strcmp(name, "settings")) { *len = sizeof settings_xml - 1; return settings_xml; }
+    return NULL;
+}
+
+mg_rt_set_pages(pages, NULL);
+mg_rt_navigate("home");
+for (;;) { mg_tick(ms); mg_rt_tick(ms); mg_refresh(); }
+```
+
+```js
+let open_settings = function(id, event) { navigate("settings"); };
+let close = function(id, event) { back(); };
+```
+
+`navigate()` and `back()` take effect in the next `mg_rt_tick()`, so a handler
+can call them on its own page. The old page unloads and its timers stop. The
+last `MG_RT_NAV_DEPTH` pages stay on the back stack. If the new page fails to
+load, the old page stays, and the error goes to the log. Pages share one script
+namespace and it isn't reset, so give each page's functions and variables
+unique names, or reuse them on purpose to share state. Turn pages off with
+`MG_RT_PAGES`.
+
 ### Timers, native functions, and the log
 
 Elk has no closures, so a timer names the function that it calls. Call
 `mg_rt_tick()` once per loop with the milliseconds since the last call, next to
-`mg_tick()`. The runtime stops every timer when the last document unloads.
+`mg_tick()`. This `mg_rt_tick()` is the same call that applies page changes. The runtime stops every timer when the last document unloads.
 
 ```c
 static int32_t set_backlight(const char *level) { return backlight_set(atoi(level)); }

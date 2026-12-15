@@ -1,0 +1,98 @@
+/* Pages: named documents that a script or the firmware can switch between. */
+#include <string.h>
+
+#include "mgui/mg_rt.h"
+
+#if MG_RT_PAGES
+
+#if MG_RT_SCRIPTS
+#define NAV_LOG(text) mg_rt_log(text)
+#else
+#define NAV_LOG(text) ((void)(text))
+#endif
+
+typedef enum { NAV_NONE, NAV_GO, NAV_BACK } nav_op_t;
+
+static mg_rt_page_t g_pages;
+static void *g_pages_user;
+static mg_obj_t *g_parent;
+static mg_rt_doc_t *g_current;
+static char g_name[MG_RT_PAGE_NAME];
+static char g_stack[MG_RT_NAV_DEPTH][MG_RT_PAGE_NAME];
+static uint8_t g_depth;
+static nav_op_t g_op;
+static char g_target[MG_RT_PAGE_NAME];
+
+void mg_rt_set_pages(mg_rt_page_t pages, void *user)
+{
+    g_pages = pages;
+    g_pages_user = user;
+}
+
+void mg_rt_set_page_parent(mg_obj_t *parent) { g_parent = parent; }
+
+mg_rt_doc_t *mg_rt_page(void) { return mg_rt_doc_live(g_current) ? g_current : NULL; }
+
+bool mg_rt_navigate(const char *name)
+{
+    size_t n = name ? strlen(name) : 0;
+    if (!g_pages || !n || n >= MG_RT_PAGE_NAME) return false;
+    memcpy(g_target, name, n + 1);
+    g_op = NAV_GO;
+    return true;
+}
+
+bool mg_rt_back(void)
+{
+    if (!g_depth) return false;
+    g_op = NAV_BACK;
+    return true;
+}
+
+/* Loads a page, and swaps it for the current one. The old page stays if the new one fails. */
+static bool show(const char *name)
+{
+    size_t len = 0;
+    mg_rt_error_t err;
+    const char *xml = g_pages(name, &len, g_pages_user);
+    if (!xml) {
+        NAV_LOG("no such page");
+        return false;
+    }
+#if MG_RT_SCRIPTS && MG_RT_TIMERS
+    mg_rt_timer_cancel_all();           /* timers belong to a page, and its scripts may start new ones */
+#endif
+    mg_rt_doc_t *doc = mg_rt_load(g_parent ? g_parent : mg_screen(), xml, len, &err);
+    if (!doc) {
+        NAV_LOG(mg_rt_error_text(&err));
+        return false;
+    }
+    if (mg_rt_doc_live(g_current)) mg_rt_unload(g_current);
+    g_current = doc;
+    memcpy(g_name, name, strlen(name) + 1);
+    return true;
+}
+
+void mg_rt_poll(void)
+{
+    nav_op_t op = g_op;
+    g_op = NAV_NONE;
+    if (op == NAV_GO) {
+        char previous[MG_RT_PAGE_NAME];
+        memcpy(previous, g_name, sizeof previous);
+        bool had = mg_rt_page() != NULL;
+        if (show(g_target) && had) {
+            if (g_depth == MG_RT_NAV_DEPTH) {                   /* the oldest page is forgotten */
+                memmove(g_stack[0], g_stack[1], sizeof g_stack - sizeof g_stack[0]);
+                g_depth--;
+            }
+            memcpy(g_stack[g_depth++], previous, sizeof previous);
+        }
+    } else if (op == NAV_BACK && g_depth) {
+        char name[MG_RT_PAGE_NAME];
+        memcpy(name, g_stack[g_depth - 1], sizeof name);
+        if (show(name)) g_depth--;
+    }
+}
+
+#endif /* MG_RT_PAGES */

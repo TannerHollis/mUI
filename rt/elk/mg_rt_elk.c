@@ -138,6 +138,43 @@ static jsval_t fn_animate(struct js *js, jsval_t *args, int nargs)
 }
 #endif
 
+/* append(parentId, xml) adds elements, and remove(id) deletes one */
+static jsval_t fn_append(struct js *js, jsval_t *args, int nargs)
+{
+    char parent[MG_RT_ELK_STR];
+    size_t len = 0;
+    mg_rt_error_t err;
+    if (!js_chkargs(args, nargs, "ss") || !take(js, args[0], parent, sizeof parent))
+        return js_mkerr(js, "append(parentId, xml)");
+    const char *xml = js_getstr(js, args[1], &len);
+    if (!mg_rt_append(parent, xml, len, &err)) return js_mkerr(js, "append failed: %s", mg_rt_error_text(&err));
+    return js_mkundef();
+}
+
+static jsval_t fn_remove(struct js *js, jsval_t *args, int nargs)
+{
+    char id[MG_RT_ELK_STR];
+    if (!js_chkargs(args, nargs, "s") || !take(js, args[0], id, sizeof id)) return js_mkerr(js, "remove(id)");
+    return mg_rt_remove(id) ? js_mkundef() : js_mkerr(js, "no element '%s'", id);
+}
+
+#if MG_RT_PAGES
+/* navigate("page") and back() change the page after the handler returns */
+static jsval_t fn_navigate(struct js *js, jsval_t *args, int nargs)
+{
+    char name[MG_RT_PAGE_NAME];
+    if (!js_chkargs(args, nargs, "s") || !take(js, args[0], name, sizeof name)) return js_mkerr(js, "navigate(page)");
+    return mg_rt_navigate(name) ? js_mkundef() : js_mkerr(js, "can't go to '%s'", name);
+}
+
+static jsval_t fn_back(struct js *js, jsval_t *args, int nargs)
+{
+    (void)args;
+    if (nargs) return js_mkerr(js, "back()");
+    return mg_rt_back() ? js_mkundef() : js_mkerr(js, "no page to go back to");
+}
+#endif
+
 /* call("name", arg) runs a function that the firmware registered, and returns its number */
 static jsval_t fn_call(struct js *js, jsval_t *args, int nargs)
 {
@@ -229,6 +266,12 @@ bool mg_rt_elk_init(void *memory, size_t size)
     js_set(g_js, glob, "str", js_mkfun(fn_str));
     js_set(g_js, glob, "call", js_mkfun(fn_call));
     js_set(g_js, glob, "log", js_mkfun(fn_log));
+    js_set(g_js, glob, "append", js_mkfun(fn_append));
+    js_set(g_js, glob, "remove", js_mkfun(fn_remove));
+#if MG_RT_PAGES
+    js_set(g_js, glob, "navigate", js_mkfun(fn_navigate));
+    js_set(g_js, glob, "back", js_mkfun(fn_back));
+#endif
 #if MG_RT_TIMERS
     js_set(g_js, glob, "after", js_mkfun(fn_after));
     js_set(g_js, glob, "every", js_mkfun(fn_every));
