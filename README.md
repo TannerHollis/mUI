@@ -19,6 +19,26 @@ Key features:
   scroll bar, tooltip, grid, and scroll view.
 - Recovers from a lost transfer interrupt by using timeouts that you control.
 
+## Choose features
+
+Each feature has its own define in `mg_config.h`, and the code and RAM for a
+feature disappear when you turn it off. Set a define to 0 on the compiler command
+line, for example `-DMG_CFG_SHADOW=0` or `-DMG_USE_CHART=0`.
+
+| Area | Features | Defines |
+|---|---|---|
+| Shapes and styles | Borders, gradients, shadows, opacity, antialiasing, per-object styles | `MG_CFG_BORDER`, `MG_CFG_GRADIENT`, `MG_CFG_SHADOW`, `MG_CFG_OPACITY`, `MG_CFG_AA`, `MG_CFG_OBJ_STYLE` |
+| Animation | Tweens, easing curves, state transitions, kinetic scrolling | `MG_CFG_ANIM`, `MG_CFG_EASING_EXTRA`, `MG_CFG_STATE_ANIM`, `MG_CFG_KINETIC` |
+| Layout | Flex rows and columns, wrapping, auto size | `MG_USE_FLEX`, `MG_CFG_FLEX_WRAP`, `MG_CFG_FLEX_AUTOSIZE` |
+| Text | Letter spacing, multiline text, text area | `MG_CFG_TEXT_SPACING`, `MG_USE_TEXTAREA` |
+| Images | Scaling, nine-slice stretching | `MG_CFG_IMG_SCALE`, `MG_CFG_IMG_NINE` |
+| Input | Long press, swipe, pinch | `MG_CFG_LONG_PRESS`, `MG_CFG_SWIPE`, `MG_CFG_MULTITOUCH` |
+| Widgets | Arc, spinner, roller, chart, dialog, tab view, keyboard | `MG_USE_ARC`, `MG_USE_SPINNER`, `MG_USE_ROLLER`, `MG_USE_CHART`, `MG_USE_DIALOG`, `MG_USE_TABVIEW`, `MG_USE_KEYBOARD` |
+
+A Cortex-M0 build with every feature on takes about 49 KB of flash. With the
+optional features off, it takes about 28 KB. Run `ctest -R size_m0 -V` to see the
+current numbers. [Porting guide](docs/PORTING.md) explains how to use each feature.
+
 ## Build on Windows
 
 To build the library, tools, simulator, and tests, and then run the tests, run:
