@@ -1373,6 +1373,39 @@ static bool lower_right(int dx, int dy, int m) { return dx >= m && dy >= m; }
 static bool not_bottom_wedge(int dx, int dy, int m) { return !(dy + 2 * m >= (dx < 0 ? -dx : dx)); }
 #endif
 
+static void test_getters(void)
+{
+    start(16, false, false, 256);
+#if MG_USE_BUTTON
+    mg_obj_t *b = mg_button_create(mg_screen(), "Go");
+    CHECK(!strcmp(mg_button_text(b), "Go"));
+    mg_button_set_text(b, "Stop");
+    CHECK(!strcmp(mg_button_text(b), "Stop"));
+    mg_button_set_text(b, NULL);
+    CHECK(!strcmp(mg_button_text(b), ""));
+    CHECK(!strcmp(mg_button_text(mg_screen()), "") && !strcmp(mg_button_text(NULL), ""));
+#endif
+#if MG_USE_PROGRESS
+    mg_obj_t *p = mg_progress_create(mg_screen());
+    CHECK(mg_progress_value(p) == 0);
+    mg_progress_set(p, 42);
+    CHECK(mg_progress_value(p) == 42);
+    mg_progress_set(p, 400);
+    CHECK(mg_progress_value(p) == 100);
+    CHECK(mg_progress_value(mg_screen()) == 0 && mg_progress_value(NULL) == 0);
+#endif
+#if MG_CFG_OPACITY
+    CHECK(mg_obj_opacity(mg_screen()) == 255 && mg_obj_opacity(NULL) == 255);
+    mg_obj_set_opacity(mg_screen(), 100);
+    CHECK(mg_obj_opacity(mg_screen()) == 100);
+    mg_obj_set_opacity(mg_screen(), 0);
+    CHECK(mg_obj_opacity(mg_screen()) == 0);
+    mg_obj_set_opacity(mg_screen(), 255);
+#endif
+    mg_deinit();
+    CHECK(live_allocs == 0);
+}
+
 static void test_button_depth(void)
 {
 #if MG_CFG_BUTTON_DEPTH && MG_USE_BUTTON && MG_CFG_FORMAT != MG_FMT_MONO1
@@ -2583,6 +2616,7 @@ int main(void)
     test_dialog();
     test_tabview();
     test_keyboard();
+    test_getters();
     test_button_depth();
     test_arc();
     test_spinner();

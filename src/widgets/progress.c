@@ -27,6 +27,7 @@ mg_obj_t *mg_progress_create(mg_obj_t *parent)
     mg_obj_set_size(o, 100, 10);
     return o;
 }
+int16_t mg_progress_value(const mg_obj_t *o) { return mg_is_progress(o) ? ((const progress_t *)o)->percent : 0; }
 void mg_progress_set(mg_obj_t *o, int16_t percent)
 {
     progress_t *p = (progress_t *)o;

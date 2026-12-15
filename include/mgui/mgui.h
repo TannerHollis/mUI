@@ -603,6 +603,10 @@ void mg_obj_set_style(mg_obj_t *o, const mg_style_t *style);
 /* Sets how opaque an object and its children are, from 0 to 255. The default
  * is 255. */
 void mg_obj_set_opacity(mg_obj_t *o, uint8_t opacity);
+/* Returns the object's own opacity from 0 to 255, without its parents'. Returns
+ * 255 for NULL or a deleted object. Call it from the thread that runs
+ * `mg_refresh()`. */
+uint8_t mg_obj_opacity(const mg_obj_t *o);
 #endif
 
 /* Sets the position, relative to the parent. */
@@ -788,6 +792,10 @@ void mg_label_set_spacing(mg_obj_t *o, int8_t letter, int8_t line);
 bool mg_is_button(const mg_obj_t *o);
 mg_obj_t *mg_button_create(mg_obj_t *parent, const char *text);
 void mg_button_set_text(mg_obj_t *o, const char *text);
+/* Returns the button's text, or "" if `o` isn't a button. The pointer is valid
+ * until the next `mg_button_set_text()` or until the button is deleted. Call it
+ * from the thread that runs `mg_refresh()`. */
+const char *mg_button_text(const mg_obj_t *o);
 #endif
 
 #if MG_USE_IMAGE
@@ -823,6 +831,9 @@ mg_obj_t *mg_separator_create(mg_obj_t *parent);
 bool mg_is_progress(const mg_obj_t *o);
 mg_obj_t *mg_progress_create(mg_obj_t *parent);
 void mg_progress_set(mg_obj_t *o, int16_t percent);
+/* Returns the value from 0 to 100, or 0 if `o` isn't a progress bar. Call it
+ * from the thread that runs `mg_refresh()`. */
+int16_t mg_progress_value(const mg_obj_t *o);
 #endif
 
 #if MG_USE_SLIDER

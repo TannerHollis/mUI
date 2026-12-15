@@ -199,6 +199,7 @@ void mg_obj_set_opacity(mg_obj_t *o, uint8_t opacity)
     o->fade = (uint8_t)(255u - opacity);
     mg_obj_invalidate(o);
 }
+uint8_t mg_obj_opacity(const mg_obj_t *o) { return o && !(o->flags & MG_F_DEAD) ? (uint8_t)(255u - o->fade) : 255; }
 #endif
 
 /* How far an object's shadow reaches beyond its rectangle */

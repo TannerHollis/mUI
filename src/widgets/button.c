@@ -51,6 +51,11 @@ mg_obj_t *mg_button_create(mg_obj_t *parent, const char *text)
     mg_obj_set_size(o, (int16_t)(mg_text_width(mg_style()->font, text) + 16), (int16_t)(mg_row_height() + 2));
     return o;
 }
+const char *mg_button_text(const mg_obj_t *o)
+{
+    const button_t *b = (const button_t *)o;
+    return mg_is_button(o) && b->text ? b->text : "";
+}
 void mg_button_set_text(mg_obj_t *o, const char *text)
 {
     button_t *b = (button_t *)o;

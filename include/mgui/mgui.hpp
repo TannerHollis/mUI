@@ -49,6 +49,9 @@ namespace mgui
         Obj& font(const mg_font_t& f) { mg_obj_set_font(h_, &f); return *this; }
         Obj& hidden(bool v) { mg_obj_set_hidden(h_, v); return *this; }
         Obj& enabled(bool v) { mg_obj_set_enabled(h_, v); return *this; }
+#if MG_CFG_OPACITY
+        uint8_t opacity() const { return mg_obj_opacity(h_); }
+#endif
         // Deletes the widget. This is safe inside an event callback. The
         // library frees the memory after the running handler returns.
         void remove() { mg_obj_delete(h_); h_ = nullptr; }
@@ -119,6 +122,7 @@ namespace mgui
     {
         Button(Obj parent, const char* text) : Obj(mg_button_create(parent.handle(), text)) {}
         Button& text(const char* t) { mg_button_set_text(h_, t); return *this; }
+        const char* text() const { return mg_button_text(h_); }
     };
 #endif
 #if MG_USE_IMAGE
@@ -158,6 +162,7 @@ namespace mgui
     {
         explicit Progress(Obj parent) : Obj(mg_progress_create(parent.handle())) {}
         Progress& value(int16_t percent) { mg_progress_set(h_, percent); return *this; }
+        int16_t value() const { return mg_progress_value(h_); }
     };
 #endif
 #if MG_USE_SLIDER
