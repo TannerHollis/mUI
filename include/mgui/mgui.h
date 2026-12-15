@@ -332,6 +332,13 @@ uint8_t mg_set_draw_alpha(uint8_t alpha);
 /* Draws a solid arrow head in a box. `dir` is 0 for up, 1 for right, 2 for
  * down, and 3 for left. */
 void mg_draw_arrow(mg_canvas_t *c, mg_rect_t r, int dir, mg_color_t color);
+
+#if MG_USE_ARC || MG_USE_SPINNER
+/* Draws a ring segment inside `r`, which should be square. It runs `sweep`
+ * degrees clockwise from `start`, and it is `width` pixels thick. Angles are in
+ * degrees, with 0 at the right. The edges aren't smoothed. */
+void mg_draw_arc(mg_canvas_t *c, mg_rect_t r, int16_t start, int16_t sweep, uint8_t width, mg_color_t color);
+#endif
 void mg_draw_image(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, mg_color_t tint);
 
 #if MG_CFG_IMG_SCALE
@@ -973,6 +980,60 @@ void mg_flex_set_autosize(mg_obj_t *o, bool autosize);
  *           `MG_FLEX_SELF_AUTO`. */
 #define MG_FLEX_SELF_AUTO 0xFFu
 void mg_flex_item(mg_obj_t *child, uint8_t grow, uint8_t margin, uint8_t align);
+#endif
+
+#if MG_USE_ARC
+/* A round dial or progress ring. The user can drag it to change the value.
+ * Angles are in degrees, from 0 at the right (3 o'clock), growing clockwise. */
+bool mg_is_arc(const mg_obj_t *o);
+mg_obj_t *mg_arc_create(mg_obj_t *parent, int16_t min, int16_t max);
+void mg_arc_set(mg_obj_t *o, int16_t value);
+int16_t mg_arc_value(const mg_obj_t *o);
+/* Sets where the track starts and how far it sweeps. The default is a start of
+ * 135 and a sweep of 270, which leaves a gap at the bottom. */
+void mg_arc_set_angles(mg_obj_t *o, int16_t start, int16_t sweep);
+/* Sets the thickness of the ring in pixels. */
+void mg_arc_set_width(mg_obj_t *o, uint8_t width);
+/* A read-only arc shows a value, without a knob, and ignores input. */
+void mg_arc_set_readonly(mg_obj_t *o, bool readonly);
+#endif
+
+#if MG_USE_SPINNER
+/* A busy indicator: an arc that turns. It moves only while you call `mg_tick()`. */
+bool mg_is_spinner(const mg_obj_t *o);
+mg_obj_t *mg_spinner_create(mg_obj_t *parent);
+/* Sets the time for one turn. The default is 1000 ms. */
+void mg_spinner_set_period(mg_obj_t *o, uint16_t ms);
+#endif
+
+#if MG_USE_ROLLER
+/* A vertical picker. The selected item rests in the middle. Drag it, or use the
+ * wheel or the up and down keys. It sends `MG_EV_CHANGED` when the selection changes. */
+bool mg_is_roller(const mg_obj_t *o);
+mg_obj_t *mg_roller_create(mg_obj_t *parent);
+/* Keeps the `items` array and strings, so they must outlive the roller. */
+void mg_roller_set_items(mg_obj_t *o, const char *const *items, uint16_t count);
+void mg_roller_select(mg_obj_t *o, int16_t index);
+int16_t mg_roller_selected(const mg_obj_t *o);
+#endif
+
+#if MG_USE_CHART
+typedef enum { MG_CHART_LINE, MG_CHART_BAR } mg_chart_type_t;
+
+/* A chart of up to `MG_CFG_CHART_SERIES_MAX` data series, with `points` values
+ * each. It needs 2 bytes of RAM for each point in each series. */
+bool mg_is_chart(const mg_obj_t *o);
+mg_obj_t *mg_chart_create(mg_obj_t *parent, uint16_t points, uint8_t series);
+void mg_chart_set_type(mg_obj_t *o, mg_chart_type_t type);
+/* Sets the values at the bottom and top of the chart. The default is 0 to 100. */
+void mg_chart_set_range(mg_obj_t *o, int16_t min, int16_t max);
+/* Draws this many horizontal lines. The default is none. */
+void mg_chart_set_grid(mg_obj_t *o, uint8_t lines);
+void mg_chart_set_color(mg_obj_t *o, uint8_t series, mg_color_t color);
+/* Adds a value at the right end, and moves the others one place to the left. */
+void mg_chart_push(mg_obj_t *o, uint8_t series, int16_t value);
+void mg_chart_set(mg_obj_t *o, uint8_t series, uint16_t index, int16_t value);
+int16_t mg_chart_value(const mg_obj_t *o, uint8_t series, uint16_t index);
 #endif
 
 #if MG_USE_SCROLLVIEW

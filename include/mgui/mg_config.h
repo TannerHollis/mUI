@@ -294,6 +294,22 @@
 #ifndef MG_USE_TEXTAREA
 #define MG_USE_TEXTAREA 1
 #endif
+/* The most data series that one chart can hold. Each series is a line or a set of bars. */
+#ifndef MG_CFG_CHART_SERIES_MAX
+#define MG_CFG_CHART_SERIES_MAX 3
+#endif
+#ifndef MG_USE_ARC
+#define MG_USE_ARC 1
+#endif
+#ifndef MG_USE_SPINNER
+#define MG_USE_SPINNER 1
+#endif
+#ifndef MG_USE_ROLLER
+#define MG_USE_ROLLER 1
+#endif
+#ifndef MG_USE_CHART
+#define MG_USE_CHART 1
+#endif
 #ifndef MG_USE_SCROLLVIEW
 #define MG_USE_SCROLLVIEW 1
 #endif

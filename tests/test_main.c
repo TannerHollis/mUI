@@ -1171,7 +1171,7 @@ static void test_gestures(void)
 
 /* ------------------------------------------------------------------ image scaling and nine-slice */
 
-#if MG_CFG_IMG_SCALE || MG_CFG_IMG_NINE
+#if MG_CFG_IMG_SCALE || MG_CFG_IMG_NINE || MG_USE_ARC || MG_USE_CHART
 
 static uint8_t shot_a[sizeof panel], shot_b[sizeof panel], shot_c[sizeof panel];
 
@@ -1326,6 +1326,308 @@ static void test_image_nine(void)
     mg_draw_image_part(&cv, 0, 0, NULL, (mg_rect_t){ 0, 0, 1, 1 }, 0);
     mg_draw_image_tiled(&cv, (mg_rect_t){ 0, 0, 4, 4 }, NULL, 0);
     mg_draw_image_nine(&cv, (mg_rect_t){ 0, 0, 4, 4 }, NULL, in, 0);
+    mg_deinit();
+    CHECK(live_allocs == 0);
+#endif
+}
+
+/* ------------------------------------------------------------------ arc, spinner, roller, chart */
+
+#if MG_USE_ARC
+/* Counts the pixels that differ from the background and that the rule rejects, or the
+ * other way round. The rule is the geometry that the arc is meant to follow. */
+/* Mono has one ink, so the track and the value look the same, and it needs a white page. */
+#if MG_CFG_FORMAT == MG_FMT_MONO1
+#define SET_TEST_BACKGROUND() ((void)0)
+#else
+#define SET_TEST_BACKGROUND() (mg_style()->background = MG_RGB(0, 0, 0))
+#endif
+static int arc_errors(int radius, int inner, bool (*in_sector)(int dx, int dy))
+{
+    uint32_t bg = pixel_at(panel, 0, 0);
+    int bad = 0;
+    for (int y = 0; y < 2 * radius + 1; y++)
+        for (int x = 0; x < 2 * radius + 1; x++) {
+            int dx = x - radius, dy = y - radius, d2 = dx * dx + dy * dy;
+            bool want = d2 <= radius * radius && d2 >= inner * inner && in_sector(dx, dy);
+            if ((pixel_at(panel, x, y) != bg) != want) bad++;
+        }
+    return bad;
+}
+static bool whole_ring(int dx, int dy) { (void)dx; (void)dy; return true; }
+static bool lower_right(int dx, int dy) { return dx >= 0 && dy >= 0; }
+static bool not_bottom_wedge(int dx, int dy) { return !(dy >= (dx < 0 ? -dx : dx)); }
+#endif
+
+static void test_arc(void)
+{
+#if MG_USE_ARC
+    start(16, false, false, 256);
+    mg_style_t saved_style = *mg_style();
+    SET_TEST_BACKGROUND();
+    mg_obj_t *a = mg_arc_create(mg_screen(), 0, 100);
+    mg_obj_set_pos(a, 0, 0);
+    mg_obj_set_size(a, 41, 41);                                 /* radius 20, center at 20,20 */
+    mg_arc_set_width(a, 6);
+    mg_arc_set_readonly(a, true);
+    mg_arc_set(a, 100);
+
+    /* a full ring, a quarter, and the default gap at the bottom */
+    mg_arc_set_angles(a, 0, 360);
+    mg_refresh();
+    CHECK(arc_errors(20, 14, whole_ring) == 0);
+    mg_arc_set_angles(a, 0, 90);
+    mg_refresh();
+    CHECK(arc_errors(20, 14, lower_right) == 0);
+    mg_arc_set_angles(a, 135, 270);
+    mg_refresh();
+    CHECK(arc_errors(20, 14, not_bottom_wedge) == 0);
+
+    /* in bands of one line, and with a different thickness, it is the same shape */
+    uint32_t whole = checksum(panel, sizeof panel);
+    mg_deinit();
+    start(1, false, false, 256);
+    SET_TEST_BACKGROUND();
+    a = mg_arc_create(mg_screen(), 0, 100);
+    mg_obj_set_pos(a, 0, 0);
+    mg_obj_set_size(a, 41, 41);
+    mg_arc_set_width(a, 6);
+    mg_arc_set_readonly(a, true);
+    mg_arc_set(a, 100);
+    mg_arc_set_angles(a, 135, 270);
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) == whole);
+    mg_arc_set_width(a, 3);
+    mg_refresh();
+    CHECK(arc_errors(20, 17, not_bottom_wedge) == 0);
+
+    /* the value sets how much of the track is lit */
+    mg_arc_set_width(a, 6);
+    mg_arc_set(a, 0);
+    mg_refresh();
+    uint32_t empty = checksum(panel, sizeof panel);
+    mg_arc_set(a, 50);
+    mg_refresh();
+    uint32_t half = checksum(panel, sizeof panel);
+#if MG_CFG_FORMAT != MG_FMT_MONO1
+    CHECK(empty != half && half != whole);
+#else
+    (void)empty; (void)half;
+#endif
+    mg_arc_set(a, 500);
+    CHECK(mg_arc_value(a) == 100);
+    mg_arc_set(a, -5);
+    CHECK(mg_arc_value(a) == 0);
+
+    /* touch: the angle picks the value, and the gap picks the nearer end */
+    mg_arc_set_readonly(a, false);
+    events = 0;
+    mg_obj_set_callback(a, on_event, NULL);
+    mg_arc_set_angles(a, 135, 270);
+    mg_input_pointer(40, 20, true);                             /* 0 degrees: 225 of 270 */
+    CHECK(mg_arc_value(a) == 83);
+    mg_input_pointer(18, 40, true);                             /* in the gap, nearer the start */
+    CHECK(mg_arc_value(a) == 0);
+    mg_input_pointer(22, 40, true);                             /* in the gap, nearer the end */
+    CHECK(mg_arc_value(a) == 100);
+    mg_input_pointer(22, 40, false);
+    CHECK(events >= 3);
+    mg_focus(a);
+    mg_arc_set(a, 50);
+    mg_input_key(MG_KEY_RIGHT);
+    CHECK(mg_arc_value(a) == 55);
+    mg_input_key(MG_KEY_LEFT);
+    mg_input_key(MG_KEY_LEFT);
+    CHECK(mg_arc_value(a) == 45);
+
+    /* a read-only arc ignores input */
+    mg_arc_set_readonly(a, true);
+    events = 0;
+    mg_input_pointer(40, 20, true);
+    mg_input_pointer(40, 20, false);
+    mg_input_key(MG_KEY_RIGHT);
+    CHECK(events == 0 && mg_arc_value(a) == 45);
+
+    /* odd angles and bad calls are safe */
+    mg_arc_set_angles(a, -45, 400);
+    mg_arc_set_angles(a, 700, -3);
+    mg_arc_set_width(a, 0);
+    mg_arc_set_width(a, 200);
+    mg_refresh();
+    mg_arc_set(NULL, 1);
+    mg_arc_set_angles(NULL, 1, 1);
+    CHECK(mg_arc_value(NULL) == 0);
+    *mg_style() = saved_style;
+    mg_deinit();
+    CHECK(live_allocs == 0);
+#endif
+}
+
+static void test_spinner(void)
+{
+#if MG_USE_SPINNER
+    start(16, false, false, 256);
+    mg_obj_t *s = mg_spinner_create(mg_screen());
+    mg_obj_set_pos(s, 4, 4);
+    mg_refresh();
+    uint32_t a = checksum(panel, sizeof panel);
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) == a);                 /* it doesn't move without a tick */
+    mg_tick(250);
+    mg_refresh();
+    uint32_t b = checksum(panel, sizeof panel);
+#if MG_CFG_FORMAT != MG_FMT_MONO1
+    CHECK(b != a);                                              /* in mono the track and the arc look alike */
+#else
+    (void)b;
+#endif
+    mg_tick(750);                                               /* a whole turn: back where it began */
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) == a);
+    mg_spinner_set_period(s, 400);
+    mg_tick(100);
+    mg_spinner_set_period(s, 0);
+    mg_tick(10);
+    mg_obj_set_hidden(s, true);
+    mg_tick(10);
+    mg_spinner_set_period(NULL, 5);
+    CHECK(mg_is_spinner(s) && !mg_is_spinner(mg_screen()));
+    mg_deinit();
+    CHECK(live_allocs == 0);
+#endif
+}
+
+static void test_roller(void)
+{
+#if MG_USE_ROLLER
+    static const char *const names[] = { "one", "two", "three", "four", "five" };
+    start(16, false, false, 256);
+    mg_obj_t *r = mg_roller_create(mg_screen());
+    mg_obj_set_pos(r, 0, 0);
+    CHECK(mg_roller_selected(r) == -1);                         /* no items yet */
+    mg_roller_set_items(r, names, 5);
+    CHECK(mg_roller_selected(r) == 0);
+    events = 0;
+    mg_obj_set_callback(r, on_event, NULL);
+
+    /* select, keys and the wheel */
+    mg_roller_select(r, 2);
+    CHECK(mg_roller_selected(r) == 2 && events == 0);           /* your own call sends no event */
+    mg_focus(r);
+    mg_input_key(MG_KEY_DOWN);
+    CHECK(mg_roller_selected(r) == 3 && events == 1);
+    mg_input_key(MG_KEY_UP);
+    mg_input_key(MG_KEY_UP);
+    CHECK(mg_roller_selected(r) == 1);
+    mg_input_wheel(10, 10, -1);
+    CHECK(mg_roller_selected(r) == 2);
+    mg_input_wheel(10, 10, 1);
+    CHECK(mg_roller_selected(r) == 1);
+    mg_roller_select(r, 99);
+    CHECK(mg_roller_selected(r) == 4);
+    mg_input_key(MG_KEY_DOWN);
+    CHECK(mg_roller_selected(r) == 4);                          /* the end holds */
+    mg_roller_select(r, -3);
+    CHECK(mg_roller_selected(r) == 0);
+
+    /* a drag, then the ticks that settle it, ends exactly where a selection would */
+    mg_refresh();
+    mg_roller_select(r, 4);
+    mg_tick(1);                                                 /* the clock runs from here on */
+    for (int i = 0; i < 20; i++) mg_tick(16);                   /* the focus fade has finished */
+    mg_refresh();
+    uint32_t direct = checksum(panel, sizeof panel);
+    mg_roller_select(r, 0);
+    mg_input_pointer(10, 60, true);
+    for (int y = 60; y > -200; y -= 20) mg_input_pointer(10, (int16_t)y, true);
+    mg_input_pointer(10, -200, false);
+    CHECK(mg_roller_selected(r) == 4);
+    for (int i = 0; i < 60; i++) mg_tick(16);
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) == direct);
+
+    /* a tap below the middle chooses a later row, and a tap in the middle keeps it */
+    mg_roller_select(r, 1);
+    for (int i = 0; i < 60; i++) mg_tick(16);
+    int before = mg_roller_selected(r);
+    tap(10, mg_obj_screen_rect(r).y + mg_obj_screen_rect(r).h / 2);
+    CHECK(mg_roller_selected(r) == before);
+    tap(10, mg_obj_screen_rect(r).y + mg_obj_screen_rect(r).h - 2);
+    CHECK(mg_roller_selected(r) > before);
+
+    mg_roller_set_items(r, NULL, 0);
+    CHECK(mg_roller_selected(r) == -1);
+    mg_refresh();
+    mg_roller_select(NULL, 1);
+    mg_roller_set_items(NULL, names, 5);
+    mg_deinit();
+    CHECK(live_allocs == 0);
+#endif
+}
+
+static void test_chart(void)
+{
+#if MG_USE_CHART
+    start(16, false, false, 256);
+    mg_style_t saved_style = *mg_style();
+    SET_TEST_BACKGROUND();
+    mg_obj_t *c = mg_chart_create(mg_screen(), 10, 2);
+    mg_obj_set_pos(c, 0, 0);
+    mg_obj_set_size(c, 102, 52);                                /* the plot is 100 by 50 */
+    mg_chart_set_type(c, MG_CHART_BAR);
+    mg_chart_set_color(c, 0, MG_RGB(0, 0, 0));
+
+    /* pushing moves the values left, and sets and reads check their range */
+    for (int i = 1; i <= 10; i++) mg_chart_push(c, 0, (int16_t)(i * 10));
+    CHECK(mg_chart_value(c, 0, 0) == 10 && mg_chart_value(c, 0, 9) == 100);
+    mg_chart_push(c, 0, 5);
+    CHECK(mg_chart_value(c, 0, 0) == 20 && mg_chart_value(c, 0, 9) == 5);
+    mg_chart_set(c, 1, 3, 77);
+    CHECK(mg_chart_value(c, 1, 3) == 77 && mg_chart_value(c, 0, 3) == 50);
+    mg_chart_set(c, 0, 99, 1);
+    mg_chart_set(c, 5, 0, 1);
+    CHECK(mg_chart_value(c, 5, 0) == 0 && mg_chart_value(c, 0, 99) == 0);
+
+    /* each bar fills from the bottom up to its value */
+    for (int i = 0; i < 10; i++) mg_chart_set(c, 0, (uint16_t)i, (int16_t)(i * 10));
+    mg_chart_set(c, 1, 3, 0);
+    mg_refresh();
+    uint32_t surface = pixel_at(panel, 60, 2);
+    int bad = 0;
+    for (int i = 0; i < 10; i++) {
+        int x = 1 + i * 10 + 4;                                 /* the middle of bar i */
+        int top = 1 + 49 - i * 10 * 49 / 100;                   /* the first row of the bar */
+        for (int y = 1; y < 51; y++) {
+            bool lit = pixel_at(panel, x, y) != surface;
+            if (lit != (y >= top)) bad++;
+        }
+    }
+    CHECK(bad == 0);
+
+    /* a line goes through its points, and the grid and range change the picture */
+    mg_chart_set_type(c, MG_CHART_LINE);
+    mg_refresh();
+    uint32_t line = checksum(panel, sizeof panel);
+    mg_chart_set_grid(c, 3);
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) != line);
+    line = checksum(panel, sizeof panel);
+    mg_chart_set_range(c, -50, 150);
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) != line);
+    mg_chart_set_range(c, 10, 5);                               /* an empty range is safe */
+    mg_chart_set(c, 0, 0, 30000);
+    mg_chart_set(c, 0, 1, -30000);
+    mg_refresh();
+
+    /* a chart with one point asks for two, and bad calls do nothing */
+    mg_obj_t *tiny = mg_chart_create(mg_screen(), 0, 0);
+    mg_chart_push(tiny, 0, 5);
+    mg_chart_set_color(tiny, 9, 0);
+    mg_chart_push(NULL, 0, 1);
+    mg_refresh();
+    CHECK(mg_is_chart(tiny) && !mg_is_chart(NULL));
+    *mg_style() = saved_style;
     mg_deinit();
     CHECK(live_allocs == 0);
 #endif
@@ -1986,6 +2288,10 @@ int main(void)
     test_fonts();
     test_text_boxes();
     test_shapes();
+    test_arc();
+    test_spinner();
+    test_roller();
+    test_chart();
     test_gestures();
     test_image_scale();
     test_image_nine();

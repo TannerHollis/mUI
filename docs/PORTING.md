@@ -457,6 +457,41 @@ you can call them directly.
 | `MG_CFG_IMG_SCALE` | Whole-number scaling. |
 | `MG_CFG_IMG_NINE` | Nine-slice, tiled, and part drawing. |
 
+## Add dials, pickers, and charts
+
+Four widgets draw round and data-driven controls. Each has its own switch.
+
+| Widget | Define | What it does |
+|---|---|---|
+| Arc | `MG_USE_ARC` | A dial or progress ring. The user can drag it, or you can make it read-only. |
+| Spinner | `MG_USE_SPINNER` | A busy indicator that turns while `mg_tick()` runs. |
+| Roller | `MG_USE_ROLLER` | A vertical picker. Drag, scroll, or press the arrow keys. |
+| Chart | `MG_USE_CHART` | A line or bar chart with up to `MG_CFG_CHART_SERIES_MAX` series. |
+
+```c
+mg_obj_t *dial = mg_arc_create(screen, 0, 100);
+mg_arc_set_angles(dial, 135, 270);                    /* a gap at the bottom */
+mg_arc_set_width(dial, 8);
+
+mg_obj_t *plot = mg_chart_create(screen, 60, 1);      /* 60 points, 1 series */
+mg_chart_set_range(plot, 0, 1000);
+mg_chart_push(plot, 0, sample);                       /* scrolls left, like a scope */
+```
+
+Arc angles are in degrees. Zero is at the right, at 3 o'clock, and the angle
+grows clockwise. The ring is drawn from integer geometry, one row at a time,
+and its edges aren't smoothed. A mono display can't tell the track from the
+value, because both use black, so give an arc a read-only value and draw it with
+the style's colors on a color display.
+
+A chart keeps its data in RAM: 2 bytes for each point in each series. It
+redraws everything when the data changes, so push values at a modest rate on a
+slow MCU. A bar chart draws each series over the last one.
+
+A roller sends `MG_EV_CHANGED` when the user picks another item, and not when
+you call `mg_roller_select()`. It settles on an item with `mg_tick()`. With no
+ticks, it jumps.
+
 ## Prepare assets
 
 Build `mg_bake` on your PC, and then run it:

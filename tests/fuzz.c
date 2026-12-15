@@ -98,7 +98,7 @@ static void step(void)
 {
     mg_obj_t *o = any(), *parent = o ? o : mg_screen();
     int k = o ? cur_kind : -1;
-    switch (pick(45)) {
+    switch (pick(47)) {
     case 0: note(mg_label_create(parent, texts[pick(6)]), K_LABEL); break;
     case 1: note(mg_button_create(parent, texts[pick(6)]), K_BUTTON); break;
     case 2: note(mg_image_create(parent, pick(2) ? &image_mem : &image_ext), K_IMAGE); break;
@@ -140,6 +140,53 @@ static void step(void)
              if (k == K_RADIO) mg_radio_select(o);
              if (k == K_TOGGLE) mg_toggle_set(o, pick(2));
              if (k == K_CHECK) mg_checkbox_set(o, pick(2)); break;
+    case 45: {
+        static const char *const names[] = { "a", "bb", "ccc", "dddd" };
+        switch (pick(4)) {
+#if MG_USE_ARC
+        case 0: note(mg_arc_create(parent, (int16_t)-pick(50), (int16_t)pick(200)), K_PANEL); break;
+#endif
+#if MG_USE_SPINNER
+        case 1: note(mg_spinner_create(parent), K_PANEL); break;
+#endif
+#if MG_USE_ROLLER
+        case 2: {
+            mg_obj_t *r = mg_roller_create(parent);
+            note(r, K_PANEL);
+            if (r && pick(4)) mg_roller_set_items(r, names, (uint16_t)(1 + pick(4)));
+            break;
+        }
+#endif
+#if MG_USE_CHART
+        case 3: note(mg_chart_create(parent, (uint16_t)pick(40), (uint8_t)pick(5)), K_PANEL); break;
+#endif
+        default: break;
+        }
+        break;
+    }
+    case 46:
+        if (o) {
+#if MG_USE_ARC
+            mg_arc_set(o, (int16_t)(pick(300) - 50));
+            mg_arc_set_angles(o, (int16_t)(pick(800) - 200), (int16_t)(pick(500) - 50));
+            mg_arc_set_width(o, (uint8_t)pick(40));
+            mg_arc_set_readonly(o, pick(2) != 0);
+#endif
+#if MG_USE_SPINNER
+            mg_spinner_set_period(o, (uint16_t)pick(2000));
+#endif
+#if MG_USE_ROLLER
+            mg_roller_select(o, (int16_t)(pick(10) - 3));
+#endif
+#if MG_USE_CHART
+            mg_chart_push(o, (uint8_t)pick(4), (int16_t)(pick(400) - 150));
+            mg_chart_set(o, (uint8_t)pick(4), (uint16_t)pick(45), (int16_t)pick(200));
+            mg_chart_set_type(o, (mg_chart_type_t)pick(2));
+            mg_chart_set_grid(o, (uint8_t)pick(6));
+            mg_chart_set_range(o, (int16_t)(pick(100) - 50), (int16_t)(pick(300) - 50));
+#endif
+        }
+        break;
     case 43:
 #if MG_CFG_MULTITOUCH
         mg_input_pointer2((int16_t)pick(W), (int16_t)pick(H), pick(3) != 0);

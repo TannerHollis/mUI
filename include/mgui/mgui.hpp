@@ -278,6 +278,47 @@ namespace mgui
         }
     };
 #endif
+#if MG_USE_ARC
+    struct Arc : Obj
+    {
+        Arc(Obj parent, int16_t min, int16_t max) : Obj(mg_arc_create(parent.handle(), min, max)) {}
+        Arc& value(int16_t v) { mg_arc_set(h_, v); return *this; }
+        int16_t value() const { return mg_arc_value(h_); }
+        Arc& angles(int16_t start, int16_t sweep) { mg_arc_set_angles(h_, start, sweep); return *this; }
+        Arc& width(uint8_t w) { mg_arc_set_width(h_, w); return *this; }
+        Arc& readonly(bool r = true) { mg_arc_set_readonly(h_, r); return *this; }
+    };
+#endif
+#if MG_USE_SPINNER
+    struct Spinner : Obj
+    {
+        explicit Spinner(Obj parent) : Obj(mg_spinner_create(parent.handle())) {}
+        Spinner& period(uint16_t ms) { mg_spinner_set_period(h_, ms); return *this; }
+    };
+#endif
+#if MG_USE_ROLLER
+    struct Roller : Obj
+    {
+        explicit Roller(Obj parent) : Obj(mg_roller_create(parent.handle())) {}
+        template <uint16_t N>
+        Roller& items(const char* const (&list)[N]) { mg_roller_set_items(h_, list, N); return *this; }
+        Roller& select(int16_t i) { mg_roller_select(h_, i); return *this; }
+        int16_t selected() const { return mg_roller_selected(h_); }
+    };
+#endif
+#if MG_USE_CHART
+    struct Chart : Obj
+    {
+        Chart(Obj parent, uint16_t points, uint8_t series = 1) : Obj(mg_chart_create(parent.handle(), points, series)) {}
+        Chart& type(mg_chart_type_t t) { mg_chart_set_type(h_, t); return *this; }
+        Chart& range(int16_t min, int16_t max) { mg_chart_set_range(h_, min, max); return *this; }
+        Chart& grid(uint8_t lines) { mg_chart_set_grid(h_, lines); return *this; }
+        Chart& color(uint8_t series, Color c) { mg_chart_set_color(h_, series, c); return *this; }
+        Chart& push(uint8_t series, int16_t v) { mg_chart_push(h_, series, v); return *this; }
+        Chart& set(uint8_t series, uint16_t i, int16_t v) { mg_chart_set(h_, series, i, v); return *this; }
+        int16_t value(uint8_t series, uint16_t i) const { return mg_chart_value(h_, series, i); }
+    };
+#endif
 #if MG_USE_SCROLLVIEW
     struct ScrollView : Obj
     {

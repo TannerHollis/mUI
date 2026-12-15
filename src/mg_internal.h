@@ -124,6 +124,15 @@ mg_color_t mg_widget_color(const mg_obj_t *o, mg_color_t normal);
 bool mg_is_disabled(const mg_obj_t *o);
 bool mg_hovering(const mg_obj_t *target);
 int16_t mg_row_height(void);
+
+#if MG_USE_ARC || MG_USE_SPINNER
+/* Integer sine and cosine, in 1/4096, for angles in degrees. `mg_angle_of()`
+ * returns the angle of a vector in degrees, from 0 to 359, with 0 at the right
+ * and growing clockwise on screen. */
+int mg_sin4096(int deg);
+int mg_cos4096(int deg);
+int mg_angle_of(int dx, int dy);
+#endif
 void mg_scrollbar_link(mg_obj_t *bar, mg_obj_t *view);
 
 /* object tree */
