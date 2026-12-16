@@ -80,6 +80,19 @@ takes from its own `color`. The `hidden`, `disabled`, and `opacity` attributes
 are not inherited by the style, but hiding or disabling a parent hides or
 disables its children too.
 
+**A panel with no box.** The value `bg="none"` on a `panel` makes it draw no
+fill, border, or shadow. The panel still clips its children to its rectangle,
+places them relative to its corner, lays them out, passes its style and
+opacity down, and sends gestures to its callback. It never receives clicks,
+with or without a box. Use it to group elements, as in `<panel bg="none">`, or
+from a class, as in `.group { bg: none }`. It works on `panel` only. On every
+other tag, `none` is not a color and the runtime ignores it. The core switch
+`MG_CFG_PANEL_NONE` (1 by default) controls it. If you set it to 0, as the
+lean and packed size checks do, the runtime ignores `bg="none"` on a panel
+too, with no log text, in the same way as for any other value that is not a
+color. The switch costs 98 B of flash in the core and one byte of RAM in each
+panel, and the runtime part costs a few bytes more.
+
 **What a tag draws.** The attributes `bg`, `color`, `radius`, `border`,
 `border-color`, and `shadow` change the style of the element, and each widget
 draws only some of the style:
@@ -87,7 +100,7 @@ draws only some of the style:
 | Tag | Uses |
 |---|---|
 | `mgui`, `row`, `column`, `grid` | Nothing: they draw nothing. |
-| `panel`, `tab` | `bg`, `radius`, `border`, `border-color`, `shadow` |
+| `panel`, `tab` | `bg` (or `none` on a panel: no box), `radius`, `border`, `border-color`, `shadow` |
 | `dialog` | `radius`, `border`, `border-color`, `shadow`. `bg` has no effect. |
 | `label` | `color`, `font` |
 | `button` | `bg`, `color`, `radius`, `border`, `border-color`, `shadow`, `font` |
@@ -120,7 +133,7 @@ parent. A percentage of `opacity` is a percentage of 255.
 | `opacity` | attribute | number | `255` | `0..255` |  |
 | `font` | attribute | text |  |  |  |
 | `class` | attribute | text |  |  |  |
-| `bg` | attribute | color |  |  |  |
+| `bg` | attribute | color |  | `none on a panel` |  |
 | `color` | attribute | color |  |  |  |
 | `radius` | attribute | number |  | `0..255` |  |
 | `border` | attribute | number |  | `0..255` |  |

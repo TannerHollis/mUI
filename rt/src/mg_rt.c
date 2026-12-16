@@ -478,6 +478,14 @@ static bool apply_style(mg_rt_doc_t *doc, mg_obj_t *obj, const mg_rt_attrs_t *a)
 #endif
             s->style.accent = s->style.accent_hover = c;
     }
+#if MG_USE_PANEL && MG_CFG_PANEL_NONE
+    else if (mg_is_panel(obj)) {
+        /* `bg="none"`: the panel draws no fill, border, or shadow, and still clips and lays out
+         * its children. With the core switch off, "none" is not a color and the value is ignored. */
+        const char *bg = mg_rt_attr(a, "bg");
+        if (bg && !strcmp(bg, "none")) mg_panel_set_box(obj, false);
+    }
+#endif
     if (mg_rt_parse_color(mg_rt_attr(a, "color"), &c)) {
         s->style.text = c;
 #if MG_USE_BUTTON

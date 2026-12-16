@@ -163,8 +163,9 @@ at a time:
 
 With every feature on, the firmware is 45,098 B of flash and 5,072 B of RAM.
 With the four switches off, it is 41,698 B and 4,788 B. The size check
-`size_ts_lean_m0` also sets `MG_RT_PROPS_EXTRA=0` and `MG_RT_WATCH=0`, which
-save another 176 B, and it measures 41,522 B. The test `rt_ts` tests the features, and `size_ts_m0` and
+`size_ts_lean_m0` also sets `MG_RT_PROPS_EXTRA=0`, `MG_RT_WATCH=0`, and
+`MG_CFG_PANEL_NONE=0`, which save another 176 B (the last one saves the 98 B
+that the switch adds to the core), and it measures 41,522 B before the switch. The test `rt_ts` tests the features, and `size_ts_m0` and
 `size_ts_lean_m0` check both sizes against a budget.
 
 ## The script functions

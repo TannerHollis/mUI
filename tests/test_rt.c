@@ -367,6 +367,35 @@ static void test_style_inherits(void)
 }
 #endif
 
+/* `bg="none"` makes a panel draw no box; it still has its children, and a color brings the box back */
+#if MG_CFG_PANEL_NONE && MG_USE_PANEL && MG_USE_BUTTON
+static void test_panel_none(void)
+{
+    mg_rt_error_t err;
+    static const char doc_text[] =
+        "<mgui><style>.g { bg: none; }</style>"
+        "<panel id=\"a\" bg=\"none\" x=\"10\" y=\"20\" w=\"60\" h=\"40\"><button id=\"b\" x=\"5\" y=\"6\">B</button></panel>"
+        "<panel id=\"c\" bg=\"#ff0000\"/><panel id=\"d\"/><panel id=\"e\" class=\"g\"/><label id=\"l\" bg=\"none\">L</label>"
+        "</mgui>";
+    mg_set_allocator(count_alloc, count_free, NULL);
+    start();
+    mg_rt_doc_t *doc = mg_rt_load(mg_screen(), doc_text, sizeof doc_text - 1, &err);
+    CHECK(doc && err.status == MG_RT_OK);
+    if (doc) {
+        CHECK(!mg_panel_box(mg_rt_find(doc, "a")));                 /* no fill, border, or shadow */
+        CHECK(mg_panel_box(mg_rt_find(doc, "c")) && mg_panel_box(mg_rt_find(doc, "d")));   /* a color or nothing: drawn */
+        CHECK(!mg_panel_box(mg_rt_find(doc, "e")));                 /* a class works the same */
+        CHECK(mg_rt_find(doc, "b")->parent == mg_rt_find(doc, "a"));                       /* the children stay in it */
+        CHECK(mg_rt_find(doc, "a")->rect.x == 10 && mg_rt_find(doc, "a")->rect.h == 40);
+        CHECK(mg_rt_find(doc, "l") != NULL);                        /* on another tag the value is not a color and is ignored */
+        mg_rt_unload(doc);
+    }
+    mg_refresh();
+    mg_deinit();
+    CHECK(live == 0);
+}
+#endif
+
 #if MG_USE_FLEX && MG_USE_GRID
 static void test_layout(void)
 {
@@ -567,6 +596,9 @@ int main(void)
 #endif
 #if MG_CFG_OBJ_STYLE && MG_USE_PANEL && MG_USE_BUTTON && MG_USE_LABEL
     test_style_inherits();
+#if MG_CFG_PANEL_NONE && MG_USE_PANEL && MG_USE_BUTTON
+    test_panel_none();
+#endif
 #endif
 #if MG_USE_TABVIEW && MG_USE_KEYBOARD && MG_USE_DIALOG
     test_widget_tags();

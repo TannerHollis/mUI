@@ -23,7 +23,7 @@ static const mg_rt_schema_row_t rows[] = {
     AX("*", "w", SIZE, NULL, "", "-32768..32767"), AX("*", "h", SIZE, NULL, "", "-32768..32767"), AX("*", "hidden", BOOL, NULL, "false", NULL),
     AX("*", "disabled", BOOL, NULL, "false", NULL), AX("*", "opacity", NUMBER, NULL, "255", "0..255"), A("*", "font", TEXT, NULL),
     A("*", "class", TEXT, NULL),
-    A("*", "bg", COLOR, NULL), A("*", "color", COLOR, NULL), AX("*", "radius", NUMBER, NULL, "", "0..255"),
+    AX("*", "bg", COLOR, NULL, "", "none on a panel"), A("*", "color", COLOR, NULL), AX("*", "radius", NUMBER, NULL, "", "0..255"),
     AX("*", "border", NUMBER, NULL, "", "0..255"), A("*", "border-color", COLOR, NULL), AX("*", "shadow", NUMBER, NULL, "", "0..255"),
     A("*", "goto", TEXT, NULL), AX("*", "back", BOOL, NULL, "false", NULL),
     E("*", "onclick"), E("*", "onchange"), E("*", "onsubmit"),
