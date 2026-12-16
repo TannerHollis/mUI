@@ -323,6 +323,14 @@ loader is 1,016 B of flash, the window is 1 KB of heap while it loads, and the
 documents are about a third smaller. `MG_RT_PACKED` turns it off. The format,
 the encoder, and the numbers are in [Compressed documents](COMPRESSED_DOCUMENTS.md).
 
+## Compiled screens
+
+A tool can also compile a screen, so that the board reads it without the XML
+parser. `mg_rt_load_screen()` loads one, and it builds the same widgets as the
+XML would. Set `MG_RT_XML` to 0 to leave the parser out of your firmware. For
+the format and the functions that go with it, see
+[Compiled screens, the bundle, and script scopes](SCREEN_BUNDLE_DESIGN.md#the-compiled-screen).
+
 ## Run the demo
 
 `examples/runtime` has two pages, `home.xml` and `settings.xml`, that use

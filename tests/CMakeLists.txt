@@ -180,6 +180,13 @@ foreach(FMT MONO1 RGB565)
         target_compile_definitions(test_bundle_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
     add_test(NAME bundle_${fmt} COMMAND test_bundle_${fmt})
+    add_executable(test_rt_screen_${fmt} test_rt_screen.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_screen_write.c
+        ${PROJECT_SOURCE_DIR}/rt/tools/mg_bundle_write.c ${dir}/test_font_all.c)
+    target_link_libraries(test_rt_screen_${fmt} mgui_rt_${fmt})
+    if(MSVC)
+        target_compile_definitions(test_rt_screen_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    endif()
+    add_test(NAME rt_screen_${fmt} COMMAND test_rt_screen_${fmt})
     add_executable(test_rt_sc_${fmt} test_rt_sc.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_bundle_write.c
         ${PROJECT_SOURCE_DIR}/rt/sc/mg_rt_sc.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_vm.c)
     target_include_directories(test_rt_sc_${fmt} PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
@@ -189,6 +196,17 @@ foreach(FMT MONO1 RGB565)
     endif()
     add_test(NAME rt_sc_${fmt} COMMAND test_rt_sc_${fmt})
 endforeach()
+
+# A firmware with no XML parser: compiled screens alone.
+mgui_add_rt(mgui_rt_noxml mgui_rgb565)
+target_compile_definitions(mgui_rt_noxml PUBLIC MG_RT_XML=0)
+add_executable(test_rt_screen_noxml test_rt_screen.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_screen_write.c
+    ${PROJECT_SOURCE_DIR}/rt/tools/mg_bundle_write.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
+target_link_libraries(test_rt_screen_noxml mgui_rt_noxml)
+if(MSVC)
+    target_compile_definitions(test_rt_screen_noxml PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+add_test(NAME rt_screen_noxml COMMAND test_rt_screen_noxml)
 
 # The attribute tables in docs/RUNTIME_TAGS.md come from the schema table.
 add_executable(mg_rt_schema_md ${PROJECT_SOURCE_DIR}/rt/tools/mg_rt_schema_md.c ${PROJECT_SOURCE_DIR}/rt/src/mg_rt_schema.c)

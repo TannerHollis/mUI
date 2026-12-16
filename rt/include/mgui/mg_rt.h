@@ -30,6 +30,12 @@ typedef struct mg_rt_doc mg_rt_doc_t;
 #ifndef MG_RT_PROPS_EXTRA
 #define MG_RT_PROPS_EXTRA 1         /* Scripts read a button's `text`, a progress `value`, and `opacity`. Writing them always works. */
 #endif
+#ifndef MG_RT_XML
+#define MG_RT_XML 1                 /* Loading XML text. 0 leaves out the parser, for firmware that loads only compiled screens. */
+#endif
+#ifndef MG_RT_BINARY
+#define MG_RT_BINARY 1              /* `mg_rt_load_screen()`, which reads a compiled screen. */
+#endif
 #ifndef MG_RT_PACKED
 #define MG_RT_PACKED 1              /* `mg_rt_load_packed()`, which reads a compressed document. */
 #endif
@@ -86,6 +92,10 @@ typedef struct mg_rt_doc mg_rt_doc_t;
 #endif
 #ifndef MG_RT_TEXT_MAX
 #define MG_RT_TEXT_MAX 256          /* The longest text inside one element. */
+#endif
+#if !MG_RT_XML
+#undef MG_RT_PACKED
+#define MG_RT_PACKED 0              /* A packed document is XML text. */
 #endif
 
 /* ------------------------------------------------------------------ results */
@@ -327,6 +337,7 @@ void mg_rt_timers_run(uint32_t ms);          /* `mg_rt_tick()` calls this. */
 
 /* -------------------------------------------------- changing a document */
 
+#if MG_RT_XML
 /* Parses an XML fragment and adds its elements as the last children of the
  * element `parent_id`. An empty `parent_id` means the root of the newest
  * document. The fragment can use any tag, attribute, class, and handler, but
@@ -341,6 +352,7 @@ bool mg_rt_append(const char *parent_id, const char *xml, size_t len, mg_rt_erro
 /* Does what `mg_rt_append()` does, for an element that you hold, whether or not
  * it has an `id`. */
 bool mg_rt_append_to(mg_obj_t *parent, const char *xml, size_t len, mg_rt_error_t *error);
+#endif
 
 /* Returns true if `doc` is loaded and not yet unloaded. */
 bool mg_rt_doc_live(const mg_rt_doc_t *doc);
@@ -370,12 +382,14 @@ void mg_rt_tick(uint32_t ms);
 #if MG_RT_PAGES
 /* ------------------------------------------------------------------- pages */
 
+#if MG_RT_XML
 /* Returns the XML of a page by name, and its length in `*len`, or NULL if you
  * don't have it. The text must stay valid until the page loads. */
 typedef const char *(*mg_rt_page_t)(const char *name, size_t *len, void *user);
 /* Sets the function that returns the XML of a page. Call it from the main loop,
  * before you call `mg_rt_navigate()`. */
 void mg_rt_set_pages(mg_rt_page_t pages, void *user);
+#endif
 
 /* Sets the object that the pages load into. The default is `mg_screen()`. */
 void mg_rt_set_page_parent(mg_obj_t *parent);
@@ -401,9 +415,10 @@ mg_rt_doc_t *mg_rt_page(void);
 
 
 /* Call the loaders from the main loop, and not from an event handler of an
- * element that the call unloads.
- *
- * Loads a complete document from memory into a new container under `parent`.
+ * element that the call unloads. */
+
+#if MG_RT_XML
+/* Loads a complete document from memory into a new container under `parent`.
  * Returns NULL on failure, and fills `error` if it isn't NULL. */
 mg_rt_doc_t *mg_rt_load(mg_obj_t *parent, const char *xml, size_t len, mg_rt_error_t *error);
 
@@ -411,12 +426,15 @@ mg_rt_doc_t *mg_rt_load(mg_obj_t *parent, const char *xml, size_t len, mg_rt_err
  * `mg_rt_end()` after the last chunk, which returns the document. The widgets
  * appear in the tree as their elements arrive, so they draw while a long page
  * is still coming in. `mg_rt_abort()` throws a partial document away. */
+#endif
 typedef struct mg_rt_load mg_rt_load_t;
 /* Starts a load under `parent`. Returns NULL if memory runs out. */
 mg_rt_load_t *mg_rt_begin(mg_obj_t *parent);
+#if MG_RT_XML
 /* Gives the parser the next chunk. Returns false if the document is wrong, and
  * then you call `mg_rt_end()` to get the error. */
 bool mg_rt_feed(mg_rt_load_t *load, const char *data, size_t len);
+#endif
 /* Finishes the load. Returns the document, or NULL on failure, with `error`
  * filled in if it isn't NULL. It frees `load`. */
 mg_rt_doc_t *mg_rt_end(mg_rt_load_t *load, mg_rt_error_t *error);
@@ -424,10 +442,22 @@ mg_rt_doc_t *mg_rt_end(mg_rt_load_t *load, mg_rt_error_t *error);
 void mg_rt_abort(mg_rt_load_t *load);
 /* Call all four functions from the main loop. */
 
+#if MG_RT_XML
 /* Loads a document of `size` bytes from an asset, in memory or in external
  * storage, in pieces that fit in a small buffer. */
 mg_rt_doc_t *mg_rt_load_asset(mg_obj_t *parent, const mg_asset_t *asset, uint32_t size,
                               mg_rt_error_t *error);
+#endif
+
+#if MG_RT_BINARY
+/* Loads a compiled screen of `size` bytes, which a tool made with
+ * `mg_bundle_compile_screen()`, from an asset in memory or in external
+ * storage. It reads one element at a time, with no XML parser, and builds the
+ * same widgets as the XML would. If the data is damaged, it discards the
+ * partial document, and `error` has the status `MG_RT_E_READ`. Call it from the
+ * main loop. */
+mg_rt_doc_t *mg_rt_load_screen(mg_obj_t *parent, const mg_asset_t *asset, uint32_t size, mg_rt_error_t *error);
+#endif
 
 #if MG_RT_PACKED
 /* Loads a packed document, which a tool made with `mg_rt_pack()`, from an asset

@@ -92,7 +92,7 @@ bool mg_bundle_find(const mg_bundle_t *bundle, const char *name, uint8_t kind, m
 uint8_t mg_bundle_screen(const mg_bundle_t *bundle, const char *name)
 {
     uint8_t e[ENTRY];
-    return lookup(bundle, name, MG_BUNDLE_XML, e) ? e[14] : 0;
+    return lookup(bundle, name, MG_BUNDLE_SCREEN, e) || lookup(bundle, name, MG_BUNDLE_XML, e) ? e[14] : 0;
 }
 
 #if MG_RT_PAGES
@@ -104,6 +104,14 @@ static bool load_from_bundle(const char *name, mg_obj_t *parent, mg_rt_doc_t **d
 {
     mg_asset_t asset;
     uint32_t size;
+#if MG_RT_BINARY
+    /* a compiled screen wins over XML of the same name */
+    if (mg_bundle_find(g_bundle, name, MG_BUNDLE_SCREEN, &asset, &size)) {
+        if (parent) *doc = mg_rt_load_screen(parent, &asset, size, error);
+        return true;
+    }
+#endif
+#if MG_RT_XML
     if (!mg_bundle_find(g_bundle, name, MG_BUNDLE_XML, &asset, &size)) return false;
     if (!parent) return true;
 #if MG_RT_PACKED
@@ -112,6 +120,10 @@ static bool load_from_bundle(const char *name, mg_obj_t *parent, mg_rt_doc_t **d
     *doc = mg_rt_load_asset(parent, &asset, size, error);
 #endif
     return true;
+#else
+    (void)doc; (void)error; (void)asset; (void)size;
+    return false;
+#endif
 }
 
 /* In mg_rt_nav.c. A firmware that never sets a bundle links none of this file. */

@@ -4,10 +4,10 @@
 language, see [A typed script language and a screen bundle](SCRIPT_LANGUAGE_DESIGN.md).
 
 Built: the writer (`rt/tools/mg_bundle_write.c`), the reader
-(`mg_bundle_check()` and `mg_bundle_find()` in `mgui/mg_bundle.h`), and
+(`mg_bundle_check()` and `mg_bundle_find()` in `mgui/mg_bundle.h`),
 `mg_rt_set_bundle()`, which makes `mg_rt_navigate()` load screens from the
-bundle, in memory or in external storage. Until the binary screen exists, a
-screen in a bundle is XML text, plain or packed.
+bundle, in memory or in external storage, and the compiled screen. A screen in a
+bundle is compiled, or XML text, plain or packed.
 
 A project has three outputs:
 
@@ -144,37 +144,57 @@ provide the access:
 No filesystem is needed. In both outputs, you also write the functions in
 `board_api.h`, and the `load` and `save` hooks if a variable is `persist`.
 
-## The binary screen
+## The compiled screen
 
-A screen is a header, then element records in document order, then the styles
-and the strings.
+A compiled screen is what the XML parser reports, saved as records, so the
+board reads it with no parser. Every tag works as it does with XML, including
+your own tags, `<style>` rules, and scripts.
 
+```c
+uint8_t *screen;
+uint32_t size;
+char why[96];
+mg_bundle_compile_screen(xml, strlen(xml), &screen, &size, why);   /* on the host */
+mg_bundle_item_t item = { "home", MG_BUNDLE_SCREEN, MG_SECTION_SCREENS, screen, size, 1 };
 ```
-header    element count, style count, id count, offsets, CRC
-element   u8 type, u8 depth, u16 length, then properties: u8 key, value
-style     u8 length, then properties of a style
-strings   each ends with a zero byte
-```
 
-- **Types and keys** are stable numbers, made from the schema table. A key has
-  one value type. A loader skips a key that it doesn't know, so a newer tool
-  can add one.
-- **Values** are what the runtime would parse: numbers, RGB colors, percent
-  flags, and offsets of strings. Nothing is parsed on the board.
-- **Classes and `<style>` rules** are applied when the tool builds. Equal
-  styles are stored once.
-- **Fonts and images** are names that your resolver gets, as today. Later they
-  can be bundle entries.
-- **Elements and scripts** meet by index. The compiler gets the list of ids and
-  their tags, and each id becomes a number. The loader keeps one pointer for
-  each element that has an id.
-- **Handlers** are an element index, an event, and a function number. `goto`
-  and `back` are built in, without a function.
+The writer is in `rt/tools/mg_screen_write.c`. When a name has both a compiled
+entry and an XML entry, `mg_rt_navigate()` loads the compiled one. To load one
+yourself, call `mg_rt_load_screen()`.
 
-The loader reads one record at a time into a small buffer, creates the widget,
-and moves on, so a screen never sits in RAM whole.
+| Part | Contents |
+|---|---|
+| Header, 16 bytes | Magic `MGV1`, version 1, 3 spare bytes, file size, CRC of the records |
+| Records | 1 byte of kind, 2 of length, and the data |
 
-**Bytecode in external storage** is the exception. The VM runs code from
+| Record | Data |
+|---|---|
+| 1, element start | Attribute count, the tag, then each name and value. Strings end with a zero byte. |
+| 2, text | Text, in pieces of up to 64 bytes |
+| 3, element end | None |
+
+The loader reads one record at a time into a buffer on the stack, so a screen
+never sits in RAM whole. It checks every length, the nesting depth, and the
+attribute count, and it checks the CRC before any script runs. It takes the
+limits of the parser (`MG_XML_BUF_MAX`, `MG_XML_ATTR_MAX`, and
+`MG_XML_DEPTH_MAX`), so build the writer and the firmware with the same values.
+
+Attribute values stay text: the board still reads `"#336699"` and `"50%"`. An
+earlier draft of this design stored numbers and colors instead. That needs a
+second way to create each widget, which costs much more flash than it saves.
+
+### XML loading
+
+`MG_RT_XML` is 1 by default. Set it to 0 for firmware that loads only compiled
+screens. The parser and everything that takes XML text then don't exist:
+`mg_rt_load()`, `mg_rt_feed()`, `mg_rt_load_asset()`, `mg_rt_load_packed()`,
+`mg_rt_append()`, and `mg_rt_set_pages()`. In TinyScript, `append` and templates
+fail. `MG_RT_BINARY`, which is 1 by default, is the loader of compiled screens.
+
+## Script memory
+
+The loader of screens keeps nothing, but bytecode in external storage is
+different. The VM runs code from
 memory that the CPU can address. The compiled image is therefore split: a first
 part with the tables and the root script's code, and then the code of each
 screen. For storage that isn't memory-mapped, you keep the first part in RAM
@@ -182,12 +202,6 @@ screen. For storage that isn't memory-mapped, you keep the first part in RAM
 into a buffer of `mg_sc_code_buffer_size()` bytes through your `read` hook. For
 an image that is whole in memory, nothing is copied. The variables of every
 screen stay in RAM in both cases. The VM does this today.
-
-### XML loading
-
-A switch, `MG_RT_XML`, keeps the XML parser. It is 1 by default for firmware
-that loads text, and 0 in the bundle builds. With it off, `mg_rt_load()` and
-the streaming functions don't exist.
 
 ## Script scopes
 
@@ -224,16 +238,15 @@ run. All screens' variables take RAM all the time.
 - Templates that a script adds (`list->add(row)`) need compiled templates in
   the screen. This isn't designed yet.
 - The C export keeps working from the same XML.
-- The packed XML format stays for XML builds. Compression of binary screens
+- The packed XML format stays for XML builds. Compression of compiled screens
   isn't planned.
 
 ## Stages
 
-1. The bundle table and the writer library, and `mg_rt_set_bundle()`.
-2. The binary screen and its loader, for the tags that have no special
-   children, then for the rest.
-3. Elements and handlers in the compiler and the VM.
-4. Global and screen scopes.
+1. The bundle table and the writer library, and `mg_rt_set_bundle()`. Built.
+2. The compiled screen and its loader. Built.
+3. Elements and handlers in the compiler and the VM. Built.
+4. Global and screen scopes. Built.
 5. The two outputs in Studio.
 
 ## Open questions

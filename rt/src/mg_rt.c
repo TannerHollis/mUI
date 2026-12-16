@@ -427,7 +427,9 @@ static bool attach_handlers(mg_rt_doc_t *doc, mg_obj_t *obj, const mg_rt_attrs_t
 typedef struct { mg_obj_t *obj; const mg_rt_tag_t *tag; uint8_t fixed; } frame_t;
 
 struct mg_rt_load {
+#if MG_RT_XML
     mg_xml_t xml;
+#endif
     mg_rt_doc_t *doc;
     mg_rt_error_t error;
     frame_t stack[MG_XML_DEPTH_MAX];
@@ -861,10 +863,13 @@ mg_rt_load_t *mg_rt_begin(mg_obj_t *parent)
     g_live = L->doc;
     pr = mg_obj_screen_rect(parent);
     mg_obj_set_size(L->doc->root, pr.w, pr.h);
+#if MG_RT_XML
     mg_xml_init(&L->xml, &k_handler, L);
+#endif
     return L;
 }
 
+#if MG_RT_XML
 bool mg_rt_feed(mg_rt_load_t *L, const char *data, size_t len)
 {
     if (!L || L->error.status) return false;
@@ -876,6 +881,7 @@ bool mg_rt_feed(mg_rt_load_t *L, const char *data, size_t len)
     }
     return true;
 }
+#endif
 
 void mg_rt_abort(mg_rt_load_t *L)
 {
@@ -891,11 +897,14 @@ mg_rt_doc_t *mg_rt_end(mg_rt_load_t *L, mg_rt_error_t *error)
 {
     mg_rt_doc_t *doc = NULL;
     if (!L) return NULL;
+#if MG_RT_XML
+    /* a parser that got no input, as for a compiled screen, finishes cleanly */
     if (!L->error.status && !mg_xml_finish(&L->xml)) {
         L->error.status = MG_RT_E_XML;
         L->error.xml = L->xml.error;
         L->error.line = L->xml.line;
     }
+#endif
 #if MG_RT_SCRIPTS || MG_RT_CLASSES
     mg_free(L->script);
     L->script = NULL;
@@ -925,6 +934,7 @@ mg_rt_doc_t *mg_rt_end(mg_rt_load_t *L, mg_rt_error_t *error)
     return doc;
 }
 
+#if MG_RT_XML
 mg_rt_doc_t *mg_rt_load(mg_obj_t *parent, const char *xml, size_t len, mg_rt_error_t *error)
 {
     mg_rt_load_t *L = mg_rt_begin(parent);
@@ -952,6 +962,93 @@ mg_rt_doc_t *mg_rt_load_asset(mg_obj_t *parent, const mg_asset_t *asset, uint32_
     }
     return mg_rt_end(L, error);
 }
+#endif
+
+#if MG_RT_BINARY
+/* A compiled screen is what the parser would report, saved as records: 1 byte
+ * of kind, 2 of length, and the data. `rt/tools/mg_screen_write.c` makes it. */
+#define SCREEN_START 1          /* count, the tag, and `count` pairs of name and value; each string ends with a zero */
+#define SCREEN_TEXT  2
+#define SCREEN_END   3
+#define SCREEN_HEADER 16        /* "MGV1", version, 3 spare bytes, size, CRC of the records */
+
+static uint32_t screen_u32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+/* The next string of a record, or NULL if the record ends first */
+static const char *screen_string(const char **at, const char *end)
+{
+    const char *s = *at, *zero = (const char *)memchr(s, 0, (size_t)(end - s));
+    if (!zero) return NULL;
+    *at = zero + 1;
+    return s;
+}
+
+/* Gives one record to the handlers that the XML parser calls. Returns false if
+ * the record is damaged, or if a handler stops the load. */
+static bool screen_record(struct mg_rt_load *L, uint8_t kind, const char *data, uint16_t len)
+{
+    if (kind == SCREEN_TEXT) return k_handler.text(L, data, len);
+    if (kind == SCREEN_END) return L->depth && k_handler.end(L, "");
+    if (kind != SCREEN_START || !len) return false;
+    mg_xml_attr_t attrs[MG_XML_ATTR_MAX];
+    const char *at = data + 1, *end = data + len, *name = screen_string(&at, end);
+    uint8_t count = (uint8_t)data[0];
+    /* the parser limits these two, so the handlers don't check them */
+    if (!name || count > MG_XML_ATTR_MAX || L->depth >= MG_XML_DEPTH_MAX) return false;
+    for (uint8_t i = 0; i < count; i++) {
+        attrs[i].name = screen_string(&at, end);
+        attrs[i].value = attrs[i].name ? screen_string(&at, end) : NULL;
+        if (!attrs[i].value) return false;
+    }
+    return k_handler.start(L, name, attrs, count);
+}
+
+mg_rt_doc_t *mg_rt_load_screen(mg_obj_t *parent, const mg_asset_t *asset, uint32_t size, mg_rt_error_t *error)
+{
+    char data[MG_XML_BUF_MAX + 1];
+    uint8_t h[SCREEN_HEADER];
+    struct mg_rt_load *L = asset ? mg_rt_begin(parent) : NULL;
+    if (!L) {
+        if (error) { memset(error, 0, sizeof *error); error->status = MG_RT_E_MEMORY; }
+        return NULL;
+    }
+    bool ok = size >= SCREEN_HEADER;
+    if (ok) {
+        mg_asset_read(asset, 0, h, SCREEN_HEADER);
+        ok = !memcmp(h, "MGV1", 4) && h[4] == 1 && screen_u32(h + 8) == size;
+    }
+    uint32_t crc = 0xFFFFFFFFu;
+    for (uint32_t off = SCREEN_HEADER; ok && off < size;) {
+        uint8_t r[3];
+        uint16_t len = 0;
+        ok = size - off >= sizeof r;
+        if (ok) {
+            mg_asset_read(asset, off, r, sizeof r);
+            len = (uint16_t)(r[1] | (r[2] << 8));
+            ok = len <= sizeof data && len <= size - off - sizeof r;
+        }
+        if (!ok) break;
+        if (len) mg_asset_read(asset, off + (uint32_t)sizeof r, data, len);
+        for (uint32_t i = 0; i < sizeof r + len; i++) {
+            crc ^= i < sizeof r ? r[i] : (uint8_t)data[i - sizeof r];
+            for (int bit = 0; bit < 8; bit++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+        }
+        off += (uint32_t)sizeof r + len;
+        ok = screen_record(L, r[0], data, len);
+    }
+    if (L->error.status) return mg_rt_end(L, error);        /* a tag said what is wrong */
+    /* check before `mg_rt_end()`, which runs the scripts */
+    if (!ok || L->depth || ~crc != screen_u32(h + 12)) {
+        mg_rt_abort(L);
+        if (error) { memset(error, 0, sizeof *error); error->status = MG_RT_E_READ; }
+        return NULL;
+    }
+    return mg_rt_end(L, error);
+}
+#endif
 
 const char *mg_rt_error_text(const mg_rt_error_t *e)
 {
@@ -990,6 +1087,7 @@ static void purge_ids(mg_rt_doc_t *doc, const mg_obj_t *o)
 }
 #endif
 
+#if MG_RT_XML
 static mg_obj_t *last_child(const mg_obj_t *o)
 {
     mg_obj_t *c = o->child;
@@ -1050,6 +1148,7 @@ bool mg_rt_append_to(mg_obj_t *parent, const char *xml, size_t len, mg_rt_error_
     mg_free(L);
     return ok;
 }
+#endif
 
 bool mg_rt_remove_obj(mg_obj_t *o)
 {

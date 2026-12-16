@@ -87,6 +87,12 @@ typedef struct {
     char error[96];
 } mg_bundle_image_t;
 
+/* Compiles the XML of a screen into the form that `mg_rt_load_screen()` reads,
+ * for a `MG_BUNDLE_SCREEN` item. The writer is in `rt/tools/mg_screen_write.c`,
+ * with `rt/src/mg_xml.c`. Returns false, with `error`, if the XML is wrong or
+ * memory runs out. Free `*out` with `free()`. */
+bool mg_bundle_compile_screen(const char *xml, size_t len, uint8_t **out, uint32_t *size, char error[96]);
+
 /* Lays out the items. Each one starts on a multiple of 4 bytes in its section,
  * and each section in `file` on a multiple of its value in `align`, which is a
  * power of 2 of at least 4. `align` or a value in it can be 0, which means 4.
