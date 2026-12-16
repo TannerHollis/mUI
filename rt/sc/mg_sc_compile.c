@@ -90,6 +90,8 @@ typedef struct {
     size_t *breaks, nbreaks, break_cap, *conts, nconts, cont_cap;
     int loops;
     uint32_t *element_names;    /* where each element's `id` is in `names` */
+    mg_sc_symbols_t *symbols;   /* to fill, or NULL */
+    size_t symbol_cap;
 } comp_t;
 
 /* ------------------------------------------------------------ errors and memory */
@@ -983,8 +985,38 @@ static uint32_t take_frame(comp_t *c, const tok_t *at, uint32_t size)
     return off;
 }
 
+static const char *type_name(uint8_t base);
+
+static void copy_name(char *out, size_t size, const tok_t *t)
+{
+    snprintf(out, size, "%.*s", t->len, t->s);
+}
+
+static mg_sc_symbol_t *new_symbol(comp_t *c, const tok_t *name, mg_sc_symbol_kind_t kind, uint8_t screen)
+{
+    GROW(c, c->symbols->list, c->symbol_cap, c->symbols->count + 1);
+    mg_sc_symbol_t *s = &c->symbols->list[c->symbols->count++];
+    memset(s, 0, sizeof *s);
+    copy_name(s->name, sizeof s->name, name);
+    s->kind = kind;
+    s->screen = screen;
+    s->unit = name->unit;
+    s->line = name->line;
+    s->column = name->col;
+    return s;
+}
+
 static void add_sym(comp_t *c, const tok_t *name, type_t t, bool local, bool ref, uint32_t addr)
 {
+    if (c->symbols) {
+        mg_sc_symbol_t *v = new_symbol(c, name, MG_SC_SYM_VARIABLE, c->screen);
+        int n = snprintf(v->type, sizeof v->type, "%s%s", t.is_const && t.base != T_ELEM ? "const " : "",
+                         t.base == T_ELEM ? tags[t.tag] : type_name(t.base));
+        if (t.array && t.len > 0) snprintf(v->type + n, sizeof v->type - (size_t)n, "[%ld]", (long)t.len);
+        else if (t.array) snprintf(v->type + n, sizeof v->type - (size_t)n, "[]");
+        else if (t.base == T_ELEM) snprintf(v->type + n, sizeof v->type - (size_t)n, " *");
+        if (c->f) copy_name(v->function, sizeof v->function, c->f->name);
+    }
     GROW(c, c->sym, c->sym_cap, c->nsym + 1);
     sym_t s = { name, t, c->screen, local, ref, addr };
     c->sym[c->nsym++] = s;
@@ -1746,8 +1778,10 @@ static const char *c_type(uint8_t base)
 /* The names of the parameters, which follow the function's name */
 static void parameter_names(const func_t *f, const tok_t **names)
 {
-    const tok_t *t = f->name + 2;
-    for (int n = 0; n < f->nparams; t++)
+    static const tok_t none = { TK_EOF, 0, 0, 0, 0, "", 0 };
+    for (int n = 0; n < f->nparams; n++) names[n] = &none;
+    const tok_t *t = f->name + 2;       /* a list with an error can end early */
+    for (int n = 0; n < f->nparams && t->kind != TK_EOF; t++)
         if ((t[1].len == 1 && (*t[1].s == ',' || *t[1].s == ')' || *t[1].s == '['))) {
             names[n++] = t;
             while (n < f->nparams && !(t->len == 1 && *t->s == ',')) t++;
@@ -1905,6 +1939,58 @@ void mg_sc_board_api_free(mg_sc_board_api_t *out)
 {
     free(out->header);
     free(out->source);
+    mg_sc_result_free(&out->result);
+    memset(out, 0, sizeof *out);
+}
+
+static void function_symbols(comp_t *c, const func_t *list, size_t count, bool events)
+{
+    for (size_t i = 0; i < count; i++) {
+        const func_t *f = &list[i];
+        const tok_t *names[MG_SC_PARAMS];
+        parameter_names(f, names);
+        mg_sc_symbol_t *s = new_symbol(c, f->name, events ? MG_SC_SYM_EVENT : f->board ? MG_SC_SYM_BOARD : MG_SC_SYM_FUNCTION,
+                                       f->screen);
+        char *p = s->type;
+        size_t left = sizeof s->type;
+#define TYPE(...) do { int n_ = snprintf(p, left, __VA_ARGS__); \
+        if (n_ > 0) { size_t used_ = (size_t)n_ < left ? (size_t)n_ : left - 1; p += used_; left -= used_; } } while (0)
+        TYPE("%s %.*s(", type_name(f->ret), f->name->len, f->name->s);
+        for (int k = 0; k < f->nparams; k++) {
+            const type_t *t = &f->params[k];
+            TYPE("%s%s%s %s%.*s%s", k ? ", " : "", t->is_const && t->base != T_ELEM ? "const " : "",
+                 t->base == T_ELEM ? tags[t->tag] : type_name(t->base), t->base == T_ELEM ? "*" : "",
+                 names[k]->len, names[k]->s, t->array ? "[]" : "");
+        }
+        TYPE(")");
+#undef TYPE
+    }
+}
+
+bool mg_sc_symbols(const mg_sc_input_t *input, mg_sc_symbols_t *out)
+{
+    memset(out, 0, sizeof *out);
+    mg_sc_input_t in = *input;
+    in.check_only = true;
+    comp_t *c = (comp_t *)calloc(1, sizeof *c);
+    if (!c) return false;
+    c->out = &out->result;
+    c->in = &in;
+    c->symbols = out;
+    bool ok = false;
+    if (!setjmp(c->fatal)) {
+        compile(c, &in);
+        function_symbols(c, c->fn, c->nfn, false);
+        function_symbols(c, c->ev, c->nev, true);
+        ok = true;
+    }
+    release(c);
+    return ok;
+}
+
+void mg_sc_symbols_free(mg_sc_symbols_t *out)
+{
+    free(out->list);
     mg_sc_result_free(&out->result);
     memset(out, 0, sizeof *out);
 }

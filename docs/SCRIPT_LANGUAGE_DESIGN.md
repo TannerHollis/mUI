@@ -19,7 +19,7 @@ TinyScript still works as before.
 | `static`, `persist`, `const` | |
 | `board` functions, matched by name and signature when the image loads, and `mg_board_api`, which writes the C for them | |
 | `print()`, and a check of functions against `event` declarations | |
-| All errors of a source, with line, column, and length | |
+| All errors of a source, with line, column, and length, and `mg_sc_symbols()` for editor completion | |
 | The C export, `mg_sc_emit_c()`, which translates the bytecode, so it behaves as the VM does but has no step limit | |
 | Element members by `id`, and handlers that take the element | `bind`, `find()`, timers, and navigation from a script |
 

@@ -483,10 +483,47 @@ static void test_elements(void)
     mg_sc_elements_free(&elements);
 }
 
+/* The symbol list for editors, also from a source with errors */
+static const mg_sc_symbol_t *symbol(const mg_sc_symbols_t *s, const char *name)
+{
+    for (size_t i = 0; i < s->count; i++)
+        if (!strcmp(s->list[i].name, name)) return &s->list[i];
+    return NULL;
+}
+
+static void test_symbols(void)
+{
+    static const char src[] = "int total[3];\nfloat mean(const int v[], button *b) { char c = 'a'; return 0; }\n"
+                              "event void hot(float c);\nvoid broken( { nonsense\n";
+    static const char decl[] = "board int adc(int channel);";
+    mg_sc_source_t unit = { "u", src, sizeof src - 1, 1, 0, NULL }, board = { "b", decl, sizeof decl - 1, 1, 0, NULL };
+    mg_sc_input_t in = { 0 };
+    in.units = &unit;
+    in.unit_count = 1;
+    in.board = &board;
+    mg_sc_symbols_t s;
+    CHECK(mg_sc_symbols(&in, &s) && s.result.error_count);
+    const mg_sc_symbol_t *p = symbol(&s, "total");
+    CHECK(p && p->kind == MG_SC_SYM_VARIABLE && !strcmp(p->type, "int[3]") && p->line == 1);
+    p = symbol(&s, "mean");
+    CHECK(p && p->kind == MG_SC_SYM_FUNCTION && !strcmp(p->type, "float mean(const int v[], button *b)"));
+    p = symbol(&s, "c");
+    CHECK(p && !strcmp(p->function, "mean") && !strcmp(p->type, "char"));
+    CHECK(symbol(&s, "adc") && symbol(&s, "adc")->kind == MG_SC_SYM_BOARD && symbol(&s, "hot")->kind == MG_SC_SYM_EVENT);
+    mg_sc_symbols_free(&s);
+    /* every cut of a source, for a list that ends in the middle */
+    for (size_t n = 0; n < sizeof src; n++) {
+        unit.len = n;
+        CHECK(mg_sc_symbols(&in, &s));
+        mg_sc_symbols_free(&s);
+    }
+}
+
 int main(void)
 {
     test_programs();
     test_elements();
+    test_symbols();
     test_traps();
     test_persist();
     test_scopes();

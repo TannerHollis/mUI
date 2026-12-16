@@ -84,6 +84,36 @@ typedef struct {
 bool mg_sc_compile(const mg_sc_input_t *input, mg_sc_result_t *result);
 void mg_sc_result_free(mg_sc_result_t *result);
 
+/* A name that the source declares, for completion in an editor. */
+typedef enum {
+    MG_SC_SYM_VARIABLE,         /* Also a parameter or a local variable. */
+    MG_SC_SYM_FUNCTION,
+    MG_SC_SYM_BOARD,
+    MG_SC_SYM_EVENT
+} mg_sc_symbol_kind_t;
+
+typedef struct {
+    char name[48];              /* Cut if it's longer. */
+    char type[128];             /* "const int[4]", or "float mean(const int v[])". */
+    char function[48];          /* The function that a parameter or a local belongs to, or "". */
+    mg_sc_symbol_kind_t kind;
+    int screen;                 /* 0 for the root script, which every screen sees. */
+    int unit, line, column;     /* Where it's declared, as in `mg_sc_diag_t`. */
+} mg_sc_symbol_t;
+
+typedef struct {
+    mg_sc_symbol_t *list;
+    size_t count;
+    mg_sc_result_t result;      /* The errors and warnings of the source. */
+} mg_sc_symbols_t;
+
+/* Lists what the source declares. It works on a source with errors too, as far
+ * as it can, so an editor can call it while someone types. It doesn't list the
+ * elements, which you gave. Returns false only if memory runs out. Call
+ * `mg_sc_symbols_free()` in both cases. */
+bool mg_sc_symbols(const mg_sc_input_t *input, mg_sc_symbols_t *out);
+void mg_sc_symbols_free(mg_sc_symbols_t *out);
+
 /* The C that joins a firmware to the declarations in `board.mgs`. */
 typedef struct {
     char *header;               /* The text of `board_api.h`. */
