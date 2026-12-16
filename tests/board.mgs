@@ -1,0 +1,10 @@
+// The board file of test_board_api: every shape of parameter.
+board int   adc_read(int channel);
+board void  store_log(const int rows[]);
+board void  serial_number(char out[]);
+board float scale(float value, bool twice, char unit);
+board void  reset();
+
+event void  temperature_changed(float celsius);
+event void  key_pressed(int code, char symbol, bool held);
+event void  tick(void);

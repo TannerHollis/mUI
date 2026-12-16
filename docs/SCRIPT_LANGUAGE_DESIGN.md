@@ -17,7 +17,7 @@ TinyScript still works as before.
 | String literals, `strlen`, `strcmp`, `strcpy`, `strcat` | `format`, `parse_int` |
 | Functions, `if`, `while`, `for`, `do`, `break`, `continue`, `return`, `?:` | |
 | `static`, `persist`, `const` | |
-| `board` functions, matched by name and signature when the image loads | The generator of the C header |
+| `board` functions, matched by name and signature when the image loads, and `mg_board_api`, which writes the C for them | |
 | `print()`, and a check of functions against `event` declarations | |
 | All errors of a source, with line, column, and length | A symbol list for editors, and the C export |
 | Element members by `id`, and handlers that take the element | `bind`, `find()`, and the binding to the runtime |

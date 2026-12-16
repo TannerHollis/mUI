@@ -82,8 +82,9 @@ The script image records the name and the types of every `board` function that
 the scripts declare. `mg_sc_init()` refuses the image, with `MG_SC_E_BOARD`, if
 the firmware's table lacks one, or has it with other types. The guarantee is as
 good as that table: a firmware that writes it by hand can give a wrong
-signature, so it must come from the same `board.mgs` as the scripts. The tool
-that writes it isn't built yet. Events that the firmware raises are checked
+signature, so make it with `mg_board_api` from the same `board.mgs` as the
+scripts. 
+Events that the firmware raises are checked
 when the scripts compile, and again at each call.
 
 The bundle doesn't run scripts yet, so nothing refuses a whole `ui.bin` today.

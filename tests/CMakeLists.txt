@@ -257,3 +257,21 @@ if(MSVC)
     target_compile_definitions(test_sc PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 add_test(NAME sc COMMAND test_sc)
+
+# The C that joins a firmware to its board file: generate it, build it, and use it.
+add_executable(mg_board_api ${PROJECT_SOURCE_DIR}/rt/tools/mg_board_api.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_compile.c)
+target_include_directories(mg_board_api PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
+set(BOARD_API ${CMAKE_CURRENT_BINARY_DIR}/board_api)
+add_custom_command(OUTPUT ${BOARD_API}/board_api.c ${BOARD_API}/board_api.h
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${BOARD_API}
+    COMMAND mg_board_api ${CMAKE_CURRENT_SOURCE_DIR}/board.mgs ${BOARD_API}
+    DEPENDS mg_board_api ${CMAKE_CURRENT_SOURCE_DIR}/board.mgs)
+add_executable(test_board_api test_board_api.c ${BOARD_API}/board_api.c
+    ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_vm.c)
+target_include_directories(test_board_api PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc ${BOARD_API})
+target_compile_definitions(test_board_api PRIVATE BOARD_FILE="${CMAKE_CURRENT_SOURCE_DIR}/board.mgs")
+if(MSVC)
+    target_compile_definitions(mg_board_api PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_definitions(test_board_api PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+add_test(NAME board_api COMMAND test_board_api)

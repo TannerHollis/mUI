@@ -84,6 +84,22 @@ typedef struct {
 bool mg_sc_compile(const mg_sc_input_t *input, mg_sc_result_t *result);
 void mg_sc_result_free(mg_sc_result_t *result);
 
+/* The C that joins a firmware to the declarations in `board.mgs`. */
+typedef struct {
+    char *header;               /* The text of `board_api.h`. */
+    char *source;               /* The text of `board_api.c`. */
+    mg_sc_result_t result;      /* The errors in the declarations. */
+} mg_sc_board_api_t;
+
+/* Writes the two files for a board file. The header declares the functions that
+ * you write, `board_<name>()`, and the ones that raise events,
+ * `board_raise_<name>()`. The source holds the table for `mg_sc_init()`, so that
+ * no signature is written by hand. Returns false if the declarations are wrong.
+ * Call `mg_sc_board_api_free()` in both cases. An event with an array parameter
+ * isn't supported. */
+bool mg_sc_board_api(const mg_sc_source_t *board, mg_sc_board_api_t *out);
+void mg_sc_board_api_free(mg_sc_board_api_t *out);
+
 /* ----------------------------------------------------------------------- VM */
 
 typedef enum {

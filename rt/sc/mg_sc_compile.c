@@ -1371,6 +1371,12 @@ static void parameters(comp_t *c, func_t *f, bool bind)
     expect(c, ")");
 }
 
+static void no_elements(comp_t *c, const tok_t *name, const func_t *f)
+{
+    for (int i = 0; i < f->nparams; i++)
+        if (f->params[i].base == T_ELEM) fail(c, name, "a `board` or `event` function can't take an element");
+}
+
 /* Records the signature of every function, so that a call can come before its function */
 static void prescan(comp_t *c)
 {
@@ -1452,6 +1458,7 @@ static void top_level(comp_t *c)
         func_t ignored;
         memset(&ignored, 0, sizeof ignored);
         parameters(c, &ignored, false);
+        no_elements(c, name, &ignored);
         expect(c, ";");
         return;
     }
@@ -1464,6 +1471,7 @@ static void top_level(comp_t *c)
     size_t nsym = c->nsym;
     parameters(c, f, !board);
     if (board) {
+        no_elements(c, name, f);
         c->f = NULL;
         c->nsym = nsym;
         expect(c, ";");
@@ -1695,6 +1703,212 @@ static void write_image(comp_t *c)
     free(boards);
 }
 
+static void release(comp_t *c)
+{
+    free(c->tok);
+    free(c->sym);
+    free(c->fn);
+    free(c->ev);
+    free(c->element_names);
+    free(c->persist);
+    free(c->code.p);
+    free(c->init.p);
+    free(c->names.p);
+    free(c->breaks);
+    free(c->conts);
+    for (int i = 0; i < 256; i++) {
+        free(c->texts[i].p);
+        free(c->enter[i].p);
+        free(c->seg[i].p);
+        free(c->pool[i].p);
+    }
+    free(c);
+}
+
+/* -------------------------------------------------------------- board_api.c */
+
+static void print(comp_t *c, buf_t *b, const char *fmt, ...)
+{
+    char line[256];                     /* names are cut to fit: see `long_name()` */
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    if (n > 0) put(c, b, line, (size_t)n < sizeof line ? (size_t)n : sizeof line - 1);
+}
+
+static const char *c_type(uint8_t base)
+{
+    static const char *const names[] = { "void", "int32_t", "float", "bool", "char" };
+    return names[base];
+}
+
+/* The names of the parameters, which follow the function's name */
+static void parameter_names(const func_t *f, const tok_t **names)
+{
+    const tok_t *t = f->name + 2;
+    for (int n = 0; n < f->nparams; t++)
+        if ((t[1].len == 1 && (*t[1].s == ',' || *t[1].s == ')' || *t[1].s == '['))) {
+            names[n++] = t;
+            while (n < f->nparams && !(t->len == 1 && *t->s == ',')) t++;
+        }
+}
+
+/* `int32_t a, const char *b, size_t b_len` */
+static void c_parameters(comp_t *c, buf_t *b, const func_t *f, const char *first)
+{
+    const tok_t *names[MG_SC_PARAMS];
+    parameter_names(f, names);
+    print(c, b, "(%s", first);
+    const char *comma = *first ? ", " : "";
+    for (int i = 0; i < f->nparams; i++, comma = ", ") {
+        const type_t *p = &f->params[i];
+        if (p->array)
+            print(c, b, "%s%s%s *%.*s, size_t %.*s_len", comma, p->is_const ? "const " : "", c_type(p->base),
+                  names[i]->len, names[i]->s, names[i]->len, names[i]->s);
+        else
+            print(c, b, "%s%s %.*s", comma, c_type(p->base), names[i]->len, names[i]->s);
+    }
+    print(c, b, "%s)", *first || f->nparams ? "" : "void");
+}
+
+/* The function that the VM calls, which calls yours */
+static void c_glue(comp_t *c, buf_t *b, const func_t *f)
+{
+    print(c, b, "static mg_sc_value_t call_%.*s(mg_sc_vm_t *vm, const mg_sc_value_t *a, void *user)\n{\n"
+                "    (void)vm;\n    (void)a;\n    (void)user;\n    mg_sc_value_t r = { 0 };\n",
+          f->name->len, f->name->s);
+    for (int i = 0, cell = 0; i < f->nparams; cell += f->params[i].array ? 2 : 1, i++)
+        if (f->params[i].array) {
+            const char *type = c_type(f->params[i].base);
+            print(c, b, "    size_t n%d;\n    %s *p%d = (%s *)mg_sc_array(vm, a + %d, sizeof *p%d, &n%d);\n",
+                  i, type, i, type, cell, i, i);
+        }
+    print(c, b, "    %sboard_%.*s(", f->ret == T_VOID ? "" : f->ret == T_FLOAT ? "r.f = " : "r.i = ", f->name->len, f->name->s);
+    for (int i = 0, cell = 0; i < f->nparams; cell += f->params[i].array ? 2 : 1, i++) {
+        const char *comma = i ? ", " : "";
+        if (f->params[i].array) print(c, b, "%sp%d, n%d", comma, i, i);
+        else if (f->params[i].base == T_FLOAT) print(c, b, "%sa[%d].f", comma, cell);
+        else if (f->params[i].base == T_BOOL) print(c, b, "%sa[%d].i != 0", comma, cell);
+        else if (f->params[i].base == T_CHAR) print(c, b, "%s(char)a[%d].i", comma, cell);
+        else print(c, b, "%sa[%d].i", comma, cell);
+    }
+    print(c, b, ");\n    return r;\n}\nstatic const mg_sc_board_t entry_%.*s = { \"%.*s\", \"",
+          f->name->len, f->name->s, f->name->len, f->name->s);
+    static const char letter[] = "vifbc";
+    print(c, b, "%c", letter[f->ret]);
+    for (int i = 0; i < f->nparams; i++) print(c, b, "%c%s", letter[f->params[i].base], f->params[i].array ? "[" : "");
+    print(c, b, "\", call_%.*s };\n\n", f->name->len, f->name->s);
+}
+
+static void c_raise(comp_t *c, buf_t *h, buf_t *s, const func_t *f)
+{
+    const tok_t *names[MG_SC_PARAMS];
+    parameter_names(f, names);
+    for (int i = 0; i < f->nparams; i++)
+        if (f->params[i].array) fail(c, f->name, "an event with an array parameter isn't supported yet");
+    print(c, h, "bool board_raise_%.*s", f->name->len, f->name->s);
+    c_parameters(c, h, f, "mg_sc_vm_t *vm");
+    print(c, h, ";\n");
+    print(c, s, "bool board_raise_%.*s", f->name->len, f->name->s);
+    c_parameters(c, s, f, "mg_sc_vm_t *vm");
+    print(c, s, "\n{\n");
+    if (f->nparams) {
+        print(c, s, "    mg_sc_value_t a[%d];\n", f->nparams);
+        for (int i = 0; i < f->nparams; i++)
+            print(c, s, "    a[%d].%c = %.*s;\n", i, f->params[i].base == T_FLOAT ? 'f' : 'i', names[i]->len, names[i]->s);
+    }
+    static const char letter[] = "vifbc";
+    print(c, s, "    return mg_sc_call(vm, \"%.*s\", \"v", f->name->len, f->name->s);
+    for (int i = 0; i < f->nparams; i++) print(c, s, "%c", letter[f->params[i].base]);
+    print(c, s, "\", %s, NULL) == MG_SC_OK;\n}\n\n", f->nparams ? "a" : "NULL");
+}
+
+static void long_name(comp_t *c, const tok_t *name)
+{
+    if (name->len > 64) fail(c, name, "a name in the board file holds at most 64 bytes");
+}
+
+static void write_api(comp_t *c, buf_t *h, buf_t *s)
+{
+    print(c, h, "/* Made from the board file. Don't edit it. */\n#ifndef BOARD_API_H\n#define BOARD_API_H\n\n"
+                "#include \"mg_sc.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n/* You write these. */\n");
+    print(c, s, "/* Made from the board file. Don't edit it. */\n#include \"board_api.h\"\n\n");
+    size_t count = 0;
+    for (size_t i = 0; i < c->nfn; i++) {
+        const func_t *f = &c->fn[i];
+        if (!f->board) continue;
+        long_name(c, f->name);
+        const tok_t *names[MG_SC_PARAMS];
+        parameter_names(f, names);
+        for (int n = 0; n < f->nparams; n++) long_name(c, names[n]);
+        print(c, h, "%s board_%.*s", c_type(f->ret), f->name->len, f->name->s);
+        c_parameters(c, h, f, "");
+        print(c, h, ";\n");
+        c_glue(c, s, f);
+        count++;
+    }
+    print(c, h, "\n/* Call these to raise an event, from the main context. They return false if no\n"
+                " * script has the function, or if it traps. */\n");
+    for (size_t i = 0; i < c->nev; i++) {
+        long_name(c, c->ev[i].name);
+        c_raise(c, h, s, &c->ev[i]);
+    }
+    print(c, h, "\n/* For `mg_sc_init()`. */\n#define BOARD_API_COUNT %u\n"
+                "extern const mg_sc_board_t *const board_api_table[];\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n",
+          (unsigned)count);
+    print(c, s, "const mg_sc_board_t *const board_api_table[] = {\n");
+    for (size_t i = 0; i < c->nfn; i++)
+        if (c->fn[i].board) print(c, s, "    &entry_%.*s,\n", c->fn[i].name->len, c->fn[i].name->s);
+    print(c, s, "%s};\n", count ? "" : "    0,\n");
+    put(c, h, "", 1);
+    put(c, s, "", 1);
+}
+
+bool mg_sc_board_api(const mg_sc_source_t *board, mg_sc_board_api_t *out)
+{
+    memset(out, 0, sizeof *out);
+    mg_sc_input_t in;
+    memset(&in, 0, sizeof in);
+    in.board = board;
+    in.check_only = true;
+    comp_t *c = (comp_t *)calloc(1, sizeof *c);
+    if (!c) return false;
+    c->out = &out->result;
+    c->in = &in;
+    buf_t h = { 0 }, s = { 0 };
+    jmp_buf here;
+    c->jmp = &c->fatal;
+    bool ok = false;
+    if (!setjmp(c->fatal)) {
+        compile(c, &in);
+        for (size_t i = 0; i < c->nfn; i++)
+            if (!c->fn[i].board) report(c, c->fn[i].name, "a board file holds only `board` and `event` declarations");
+        c->jmp = &here;
+        if (!out->result.error_count && !setjmp(here)) {
+            write_api(c, &h, &s);
+            ok = true;
+        }
+    }
+    release(c);
+    if (ok) {
+        out->header = (char *)h.p;
+        out->source = (char *)s.p;
+    } else {
+        free(h.p);
+        free(s.p);
+    }
+    return ok;
+}
+
+void mg_sc_board_api_free(mg_sc_board_api_t *out)
+{
+    free(out->header);
+    free(out->source);
+    mg_sc_result_free(&out->result);
+    memset(out, 0, sizeof *out);
+}
+
 bool mg_sc_compile(const mg_sc_input_t *input, mg_sc_result_t *result)
 {
     memset(result, 0, sizeof *result);
@@ -1708,24 +1922,7 @@ bool mg_sc_compile(const mg_sc_input_t *input, mg_sc_result_t *result)
             if (!result->error_count && !input->check_only) write_image(c);
             ran = true;
         }
-        free(c->tok);
-        free(c->sym);
-        free(c->fn);
-        free(c->ev);
-        free(c->element_names);
-        free(c->persist);
-        free(c->code.p);
-        free(c->init.p);
-        free(c->names.p);
-        free(c->breaks);
-        free(c->conts);
-        for (int i = 0; i < 256; i++) {
-            free(c->texts[i].p);
-            free(c->enter[i].p);
-            free(c->seg[i].p);
-            free(c->pool[i].p);
-        }
-        free(c);
+        release(c);
     }
     bool ok = ran && !result->error_count && (input->check_only || result->image);
     if (!ok && !result->error_count) {
