@@ -1,0 +1,5 @@
+int visits = 5;
+void bump(int by, char mark) { visits += by; print(visits); print((int)mark); print("home"); }
+void on_go(button *self) { self->hidden = !self.hidden; status.text = "go"; level.value += 2;
+  char copy[8]; strcpy(copy, status.text); print(copy); print(level.value); print(self.hidden); }
+void main(void) { total += 1; print(total); }

@@ -1,0 +1,3 @@
+board void  read_all(int out[]);
+board float scale(float value, bool twice, char unit);
+board void  note(const char text[]);

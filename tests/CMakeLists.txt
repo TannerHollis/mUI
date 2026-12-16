@@ -283,3 +283,24 @@ if(MSVC)
     target_compile_definitions(test_board_api PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 add_test(NAME board_api COMMAND test_board_api)
+
+# The C export of scripts: export a program, build it, and compare it with the VM.
+set(SC_EXPORT_SRC ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_emit.c
+    ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_xml.c ${PROJECT_SOURCE_DIR}/rt/src/mg_xml.c)
+add_executable(mg_sc_export ${PROJECT_SOURCE_DIR}/rt/tools/mg_sc_export.c ${SC_EXPORT_SRC})
+target_include_directories(mg_sc_export PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc ${PROJECT_SOURCE_DIR}/rt/include)
+set(SC_C ${CMAKE_CURRENT_BINARY_DIR}/sc_export)
+set(SC_IN ${CMAKE_CURRENT_SOURCE_DIR}/sc_export)
+add_custom_command(OUTPUT ${SC_C}/mgs_scripts.c ${SC_C}/mgs_scripts.h
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${SC_C}
+    COMMAND mg_sc_export ${SC_C} ${SC_IN}/board.mgs ${SC_IN}/global.mgs ${SC_IN}/home.mgs ${SC_IN}/home.xml
+    DEPENDS mg_sc_export ${SC_IN}/board.mgs ${SC_IN}/global.mgs ${SC_IN}/home.mgs ${SC_IN}/home.xml)
+add_executable(test_sc_export test_sc_export.c ${SC_C}/mgs_scripts.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_vm.c
+    ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_xml.c ${PROJECT_SOURCE_DIR}/rt/src/mg_xml.c)
+target_include_directories(test_sc_export PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc ${PROJECT_SOURCE_DIR}/rt/include ${SC_C})
+target_compile_definitions(test_sc_export PRIVATE SOURCE_DIR="${SC_IN}")
+if(MSVC)
+    target_compile_definitions(mg_sc_export PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_definitions(test_sc_export PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+add_test(NAME sc_export COMMAND test_sc_export)

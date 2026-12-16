@@ -19,7 +19,8 @@ TinyScript still works as before.
 | `static`, `persist`, `const` | |
 | `board` functions, matched by name and signature when the image loads, and `mg_board_api`, which writes the C for them | |
 | `print()`, and a check of functions against `event` declarations | |
-| All errors of a source, with line, column, and length | A symbol list for editors, and the C export |
+| All errors of a source, with line, column, and length | |
+| The C export, `mg_sc_emit_c()`, which translates the bytecode, so it behaves as the VM does but has no step limit | |
 | Element members by `id`, and handlers that take the element | `bind`, `find()`, timers, and navigation from a script |
 
 The VM, linked alone for a Cortex-M0+ (GCC 13, `-Os`, `newlib-nano`), adds

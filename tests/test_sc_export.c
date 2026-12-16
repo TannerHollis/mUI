@@ -1,0 +1,183 @@
+/* Runs one program in the VM and as exported C, and compares what each does. */
+#include <stdio.h>
+#include <string.h>
+
+#include "mg_sc.h"
+#include "mg_sc_xml.h"
+#include "mgs_scripts.h"
+
+static int failures;
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
+
+/* everything that the program does goes into one log */
+static char logged[2048];
+static void put(const char *a, const char *b)
+{
+    size_t n = strlen(logged);
+    snprintf(logged + n, sizeof logged - n, "%s%s;", a, b);
+}
+
+static int32_t level, hidden;
+static char status[64];
+static uint32_t saved[4];
+static int saves;
+
+void mgs_print(const char *text) { put("", text); }
+bool mgs_element_get(const char *id, const char *property, int32_t *number, const char **text)
+{
+    if (!strcmp(id, "level") && !strcmp(property, "value")) *number = level;
+    else if (!strcmp(id, "go") && !strcmp(property, "hidden")) *number = hidden;
+    else if (!strcmp(id, "status") && !strcmp(property, "text")) *text = status;
+    else return false;
+    return true;
+}
+bool mgs_element_set(const char *id, const char *property, int32_t number, const char *text)
+{
+    put("set ", id);
+    if (!strcmp(id, "level")) level = number;
+    else if (!strcmp(id, "go")) hidden = number;
+    else if (!strcmp(id, "status") && text) snprintf(status, sizeof status, "%s", text);
+    else return false;
+    (void)property;
+    return true;
+}
+bool mgs_load(uint32_t key, void *data, uint32_t size) { (void)key; (void)data; (void)size; return false; }
+void mgs_save(uint32_t key, const void *data, uint32_t size) { (void)key; if (size == 4) memcpy(saved, data, 4); saves++; }
+
+void board_read_all(int32_t *out, size_t out_len) { for (size_t i = 0; i < out_len; i++) out[i] = (int32_t)(40 + i); }
+float board_scale(float value, bool twice, char unit) { return twice && unit == 'x' ? value * 2 : value; }
+void board_note(const char *text, size_t text_len) { (void)text_len; put("note ", text); }
+
+/* the same functions for the VM */
+static mg_sc_value_t vm_read_all(mg_sc_vm_t *vm, const mg_sc_value_t *a, void *u)
+{
+    (void)u;
+    size_t n;
+    int32_t *p = (int32_t *)mg_sc_array(vm, a, sizeof *p, &n);
+    board_read_all(p, n);
+    mg_sc_value_t r = { 0 };
+    return r;
+}
+static mg_sc_value_t vm_scale(mg_sc_vm_t *vm, const mg_sc_value_t *a, void *u)
+{
+    (void)vm; (void)u;
+    mg_sc_value_t r;
+    r.f = board_scale(a[0].f, a[1].i != 0, (char)a[2].i);
+    return r;
+}
+static mg_sc_value_t vm_note(mg_sc_vm_t *vm, const mg_sc_value_t *a, void *u)
+{
+    (void)u;
+    size_t n;
+    const char *text = (const char *)mg_sc_array(vm, a, 1, &n);
+    board_note(text, n);
+    mg_sc_value_t r = { 0 };
+    return r;
+}
+static const mg_sc_board_t b1 = { "read_all", "vi[", vm_read_all }, b2 = { "scale", "ffbc", vm_scale }, b3 = { "note", "vc[", vm_note };
+static const mg_sc_board_t *const boards[] = { &b1, &b2, &b3 };
+
+static void vm_print(const char *t, void *u) { (void)u; mgs_print(t); }
+static bool vm_get(const char *id, const char *p, int32_t *n, const char **t, void *u) { (void)u; return mgs_element_get(id, p, n, t); }
+static bool vm_set(const char *id, const char *p, int32_t n, const char *t, void *u) { (void)u; return mgs_element_set(id, p, n, t); }
+static void vm_save(uint32_t k, const void *d, uint32_t s, void *u) { (void)u; mgs_save(k, d, s); }
+
+static char *slurp(const char *name, size_t *len)
+{
+    static char pool[16384];
+    static size_t used;
+    char path[512];
+    snprintf(path, sizeof path, "%s/%s", SOURCE_DIR, name);
+    FILE *f = fopen(path, "rb");
+    CHECK(f != NULL);
+    char *text = pool + used;
+    *len = f ? fread(text, 1, sizeof pool - used, f) : 0;
+    used += *len;
+    if (f) fclose(f);
+    return text;
+}
+
+int main(void)
+{
+    mg_sc_source_t units[2] = { { "global", NULL, 0, 1, 0, NULL }, { "home", NULL, 0, 1, 1, NULL } };
+    mg_sc_source_t board = { "board", NULL, 0, 1, 0, NULL };
+    units[0].text = slurp("global.mgs", &units[0].len);
+    units[1].text = slurp("home.mgs", &units[1].len);
+    units[1].screen_name = "home";
+    board.text = slurp("board.mgs", &board.len);
+    size_t xml_len;
+    const char *xml = slurp("home.xml", &xml_len);
+    mg_sc_elements_t elements;
+    memset(&elements, 0, sizeof elements);
+    CHECK(mg_sc_elements_from_xml(xml, xml_len, 1, &elements));
+    mg_sc_input_t in;
+    memset(&in, 0, sizeof in);
+    in.units = units;
+    in.unit_count = 2;
+    in.board = &board;
+    in.elements = elements.list;
+    in.element_count = elements.count;
+    mg_sc_result_t r;
+    CHECK(mg_sc_compile(&in, &r));
+    for (size_t i = 0; i < r.diag_count; i++) printf("%d %d:%d %s\n", r.diags[i].unit, r.diags[i].line, r.diags[i].column, r.diags[i].message);
+    if (!r.image) return 1;
+
+    static uint32_t memory[1024];
+    mg_sc_hooks_t hooks;
+    memset(&hooks, 0, sizeof hooks);
+    hooks.print = vm_print;
+    hooks.get = vm_get;
+    hooks.set = vm_set;
+    hooks.save = vm_save;
+
+    /* the same steps, twice: the VM's log, then the C's */
+    static char from_vm[sizeof logged];
+    mg_sc_vm_t vm;
+    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, boards, 3, &hooks) == MG_SC_OK);
+    CHECK(mg_sc_call(&vm, "main", "v", NULL, NULL) == MG_SC_OK);
+    CHECK(mg_sc_enter(&vm, 1) == MG_SC_OK);
+    CHECK(mg_sc_call(&vm, "main", "v", NULL, NULL) == MG_SC_OK);        /* the root's, then the screen's */
+    mg_sc_value_t args[2] = { { 3 }, { 'z' } };
+    CHECK(mg_sc_call(&vm, "bump", "vic", args, NULL) == MG_SC_OK);
+    mg_sc_value_t self;
+    CHECK(mg_sc_element(&vm, "go", &self));
+    CHECK(mg_sc_call(&vm, "on_go", "ve", &self, NULL) == MG_SC_OK);
+    static const mg_sc_status_t traps[] = { MG_SC_E_INDEX, MG_SC_E_DIVIDE, MG_SC_E_STACK };
+    for (int why = 1; why <= 3; why++) {
+        mg_sc_value_t w = { why };
+        CHECK(mg_sc_call(&vm, "stop", "vi", &w, NULL) == traps[why - 1]);
+    }
+    CHECK(mg_sc_enter(&vm, 1) == MG_SC_OK);
+    CHECK(mg_sc_call(&vm, "bump", "vic", args, NULL) == MG_SC_OK);      /* the screen's variables started again */
+    memcpy(from_vm, logged, sizeof logged);
+    uint32_t vm_saved = saved[0];
+    int vm_saves = saves;
+
+    logged[0] = status[0] = 0;
+    level = hidden = saves = 0;
+    saved[0] = 0;
+    CHECK(mgs_init());
+    CHECK(mgs_call("main", "v", NULL));
+    CHECK(mgs_enter(1));
+    CHECK(mgs_call("main", "v", NULL));
+    int32_t plain[2] = { 3, 'z' };
+    CHECK(mgs_call("bump", "vic", plain));
+    int32_t go = mgs_element("go");
+    CHECK(go >= 0 && mgs_element("absent") < 0);
+    CHECK(mgs_call("on_go", "ve", &go));
+    static const mgs_trap_t c_traps[] = { MGS_E_INDEX, MGS_E_DIVIDE, MGS_E_STACK };
+    for (int32_t why = 1; why <= 3; why++)
+        CHECK(!mgs_call("stop", "vi", &why) && mgs_fault == c_traps[why - 1] && mgs_fault_line);
+    CHECK(mgs_enter(1));
+    CHECK(mgs_call("bump", "vic", plain));
+    CHECK(!mgs_call("bump", "vi", plain) && !mgs_call("absent", "v", NULL));
+
+    CHECK(!strcmp(from_vm, logged));
+    if (strcmp(from_vm, logged)) printf("VM: %s\nC:  %s\n", from_vm, logged);
+    CHECK(strstr(logged, "144;") && strstr(logged, "note done;"));     /* it did run */
+    CHECK(vm_saved == 12 && saved[0] == 12 && vm_saves == 2 && saves == 2);
+    mg_sc_result_free(&r);
+    mg_sc_elements_free(&elements);
+    printf(failures ? "sc_export: %d failures\n" : "sc_export: all passed\n", failures);
+    return failures != 0;
+}

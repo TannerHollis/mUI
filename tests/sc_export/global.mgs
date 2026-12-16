@@ -1,0 +1,32 @@
+// The program of test_sc_export: the VM and the C export must print the same.
+int total = 0;
+persist int runs = 10;
+static char title[24] = "total ";
+
+int fib(int n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); }
+float mean(const int v[]) { int s = 0; for (int i = 0; i < len(v); i++) s += v[i]; return len(v) ? (float)s / len(v) : 0.0; }
+void fill(int v[]) { for (int i = 0; i < len(v); i++) v[i] = i * i - 3; }
+
+void main(void) {
+  print(fib(12));
+  int n = 7; int v[n]; fill(v); print(mean(v)); print(len(v));
+  int fixed[4] = { 1, 2, 3 }; fixed[3] = ++fixed[0] + fixed[1]++; print(fixed[0] + fixed[1] * 100 + fixed[3] * 10000);
+  char s[] = "ab"; char t[12]; strcpy(t, s); strcat(t, "cdefghijklmnop"); print(t); print(strlen(t)); print(strcmp(t, s));
+  strcat(title, t); print(title);
+  int x = 2147483647; x += 1; print(x); print(-x / -1); print(x % -1); print((1 << 33) + (-16 >> 2));
+  char c = 'A'; c += 200; print((int)c); bool b = x < 0 && !(x > 0) || fib(30) > 0; print(b);
+  float f = 1.5; f = f * f - 10; print(f); print((int)f); print(f < 0.0); print(3000000000.0 * 2.0);
+  int i = 0; while (true) { i++; if (i % 2 == 0) continue; if (i > 9) break; total += i; }
+  do total *= 2; while (total < 1000);
+  for (int k = 0; k < 3; k++) { int z[k + 1]; z[k] = k; total += z[k]; }
+  print(total);
+  int got[3]; read_all(got); print(got[2]); print(scale(2.5, true, 'x')); note("done");
+  runs += 1; print(runs);
+}
+
+void stop(int why) {
+  int a[2];
+  if (why == 1) a[why + 1] = 0;
+  if (why == 2) print(1 / (why - 2));
+  if (why == 3) stop(why);
+}

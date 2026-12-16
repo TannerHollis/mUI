@@ -1,0 +1,602 @@
+/* The C export. It compiles the source to an image, and then writes each function
+ * of the image as a C function: every value of the VM's stack becomes a local
+ * variable, so a C compiler can put them in registers. The export therefore does
+ * what the VM does, and `test_sc_export.c` checks that. */
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "mg_sc.h"
+#include "mg_sc_bc.h"
+
+typedef struct { char *p; size_t n, cap; bool failed; } text_t;
+
+typedef struct {
+    const uint8_t *image, *funcs, *boards, *persists, *screens, *code, *names;
+    uint32_t nfuncs, nboards, npersists, nscreens, globals, code_size, lit_size, names_size;
+    text_t c;
+} emit_t;
+
+static uint32_t rd16(const uint8_t *p) { return (uint32_t)(p[0] | (p[1] << 8)); }
+static uint32_t rd32(const uint8_t *p) { return rd16(p) | (rd16(p + 2) << 16); }
+
+static void add(text_t *t, const char *s, size_t n)
+{
+    if (t->failed) return;
+    if (t->n + n + 1 > t->cap) {
+        size_t cap = t->cap ? t->cap : 4096;
+        while (cap < t->n + n + 1) cap *= 2;
+        char *p = (char *)realloc(t->p, cap);
+        if (!p) { t->failed = true; return; }
+        t->p = p;
+        t->cap = cap;
+    }
+    memcpy(t->p + t->n, s, n);
+    t->n += n;
+    t->p[t->n] = 0;
+}
+
+static void str(text_t *t, const char *s) { add(t, s, strlen(s)); }
+
+static void out(text_t *t, const char *fmt, ...)
+{
+    char line[512];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    if (n < 0 || (size_t)n >= sizeof line) t->failed = true;
+    else add(t, line, (size_t)n);
+}
+
+static const char *name_at(const emit_t *e, uint32_t off) { return off < e->names_size ? (const char *)e->names + off : ""; }
+
+static void bytes(text_t *t, const char *name, const uint8_t *p, uint32_t n)
+{
+    out(t, "static const uint8_t %s[%u] = {", name, (unsigned)(n ? n : 1));
+    for (uint32_t i = 0; i < n; i++) out(t, "%s%u,", i % 24 ? "" : "\n    ", (unsigned)p[i]);
+    str(t, n ? "\n};\n" : " 0 };\n");
+}
+
+/* ------------------------------------------------------------------ functions */
+
+typedef struct {
+    const uint8_t *code;
+    uint32_t size;          /* of the code that holds the function */
+    unsigned screen;
+} segment_t;
+
+static segment_t segment(const emit_t *e, unsigned screen)
+{
+    segment_t s = { e->code, e->code_size, screen };
+    for (uint32_t i = 0; screen && i < e->nscreens; i++) {
+        const uint8_t *p = e->screens + i * MG_SC_SCREEN;
+        if (p[0] != screen) continue;
+        s.code = e->image + rd32(p + 4);
+        s.size = rd32(p + 8);
+    }
+    return s;
+}
+
+static unsigned operand_size(uint8_t op)
+{
+    switch (op) {
+    case OP_LINE: case OP_PUSH32: case OP_ADDG32:
+        return op == OP_LINE ? 2 : 4;
+    case OP_PUSH8: case OP_INDEX: case OP_ALLOCA: case OP_EGET: case OP_ESET: return 1;
+    case OP_ADDG: case OP_ADDL: case OP_LDREF: case OP_STREF: case OP_MARK: case OP_RESET:
+    case OP_JMP: case OP_JZ: case OP_JNZ: case OP_CALL: return 2;
+    case OP_BOARD: return 3;
+    case OP_STRINIT: return 10;
+    default: return 0;
+    }
+}
+
+static bool returns(const emit_t *e, unsigned func) { return name_at(e, rd32(e->funcs + func * MG_SC_FUNC + 4))[0] != 'v'; }
+
+/* How an instruction changes the depth of the stack */
+static int effect(const emit_t *e, const uint8_t *at)
+{
+    switch (*at) {
+    case OP_PUSH8: case OP_PUSH32: case OP_ADDG: case OP_ADDG32: case OP_ADDL: case OP_DUP: case OP_ALLOCA: return 1;
+    case OP_LDREF: return 2;
+    case OP_STREF: case OP_ZERO: case OP_PRINTS: return -2;
+    case OP_INDEX: return -2;
+    case OP_ST1: case OP_ST4: case OP_LEN: case OP_DROP: case OP_JZ: case OP_JNZ: case OP_STRLEN: case OP_ESET:
+    case OP_ADD: case OP_SUB: case OP_MUL: case OP_DIV: case OP_MOD: case OP_AND: case OP_OR: case OP_XOR:
+    case OP_SHL: case OP_SHR: case OP_EQ: case OP_NE: case OP_LT: case OP_LE: case OP_GT: case OP_GE:
+    case OP_FADD: case OP_FSUB: case OP_FMUL: case OP_FDIV: case OP_FEQ: case OP_FNE: case OP_FLT: case OP_FLE:
+    case OP_FGT: case OP_FGE: case OP_PRINTI: case OP_PRINTF: return -1;
+    case OP_STRCMP: case OP_ESETS: case OP_EGETS: return -3;
+    case OP_STRCPY: case OP_STRCAT: return -4;
+    case OP_CALL: {
+        unsigned f = rd16(at + 1);
+        return (returns(e, f) ? 1 : 0) - (int)e->funcs[f * MG_SC_FUNC + 14];
+    }
+    case OP_BOARD: {
+        unsigned n = rd16(at + 1);
+        return (name_at(e, rd32(e->boards + n * MG_SC_BOARD + 4))[0] != 'v' ? 1 : 0) - (int)at[3];
+    }
+    default: return 0;
+    }
+}
+
+/* One instruction. `d` is the depth of the stack before it. */
+static void instruction(emit_t *e, const segment_t *seg, uint32_t pc, int d)
+{
+    static const char *const int_op[] = { "add", "sub", "mul", "div", "mod" };
+    static const char *const compare[] = { "==", "!=", "<", "<=", ">", ">=" };
+    static const char *const float_op[] = { "+", "-", "*", "/" };
+    const uint8_t *at = seg->code + pc;
+    uint8_t op = *at;
+    unsigned u = operand_size(op) >= 2 ? rd16(at + 1) : operand_size(op) ? at[1] : 0;
+    int a = d - 2, b = d - 1;                   /* the two values on top */
+    text_t *t = &e->c;
+    switch (op) {
+    case OP_LINE:   out(t, "    g_line = %u;\n", u); break;
+    case OP_PUSH8:  out(t, "    s%d = %d;\n", d, (int)(int8_t)at[1]); break;
+    case OP_PUSH32: out(t, "    s%d = (int32_t)%uu;\n", d, (unsigned)rd32(at + 1)); break;
+    case OP_ADDG:   out(t, "    s%d = %u;\n", d, u); break;
+    case OP_ADDG32: out(t, "    s%d = %u;\n", d, (unsigned)rd32(at + 1)); break;
+    case OP_ADDL:   out(t, "    s%d = (int32_t)(fp + %uu);\n", d, u); break;
+    case OP_LD1:    out(t, "    s%d = ld1_(s%d);\n", b, b); break;
+    case OP_LD4:    out(t, "    s%d = ld4_(s%d);\n", b, b); break;
+    case OP_ST1:    out(t, "    s%d = st1_(s%d, s%d);\n", a, a, b); break;
+    case OP_ST4:    out(t, "    s%d = st4_(s%d, s%d);\n", a, a, b); break;
+    case OP_LDREF:  out(t, "    s%d = ld4_((int32_t)(fp + %uu));\n    s%d = ld4_((int32_t)(fp + %uu));\n", d, u, d + 1, u + 4); break;
+    case OP_STREF:  out(t, "    st4_((int32_t)(fp + %uu), s%d);\n    st4_((int32_t)(fp + %uu), s%d);\n", u, a, u + 4, b); break;
+    case OP_INDEX:  out(t, "    s%d = index_(s%d, s%d, s%d, %uu);\n", d - 3, d - 3, a, b, u); break;
+    case OP_LEN:    out(t, "    s%d = s%d;\n", a, b); break;
+    case OP_ALLOCA: out(t, "    s%d = s%d;\n    s%d = alloca_(s%d, %uu);\n", d, b, b, b, u); break;
+    case OP_MARK:   out(t, "    st4_((int32_t)(fp + %uu), (int32_t)g_top);\n", u); break;
+    case OP_RESET:  out(t, "    g_top = (uint32_t)ld4_((int32_t)(fp + %uu));\n", u); break;
+    case OP_ZERO:   out(t, "    zero_(s%d, s%d);\n", a, b); break;
+    case OP_STRINIT:
+        out(t, "    copy_(%uu, lit%u + %uu, %uu);\n", (unsigned)rd32(at + 1), seg->screen, (unsigned)rd32(at + 5),
+            (unsigned)rd16(at + 9));
+        break;
+    case OP_DUP:    out(t, "    s%d = s%d;\n", d, b); break;
+    case OP_DROP:   break;
+    case OP_NEG:    out(t, "    s%d = (int32_t)(0u - (uint32_t)s%d);\n", b, b); break;
+    case OP_BNOT:   out(t, "    s%d = ~s%d;\n", b, b); break;
+    case OP_NOT:    out(t, "    s%d = !s%d;\n", b, b); break;
+    case OP_BOOL:   out(t, "    s%d = s%d != 0;\n", b, b); break;
+    case OP_CHAR:   out(t, "    s%d &= 255;\n", b); break;
+    case OP_ADD: case OP_SUB: case OP_MUL: case OP_DIV: case OP_MOD:
+        out(t, "    s%d = %s_(s%d, s%d);\n", a, int_op[op - OP_ADD], a, b);
+        break;
+    case OP_AND:    out(t, "    s%d &= s%d;\n", a, b); break;
+    case OP_OR:     out(t, "    s%d |= s%d;\n", a, b); break;
+    case OP_XOR:    out(t, "    s%d ^= s%d;\n", a, b); break;
+    case OP_SHL:    out(t, "    s%d = (int32_t)((uint32_t)s%d << (s%d & 31));\n", a, a, b); break;
+    case OP_SHR:    out(t, "    s%d = s%d >> (s%d & 31);\n", a, a, b); break;
+    case OP_EQ: case OP_NE: case OP_LT: case OP_LE: case OP_GT: case OP_GE:
+        out(t, "    s%d = s%d %s s%d;\n", a, a, compare[op - OP_EQ], b);
+        break;
+    case OP_FNEG:   out(t, "    s%d = bits_(-real_(s%d));\n", b, b); break;
+    case OP_I2F:    out(t, "    s%d = bits_((float)s%d);\n", b, b); break;
+    case OP_I2F1:   out(t, "    s%d = bits_((float)s%d);\n", a, a); break;
+    case OP_F2I:    out(t, "    s%d = f2i_(real_(s%d));\n", b, b); break;
+    case OP_FADD: case OP_FSUB: case OP_FMUL: case OP_FDIV:
+        out(t, "    s%d = bits_(real_(s%d) %s real_(s%d));\n", a, a, float_op[op - OP_FADD], b);
+        break;
+    case OP_FEQ: case OP_FNE: case OP_FLT: case OP_FLE: case OP_FGT: case OP_FGE:
+        out(t, "    s%d = real_(s%d) %s real_(s%d);\n", a, a, compare[op - OP_FEQ], b);
+        break;
+    case OP_JMP: case OP_JZ: case OP_JNZ: {
+        unsigned to = (unsigned)((int32_t)(pc + 3) + (int16_t)u);
+        if (op == OP_JMP) out(t, "    goto L%u;\n", to);
+        else out(t, "    if (%ss%d) goto L%u;\n", op == OP_JZ ? "!" : "", b, to);
+        break;
+    }
+    case OP_CALL: {
+        int argc = e->funcs[u * MG_SC_FUNC + 14];
+        if (returns(e, u)) out(t, "    s%d = f%u(", d - argc, u);
+        else out(t, "    f%u(", u);
+        for (int i = 0; i < argc; i++) out(t, "%ss%d", i ? ", " : "", d - argc + i);
+        str(t, ");\n");
+        break;
+    }
+    case OP_BOARD: {
+        const uint8_t *entry = e->boards + u * MG_SC_BOARD;
+        const char *name = name_at(e, rd32(entry)), *sig = name_at(e, rd32(entry + 4));
+        int first = d - (int)at[3], cell = first;
+        str(t, "    ");
+        if (sig[0] != 'v') out(t, "s%d = %s", first, sig[0] == 'f' ? "bits_(" : "");
+        out(t, "board_%.200s(", name);
+        for (const char *p = sig + 1; *p; p++) {
+            if (p != sig + 1) str(t, ", ");
+            if (p[1] == '[') {
+                const char *type = *p == 'i' ? "int32_t" : *p == 'f' ? "float" : *p == 'b' ? "bool" : "char";
+                out(t, "(%s *)array_(s%d, s%d, sizeof(%s)), (size_t)s%d", type, cell, cell + 1, type, cell + 1);
+                cell += 2;
+                p++;
+            } else {
+                if (*p == 'f') out(t, "real_(s%d)", cell);
+                else if (*p == 'b') out(t, "s%d != 0", cell);
+                else if (*p == 'c') out(t, "(char)s%d", cell);
+                else out(t, "s%d", cell);
+                cell++;
+            }
+        }
+        str(t, sig[0] == 'f' ? "));\n" : ");\n");
+        break;
+    }
+    case OP_RET:    str(t, "    goto done;\n"); break;
+    case OP_RETV:   out(t, "    r = s%d;\n    goto done;\n", b); break;
+    case OP_PRINTI: out(t, "    print_int_(s%d);\n", b); break;
+    case OP_PRINTF: out(t, "    print_float_(real_(s%d));\n", b); break;
+    case OP_PRINTS: out(t, "    print_string_(s%d, s%d);\n", a, b); break;
+    case OP_STRLEN: out(t, "    s%d = strlen_(s%d, s%d);\n", a, a, b); break;
+    case OP_STRCMP: out(t, "    s%d = strcmp_(s%d, s%d, s%d, s%d);\n", d - 4, d - 4, d - 3, a, b); break;
+    case OP_STRCPY: out(t, "    strcpy_(s%d, s%d, s%d, s%d);\n", d - 4, d - 3, a, b); break;
+    case OP_STRCAT: out(t, "    strcat_(s%d, s%d, s%d, s%d);\n", d - 4, d - 3, a, b); break;
+    case OP_EGET:   out(t, "    s%d = eget_(s%d, %u);\n", b, b, u); break;
+    case OP_ESET:   out(t, "    s%d = eset_(s%d, %u, s%d);\n", a, a, u, b); break;
+    case OP_EGETS:  out(t, "    egets_(s%d, s%d, s%d);\n", d - 3, a, b); break;
+    case OP_ESETS:  out(t, "    esets_(s%d, s%d, s%d);\n", d - 3, a, b); break;
+    default:        t->failed = true; break;
+    }
+}
+
+static void prototype(emit_t *e, unsigned i)
+{
+    const uint8_t *f = e->funcs + i * MG_SC_FUNC;
+    out(&e->c, "static %s f%u(", returns(e, i) ? "int32_t" : "void", i);
+    for (int n = 0; n < f[14]; n++) out(&e->c, "%sint32_t a%d", n ? ", " : "", n);
+    str(&e->c, f[14] ? ")" : "void)");
+}
+
+/* Follows the code of a function from its start, to find the instructions that
+ * run and the depth of the stack at each, and then writes them in order. */
+static void function(emit_t *e, unsigned index)
+{
+    const uint8_t *f = e->funcs + index * MG_SC_FUNC;
+    segment_t seg = segment(e, f[15]);
+    uint32_t start = rd32(f + 8), frame = rd16(f + 12);
+    int *depth = (int *)malloc((seg.size ? seg.size : 1) * sizeof *depth);
+    uint32_t *todo = (uint32_t *)malloc((seg.size ? seg.size : 1) * sizeof *todo);
+    uint8_t *target = (uint8_t *)calloc(seg.size ? seg.size : 1, 1);
+    if (!depth || !todo || !target || start >= seg.size) {
+        e->c.failed = true;
+        goto end;
+    }
+    for (uint32_t i = 0; i < seg.size; i++) depth[i] = -1;
+    int most = 0;
+    size_t ntodo = 0;
+    depth[start] = 0;
+    todo[ntodo++] = start;
+    while (ntodo) {
+        uint32_t pc = todo[--ntodo];
+        uint8_t op = seg.code[pc];
+        uint32_t next = pc + 1 + operand_size(op);
+        int d = depth[pc], after = d + effect(e, seg.code + pc);
+        if (after > most) most = after;
+        if (op == OP_ALLOCA && d + 1 > most) most = d + 1;
+        if (op == OP_LDREF && d + 2 > most) most = d + 2;
+        uint32_t to[2];
+        int n = 0;
+        if (op != OP_JMP && op != OP_RET && op != OP_RETV) to[n++] = next;
+        if (op == OP_JMP || op == OP_JZ || op == OP_JNZ) {
+            uint32_t jump = (uint32_t)((int32_t)next + (int16_t)rd16(seg.code + pc + 1));
+            to[n++] = jump;
+            if (jump < seg.size) target[jump] = 1;
+        }
+        for (int i = 0; i < n; i++)
+            if (to[i] < seg.size && depth[to[i]] < 0) {
+                depth[to[i]] = after;
+                todo[ntodo++] = to[i];
+            }
+    }
+
+    prototype(e, index);
+    str(&e->c, "\n{\n");
+    for (int i = 0; i < most; i++) out(&e->c, "    int32_t s%d = 0;\n", i);
+    out(&e->c, "    uint32_t fp = enter_(%uu);\n", (unsigned)frame);
+    if (returns(e, index)) str(&e->c, "    int32_t r = 0;\n");
+    for (int i = 0; i < f[14]; i++) out(&e->c, "    memcpy(g_memory.b + fp + %d, &a%d, 4);\n", 4 * i, i);
+    str(&e->c, "    (void)fp;\n");
+    for (int i = 0; i < most; i++) out(&e->c, "    (void)s%d;\n", i);
+    for (uint32_t pc = start; pc < seg.size; pc++) {
+        if (depth[pc] < 0) continue;
+        if (target[pc]) out(&e->c, "L%u:;\n", (unsigned)pc);
+        instruction(e, &seg, pc, depth[pc]);
+    }
+    out(&e->c, "done:\n    leave_(fp);\n%s}\n\n", returns(e, index) ? "    return r;\n" : "");
+end:
+    free(depth);
+    free(todo);
+    free(target);
+}
+
+/* ---------------------------------------------------------------- the program */
+
+/* What every export needs: checked memory, arithmetic, strings, and elements */
+static const char *const prelude[] = {
+    "#include <setjmp.h>\n#include <stdio.h>\n#include <string.h>\n\n#include \"mgs_scripts.h\"\n\n"
+    "#if defined(__GNUC__)\n#define MGS_UNUSED __attribute__((unused))\n#else\n#define MGS_UNUSED\n#endif\n\n",
+    "static uint32_t g_top, g_depth;\nstatic uint8_t g_screen, g_running;\nstatic unsigned g_line;\nstatic jmp_buf g_trap;\n\n"
+    "static MGS_UNUSED void trap_(mgs_trap_t why) { mgs_fault = why; mgs_fault_line = g_line; longjmp(g_trap, 1); }\n\n",
+    "static MGS_UNUSED uint8_t *at_(int32_t addr, uint32_t size)\n{\n"
+    "#if MGS_CHECKS\n"
+    "    if ((uint32_t)addr > sizeof g_memory.b || size > sizeof g_memory.b - (uint32_t)addr) trap_(MGS_E_INDEX);\n"
+    "#else\n    (void)size;\n#endif\n    return g_memory.b + (uint32_t)addr;\n}\n"
+    "static MGS_UNUSED int32_t ld1_(int32_t a) { return *at_(a, 1); }\n"
+    "static MGS_UNUSED int32_t ld4_(int32_t a) { int32_t v; memcpy(&v, at_(a, 4), 4); return v; }\n"
+    "static MGS_UNUSED int32_t st1_(int32_t a, int32_t v) { uint8_t *p = at_(a, 1); *p = (uint8_t)v; return *p; }\n"
+    "static MGS_UNUSED int32_t st4_(int32_t a, int32_t v) { memcpy(at_(a, 4), &v, 4); return v; }\n",
+    "static MGS_UNUSED int32_t index_(int32_t addr, int32_t len, int32_t i, uint32_t size)\n{\n"
+    "#if MGS_CHECKS\n    if ((uint32_t)i >= (uint32_t)len) trap_(MGS_E_INDEX);\n#else\n    (void)len;\n#endif\n"
+    "    return (int32_t)((uint32_t)addr + (uint32_t)i * size);\n}\n"
+    "static MGS_UNUSED uint32_t enter_(uint32_t size)\n{\n"
+    "    uint32_t fp = g_top;\n"
+    "    if (g_depth >= MGS_DEPTH || size > sizeof g_memory.b - g_top) trap_(MGS_E_STACK);\n"
+    "    g_depth++;\n    g_top += size;\n    memset(g_memory.b + fp, 0, size);\n    return fp;\n}\n"
+    "static MGS_UNUSED void leave_(uint32_t fp) { g_depth--; g_top = fp; }\n",
+    "static MGS_UNUSED int32_t alloca_(int32_t n, uint32_t size)\n{\n"
+    "    uint32_t addr = g_top, bytes;\n"
+    "    if ((uint32_t)n > (sizeof g_memory.b - g_top) / size) trap_(MGS_E_STACK);\n"
+    "    bytes = ((uint32_t)n * size + 3u) & ~3u;\n"
+    "    if (bytes > sizeof g_memory.b - g_top) trap_(MGS_E_STACK);\n"
+    "    memset(g_memory.b + addr, 0, bytes);\n    g_top += bytes;\n    return (int32_t)addr;\n}\n"
+    "static MGS_UNUSED void zero_(int32_t a, int32_t n) { memset(at_(a, (uint32_t)n), 0, (uint32_t)n); }\n"
+    "static MGS_UNUSED void copy_(uint32_t a, const uint8_t *from, uint32_t n) { memcpy(at_((int32_t)a, n), from, n); }\n"
+    "static MGS_UNUSED void *array_(int32_t a, int32_t n, size_t size)\n{\n"
+    "    if ((uint32_t)n > sizeof g_memory.b / size) trap_(MGS_E_INDEX);\n"
+    "    return at_(a, (uint32_t)(n * size));\n}\n",
+    "static MGS_UNUSED int32_t add_(int32_t a, int32_t b) { return (int32_t)((uint32_t)a + (uint32_t)b); }\n"
+    "static MGS_UNUSED int32_t sub_(int32_t a, int32_t b) { return (int32_t)((uint32_t)a - (uint32_t)b); }\n"
+    "static MGS_UNUSED int32_t mul_(int32_t a, int32_t b) { return (int32_t)((uint32_t)a * (uint32_t)b); }\n"
+    "static MGS_UNUSED int32_t div_(int32_t a, int32_t b)\n{\n"
+    "    if (!b) trap_(MGS_E_DIVIDE);\n    return b == -1 ? (int32_t)(0u - (uint32_t)a) : a / b;\n}\n"
+    "static MGS_UNUSED int32_t mod_(int32_t a, int32_t b)\n{\n"
+    "    if (!b) trap_(MGS_E_DIVIDE);\n    return b == -1 ? 0 : a % b;\n}\n"
+    "static MGS_UNUSED float real_(int32_t v) { float f; memcpy(&f, &v, 4); return f; }\n"
+    "static MGS_UNUSED int32_t bits_(float f) { int32_t v; memcpy(&v, &f, 4); return v; }\n"
+    "static MGS_UNUSED int32_t f2i_(float x)\n{\n"
+    "    return x >= 2147483648.0f ? INT32_MAX : x <= -2147483648.0f ? INT32_MIN : x == x ? (int32_t)x : 0;\n}\n",
+    "static MGS_UNUSED uint32_t length_(const uint8_t *p, uint32_t cap)\n{\n"
+    "    uint32_t n = 0;\n    while (n < cap && p[n]) n++;\n    return n;\n}\n"
+    "static MGS_UNUSED int32_t strlen_(int32_t a, int32_t cap) { return (int32_t)length_(at_(a, (uint32_t)cap), (uint32_t)cap); }\n"
+    "static MGS_UNUSED int32_t strcmp_(int32_t a, int32_t ac, int32_t b, int32_t bc)\n{\n"
+    "    const uint8_t *d = at_(a, (uint32_t)ac), *p = at_(b, (uint32_t)bc);\n"
+    "    uint32_t m = length_(d, (uint32_t)ac), n = length_(p, (uint32_t)bc);\n"
+    "    int c = memcmp(d, p, m < n ? m : n);\n"
+    "    return c ? (c > 0 ? 1 : -1) : (m > n) - (m < n);\n}\n",
+    "static MGS_UNUSED void join_(int32_t a, int32_t ac, int32_t b, int32_t bc, int append)\n{\n"
+    "    uint8_t *d = at_(a, (uint32_t)ac);\n    const uint8_t *p = at_(b, (uint32_t)bc);\n"
+    "    uint32_t cap = (uint32_t)ac, n = length_(p, (uint32_t)bc), start;\n"
+    "    if (!cap) return;\n    start = append ? length_(d, cap) : 0;\n    if (start >= cap) start = cap - 1;\n"
+    "    if (n > cap - 1 - start) n = cap - 1 - start;\n    memmove(d + start, p, n);\n    d[start + n] = 0;\n}\n"
+    "static MGS_UNUSED void strcpy_(int32_t a, int32_t ac, int32_t b, int32_t bc) { join_(a, ac, b, bc, 0); }\n"
+    "static MGS_UNUSED void strcat_(int32_t a, int32_t ac, int32_t b, int32_t bc) { join_(a, ac, b, bc, 1); }\n\n",
+};
+
+/* Only for a script that prints */
+static const char print_code[] =
+    "static MGS_UNUSED void print_int_(int32_t v) { char t[16]; snprintf(t, sizeof t, \"%ld\", (long)v); mgs_print(t); }\n"
+    "static MGS_UNUSED char *digits_(char *out, uint32_t v)\n{\n"
+    "    char d[10];\n    int n = 0;\n    do d[n++] = (char)('0' + v % 10u); while ((v /= 10u) != 0);\n"
+    "    while (n) *out++ = d[--n];\n    *out = 0;\n    return out;\n}\n"
+    "static MGS_UNUSED void print_float_(float x)\n{\n"
+    "    char t[24], *out = t;\n    uint32_t whole, part, unit;\n"
+    "    if (x != x) { mgs_print(\"nan\"); return; }\n    if (x < 0) { *out++ = '-'; x = -x; }\n"
+    "    if (!(x < 4294967040.0f)) strcpy(out, \"big\");\n    else {\n"
+    "        whole = (uint32_t)x;\n        part = (uint32_t)((x - (float)whole) * 1000.0f + 0.5f);\n"
+    "        if (part >= 1000u) { part -= 1000u; whole++; }\n        out = digits_(out, whole);\n"
+    "        if (part) {\n            *out++ = '.';\n"
+    "            for (unit = 100; part; unit /= 10u) { *out++ = (char)('0' + part / unit); part %= unit; }\n"
+    "            *out = 0;\n        }\n    }\n    mgs_print(t);\n}\n"
+    "static MGS_UNUSED void print_string_(int32_t a, int32_t cap)\n{\n"
+    "    const uint8_t *p = at_(a, (uint32_t)cap);\n    uint32_t n = length_(p, (uint32_t)cap);\n    char t[96];\n"
+    "    if (n >= sizeof t) n = sizeof t - 1;\n    memcpy(t, p, n);\n    t[n] = 0;\n    mgs_print(t);\n}\n\n";
+
+/* Only for a script that uses elements */
+static const char element_code[] =
+    "static const char *const g_property[] = { \"x\", \"y\", \"w\", \"h\", \"hidden\", \"enabled\", \"opacity\", \"checked\",\n"
+    "                                          \"value\", \"selected\", \"text\" };\n"
+    "static MGS_UNUSED const char *id_(int32_t off)\n{\n"
+    "    if ((uint32_t)off >= sizeof g_names) trap_(MGS_E_ELEMENT);\n    return (const char *)g_names + off;\n}\n"
+    "static MGS_UNUSED int32_t eget_(int32_t e, int p)\n{\n"
+    "    int32_t n = 0;\n    const char *text = NULL;\n"
+    "    if (!mgs_element_get(id_(e), g_property[p], &n, &text)) trap_(MGS_E_ELEMENT);\n    return n;\n}\n"
+    "static MGS_UNUSED int32_t eset_(int32_t e, int p, int32_t n)\n{\n"
+    "    if (!mgs_element_set(id_(e), g_property[p], n, NULL)) trap_(MGS_E_ELEMENT);\n    return n;\n}\n"
+    "static MGS_UNUSED void egets_(int32_t e, int32_t a, int32_t cap)\n{\n"
+    "    uint8_t *d = at_(a, (uint32_t)cap);\n    int32_t n = 0;\n    const char *text = NULL;\n    uint32_t len = 0;\n"
+    "    if (!mgs_element_get(id_(e), \"text\", &n, &text) || !text) trap_(MGS_E_ELEMENT);\n"
+    "    while (len + 1 < (uint32_t)cap && text[len]) len++;\n"
+    "    if (cap) { memmove(d, text, len); d[len] = 0; }\n}\n"
+    "static MGS_UNUSED void esets_(int32_t e, int32_t a, int32_t cap)\n{\n"
+    "    const uint8_t *p = at_(a, (uint32_t)cap);\n    uint32_t len = length_(p, (uint32_t)cap);\n    char copy[64];\n"
+    "    if (len >= sizeof copy) len = sizeof copy - 1;\n    memcpy(copy, p, len);\n    copy[len] = 0;\n"
+    "    if (!mgs_element_set(id_(e), \"text\", 0, copy)) trap_(MGS_E_ELEMENT);\n}\n\n";
+
+static const char header_top[] =
+    "/* Made from the scripts. Don't edit it. */\n#ifndef MGS_SCRIPTS_H\n#define MGS_SCRIPTS_H\n\n"
+    "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n\n"
+    "#ifndef MGS_CHECKS\n#define MGS_CHECKS 1    /* 0 removes the checks of indexes. */\n#endif\n"
+    "#ifndef MGS_STACK\n#define MGS_STACK 1024  /* Bytes for the local variables of running functions. */\n#endif\n"
+    "#ifndef MGS_DEPTH\n#define MGS_DEPTH 16    /* The deepest chain of calls. */\n#endif\n\n"
+    "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n"
+    "typedef enum { MGS_OK, MGS_E_INDEX, MGS_E_STACK, MGS_E_DIVIDE, MGS_E_ELEMENT } mgs_trap_t;\n"
+    "extern mgs_trap_t mgs_fault;       /* Why the last call stopped, */\n"
+    "extern unsigned mgs_fault_line;    /* and on which line. */\n\n"
+    "/* Call these from the main context. `mgs_init()` sets the variables and loads\n"
+    " * the `persist` ones. Call `mgs_enter()` each time a screen loads. `mgs_call()`\n"
+    " * runs a handler or an event by name: `signature` is \"v\", then `i`, `f`, `c`,\n"
+    " * `b`, or `e` for each argument, and `e` takes `mgs_element(id)`. It returns\n"
+    " * false if no function has this name and signature, or if it stops early. */\n"
+    "bool mgs_init(void);\nbool mgs_enter(unsigned screen);\n"
+    "bool mgs_call(const char *name, const char *signature, const int32_t *args);\n"
+    "int32_t mgs_element(const char *id);\n\n";
+
+/* The `board_` prototypes, which are those of `board_api.h`, so that one
+ * implementation serves both */
+static bool board_prototypes(const mg_sc_source_t *board, text_t *t)
+{
+    mg_sc_board_api_t api;
+    bool ok = mg_sc_board_api(board, &api);
+    if (ok) {
+        static const char from[] = "/* You write these. */\n";
+        const char *a = strstr(api.header, from), *b = a ? strstr(a, "\n/* Call these") : NULL;
+        ok = b != NULL;
+        if (ok) add(t, a, (size_t)(b - a));
+    }
+    mg_sc_board_api_free(&api);
+    return ok;
+}
+
+static void program(emit_t *e)
+{
+    text_t *t = &e->c;
+    bool prints = false, elements = false, loads = e->npersists != 0;
+    for (unsigned i = 0; i <= e->nscreens; i++) {
+        segment_t seg = segment(e, i ? e->screens[(i - 1) * MG_SC_SCREEN] : 0);
+        for (uint32_t pc = 0; pc < seg.size; pc += 1 + operand_size(seg.code[pc])) {
+            uint8_t op = seg.code[pc];
+            if (op == OP_PRINTI || op == OP_PRINTF || op == OP_PRINTS) prints = true;
+            if (op == OP_EGET || op == OP_ESET || op == OP_EGETS || op == OP_ESETS) elements = true;
+        }
+    }
+    out(t, "#define MGS_GLOBALS %uu\n", (unsigned)((e->globals + 3u) & ~3u));
+    str(t, prelude[0]);
+    str(t, "static union { uint8_t b[MGS_GLOBALS + MGS_STACK]; uint32_t align; } g_memory;\n"
+           "mgs_trap_t mgs_fault;\nunsigned mgs_fault_line;\n");
+    for (size_t i = 1; i < sizeof prelude / sizeof prelude[0]; i++) str(t, prelude[i]);
+    bytes(t, "g_names", e->names, e->names_size);
+    bytes(t, "lit0", e->code + e->code_size, e->lit_size);
+    for (uint32_t i = 0; i < e->nscreens; i++) {
+        const uint8_t *p = e->screens + i * MG_SC_SCREEN;
+        char name[16];
+        snprintf(name, sizeof name, "lit%u", (unsigned)p[0]);
+        bytes(t, name, e->image + rd32(p + 4) + rd32(p + 8), rd32(p + 12));
+    }
+    if (prints) str(t, print_code);
+    if (elements) str(t, element_code);
+    for (uint32_t i = 0; i < e->nfuncs; i++) { prototype(e, i); str(t, ";\n"); }
+    str(t, "\n");
+    for (uint32_t i = 0; i < e->nfuncs; i++) function(e, i);
+
+    for (uint32_t i = 0; i < e->npersists; i++)
+        out(t, "static uint8_t g_saved%u[%u];\n", (unsigned)i, (unsigned)rd32(e->persists + i * MG_SC_PERSIST + 8));
+    str(t, "\nstatic void save_(void)\n{\n");
+    for (uint32_t i = 0; i < e->npersists; i++) {
+        const uint8_t *p = e->persists + i * MG_SC_PERSIST;
+        unsigned addr = (unsigned)rd32(p + 4), size = (unsigned)rd32(p + 8);
+        out(t, "    if (memcmp(g_saved%u, g_memory.b + %u, %u)) {\n        memcpy(g_saved%u, g_memory.b + %u, %u);\n"
+               "        mgs_save(%uu, g_saved%u, %uu);\n    }\n",
+            (unsigned)i, addr, size, (unsigned)i, addr, size, (unsigned)rd32(p), (unsigned)i, size);
+    }
+    str(t, "}\n\n");
+
+    str(t, "bool mgs_init(void)\n{\n    memset(g_memory.b, 0, sizeof g_memory.b);\n    g_screen = 0;\n    g_depth = 0;\n"
+           "    g_top = MGS_GLOBALS;\n    mgs_fault = MGS_OK;\n    g_running = 1;\n"
+           "    if (setjmp(g_trap)) { g_running = 0; return false; }\n    f0();\n");
+    for (uint32_t i = 0; loads && i < e->npersists; i++) {
+        const uint8_t *p = e->persists + i * MG_SC_PERSIST;
+        unsigned addr = (unsigned)rd32(p + 4), size = (unsigned)rd32(p + 8);
+        out(t, "    mgs_load(%uu, g_memory.b + %u, %uu);\n    memcpy(g_saved%u, g_memory.b + %u, %u);\n",
+            (unsigned)rd32(p), addr, size, (unsigned)i, addr, size);
+    }
+    str(t, "    g_running = 0;\n    return true;\n}\n\n");
+
+    str(t, "bool mgs_enter(unsigned screen)\n{\n    if (g_running || screen > 255) return false;\n"
+           "    g_screen = (uint8_t)screen;\n    mgs_fault = MGS_OK;\n    g_running = 1;\n"
+           "    if (setjmp(g_trap)) { g_running = 0; g_depth = 0; g_top = MGS_GLOBALS; save_(); return false; }\n");
+    for (uint32_t i = 1; i < e->nfuncs; i++) {
+        const uint8_t *f = e->funcs + i * MG_SC_FUNC;
+        if (!strcmp(name_at(e, rd32(f)), "@enter")) out(t, "    if (screen == %u) f%u();\n", (unsigned)f[15], (unsigned)i);
+    }
+    str(t, "    save_();\n    g_running = 0;\n    return true;\n}\n\n");
+
+    str(t, "bool mgs_call(const char *name, const char *signature, const int32_t *args)\n{\n"
+           "    volatile bool found = false;\n    if (g_running) return false;\n    mgs_fault = MGS_OK;\n    g_running = 1;\n"
+           "    (void)name;\n    (void)signature;\n    (void)args;\n"
+           "    if (setjmp(g_trap)) { g_running = 0; g_depth = 0; g_top = MGS_GLOBALS; save_(); return false; }\n");
+    for (uint32_t i = 1; i < e->nfuncs; i++) {          /* the root's come first */
+        const uint8_t *f = e->funcs + i * MG_SC_FUNC;
+        const char *name = name_at(e, rd32(f)), *sig = name_at(e, rd32(f + 4));
+        if (name[0] == '@' || strchr(sig, '[')) continue;
+        str(t, "    if (");
+        if (f[15]) out(t, "g_screen == %u && ", (unsigned)f[15]);
+        out(t, "!strcmp(name, \"%.200s\") && !strcmp(signature, \"%.40s\")) {\n        f%u(", name, sig, (unsigned)i);
+        for (int n = 0; n < f[14]; n++) out(t, "%sargs[%d]", n ? ", " : "", n);
+        str(t, ");\n        found = true;\n    }\n");
+    }
+    str(t, "    save_();\n    g_running = 0;\n    return found;\n}\n\n"
+           "int32_t mgs_element(const char *id)\n{\n"
+           "    for (size_t off = 0; off < sizeof g_names; off += strlen((const char *)g_names + off) + 1)\n"
+           "        if (!strcmp((const char *)g_names + off, id)) return (int32_t)off;\n    return -1;\n}\n");
+}
+
+/* What the firmware writes for this program */
+static bool header(emit_t *e, const mg_sc_source_t *board, text_t *h)
+{
+    str(h, header_top);
+    if (board && e->nboards && !board_prototypes(board, h)) return false;
+    str(h, "\n/* You write the ones that your scripts use. */\n"
+           "void mgs_print(const char *text);\n"
+           "bool mgs_element_get(const char *id, const char *property, int32_t *number, const char **text);\n"
+           "bool mgs_element_set(const char *id, const char *property, int32_t number, const char *text);\n"
+           "bool mgs_load(uint32_t key, void *data, uint32_t size);\n"
+           "void mgs_save(uint32_t key, const void *data, uint32_t size);\n\n"
+           "#ifdef __cplusplus\n}\n#endif\n#endif\n");
+    return !h->failed;
+}
+
+bool mg_sc_emit_c(const mg_sc_input_t *input, mg_sc_c_t *files)
+{
+    memset(files, 0, sizeof *files);
+    mg_sc_input_t in = *input;
+    in.check_only = false;
+    if (!mg_sc_compile(&in, &files->result)) return false;
+
+    const uint8_t *img = files->result.image;
+    emit_t e;
+    memset(&e, 0, sizeof e);
+    e.image = img;
+    e.nfuncs = rd16(img + 6);
+    e.nboards = rd16(img + 8);
+    e.npersists = rd16(img + 10);
+    e.globals = rd32(img + 12);
+    e.code_size = rd32(img + 16);
+    e.names_size = rd32(img + 20);
+    e.lit_size = rd32(img + 32);
+    e.nscreens = rd16(img + 36);
+    e.funcs = img + MG_SC_HEADER;
+    e.boards = e.funcs + (size_t)e.nfuncs * MG_SC_FUNC;
+    e.persists = e.boards + (size_t)e.nboards * MG_SC_BOARD;
+    e.screens = e.persists + (size_t)e.npersists * MG_SC_PERSIST;
+    e.code = e.screens + (size_t)e.nscreens * MG_SC_SCREEN;
+    e.names = e.code + e.code_size + e.lit_size;
+
+    program(&e);
+    text_t h = { 0 };
+    bool ok = header(&e, input->board, &h) && !e.c.failed;
+    if (ok) {
+        files->header = h.p;
+        files->source = e.c.p;
+    } else {
+        free(h.p);
+        free(e.c.p);
+        /* there is an image, so the source was right: the only failures left are of memory */
+        free(files->result.diags);
+        files->result.diags = (mg_sc_diag_t *)calloc(1, sizeof *files->result.diags);
+        files->result.diag_count = files->result.error_count = files->result.diags ? 1 : 0;
+        if (files->result.diags) {
+            files->result.diags[0].line = files->result.diags[0].column = files->result.diags[0].length = 1;
+            strcpy(files->result.diags[0].message, "the C export failed: out of memory, or a bad board file");
+        }
+    }
+    return ok;
+}
+
+void mg_sc_c_free(mg_sc_c_t *files)
+{
+    free(files->header);
+    free(files->source);
+    mg_sc_result_free(&files->result);
+    memset(files, 0, sizeof *files);
+}

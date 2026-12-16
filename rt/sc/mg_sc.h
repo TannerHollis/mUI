@@ -100,6 +100,21 @@ typedef struct {
 bool mg_sc_board_api(const mg_sc_source_t *board, mg_sc_board_api_t *out);
 void mg_sc_board_api_free(mg_sc_board_api_t *out);
 
+/* The scripts as plain C, for a firmware with no VM and no image. */
+typedef struct {
+    char *header;               /* The text of `mgs_scripts.h`. */
+    char *source;               /* The text of `mgs_scripts.c`. */
+    mg_sc_result_t result;      /* The errors and warnings of the source. */
+} mg_sc_c_t;
+
+/* Writes the two files. They do what the VM does with the same scripts, except
+ * that there is no step limit. They need only the C library: the header lists
+ * the functions that you write, and `board_<name>()` are those of
+ * `mg_sc_board_api()`. Returns false if the source is wrong. Call
+ * `mg_sc_c_free()` in both cases. It is in `mg_sc_emit.c`. */
+bool mg_sc_emit_c(const mg_sc_input_t *input, mg_sc_c_t *out);
+void mg_sc_c_free(mg_sc_c_t *out);
+
 /* ----------------------------------------------------------------------- VM */
 
 typedef enum {
