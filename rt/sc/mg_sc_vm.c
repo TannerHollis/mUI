@@ -370,12 +370,29 @@ static mg_sc_status_t start(mg_sc_vm_t *vm, unsigned func)
     return status;
 }
 
+mg_sc_status_t mg_sc_enter(mg_sc_vm_t *vm, unsigned screen)
+{
+    vm->screen = screen > 255u ? 0 : (uint8_t)screen;
+    mg_sc_status_t status = MG_SC_OK;
+    for (unsigned i = 1; vm->screen && i < vm->nfuncs && status == MG_SC_OK; i++) {
+        const uint8_t *f = vm->funcs + i * MG_SC_FUNC;
+        if (f[15] != vm->screen || strcmp(name_at(vm, rd32(f)), "@enter")) continue;
+        vm->sp = 0;
+        status = start(vm, i);
+        persist_save(vm);
+    }
+    return status;
+}
+
 mg_sc_status_t mg_sc_call(mg_sc_vm_t *vm, const char *name, const char *signature,
                           const mg_sc_value_t *args, mg_sc_value_t *result)
 {
+    mg_sc_status_t found = MG_SC_E_NAME;
+    if (name[0] == '@') return found;
+    /* the root's functions come first in the table */
     for (unsigned i = 1; i < vm->nfuncs; i++) {
         const uint8_t *f = vm->funcs + i * MG_SC_FUNC;
-        if (strcmp(name_at(vm, rd32(f)), name)) continue;
+        if ((f[15] && f[15] != vm->screen) || strcmp(name_at(vm, rd32(f)), name)) continue;
         if (strcmp(name_at(vm, rd32(f + 4)), signature) || strchr(signature, '[')) return MG_SC_E_NAME;
         if (f[14] != strlen(signature) - 1 || f[14] > MG_SC_STACK || (f[14] && !args)) return MG_SC_E_NAME;
         vm->sp = 0;
@@ -383,9 +400,10 @@ mg_sc_status_t mg_sc_call(mg_sc_vm_t *vm, const char *name, const char *signatur
         mg_sc_status_t status = start(vm, i);
         if (status == MG_SC_OK && result) result->i = signature[0] != 'v' && vm->sp ? vm->stack[vm->sp - 1] : 0;
         persist_save(vm);
-        return status;
+        if (status != MG_SC_OK) return status;
+        found = MG_SC_OK;
     }
-    return MG_SC_E_NAME;
+    return found;
 }
 
 mg_sc_status_t mg_sc_init(mg_sc_vm_t *vm, const uint8_t *image, size_t size, void *memory, size_t memory_size,

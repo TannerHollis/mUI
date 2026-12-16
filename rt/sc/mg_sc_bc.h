@@ -4,19 +4,20 @@
  *              u16 persists, u32 globals size, u32 code size, u32 names size,
  *              u32 reserved, u32 CRC-32 of everything after the header
  *   functions  16 bytes each: u32 name, u32 signature, u32 code offset,
- *              u16 frame size, u8 argument cells, u8 0
+ *              u16 frame size, u8 argument cells, u8 screen
  *   boards     8 bytes each: u32 name, u32 signature
  *   persists   12 bytes each: u32 key, u32 address, u32 size
  *   code
  *   names      strings that end with a zero byte
  *
- * Function 0 sets the initial values of the globals. Elements and other things
+ * Function 0 sets the initial values of what stays for as long as the VM. A
+ * function named "@enter" sets the other variables of its screen. Elements and other things
  * that a screen holds are never offsets or XML in the code, so the screen format
  * can change without changing the bytecode. */
 #ifndef MG_SC_BC_H
 #define MG_SC_BC_H
 
-#define MG_SC_VERSION 1
+#define MG_SC_VERSION 2
 #define MG_SC_HEADER  32
 #define MG_SC_FUNC    16
 #define MG_SC_BOARD   8

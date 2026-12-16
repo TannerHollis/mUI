@@ -58,7 +58,7 @@ static const mg_sc_hooks_t hooks = { load, save, print, NULL, 100000 };
 
 static bool compile(const char *src, mg_sc_result_t *r)
 {
-    mg_sc_source_t unit = { "test", src, strlen(src), 1 };
+    mg_sc_source_t unit = { "test", src, strlen(src), 1, 0, NULL };
     mg_sc_input_t in = { 0 };
     in.units = &unit;
     in.unit_count = 1;
@@ -192,8 +192,9 @@ static void test_errors(void)
         mg_sc_result_free(&r);
     }
     /* more than one error comes back, and the board unit and a second block are named */
-    mg_sc_source_t board = { "board", "board int add(int a, int b);", 28, 1 };
-    mg_sc_source_t units[] = { { "a", "void main() { add(1); y = 2; }", 30, 1 }, { "b", "void g() { z(); }", 17, 20 } };
+    mg_sc_source_t board = { "board", "board int add(int a, int b);", 28, 1, 0, NULL };
+    mg_sc_source_t units[] = { { "a", "void main() { add(1); y = 2; }", 30, 1, 0, NULL },
+                               { "b", "void g() { z(); }", 17, 20, 0, NULL } };
     mg_sc_input_t in = { units, 2, &board, true };
     mg_sc_result_t r;
     CHECK(!mg_sc_compile(&in, &r) && r.diag_count == 3);
@@ -204,6 +205,50 @@ static void test_errors(void)
     in.unit_count = 1;
     CHECK(mg_sc_compile(&in, &r) && !r.image && !r.diag_count);     /* check only */
     mg_sc_result_free(&r);
+}
+
+/* The root script and two screens */
+static void test_scopes(void)
+{
+    static const char root[] = "static int total; int hits(void) { return total; } void tick() { total++; print(total); }";
+    static const char one_a[] = "int n = 5; static int kept; int a[2];";
+    static const char one_b[] = "void show() { n++; kept++; a[0]++; print(n); print(kept); print(a[0]); print(hits()); } void tick() { print(-1); }";
+    static const char two[] = "persist int n; void show() { n++; print(n); }";
+    mg_sc_source_t units[] = {
+        { "one/a", one_a, sizeof one_a - 1, 1, 1, "one" }, { "root", root, sizeof root - 1, 1, 0, NULL },
+        { "two", two, sizeof two - 1, 1, 2, "two" }, { "one/b", one_b, sizeof one_b - 1, 1, 1, "one" },
+    };
+    mg_sc_input_t in = { units, 4, NULL, false };
+    mg_sc_result_t r;
+    mg_sc_vm_t vm;
+    CHECK(mg_sc_compile(&in, &r) && r.error_count == 0 && r.diag_count == 1 && r.diags[0].warning && r.diags[0].unit == 1);
+    if (!r.image) return;
+    saved_size = 0;
+    out[0] = 0;
+    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MG_SC_OK);
+    CHECK(mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_E_NAME);            /* no screen yet */
+    CHECK(mg_sc_enter(&vm, 1) == MG_SC_OK);
+    CHECK(mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_OK);
+    CHECK(mg_sc_call(&vm, "tick", "v", NULL, NULL) == MG_SC_OK);                /* the root's, then the screen's */
+    CHECK(mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_OK);
+    CHECK(!strcmp(out, "6 1 1 0 1 -1 7 2 2 1 "));
+    out[0] = 0;
+    CHECK(mg_sc_enter(&vm, 2) == MG_SC_OK && mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_OK);
+    CHECK(mg_sc_enter(&vm, 1) == MG_SC_OK && mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_OK);
+    CHECK(!strcmp(out, "1 6 3 1 1 "));          /* `n` and the array start again, `static` and the root don't */
+    CHECK(mg_sc_call(&vm, "@enter", "v", NULL, NULL) == MG_SC_E_NAME);
+    mg_sc_result_free(&r);
+
+    /* a screen doesn't see another, and the root sees no screen */
+    static const char *const wrong[] = { "void f() { n = 1; }", "void f() { show(); }" };
+    for (int screen = 0; screen <= 2; screen += 2)
+        for (int i = 0; i < 2; i++) {
+            mg_sc_source_t u[] = { { "one", "int n; void show() {}", 21, 1, 1, "one" },
+                                   { "x", wrong[i], strlen(wrong[i]), 1, screen, "x" } };
+            mg_sc_input_t bad = { u, 2, NULL, true };
+            CHECK(!mg_sc_compile(&bad, &r) && r.error_count == 1 && r.diags[0].unit == 1);
+            mg_sc_result_free(&r);
+        }
 }
 
 /* A missing board function, damaged images, and cut or random source must not crash */
@@ -243,7 +288,7 @@ static void test_damage(void)
     mg_sc_result_free(&r);
 
     for (size_t n = 0; n < sizeof src; n++) {       /* every prefix, as while someone types */
-        mg_sc_source_t unit = { "t", src, n, 1 };
+        mg_sc_source_t unit = { "t", src, n, 1, (int)(n % 3), NULL };
         mg_sc_input_t in = { &unit, 1, NULL, false };
         mg_sc_compile(&in, &r);
         mg_sc_result_free(&r);
@@ -263,6 +308,7 @@ int main(void)
     test_programs();
     test_traps();
     test_persist();
+    test_scopes();
     test_errors();
     test_damage();
     printf(failures ? "%d failures\n" : "sc: all passed\n", failures);

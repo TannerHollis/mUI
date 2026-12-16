@@ -33,6 +33,13 @@ typedef struct {
     const char *text;           /* It doesn't need a final zero. */
     size_t len;
     int first_line;             /* The line number of the first line of `text`. 0 means 1. */
+    /* 0 for the root script, whose variables and functions every screen sees.
+     * A screen number, 1 to 255, for a script of a screen. Scripts with one
+     * number share a scope, and compile in the order that you give them. */
+    int screen;
+    /* Optional, for a script of a screen: the screen's name. It's part of the
+     * key of a `persist` variable, so that screens can change their order. */
+    const char *screen_name;
 } mg_sc_source_t;
 
 /* Set every field that you don't use to 0. Later versions add fields. */
@@ -49,13 +56,15 @@ typedef struct {
     int unit;                   /* The index in `units`, or `MG_SC_UNIT_BOARD`. */
     int line, column, length;   /* Line and column start at 1. Column and length count bytes. */
     char message[120];
+    bool warning;               /* The source still compiles. */
 } mg_sc_diag_t;
 
 typedef struct {
     uint8_t *image;             /* The bytecode image, or NULL after an error or a check. */
     size_t size;
-    mg_sc_diag_t *diags;        /* Every error that the compiler found, in source order. */
-    size_t diag_count;          /* 0 means that the source is right. */
+    mg_sc_diag_t *diags;        /* The errors and warnings that the compiler found. */
+    size_t diag_count;
+    size_t error_count;         /* 0 means that the source is right. */
 } mg_sc_result_t;
 
 /* Compiles the source. Returns true if there are no errors. Call
@@ -117,6 +126,7 @@ struct mg_sc_vm {
     int32_t stack[MG_SC_STACK];
     uint16_t sp;
     uint8_t depth;
+    uint8_t screen;             /* The screen that `mg_sc_enter()` chose, or 0. */
     mg_sc_status_t status;
     uint32_t fault_at;          /* The code offset of the last trap. */
     uint16_t fault_line;        /* The source line of the last trap, or 0. */
@@ -129,7 +139,15 @@ struct mg_sc_vm {
 mg_sc_status_t mg_sc_init(mg_sc_vm_t *vm, const uint8_t *image, size_t size, void *memory, size_t memory_size,
                           const mg_sc_board_t *const *boards, size_t board_count, const mg_sc_hooks_t *hooks);
 
-/* Runs a function by name, as to raise an event. `signature` is that of the
+/* Starts a screen: sets its variables to their initial values, except the
+ * `static` and `persist` ones, and makes its functions the ones that
+ * `mg_sc_call()` finds. Call it each time the screen loads. 0 leaves every
+ * screen. */
+mg_sc_status_t mg_sc_enter(mg_sc_vm_t *vm, unsigned screen);
+
+/* Runs a function by name, as to raise an event. If the root script and the
+ * current screen both have it, both run, the root's first, and the result is
+ * the screen's. `signature` is that of the
  * function, as in `mg_sc_board_t`, and the call fails with `MG_SC_E_NAME` if it
  * differs. Only scalar parameters. A trap stops this call and leaves the VM
  * ready for the next one. After it returns, changed `persist` values are saved.

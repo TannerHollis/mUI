@@ -139,34 +139,36 @@ the streaming functions don't exist.
 
 ## Script scopes
 
-A project has one global script, and each screen has a script.
+A project has one *root script*, and each screen can have several scripts. The
+scripts of a screen share one scope, and compile in the order of the script
+tree. The compiler and the VM do this today (`screen` in `mg_sc_source_t`, and
+`mg_sc_enter()`).
 
 | | Lives | Who sees it |
 |---|---|---|
-| Variable in the global script | While the board has power | The global script and every screen |
-| `int x` at the top of a screen script | While the screen is loaded | That screen |
-| `static int x` in a screen script | While the board has power | That screen |
+| Variable in the root script, with or without `static` | As long as the VM | The root script and every screen |
+| `int x` at the top of a screen script | Starts again each time the screen loads | That screen |
+| `static int x` in a screen script | As long as the VM | That screen |
 | `persist` anywhere | Across power-off | As its scope |
 
-- A screen sees the functions and variables of the global script, and nothing of
-  another screen.
-- The global script sees no element of any screen.
-- Going back to a screen resets its variables, except `static` and `persist`.
-- A screen's timers stop when it unloads. Timers that the global script starts
-  keep running.
-- An event from the firmware runs the function of the global script first, and
-  then the function of the current screen.
+- `static` in the root script has no effect, and the compiler gives a warning.
+- A screen sees the functions and variables of the root script, and nothing of
+  another screen. A screen's variable hides a root variable of the same name,
+  with a warning.
+- The root script sees no screen, and no element of a screen.
+- When the root script and the current screen have a function of one name, as
+  for an event, both run, the root's first.
+- A screen's timers stop when it unloads. Timers that the root script starts
+  keep running. (Timers aren't built yet.)
 
-**What this changes in the language built so far:** a variable at the top of a
-script lives as long as its VM. In a screen script, it must reset on unload,
-and `static` must not.
+The compiler puts the root script and all the screens into one image for now,
+so `static` variables keep their values with no extra work. The cost is that
+bytecode in storage that isn't memory-mapped must be copied to RAM whole, not
+one screen at a time. Splitting the image is possible later.
 
-**How the memory is arranged:** one VM, one block, with three regions: the
-global variables, the `static` variables of all screens, and the variables of
-the current screen. The build tool knows the size of the first two, and the
-largest third, so the firmware needs one block of a fixed size, which the tool
-reports. A screen script calls global functions with a separate instruction,
-and the global code stays loaded.
+**How the memory is arranged:** one block holds the variables of the root
+script and of every screen, and then the local variables of the functions that
+run. All screens' variables take RAM all the time.
 
 ## Effects
 

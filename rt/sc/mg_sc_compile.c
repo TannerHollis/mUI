@@ -42,13 +42,14 @@ typedef struct {
 typedef struct {
     const tok_t *name;
     type_t t;
+    uint8_t screen;
     bool local, ref;            /* `ref`: the slot holds an address and a length */
     uint32_t addr;
 } sym_t;
 
 typedef struct {
     const tok_t *name;
-    uint8_t ret, nparams, cells;
+    uint8_t ret, nparams, cells, screen;
     bool board, defined;
     type_t params[MG_SC_PARAMS];
     uint32_t code, frame, index;
@@ -59,6 +60,10 @@ typedef struct { uint32_t key, addr, size; } persist_t;
 
 typedef struct {
     mg_sc_result_t *out;
+    const mg_sc_input_t *in;
+    uint8_t screen;             /* of the script being compiled */
+    buf_t enter[256];           /* what `mg_sc_enter()` runs for each screen */
+    bool entered[256];
     size_t diag_cap;
     jmp_buf *jmp;               /* where the current error goes */
     jmp_buf fatal;
@@ -84,9 +89,16 @@ typedef struct {
 
 /* ------------------------------------------------------------ errors and memory */
 
-static void diag(comp_t *c, const tok_t *at, const char *fmt, va_list ap)
+static uint8_t screen_of(const comp_t *c, const tok_t *t)
+{
+    int n = t->unit < 0 || (size_t)t->unit >= c->in->unit_count ? 0 : c->in->units[t->unit].screen;
+    return n > 0 && n < 256 ? (uint8_t)n : 0;
+}
+
+static void diag(comp_t *c, const tok_t *at, bool warning, const char *fmt, va_list ap)
 {
     mg_sc_result_t *o = c->out;
+    if (!warning) o->error_count++;
     if (o->diag_count >= MAX_DIAGS) return;
     if (o->diag_count == c->diag_cap) {
         size_t cap = c->diag_cap ? c->diag_cap * 2 : 8;
@@ -100,6 +112,7 @@ static void diag(comp_t *c, const tok_t *at, const char *fmt, va_list ap)
     d->line = at->line;
     d->column = at->col;
     d->length = at->len ? at->len : 1;
+    d->warning = warning;
     vsnprintf(d->message, sizeof d->message, fmt, ap);
 }
 
@@ -108,7 +121,15 @@ static void report(comp_t *c, const tok_t *at, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    diag(c, at, fmt, ap);
+    diag(c, at, false, fmt, ap);
+    va_end(ap);
+}
+
+static void warn(comp_t *c, const tok_t *at, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    diag(c, at, true, fmt, ap);
     va_end(ap);
 }
 
@@ -117,7 +138,7 @@ static void fail(comp_t *c, const tok_t *at, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    diag(c, at, fmt, ap);
+    diag(c, at, false, fmt, ap);
     va_end(ap);
     longjmp(*c->jmp, 1);
 }
@@ -380,18 +401,27 @@ static const char *type_name(uint8_t base)
     return names[base];
 }
 
+/* A script sees its own screen, then the root, and no other screen */
 static sym_t *find_sym(comp_t *c, const tok_t *name)
 {
-    for (size_t i = c->nsym; i-- > 0;)
-        if (same(c->sym[i].name, name)) return &c->sym[i];
+    for (size_t i = c->nsym; i-- > 0;) {
+        sym_t *s = &c->sym[i];
+        if ((!s->screen || s->screen == c->screen) && same(s->name, name)) return s;
+    }
+    return NULL;
+}
+
+static func_t *find_in(comp_t *c, const tok_t *name, uint8_t screen)
+{
+    for (size_t i = 0; i < c->nfn; i++)
+        if (c->fn[i].screen == screen && same(c->fn[i].name, name)) return &c->fn[i];
     return NULL;
 }
 
 static func_t *find_func(comp_t *c, const tok_t *name)
 {
-    for (size_t i = 0; i < c->nfn; i++)
-        if (same(c->fn[i].name, name)) return &c->fn[i];
-    return NULL;
+    func_t *f = find_in(c, name, c->screen);
+    return f ? f : find_in(c, name, 0);
 }
 
 /* ---------------------------------------------------------------- expressions */
@@ -838,7 +868,7 @@ static uint32_t take_frame(comp_t *c, const tok_t *at, uint32_t size)
 static void add_sym(comp_t *c, const tok_t *name, type_t t, bool local, bool ref, uint32_t addr)
 {
     GROW(c, c->sym, c->sym_cap, c->nsym + 1);
-    sym_t s = { name, t, local, ref, addr };
+    sym_t s = { name, t, c->screen, local, ref, addr };
     c->sym[c->nsym++] = s;
 }
 
@@ -867,11 +897,18 @@ static void declare(comp_t *c, const tok_t *name, uint8_t base, bool is_static, 
     bool global = !c->f, stored_global = global || is_static || is_persist;
     type_t t = { base, false, is_const, -1 };
     if (base == T_VOID) fail(c, name, "a variable can't be void");
-    if (global && find_sym(c, name)) fail(c, name, "`%.*s` is declared twice", name->len, name->s);
+    sym_t *other = global ? find_sym(c, name) : NULL;
+    if (other && other->screen == c->screen) fail(c, name, "`%.*s` is declared twice", name->len, name->s);
+    if (other) warn(c, name, "`%.*s` hides the root script's `%.*s`", name->len, name->s, name->len, name->s);
+    if (global && !c->screen && is_static)
+        warn(c, name, "`static` has no effect in the root script: its variables always stay");
+    /* a screen's own variable starts again each time the screen loads */
+    bool resets = global && c->screen && !is_static && !is_persist;
     if (find_func(c, name)) fail(c, name, "`%.*s` is already a function", name->len, name->s);
 
     buf_t *back = c->cur;
-    if (stored_global) { c->cur = &c->init; c->constant = true; }
+    if (stored_global) { c->cur = resets ? &c->enter[c->screen] : &c->init; c->constant = true; }
+    if (resets) c->entered[c->screen] = true;
     if (eat(c, "[")) {
         t.array = true;
         t.len = dimension(c, !stored_global);
@@ -908,6 +945,11 @@ static void declare(comp_t *c, const tok_t *name, uint8_t base, bool is_static, 
         addr = take_frame(c, name, bytes);
     }
     /* the name isn't visible in its own first value */
+    if (resets) {               /* what a value doesn't name is zero again */
+        address(c, false, addr);
+        push(c, (int32_t)bytes);
+        op(c, OP_ZERO);
+    }
     if (eat(c, "=")) {
         const tok_t *at = cur(c);
         if (t.array && at->kind == TK_STRING) {
@@ -950,6 +992,12 @@ static void declare(comp_t *c, const tok_t *name, uint8_t base, bool is_static, 
         /* a new type or size is a new key, so an old value can't be read as the wrong thing */
         uint8_t kind[5] = { base, (uint8_t)t.array, (uint8_t)(bytes & 255), (uint8_t)(bytes >> 8), (uint8_t)(bytes >> 16) };
         uint32_t h = 2166136261u;
+        if (c->screen) {        /* one name in two screens is two values */
+            int unit = name->unit;
+            const char *screen = c->in->units[unit].screen_name;
+            h = screen ? hash(h, screen, strlen(screen)) : hash(h, (const char *)&c->screen, 1);
+            h = hash(h, "/", 1);
+        }
         if (c->f) h = hash(hash(h, c->f->name->s, (size_t)c->f->name->len), ".", 1);
         h = hash(hash(h, name->s, (size_t)name->len), (const char *)kind, sizeof kind);
         GROW(c, c->persist, c->persist_cap, c->npersist + 1);
@@ -1221,10 +1269,11 @@ static void prescan(comp_t *c)
                 f.name = name;
                 f.ret = (uint8_t)ret;
                 f.board = board;
+                c->screen = f.screen = board ? 0 : screen_of(c, name);
                 c->jmp = &here;
                 if (!setjmp(here)) parameters(c, &f, false);
                 c->out->diag_count = diags;         /* the main pass reports them */
-                if (!find_func(c, name)) {
+                if (!find_in(c, name, f.screen)) {
                     GROW(c, c->fn, c->fn_cap, c->nfn + 1);
                     c->fn[c->nfn++] = f;
                 }
@@ -1236,12 +1285,17 @@ static void prescan(comp_t *c)
     }
     /* function 0 sets the globals, then the script's functions and the board's */
     uint32_t nf = 1, nb = 0;
-    for (size_t i = 0; i < c->nfn; i++) c->fn[i].index = c->fn[i].board ? nb++ : nf++;
+    for (size_t i = 0; i < c->nfn; i++)         /* the root's first, so that an event runs them first */
+        if (c->fn[i].board) c->fn[i].index = nb++;
+        else if (!c->fn[i].screen) c->fn[i].index = nf++;
+    for (size_t i = 0; i < c->nfn; i++)
+        if (!c->fn[i].board && c->fn[i].screen) c->fn[i].index = nf++;
     c->pos = 0;
 }
 
 static void top_level(comp_t *c)
 {
+    c->screen = screen_of(c, cur(c));
     bool board = false, event = false, is_static = false, is_persist = false, is_const = false;
     for (;;) {
         if (eat(c, "board")) board = true;
@@ -1267,7 +1321,8 @@ static void top_level(comp_t *c)
         expect(c, ";");
         return;
     }
-    func_t *f = find_func(c, name);
+    if (board) c->screen = 0;
+    func_t *f = find_in(c, name, c->screen);
     if (!f || find_sym(c, name)) fail(c, name, "`%.*s` is declared twice", name->len, name->s);
     if (f->name != name) fail(c, name, "`%.*s` is declared twice", name->len, name->s);
     c->f = f;
@@ -1295,7 +1350,16 @@ static void top_level(comp_t *c)
 static void compile(comp_t *c, const mg_sc_input_t *in)
 {
     if (in->board) lex(c, in->board, MG_SC_UNIT_BOARD);
-    for (size_t i = 0; i < in->unit_count; i++) lex(c, &in->units[i], (int)i);
+    for (int root = 1; root >= 0; root--)       /* the root script, then the screens */
+        for (size_t i = 0; i < in->unit_count; i++) {
+            int n = in->units[i].screen;
+            if ((n == 0) != (root == 1)) continue;
+            lex(c, &in->units[i], (int)i);
+            if (n < 0 || n > 255) {
+                tok_t at = { TK_EOF, (int)i, 1, 1, 1, "", 0 };
+                report(c, &at, "a screen number is 1 to 255, and 0 is the root script");
+            }
+        }
     tok_t end = { TK_EOF, 0, 1, 1, 0, "", 0 };
     if (c->ntok) {
         const tok_t *last = &c->tok[c->ntok - 1];
@@ -1328,7 +1392,7 @@ static void compile(comp_t *c, const mg_sc_input_t *in)
         }
     }
     for (size_t i = 0; i < c->nfn; i++)
-        if (!c->fn[i].board && !c->fn[i].defined && !c->out->diag_count)
+        if (!c->fn[i].board && !c->fn[i].defined && !c->out->error_count)
             report(c, c->fn[i].name, "`%.*s` has no body", c->fn[i].name->len, c->fn[i].name->s);
 }
 
@@ -1368,11 +1432,21 @@ static void write_image(comp_t *c)
         if (c->fn[i].board) nb++;
         else nf++;
     }
-    if (nf > 65535u || c->npersist > 65535u) return;
+    uint32_t enters = 0, enter_at[256];
+    for (int n = 1; n < 256; n++) {
+        if (!c->entered[n]) continue;
+        enters++;
+        enter_at[n] = (uint32_t)c->code.n;
+        if (c->enter[n].n) put(c, &c->code, c->enter[n].p, c->enter[n].n);
+        op(c, OP_RET);
+    }
+    if (nf + enters > 65535u || c->npersist > 65535u) return;
     uint32_t init_at = (uint32_t)c->code.n;
     if (c->init.n) put(c, &c->code, c->init.p, c->init.n);
     op(c, OP_RET);                                      /* ends function 0 */
 
+    uint32_t first_enter = nf;
+    nf += enters;
     uint8_t *funcs = (uint8_t *)calloc(nf, MG_SC_FUNC), *boards = (uint8_t *)calloc(nb ? nb : 1, MG_SC_BOARD);
     if (!funcs || !boards) { free(funcs); free(boards); return; }
     le32(funcs, name_add(c, "@init", 5));
@@ -1387,6 +1461,15 @@ static void write_image(comp_t *c)
         le32(p + 8, f->code);
         le16(p + 12, f->frame);
         p[14] = f->cells;
+        p[15] = f->screen;
+    }
+    for (int n = 1; n < 256; n++) {
+        if (!c->entered[n]) continue;
+        uint8_t *p = funcs + first_enter++ * MG_SC_FUNC;
+        le32(p, name_add(c, "@enter", 6));
+        le32(p + 4, name_add(c, "v", 1));
+        le32(p + 8, enter_at[n]);
+        p[15] = (uint8_t)n;
     }
 
     size_t tables = (size_t)nf * MG_SC_FUNC + (size_t)nb * MG_SC_BOARD + c->npersist * MG_SC_PERSIST;
@@ -1428,9 +1511,10 @@ bool mg_sc_compile(const mg_sc_input_t *input, mg_sc_result_t *result)
     bool ran = false;
     if (c) {
         c->out = result;
+        c->in = input;
         if (!setjmp(c->fatal)) {
             compile(c, input);
-            if (!result->diag_count && !input->check_only) write_image(c);
+            if (!result->error_count && !input->check_only) write_image(c);
             ran = true;
         }
         free(c->tok);
@@ -1442,13 +1526,15 @@ bool mg_sc_compile(const mg_sc_input_t *input, mg_sc_result_t *result)
         free(c->names.p);
         free(c->breaks);
         free(c->conts);
+        for (int i = 0; i < 256; i++) free(c->enter[i].p);
         free(c);
     }
-    bool ok = ran && !result->diag_count && (input->check_only || result->image);
-    if (!ok && !result->diag_count) {
+    bool ok = ran && !result->error_count && (input->check_only || result->image);
+    if (!ok && !result->error_count) {
+        free(result->diags);
         result->diags = (mg_sc_diag_t *)calloc(1, sizeof *result->diags);
         if (result->diags) {
-            result->diag_count = 1;
+            result->diag_count = result->error_count = 1;
             result->diags[0].line = result->diags[0].column = result->diags[0].length = 1;
             strcpy(result->diags[0].message, "the compiler is out of memory");
         }
