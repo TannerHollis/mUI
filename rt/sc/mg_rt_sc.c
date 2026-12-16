@@ -1,0 +1,175 @@
+/* Joins the script VM to the runtime: handlers, elements, and screens. */
+#include <stdio.h>
+#include <string.h>
+
+#include "mgui/mg_rt_sc.h"
+
+#if MG_RT_SCRIPTS && MG_RT_HANDLERS && MG_RT_IDS && MG_RT_PAGES
+
+/* In mg_rt_nav.c */
+void mg_rt_nav_set_shown(void (*shown)(const char *name));
+
+static mg_sc_vm_t g_vm;
+static bool g_on;
+static const mg_bundle_t *g_bundle;
+static mg_asset_t g_image;
+
+static void report(const char *what, mg_sc_status_t status)
+{
+    char text[96];
+    if (g_vm.fault_line)
+        snprintf(text, sizeof text, "%.32s: %s, line %u", what, mg_sc_status_text(status), (unsigned)g_vm.fault_line);
+    else
+        snprintf(text, sizeof text, "%.32s: %s", what, mg_sc_status_text(status));
+    mg_rt_log(text);
+}
+
+/* Runs a handler. `obj` is the element that sent the event, or NULL. */
+static bool run(const char *name, const mg_obj_t *obj)
+{
+    const char *signature = mg_sc_signature(&g_vm, name);
+    mg_sc_status_t status = MG_SC_E_NAME;
+    mg_sc_value_t self;
+    g_vm.fault_line = 0;
+    if (signature && !strcmp(signature, "v")) {
+        status = mg_sc_call(&g_vm, name, "v", NULL, NULL);
+    } else if (signature && !strcmp(signature, "ve")) {
+        const char *id = obj ? mg_rt_id(obj) : NULL;
+        if (id && mg_sc_element(&g_vm, id, &self)) status = mg_sc_call(&g_vm, name, "ve", &self, NULL);
+    }
+    if (status != MG_SC_OK) report(name, status);
+    return status == MG_SC_OK;
+}
+
+static void dispatch(mg_obj_t *obj, mg_event_t event, const char *name, void *user)
+{
+    (void)event;
+    (void)user;
+    run(name, obj);
+}
+
+static mg_obj_t *element(const char *id)
+{
+    mg_rt_doc_t *page = mg_rt_page();
+    return page ? mg_rt_find(page, id) : mg_rt_find_any(id);
+}
+
+static bool get(const char *id, const char *property, int32_t *number, const char **text, void *user)
+{
+    (void)user;
+    mg_obj_t *o = element(id);
+    mg_rt_prop_t type = o ? mg_rt_prop_get(o, property, number, text) : MG_RT_PROP_NONE;
+    return type == (strcmp(property, "text") ? MG_RT_PROP_NUM : MG_RT_PROP_STR);
+}
+
+static bool set(const char *id, const char *property, int32_t number, const char *text, void *user)
+{
+    (void)user;
+    mg_obj_t *o = element(id);
+    if (!o) return false;
+    return text ? mg_rt_prop_set_str(o, property, text) : mg_rt_prop_set_num(o, property, number);
+}
+
+static void print(const char *text, void *user)
+{
+    (void)user;
+    mg_rt_log(text);
+}
+
+static bool read_image(uint32_t offset, void *data, uint32_t size, void *user)
+{
+    (void)user;
+    mg_asset_read(&g_image, offset, data, size);
+    return true;
+}
+
+/* The `<script>` of a screen is in the image already */
+static bool engine_run(void *user, const char *type, const char *source, mg_rt_doc_t *doc)
+{
+    (void)user;
+    (void)source;
+    (void)doc;
+    return !strcmp(type, "mgs");
+}
+
+static void engine_unload(void *user, mg_rt_doc_t *doc) { (void)user; (void)doc; }
+static bool engine_call(void *user, const char *function) { (void)user; return run(function, NULL); }
+
+/* A page is about to load: leave the screen. The root's variables stay. */
+static void engine_reset(void *user)
+{
+    (void)user;
+    mg_sc_enter(&g_vm, 0);
+}
+
+static const mg_rt_script_engine_t k_engine = { engine_run, engine_unload, engine_call, engine_reset, NULL };
+
+static void shown(const char *name)
+{
+    g_vm.fault_line = 0;
+    mg_sc_status_t status = mg_sc_enter(&g_vm, mg_bundle_screen(g_bundle, name));
+    if (status != MG_SC_OK) report(name, status);
+}
+
+mg_sc_status_t mg_rt_sc_start(const mg_bundle_t *bundle, const mg_rt_sc_config_t *config)
+{
+    uint32_t size;
+    mg_rt_sc_stop();
+    if (!mg_bundle_find(bundle, "main", MG_BUNDLE_SCRIPT, &g_image, &size)) return MG_SC_E_NAME;
+
+    mg_sc_hooks_t hooks;
+    memset(&hooks, 0, sizeof hooks);
+    hooks.load = config->load;
+    hooks.save = config->save;
+    hooks.user = config->user;
+    hooks.step_limit = config->step_limit;
+    hooks.print = print;
+    hooks.get = get;
+    hooks.set = set;
+
+    const uint8_t *image = g_image.mem;
+    uint8_t *memory = (uint8_t *)config->memory;
+    size_t left = config->memory_size;
+    if (!image) {       /* external storage: copy the first part, and make room for one screen's code */
+        uint8_t header[MG_SC_HEADER_SIZE];
+        if (size < sizeof header) return MG_SC_E_IMAGE;
+        mg_asset_read(&g_image, 0, header, sizeof header);
+        uint32_t resident = mg_sc_resident_size(header);
+        if (!resident || resident > size) return MG_SC_E_IMAGE;
+        size_t first = ((size_t)resident + 3u) & ~(size_t)3u;
+        if (first > left) return MG_SC_E_MEMORY;
+        mg_asset_read(&g_image, 0, memory, resident);
+        image = memory;
+        memory += first;
+        left -= first;
+        hooks.code_size = mg_sc_code_buffer_size(image);
+        size_t code = ((size_t)hooks.code_size + 3u) & ~(size_t)3u;
+        if (code > left) return MG_SC_E_MEMORY;
+        hooks.code = memory;
+        hooks.read = read_image;
+        memory += code;
+        left -= code;
+    }
+
+    mg_sc_status_t status = mg_sc_init(&g_vm, image, size, memory, left, config->boards, config->board_count, &hooks);
+    if (status != MG_SC_OK) return status;
+    g_bundle = bundle;
+    g_on = true;
+    mg_rt_set_script_engine(&k_engine, NULL);
+    mg_rt_set_dispatch(dispatch, NULL);
+    mg_rt_nav_set_shown(shown);
+    return MG_SC_OK;
+}
+
+void mg_rt_sc_stop(void)
+{
+    if (!g_on) return;
+    g_on = false;
+    mg_rt_set_script_engine(NULL, NULL);
+    mg_rt_set_dispatch(NULL, NULL);
+    mg_rt_nav_set_shown(NULL);
+}
+
+mg_sc_vm_t *mg_rt_sc_vm(void) { return g_on ? &g_vm : NULL; }
+
+#endif

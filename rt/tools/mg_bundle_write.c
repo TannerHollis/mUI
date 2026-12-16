@@ -75,6 +75,7 @@ bool mg_bundle_write(const mg_bundle_item_t *items, size_t count, const uint32_t
         le32(e + 8, it->size);
         e[12] = it->kind;
         e[13] = it->section;
+        e[14] = it->screen;
     }
     memcpy(out->table, "MGB1", 4);
     out->table[4] = 2;

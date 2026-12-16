@@ -14,13 +14,13 @@ TinyScript still works as before.
 |---|---|
 | `int`, `float`, `bool`, `char` | `struct`, pointers, `switch` |
 | One-dimensional arrays: fixed, parameters with `len()`, and local arrays sized at run time | Arrays of arrays |
-| String literals, `strlen`, `strcmp`, `strcpy`, `strcat` | `format`, `parse_int` |
+| String literals, `strlen`, `strcmp`, `strcpy`, `strcat` | `format`, `parse_int`, `?:` between strings |
 | Functions, `if`, `while`, `for`, `do`, `break`, `continue`, `return`, `?:` | |
 | `static`, `persist`, `const` | |
 | `board` functions, matched by name and signature when the image loads, and `mg_board_api`, which writes the C for them | |
 | `print()`, and a check of functions against `event` declarations | |
 | All errors of a source, with line, column, and length | A symbol list for editors, and the C export |
-| Element members by `id`, and handlers that take the element | `bind`, `find()`, and the binding to the runtime |
+| Element members by `id`, and handlers that take the element | `bind`, `find()`, timers, and navigation from a script |
 
 The VM, linked alone for a Cortex-M0+ (GCC 13, `-Os`, `newlib-nano`), adds
 about 11.7 KB of flash with `float`, soft-float code included, and about
@@ -61,8 +61,9 @@ The compiler doesn't read XML. You give it a list of `{id, tag, screen}`, which
   reads one takes 64 B of variable memory.
 - A handler takes nothing, or the element: `void on_ok(button *self)`. You
   can't keep an element in a variable.
-- The VM reaches the elements through the `get` and `set` hooks. The runtime
-  doesn't give them yet, so this works only where you write the hooks.
+- The runtime binding, `mg_rt_sc.h`, gives the VM the elements of the current
+  screen and calls the handlers. See
+  [Run the scripts](SCREEN_BUNDLE_DESIGN.md#run-the-scripts).
 
 ## The language
 

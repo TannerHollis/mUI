@@ -61,9 +61,10 @@ bool mg_bundle_check(const mg_bundle_t *bundle)
     return ~crc == rd32(h + 8);
 }
 
-bool mg_bundle_find(const mg_bundle_t *bundle, const char *name, uint8_t kind, mg_asset_t *out, uint32_t *size)
+/* Reads the entry of a name and a kind into `e` */
+static bool lookup(const mg_bundle_t *bundle, const char *name, uint8_t kind, uint8_t e[ENTRY])
 {
-    uint8_t h[HEADER], e[ENTRY];
+    uint8_t h[HEADER];
     int32_t lo = 0, hi = header(bundle, h);
     uint32_t want = mg_bundle_hash(name);
     while (lo < hi) {                   /* the table is sorted by hash, then kind */
@@ -72,16 +73,26 @@ bool mg_bundle_find(const mg_bundle_t *bundle, const char *name, uint8_t kind, m
         uint32_t hash = rd32(e);
         if (hash < want || (hash == want && e[12] < kind)) lo = mid + 1;
         else if (hash > want || e[12] > kind) hi = mid;
-        else {
-            if (e[13] >= MG_BUNDLE_SECTIONS) return false;
-            const mg_asset_t *s = &bundle->section[e[13]];
-            out->mem = s->mem ? s->mem + rd32(e + 4) : NULL;
-            out->addr = s->mem ? 0 : s->addr + rd32(e + 4);
-            *size = rd32(e + 8);
-            return true;
-        }
+        else return true;
     }
     return false;
+}
+
+bool mg_bundle_find(const mg_bundle_t *bundle, const char *name, uint8_t kind, mg_asset_t *out, uint32_t *size)
+{
+    uint8_t e[ENTRY];
+    if (!lookup(bundle, name, kind, e) || e[13] >= MG_BUNDLE_SECTIONS) return false;
+    const mg_asset_t *s = &bundle->section[e[13]];
+    out->mem = s->mem ? s->mem + rd32(e + 4) : NULL;
+    out->addr = s->mem ? 0 : s->addr + rd32(e + 4);
+    *size = rd32(e + 8);
+    return true;
+}
+
+uint8_t mg_bundle_screen(const mg_bundle_t *bundle, const char *name)
+{
+    uint8_t e[ENTRY];
+    return lookup(bundle, name, MG_BUNDLE_XML, e) ? e[14] : 0;
 }
 
 #if MG_RT_PAGES

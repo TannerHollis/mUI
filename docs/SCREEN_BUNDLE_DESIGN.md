@@ -86,7 +86,27 @@ signature, so make it with `mg_board_api` from the same `board.mgs` as the
 scripts. Events that the firmware raises are checked when the scripts compile,
 and again at each call.
 
-The bundle doesn't run scripts yet, so nothing refuses a whole `ui.bin` today.
+### Run the scripts
+
+The bytecode of all scripts is one entry, `main`, of the kind script. Each
+screen's XML entry holds the screen's number, the one that its scripts had when
+they compiled.
+
+```c
+static uint32_t script_memory[1024];
+mg_rt_sc_config_t scripts = {
+    .memory = script_memory, .memory_size = sizeof script_memory,
+    .boards = board_api_table, .board_count = BOARD_API_COUNT,
+};
+mg_rt_set_bundle(&ui);
+if (mg_rt_sc_start(&ui, &scripts) == MG_SC_E_BOARD) {
+    /* The bundle is for other board functions: don't show it. */
+}
+mg_rt_navigate("home");
+```
+
+Your firmware decides what to do with a refused bundle. The runtime doesn't
+unload it for you, and its XML screens still load without scripts.
 
 ## The two outputs
 

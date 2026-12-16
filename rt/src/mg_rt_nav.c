@@ -28,6 +28,12 @@ static bool (*g_source)(const char *, mg_obj_t *, mg_rt_doc_t **, mg_rt_error_t 
 void mg_rt_nav_set_source(bool (*source)(const char *, mg_obj_t *, mg_rt_doc_t **, mg_rt_error_t *));
 void mg_rt_nav_set_source(bool (*source)(const char *, mg_obj_t *, mg_rt_doc_t **, mg_rt_error_t *)) { g_source = source; }
 
+/* Told the name of the page that is now shown. A script engine sets it. */
+static void (*g_shown)(const char *);
+
+void mg_rt_nav_set_shown(void (*shown)(const char *));
+void mg_rt_nav_set_shown(void (*shown)(const char *)) { g_shown = shown; }
+
 void mg_rt_set_pages(mg_rt_page_t pages, void *user)
 {
     g_pages = pages;
@@ -92,12 +98,14 @@ static bool show(const char *name)
             mg_rt_doc_t *again = load_page(old_name);
             mg_rt_unload(old);
             g_current = again;
+            if (again && g_shown) g_shown(old_name);
         }
         return false;
     }
     if (old) mg_rt_unload(old);
     g_current = doc;
     memcpy(g_name, name, strlen(name) + 1);
+    if (g_shown) g_shown(g_name);
     return true;
 }
 

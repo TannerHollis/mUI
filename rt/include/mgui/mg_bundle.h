@@ -50,6 +50,10 @@ bool mg_bundle_check(const mg_bundle_t *bundle);
  * from storage, so call it from the main loop. */
 bool mg_bundle_find(const mg_bundle_t *bundle, const char *name, uint8_t kind, mg_asset_t *out, uint32_t *size);
 
+/* The number that the scripts know a screen by, from its XML entry, or 0 if the
+ * screen has none. It reads from storage, so call it from the main loop. */
+uint8_t mg_bundle_screen(const mg_bundle_t *bundle, const char *name);
+
 #if MG_RT_PAGES
 /* Makes `mg_rt_navigate()` load screens from the bundle. A name that isn't in
  * it still goes to the function of `mg_rt_set_pages()`. `bundle` must stay
@@ -67,6 +71,9 @@ typedef struct {
     uint8_t kind, section;
     const void *data;
     uint32_t size;
+    /* For a screen: the number that its scripts had when they compiled, as in
+     * `mg_sc_source_t`. 0 for a screen with no script, and for other entries. */
+    uint8_t screen;
 } mg_bundle_item_t;
 
 typedef struct {
