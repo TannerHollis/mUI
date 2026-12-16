@@ -75,8 +75,8 @@ typedef struct {
 
     sym_t *sym;
     size_t nsym, sym_cap;
-    func_t *fn;
-    size_t nfn, fn_cap;
+    func_t *fn, *ev;
+    size_t nfn, fn_cap, nev, ev_cap;
     persist_t *persist;
     size_t npersist, persist_cap;
 
@@ -1266,7 +1266,7 @@ static void prescan(comp_t *c)
         else if (!depth) {
             size_t from = c->pos;
             bool board = eat(c, "board");
-            eat(c, "event");
+            bool event = eat(c, "event");
             int ret = type_word(cur(c));
             const tok_t *name = &c->tok[c->pos + 1];
             if (ret >= 0 && name->kind == TK_NAME && !reserved(name) && tok_is(&c->tok[c->pos + 2], "(")) {
@@ -1280,7 +1280,10 @@ static void prescan(comp_t *c)
                 c->jmp = &here;
                 if (!setjmp(here)) parameters(c, &f, false);
                 c->out->diag_count = diags;         /* the main pass reports them */
-                if (!find_in(c, name, f.screen)) {
+                if (event) {                    /* what the firmware raises: not a function */
+                    GROW(c, c->ev, c->ev_cap, c->nev + 1);
+                    c->ev[c->nev++] = f;
+                } else if (!find_in(c, name, f.screen)) {
                     GROW(c, c->fn, c->fn_cap, c->nfn + 1);
                     c->fn[c->nfn++] = f;
                 }
@@ -1328,6 +1331,13 @@ static void top_level(comp_t *c)
         expect(c, ";");
         return;
     }
+    if (event) {                /* prescan() recorded it; only skip it */
+        func_t ignored;
+        memset(&ignored, 0, sizeof ignored);
+        parameters(c, &ignored, false);
+        expect(c, ";");
+        return;
+    }
     if (board) c->screen = 0;
     func_t *f = find_in(c, name, c->screen);
     if (!f || find_sym(c, name)) fail(c, name, "`%.*s` is declared twice", name->len, name->s);
@@ -1335,9 +1345,8 @@ static void top_level(comp_t *c)
     c->f = f;
     c->frame = c->frame_max = 0;
     size_t nsym = c->nsym;
-    parameters(c, f, !board && !event);
-    if (board || event) {
-        /* `event` only names what the firmware raises; a script may define the function */
+    parameters(c, f, !board);
+    if (board) {
         c->f = NULL;
         c->nsym = nsym;
         expect(c, ";");
@@ -1406,6 +1415,18 @@ static void compile(comp_t *c, const mg_sc_input_t *in)
     for (size_t i = 0; i < c->nfn; i++)
         if (!c->fn[i].board && !c->fn[i].defined && !c->out->error_count)
             report(c, c->fn[i].name, "`%.*s` has no body", c->fn[i].name->len, c->fn[i].name->s);
+    /* a function with an event's name must take what the event passes, or the firmware's call would fail */
+    for (size_t i = 0; i < c->nfn; i++) {
+        const func_t *f = &c->fn[i];
+        for (size_t k = 0; !f->board && k < c->nev; k++) {
+            const func_t *e = &c->ev[k];
+            if (!same(f->name, e->name)) continue;
+            bool ok = f->ret == e->ret && f->nparams == e->nparams;
+            for (int n = 0; ok && n < f->nparams; n++)
+                ok = f->params[n].base == e->params[n].base && f->params[n].array == e->params[n].array;
+            if (!ok) report(c, f->name, "`%.*s` doesn't match the declaration of the event", f->name->len, f->name->s);
+        }
+    }
 }
 
 /* ---------------------------------------------------------------------- image */
@@ -1568,6 +1589,7 @@ bool mg_sc_compile(const mg_sc_input_t *input, mg_sc_result_t *result)
         free(c->tok);
         free(c->sym);
         free(c->fn);
+        free(c->ev);
         free(c->persist);
         free(c->code.p);
         free(c->init.p);

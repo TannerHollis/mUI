@@ -15,7 +15,7 @@ A project has three outputs:
 |---|---|
 | Plain C, for a static UI | None |
 | Embedded bundle: `const` arrays in C | Yes |
-| Binary bundle: `.bin` files with a `.h` and a `.c` | Yes |
+| Binary bundle: one `.bin` file, or one for each section | Yes |
 
 ## Overview
 
@@ -32,13 +32,28 @@ parses no XML. You still edit XML, or use Studio.
 
 ## The bundle
 
-A bundle is a table of entries. All numbers are little-endian.
+A bundle is **one file** by default, for example `ui.bin`: a header, a table,
+and then the sections. You give the runtime one address, and no filesystem is
+needed. All numbers are little-endian.
 
 | Part | Contents |
 |---|---|
-| Header, 24 bytes | Magic `MGB1`, version, section count, entry count, CRC of the entries |
-| Table, 16 bytes each | Name hash, offset, size, kind, section, 2 spare bytes. Sorted by hash, then kind. |
-| Data | The entries |
+| Header, 32 bytes | Magic `MGB1`, version 2, section count, entry count, CRC, file size, and where each of the four sections starts |
+| Table, 16 bytes each | Name hash, offset in its section, size, kind, section, 2 spare bytes. Sorted by hash, then kind. |
+| Sections | Screens, scripts, fonts, images. Each starts on the alignment that you choose, at least 4 bytes. |
+
+```c
+mg_bundle_t ui;
+mg_asset_t file = MG_ASSET_EXT(0);          /* or MG_ASSET_MEM(pointer) */
+if (mg_bundle_open(&ui, &file)) mg_rt_set_bundle(&ui);
+```
+
+In storage that isn't memory-mapped, the runtime reads the file through the
+`mg_storage_t` driver that you give to `mg_storage_init()`: one read function.
+
+The CRC covers the header after it and the table, not the data. Screens in XML
+have no check of their own, packed ones and bytecode do, and fonts and images
+have one that `mg_asset_verify()` checks.
 
 The kinds are XML screen, binary screen, script, font, image, and data. One name
 can have one entry of each kind, as a screen and its script do. The device keeps no
@@ -46,11 +61,11 @@ names: it hashes the name that `navigate()` gets, and the build fails if two
 entries have the same hash and kind. The loader searches the table with a small buffer, so
 the table takes no RAM.
 
-### Sections
+### Split into one file for each section
 
-An entry belongs to a *section*, such as screens, scripts, fonts, or images.
-Each section is its own block, so you can put each in its own memory. You pass
-their places to the runtime:
+As an option, the writer gives the table and each section on its own, so that
+you can put each in its own memory. You then fill the descriptor yourself, as
+the generated code does:
 
 ```c
 static const mg_bundle_t ui = {
@@ -58,8 +73,20 @@ static const mg_bundle_t ui = {
     .section = { MG_ASSET_MEM(mgui_screens), MG_ASSET_MEM(mgui_scripts),
                  MG_ASSET_EXT(0x000000),     MG_ASSET_EXT(0x040000) },
 };
-mg_rt_set_bundle(&ui);      /* proposed */
+mg_rt_set_bundle(&ui);
 ```
+
+### Board functions
+
+The script image records the name and the types of every `board` function that
+the scripts declare. `mg_sc_init()` refuses the image, with `MG_SC_E_BOARD`, if
+the firmware's table lacks one, or has it with other types. The guarantee is as
+good as that table: a firmware that writes it by hand can give a wrong
+signature, so it must come from the same `board.mgs` as the scripts. The tool
+that writes it isn't built yet. Events that the firmware raises are checked
+when the scripts compile, and again at each call.
+
+The bundle doesn't run scripts yet, so nothing refuses a whole `ui.bin` today.
 
 ## The two outputs
 
@@ -84,8 +111,9 @@ nothing else to write.
 
 ### Binary files
 
-Each section is a `.bin` file. The `.h` file has the address and size of each,
-and the `.c` file has the descriptor. You write the files to the flash, and you
+The default is one `ui.bin`. If you split it, each section is a `.bin` file, the
+`.h` file has the address and size of each, and the `.c` file has the
+descriptor. You write the files to the flash, and you
 provide the access:
 
 | Memory | What you write |

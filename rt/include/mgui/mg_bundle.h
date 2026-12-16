@@ -24,6 +24,9 @@ enum {
 /* The blocks that you can place in memory on their own. */
 enum { MG_SECTION_SCREENS, MG_SECTION_SCRIPTS, MG_SECTION_FONTS, MG_SECTION_IMAGES, MG_BUNDLE_SECTIONS };
 
+/* A bundle is one file by default: the header, the table, and then the sections.
+ * `mg_bundle_open()` fills this from the file. For a bundle that you split into
+ * one file for each section, you write it yourself, as the generated code does. */
 typedef struct {
     mg_asset_t table;                           /* The header and the table. */
     mg_asset_t section[MG_BUNDLE_SECTIONS];     /* Where each block is. Leave an empty one 0. */
@@ -31,6 +34,13 @@ typedef struct {
 
 /* The hash of a name, which is all that the table keeps of it. */
 uint32_t mg_bundle_hash(const char *name);
+
+/* Opens a bundle in one file: `file` is where it starts, in memory
+ * (`MG_ASSET_MEM`) or in external storage (`MG_ASSET_EXT`), which you read
+ * through the driver of `mg_storage_init()`. Returns false if it isn't a whole
+ * bundle that holds its sections. It reads from storage, so call it from the
+ * main loop. */
+bool mg_bundle_open(mg_bundle_t *bundle, const mg_asset_t *file);
 
 /* Checks the header and the CRC of the table. It reads the whole table, so call
  * it once, from the main loop. */
@@ -60,18 +70,24 @@ typedef struct {
 } mg_bundle_item_t;
 
 typedef struct {
-    uint8_t *table;                             /* The header and the table. */
+    uint8_t *file;                              /* The whole bundle in one file: the default output. */
+    uint32_t file_size;
+    uint8_t *table;                             /* For a split bundle: the header and the table. */
     uint32_t table_size;
     uint8_t *section[MG_BUNDLE_SECTIONS];       /* NULL if the section is empty. */
     uint32_t section_size[MG_BUNDLE_SECTIONS];
+    uint32_t section_offset[MG_BUNDLE_SECTIONS];    /* In `file`. 0 for an empty section. */
     char error[96];
 } mg_bundle_image_t;
 
-/* Lays out the items. Each one starts on a multiple of 4 bytes in its section.
+/* Lays out the items. Each one starts on a multiple of 4 bytes in its section,
+ * and each section in `file` on a multiple of its value in `align`, which is a
+ * power of 2 of at least 4. `align` or a value in it can be 0, which means 4.
  * Returns false, with `out->error`, for two names with one hash and kind, a bad
  * section, or too little memory. Free `out` with `mg_bundle_free()` in both
  * cases. */
-bool mg_bundle_write(const mg_bundle_item_t *items, size_t count, mg_bundle_image_t *out);
+bool mg_bundle_write(const mg_bundle_item_t *items, size_t count, const uint32_t align[MG_BUNDLE_SECTIONS],
+                     mg_bundle_image_t *out);
 void mg_bundle_free(mg_bundle_image_t *out);
 
 #ifdef __cplusplus

@@ -191,6 +191,14 @@ static void test_errors(void)
         }
         mg_sc_result_free(&r);
     }
+    /* a function for an event must have the event's parameters */
+    {
+        mg_sc_result_t e;
+        CHECK(compile("event void hot(float c); void hot(float c) { print(c); }", &e));
+        mg_sc_result_free(&e);
+        CHECK(!compile("event void hot(float c); void hot(int c) { print(c); }", &e) && e.error_count == 1);
+        mg_sc_result_free(&e);
+    }
     /* more than one error comes back, and the board unit and a second block are named */
     mg_sc_source_t board = { "board", "board int add(int a, int b);", 28, 1, 0, NULL };
     mg_sc_source_t units[] = { { "a", "void main() { add(1); y = 2; }", 30, 1, 0, NULL },
@@ -350,6 +358,10 @@ static void test_damage(void)
     CHECK(mg_sc_compile(&input, &r));
     CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MG_SC_E_BOARD);
     CHECK(mg_sc_init(&vm, r.image, r.size, memory, 8, boards, 2, &hooks) == MG_SC_E_MEMORY);
+    /* a firmware whose function has the name and other types is refused */
+    static const mg_sc_board_t other = { "add", "iff", board_add };
+    static const mg_sc_board_t *const stale[] = { &other, &fill_fn };
+    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, stale, 2, &hooks) == MG_SC_E_BOARD);
     CHECK(mg_sc_init(&vm, r.image, r.size - 1, memory, sizeof memory, boards, 2, &hooks) == MG_SC_E_IMAGE);
 
     srand(1);

@@ -3,7 +3,7 @@
 
 #include "mgui/mg_bundle.h"
 
-#define HEADER 24
+#define HEADER 32
 #define ENTRY  16
 
 static uint32_t rd32(const uint8_t *p)
@@ -22,8 +22,24 @@ uint32_t mg_bundle_hash(const char *name)
 static int32_t header(const mg_bundle_t *b, uint8_t h[HEADER])
 {
     mg_asset_read(&b->table, 0, h, HEADER);
-    if (memcmp(h, "MGB1", 4) || h[4] != 1 || h[5] != MG_BUNDLE_SECTIONS) return -1;
+    if (memcmp(h, "MGB1", 4) || h[4] != 2 || h[5] != MG_BUNDLE_SECTIONS) return -1;
     return (int32_t)(h[6] | (h[7] << 8));
+}
+
+bool mg_bundle_open(mg_bundle_t *bundle, const mg_asset_t *file)
+{
+    uint8_t h[HEADER];
+    bundle->table = *file;
+    int32_t n = header(bundle, h);
+    uint32_t size = rd32(h + 12), tables = HEADER + (uint32_t)(n < 0 ? 0 : n) * ENTRY;
+    if (n < 0 || size < tables) return false;
+    for (int i = 0; i < MG_BUNDLE_SECTIONS; i++) {
+        uint32_t at = rd32(h + 16 + 4 * i);
+        if (at && (at < tables || at > size)) return false;
+        bundle->section[i].mem = file->mem && at ? file->mem + at : NULL;
+        bundle->section[i].addr = !file->mem && at ? file->addr + at : 0;
+    }
+    return mg_bundle_check(bundle);
 }
 
 bool mg_bundle_check(const mg_bundle_t *bundle)
@@ -32,9 +48,12 @@ bool mg_bundle_check(const mg_bundle_t *bundle)
     int32_t n = header(bundle, h);
     if (n < 0) return false;
     uint32_t crc = 0xFFFFFFFFu;
-    for (int32_t i = 0; i < n; i++) {
-        mg_asset_read(&bundle->table, HEADER + (uint32_t)i * ENTRY, chunk, ENTRY);
-        for (int k = 0; k < ENTRY; k++) {
+    /* everything after the CRC: the size and the places of the sections, then the entries */
+    uint32_t end = HEADER + (uint32_t)n * ENTRY;
+    for (uint32_t at = 12; at < end; at += ENTRY) {
+        uint32_t len = end - at < ENTRY ? end - at : ENTRY;
+        mg_asset_read(&bundle->table, at, chunk, len);
+        for (uint32_t k = 0; k < len; k++) {
             crc ^= chunk[k];
             for (int bit = 0; bit < 8; bit++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
         }

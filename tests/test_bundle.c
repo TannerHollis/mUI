@@ -62,8 +62,8 @@ int main(void)
         { "home", MG_BUNDLE_SCRIPT, MG_SECTION_SCRIPTS, code, sizeof code },     /* the same name, another kind */
     };
     mg_bundle_image_t img;
-    CHECK(mg_bundle_write(items, 3, &img));
-    CHECK(img.table_size == 24 + 3 * 16 && img.section_size[MG_SECTION_SCRIPTS] == 5 && !img.section[MG_SECTION_FONTS]);
+    CHECK(mg_bundle_write(items, 3, NULL, &img));
+    CHECK(img.table_size == 32 + 3 * 16 && img.section_size[MG_SECTION_SCRIPTS] == 5 && !img.section[MG_SECTION_FONTS]);
     if (!img.table) return 1;
 
     start();
@@ -86,16 +86,38 @@ int main(void)
     mg_bundle_t ext = { MG_ASSET_EXT(16), { MG_ASSET_EXT(256), { img.section[1], 0 } } };
     navigate(&ext);
 
-    flash[16 + 24] ^= 1;                        /* a damaged table is refused */
+    flash[16 + 32] ^= 1;                        /* a damaged table is refused */
     CHECK(!mg_bundle_check(&ext) && !mg_rt_set_bundle(&ext));
     CHECK(mg_rt_set_bundle(NULL) && !mg_rt_navigate("home"));      /* no source of pages any more */
+    /* one file, in memory and behind one read function */
+    mg_bundle_t one;
+    mg_asset_t file = MG_ASSET_MEM(img.file);
+    CHECK(mg_bundle_open(&one, &file) && mg_bundle_find(&one, "home", MG_BUNDLE_SCRIPT, &a, &size));
+    CHECK(size == 5 && !memcmp(a.mem, code, 5) && !one.section[MG_SECTION_FONTS].mem);
+    navigate(&one);
+    CHECK(img.file_size <= sizeof flash - 100);
+    memcpy(flash + 100, img.file, img.file_size);
+    mg_asset_t stored = MG_ASSET_EXT(100);
+    CHECK(mg_bundle_open(&one, &stored));
+    navigate(&one);
+    flash[100 + 16] ^= 4;                       /* a damaged place of a section is refused */
+    CHECK(!mg_bundle_open(&one, &stored));
+    CHECK(mg_rt_set_bundle(NULL));
+
     mg_bundle_free(&img);
     mg_deinit();
 
     const mg_bundle_item_t twice[] = { items[0], items[0] };
-    CHECK(!mg_bundle_write(twice, 2, &img) && strstr(img.error, "rename"));
+    CHECK(!mg_bundle_write(twice, 2, NULL, &img) && strstr(img.error, "rename"));
     mg_bundle_free(&img);
-    CHECK(mg_bundle_write(NULL, 0, &img) && img.table_size == 24);
+    CHECK(mg_bundle_write(NULL, 0, NULL, &img) && img.table_size == 32 && img.file_size == 32);
+    mg_bundle_free(&img);
+    const uint32_t align[MG_BUNDLE_SECTIONS] = { 4, 256, 0, 0 };
+    CHECK(mg_bundle_write(items, 3, align, &img) && img.section_offset[MG_SECTION_SCRIPTS] % 256 == 0);
+    CHECK(img.section_offset[MG_SECTION_SCRIPTS] && !img.section_offset[MG_SECTION_FONTS]);
+    mg_bundle_free(&img);
+    const uint32_t odd[MG_BUNDLE_SECTIONS] = { 6 };
+    CHECK(!mg_bundle_write(items, 3, odd, &img));
     mg_bundle_free(&img);
     printf(failures ? "%d failures\n" : "bundle: all passed\n", failures);
     return failures != 0;
