@@ -2,62 +2,72 @@
 
 #include "mgui/mg_rt_schema.h"
 
-#define A(tag, name, type, choices)   { tag, name, MG_RT_SCHEMA_ATTR, MG_RT_SCHEMA_##type, 0, choices, NULL }
+/* `def` is the value that the runtime uses when the attribute is absent, as text. It is "" when the value comes from
+ * the style or from the content, or when there is none. `range` is the valid values, or NULL. */
+#define AX(tag, name, type, choices, def, range) { tag, name, MG_RT_SCHEMA_ATTR, MG_RT_SCHEMA_##type, 0, choices, NULL, def, range }
+#define A(tag, name, type, choices)   AX(tag, name, type, choices, "", NULL)
 /* An attribute that a child has only inside the parent tags */
-#define AP(name, type, choices, parent) { "*", name, MG_RT_SCHEMA_ATTR, MG_RT_SCHEMA_##type, 0, choices, parent }
-#define R(name, type)                 { "style", name, MG_RT_SCHEMA_RULE, MG_RT_SCHEMA_##type, 0, NULL, NULL }
-#define M(tag, name, type)            { tag, name, MG_RT_SCHEMA_MEMBER, MG_RT_SCHEMA_##type, 0, NULL, NULL }
-#define MR(tag, name, type)           { tag, name, MG_RT_SCHEMA_MEMBER, MG_RT_SCHEMA_##type, MG_RT_SCHEMA_READ_ONLY, NULL, NULL }
-#define MW(tag, name, type)           { tag, name, MG_RT_SCHEMA_MEMBER, MG_RT_SCHEMA_##type, MG_RT_SCHEMA_WRITE_ONLY, NULL, NULL }
-#define E(tag, name)                  { tag, name, MG_RT_SCHEMA_EVENT, MG_RT_SCHEMA_TEXT, 0, NULL, NULL }
+#define APX(name, type, choices, parent, def, range) { "*", name, MG_RT_SCHEMA_ATTR, MG_RT_SCHEMA_##type, 0, choices, parent, def, range }
+#define AP(name, type, choices, parent) APX(name, type, choices, parent, "", NULL)
+#define R(name, type)                 { "style", name, MG_RT_SCHEMA_RULE, MG_RT_SCHEMA_##type, 0, NULL, NULL, "", NULL }
+#define M(tag, name, type)            { tag, name, MG_RT_SCHEMA_MEMBER, MG_RT_SCHEMA_##type, 0, NULL, NULL, "", NULL }
+#define MR(tag, name, type)           { tag, name, MG_RT_SCHEMA_MEMBER, MG_RT_SCHEMA_##type, MG_RT_SCHEMA_READ_ONLY, NULL, NULL, "", NULL }
+#define MW(tag, name, type)           { tag, name, MG_RT_SCHEMA_MEMBER, MG_RT_SCHEMA_##type, MG_RT_SCHEMA_WRITE_ONLY, NULL, NULL, "", NULL }
+#define E(tag, name)                  { tag, name, MG_RT_SCHEMA_EVENT, MG_RT_SCHEMA_TEXT, 0, NULL, NULL, "", NULL }
+/* An event that the element sends, as `click`, `change`, or `submit` */
+#define S(tag, name)                  { tag, name, MG_RT_SCHEMA_SENDS, MG_RT_SCHEMA_TEXT, 0, NULL, NULL, "", NULL }
 
 static const mg_rt_schema_row_t rows[] = {
     /* every tag */
-    A("*", "id", TEXT, NULL), A("*", "x", SIZE, NULL), A("*", "y", SIZE, NULL),
-    A("*", "w", SIZE, NULL), A("*", "h", SIZE, NULL), A("*", "hidden", BOOL, NULL),
-    A("*", "disabled", BOOL, NULL), A("*", "opacity", NUMBER, NULL), A("*", "font", TEXT, NULL),
+    A("*", "id", TEXT, NULL), AX("*", "x", SIZE, NULL, "0", "-32768..32767"), AX("*", "y", SIZE, NULL, "0", "-32768..32767"),
+    AX("*", "w", SIZE, NULL, "", "0..32767"), AX("*", "h", SIZE, NULL, "", "0..32767"), AX("*", "hidden", BOOL, NULL, "false", NULL),
+    AX("*", "disabled", BOOL, NULL, "false", NULL), AX("*", "opacity", NUMBER, NULL, "255", "0..255"), A("*", "font", TEXT, NULL),
     A("*", "class", TEXT, NULL),
-    A("*", "bg", COLOR, NULL), A("*", "color", COLOR, NULL), A("*", "radius", NUMBER, NULL),
-    A("*", "border", NUMBER, NULL), A("*", "border-color", COLOR, NULL), A("*", "shadow", NUMBER, NULL),
-    A("*", "goto", TEXT, NULL), A("*", "back", BOOL, NULL),
+    A("*", "bg", COLOR, NULL), A("*", "color", COLOR, NULL), AX("*", "radius", NUMBER, NULL, "", "0..255"),
+    AX("*", "border", NUMBER, NULL, "", "0..255"), A("*", "border-color", COLOR, NULL), AX("*", "shadow", NUMBER, NULL, "", "0..255"),
+    A("*", "goto", TEXT, NULL), AX("*", "back", BOOL, NULL, "false", NULL),
     E("*", "onclick"), E("*", "onchange"), E("*", "onsubmit"),
     M("*", "x", NUMBER), M("*", "y", NUMBER), M("*", "w", NUMBER), M("*", "h", NUMBER),
     M("*", "hidden", BOOL), M("*", "enabled", BOOL), M("*", "opacity", NUMBER),
     /* a child of a row or a column */
-    AP("grow", NUMBER, NULL, "row,column"), AP("margin", NUMBER, NULL, "row,column"),
-    AP("self", CHOICE, "start,center,end,stretch", "row,column"),
+    APX("grow", NUMBER, NULL, "row,column", "0", "0..255"), APX("margin", NUMBER, NULL, "row,column", "0", "0..255"),
+    APX("self", CHOICE, "start,center,end,stretch", "row,column", "", NULL),
     /* a child of a grid */
-    AP("row", NUMBER, NULL, "grid"), AP("col", NUMBER, NULL, "grid"), AP("row-span", NUMBER, NULL, "grid"),
-    AP("col-span", NUMBER, NULL, "grid"),
-    AP("cell", CHOICE, "fill,center,left,right,top,bottom,top-left,top-right,bottom-left,bottom-right", "grid"),
+    APX("row", NUMBER, NULL, "grid", "0", "0..255"), APX("col", NUMBER, NULL, "grid", "0", "0..255"), APX("row-span", NUMBER, NULL, "grid", "1", "1..255"),
+    APX("col-span", NUMBER, NULL, "grid", "1", "1..255"),
+    APX("cell", CHOICE, "fill,center,left,right,top,bottom,top-left,top-right,bottom-left,bottom-right", "grid", "fill", NULL),
 
-    A("label", "align", CHOICE, "left,center,right"),
-    A("label", "wrap", CHOICE, "none,words,chars"),
+    AX("label", "align", CHOICE, "left,center,right", "left", NULL),
+    AX("label", "wrap", CHOICE, "none,words,ellipsis", "none", NULL),
     M("label", "text", TEXT),
     M("button", "text", TEXT),
-    A("checkbox", "text", TEXT, NULL), A("checkbox", "checked", BOOL, NULL), M("checkbox", "checked", BOOL),
-    A("toggle", "on", BOOL, NULL), M("toggle", "checked", BOOL),
-    A("slider", "min", NUMBER, NULL), A("slider", "max", NUMBER, NULL), A("slider", "value", NUMBER, NULL),
+    A("checkbox", "text", TEXT, NULL), AX("checkbox", "checked", BOOL, NULL, "false", NULL), M("checkbox", "checked", BOOL),
+    AX("toggle", "on", BOOL, NULL, "false", NULL), M("toggle", "checked", BOOL),
+    AX("slider", "min", NUMBER, NULL, "0", NULL), AX("slider", "max", NUMBER, NULL, "100", NULL), AX("slider", "value", NUMBER, NULL, "min", "min..max"),
     M("slider", "value", NUMBER),
-    A("progress", "value", NUMBER, NULL), M("progress", "value", NUMBER),
-    A("textfield", "capacity", NUMBER, NULL), A("textfield", "text", TEXT, NULL), M("textfield", "text", TEXT),
+    AX("progress", "value", NUMBER, NULL, "0", "0..100"), M("progress", "value", NUMBER),
+    AX("textfield", "capacity", NUMBER, NULL, "64", "1..4095"), A("textfield", "text", TEXT, NULL), M("textfield", "text", TEXT),
     A("image", "src", TEXT, NULL),
 
-    A("row", "gap", NUMBER, NULL), A("row", "padding", NUMBER, NULL),
-    A("row", "justify", CHOICE, "start,center,end,between,around"),
-    A("row", "align", CHOICE, "start,center,end,stretch"), A("row", "wrap", BOOL, NULL),
+    AX("row", "gap", NUMBER, NULL, "0", "0..255"), AX("row", "padding", NUMBER, NULL, "0", "0..255"),
+    AX("row", "justify", CHOICE, "start,center,end,between,around", "start", NULL),
+    AX("row", "align", CHOICE, "start,center,end,stretch", "start", NULL), AX("row", "wrap", BOOL, NULL, "false", NULL),
     A("row", "autosize", BOOL, NULL),
-    A("column", "gap", NUMBER, NULL), A("column", "padding", NUMBER, NULL),
-    A("column", "justify", CHOICE, "start,center,end,between,around"),
-    A("column", "align", CHOICE, "start,center,end,stretch"), A("column", "wrap", BOOL, NULL),
+    AX("column", "gap", NUMBER, NULL, "0", "0..255"), AX("column", "padding", NUMBER, NULL, "0", "0..255"),
+    AX("column", "justify", CHOICE, "start,center,end,between,around", "start", NULL),
+    AX("column", "align", CHOICE, "start,center,end,stretch", "start", NULL), AX("column", "wrap", BOOL, NULL, "false", NULL),
     A("column", "autosize", BOOL, NULL),
-    A("grid", "rows", TEXT, NULL), A("grid", "cols", TEXT, NULL), A("grid", "gap", NUMBER, NULL),
+    A("grid", "rows", TEXT, NULL), A("grid", "cols", TEXT, NULL), AX("grid", "gap", NUMBER, NULL, "0", "0..255"),
 
-    A("tabview", "selected", NUMBER, NULL), M("tabview", "selected", NUMBER),
+    AX("tabview", "selected", NUMBER, NULL, "0", "0..255"), M("tabview", "selected", NUMBER),
     A("tab", "title", TEXT, NULL),
     A("dialog", "title", TEXT, NULL), A("dialog", "message", TEXT, NULL),
-    A("dialog", "buttons", TEXT, NULL), A("dialog", "open", BOOL, NULL),
+    AX("dialog", "buttons", TEXT, NULL, "OK", NULL), AX("dialog", "open", BOOL, NULL, "false", NULL),
     E("dialog", "onchoice"), MR("dialog", "choice", NUMBER),
+    /* the events that an element sends: the user's tap, edit, or Enter. `goto` and `back` are a click handler, so
+     * they work only on a tag that sends `click`. A closed dialog is a hidden label and sends nothing. */
+    S("button", "click"), S("checkbox", "change"), S("toggle", "change"), S("slider", "change"),
+    S("textfield", "change"), S("textfield", "submit"), S("tabview", "change"), S("dialog", "click"),
     /* The element `style` holds rules, as in `.danger { bg: red }`. A selector is a
      * tag name or `.class`, and the properties are the style attributes. */
     R("bg", COLOR), R("color", COLOR), R("radius", NUMBER), R("border", NUMBER),

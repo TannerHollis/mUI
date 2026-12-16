@@ -20,7 +20,8 @@ typedef enum {
     MG_RT_SCHEMA_ATTR,          /* An attribute in the document. */
     MG_RT_SCHEMA_MEMBER,        /* A member that a script reads and writes, as in `title.text`. */
     MG_RT_SCHEMA_EVENT,         /* An attribute that names a handler. */
-    MG_RT_SCHEMA_RULE           /* A property that a rule in a `<style>` element can set, as in `.danger { bg: red }`. */
+    MG_RT_SCHEMA_RULE,          /* A property that a rule in a `<style>` element can set, as in `.danger { bg: red }`. */
+    MG_RT_SCHEMA_SENDS          /* An event that the element sends: `name` is "click", "change", or "submit". */
 } mg_rt_schema_kind_t;
 
 typedef enum {
@@ -44,6 +45,8 @@ typedef struct {
     uint8_t access;             /* A member's access: `MG_RT_SCHEMA_RW`, `_READ_ONLY`, or `_WRITE_ONLY`. */
     const char *choices;        /* Words separated by commas for `MG_RT_SCHEMA_CHOICE`, else NULL. */
     const char *parent;         /* Tags separated by commas. The attribute applies only to a child of one of them, such as "row,column". NULL means any parent. */
+    const char *def;            /* The value that the runtime uses when the attribute is absent, as text. It is "" when the style or the content decides, or when there is none. Never NULL. */
+    const char *range;          /* The valid values, such as "0..255", or NULL if the type says it all. A value outside it is clamped, or it wraps for the types that say so in the docs. */
 } mg_rt_schema_row_t;
 
 /* Returns the number of rows. */

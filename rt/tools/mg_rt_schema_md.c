@@ -34,7 +34,7 @@ static void put(const char *fmt, ...)
 
 static const char *kind_name(int kind)
 {
-    static const char *const names[] = { "attribute", "member", "event", "style rule" };
+    static const char *const names[] = { "attribute", "member", "event", "style rule", "sends" };
     return names[kind];
 }
 
@@ -59,7 +59,7 @@ static void generate(void)
             put("### Every element\n\n");
         else
             put("### `%s`\n\n", r->tag);
-        put("| Name | Kind | Type | Notes |\n|---|---|---|---|\n");
+        put("| Name | Kind | Type | Default | Range | Notes |\n|---|---|---|---|---|---|\n");
         for (size_t j = i; j < mg_rt_schema_count(); j++) {
             const mg_rt_schema_row_t *q = mg_rt_schema_at(j);
             char notes[200] = "";
@@ -69,7 +69,13 @@ static void generate(void)
             if (q->kind == MG_RT_SCHEMA_MEMBER && q->access == MG_RT_SCHEMA_READ_ONLY) strcat(notes, "A script can only read it. ");
             if (q->kind == MG_RT_SCHEMA_MEMBER && q->access == MG_RT_SCHEMA_WRITE_ONLY) strcat(notes, "A script can only write it. ");
             if (notes[0]) notes[strlen(notes) - 1] = 0;
-            put("| `%s` | %s | %s | %s |\n", q->name, kind_name(q->kind), type_name(q->type), notes);
+            if (q->kind == MG_RT_SCHEMA_SENDS) {
+                put("| `%s` | %s | | | | |\n", q->name, kind_name(q->kind));
+                continue;
+            }
+            put("| `%s` | %s | %s | %s%s%s | %s%s%s | %s |\n", q->name, kind_name(q->kind), type_name(q->type),
+                q->def[0] ? "`" : "", q->def, q->def[0] ? "`" : "",
+                q->range ? "`" : "", q->range ? q->range : "", q->range ? "`" : "", notes);
         }
         put("\n");
     }

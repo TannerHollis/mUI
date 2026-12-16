@@ -50,177 +50,222 @@ behind the table. To update the page after you change the table, run
 `mg_rt_schema_md docs/RUNTIME_TAGS.md -w`. The tags `mgui`, `panel`,
 `separator`, and `keyboard` have no attributes of their own.
 
+**Default** is the value that the runtime uses when the attribute is absent. It is
+empty when the style or the content decides, as for `bg`, or when there is none.
+The default of `autosize` is true for a container inside a flex container when it
+has no `w` and no `h`, and false in every other case. **Range** is the valid
+values. A `progress` value, a `slider` value, and `opacity` are clamped to their
+range. The attributes `radius`, `border`, `shadow`, `gap`, `padding`, `grow`,
+`margin`, and the grid attributes are stored in one byte, so a value outside 0 to
+255 wraps. The rows of kind **sends** list the events that a tag sends. The
+attribute `onclick`, `onchange`, or `onsubmit` runs only when its tag sends that
+event. A `goto` or `back` is a click handler, so it works on a tag that sends
+`click`.
+
+**What a tag draws.** The attributes `bg`, `color`, `radius`, `border`,
+`border-color`, and `shadow` change the style of the element, and each widget
+draws only some of the style:
+
+| Tag | Uses |
+|---|---|
+| `mgui`, `row`, `column`, `grid` | Nothing: they draw nothing. |
+| `panel`, `tab` | `bg`, `radius`, `border`, `border-color`, `shadow` |
+| `dialog` | `radius`, `border`, `border-color`, `shadow`. `bg` has no effect. |
+| `label` | `color`, `font` |
+| `button` | `bg`, `color`, `radius`, `border`, `border-color`, `shadow`, `font` |
+| `checkbox` | `bg` (the frame), `color` (the mark and the text), `font` |
+| `toggle`, `slider` | `bg` (the fill and the knob) |
+| `progress` | `bg` (the bar), `radius` |
+| `textfield` | `bg` (the frame while it has focus), `color`, `font` |
+| `tabview` | `bg` (the selected tab), `color` (the other titles) |
+| `keyboard` | `bg` (a pressed key), `color` |
+| `separator`, `image` | Nothing from the style. |
+
+Every tag takes `x`, `y`, `w`, `h`, `hidden`, `disabled`, and `opacity`, because
+they belong to the element and not to the widget. A closed `dialog`, which is one
+without `open="true"`, is a hidden label, so it takes those and nothing else. A
+`w`, `h`, `x`, or `y` is a number of pixels, or a percentage such as `50%` of the
+parent. A percentage of `opacity` is a percentage of 255.
+
 <!-- schema:begin -->
 ### Every element
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `id` | attribute | text |  |
-| `x` | attribute | size |  |
-| `y` | attribute | size |  |
-| `w` | attribute | size |  |
-| `h` | attribute | size |  |
-| `hidden` | attribute | boolean |  |
-| `disabled` | attribute | boolean |  |
-| `opacity` | attribute | number |  |
-| `font` | attribute | text |  |
-| `class` | attribute | text |  |
-| `bg` | attribute | color |  |
-| `color` | attribute | color |  |
-| `radius` | attribute | number |  |
-| `border` | attribute | number |  |
-| `border-color` | attribute | color |  |
-| `shadow` | attribute | number |  |
-| `goto` | attribute | text |  |
-| `back` | attribute | boolean |  |
-| `onclick` | event | text |  |
-| `onchange` | event | text |  |
-| `onsubmit` | event | text |  |
-| `x` | member | number |  |
-| `y` | member | number |  |
-| `w` | member | number |  |
-| `h` | member | number |  |
-| `hidden` | member | boolean |  |
-| `enabled` | member | boolean |  |
-| `opacity` | member | number |  |
-| `grow` | attribute | number | Only in a child of `row,column`. |
-| `margin` | attribute | number | Only in a child of `row,column`. |
-| `self` | attribute | choice | One of `start,center,end,stretch`. Only in a child of `row,column`. |
-| `row` | attribute | number | Only in a child of `grid`. |
-| `col` | attribute | number | Only in a child of `grid`. |
-| `row-span` | attribute | number | Only in a child of `grid`. |
-| `col-span` | attribute | number | Only in a child of `grid`. |
-| `cell` | attribute | choice | One of `fill,center,left,right,top,bottom,top-left,top-right,bottom-left,bottom-right`. Only in a child of `grid`. |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `id` | attribute | text |  |  |  |
+| `x` | attribute | size | `0` | `-32768..32767` |  |
+| `y` | attribute | size | `0` | `-32768..32767` |  |
+| `w` | attribute | size |  | `0..32767` |  |
+| `h` | attribute | size |  | `0..32767` |  |
+| `hidden` | attribute | boolean | `false` |  |  |
+| `disabled` | attribute | boolean | `false` |  |  |
+| `opacity` | attribute | number | `255` | `0..255` |  |
+| `font` | attribute | text |  |  |  |
+| `class` | attribute | text |  |  |  |
+| `bg` | attribute | color |  |  |  |
+| `color` | attribute | color |  |  |  |
+| `radius` | attribute | number |  | `0..255` |  |
+| `border` | attribute | number |  | `0..255` |  |
+| `border-color` | attribute | color |  |  |  |
+| `shadow` | attribute | number |  | `0..255` |  |
+| `goto` | attribute | text |  |  |  |
+| `back` | attribute | boolean | `false` |  |  |
+| `onclick` | event | text |  |  |  |
+| `onchange` | event | text |  |  |  |
+| `onsubmit` | event | text |  |  |  |
+| `x` | member | number |  |  |  |
+| `y` | member | number |  |  |  |
+| `w` | member | number |  |  |  |
+| `h` | member | number |  |  |  |
+| `hidden` | member | boolean |  |  |  |
+| `enabled` | member | boolean |  |  |  |
+| `opacity` | member | number |  |  |  |
+| `grow` | attribute | number | `0` | `0..255` | Only in a child of `row,column`. |
+| `margin` | attribute | number | `0` | `0..255` | Only in a child of `row,column`. |
+| `self` | attribute | choice |  |  | One of `start,center,end,stretch`. Only in a child of `row,column`. |
+| `row` | attribute | number | `0` | `0..255` | Only in a child of `grid`. |
+| `col` | attribute | number | `0` | `0..255` | Only in a child of `grid`. |
+| `row-span` | attribute | number | `1` | `1..255` | Only in a child of `grid`. |
+| `col-span` | attribute | number | `1` | `1..255` | Only in a child of `grid`. |
+| `cell` | attribute | choice | `fill` |  | One of `fill,center,left,right,top,bottom,top-left,top-right,bottom-left,bottom-right`. Only in a child of `grid`. |
 
 ### `label`
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `align` | attribute | choice | One of `left,center,right`. |
-| `wrap` | attribute | choice | One of `none,words,chars`. |
-| `text` | member | text |  |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `align` | attribute | choice | `left` |  | One of `left,center,right`. |
+| `wrap` | attribute | choice | `none` |  | One of `none,words,ellipsis`. |
+| `text` | member | text |  |  |  |
 
 ### `button`
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `text` | member | text |  |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `text` | member | text |  |  |  |
+| `click` | sends | | | | |
 
 ### `checkbox`
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `text` | attribute | text |  |
-| `checked` | attribute | boolean |  |
-| `checked` | member | boolean |  |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `text` | attribute | text |  |  |  |
+| `checked` | attribute | boolean | `false` |  |  |
+| `checked` | member | boolean |  |  |  |
+| `change` | sends | | | | |
 
 ### `toggle`
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `on` | attribute | boolean |  |
-| `checked` | member | boolean |  |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `on` | attribute | boolean | `false` |  |  |
+| `checked` | member | boolean |  |  |  |
+| `change` | sends | | | | |
 
 ### `slider`
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `min` | attribute | number |  |
-| `max` | attribute | number |  |
-| `value` | attribute | number |  |
-| `value` | member | number |  |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `min` | attribute | number | `0` |  |  |
+| `max` | attribute | number | `100` |  |  |
+| `value` | attribute | number | `min` | `min..max` |  |
+| `value` | member | number |  |  |  |
+| `change` | sends | | | | |
 
 ### `progress`
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `value` | attribute | number |  |
-| `value` | member | number |  |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `value` | attribute | number | `0` | `0..100` |  |
+| `value` | member | number |  |  |  |
 
 ### `textfield`
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `capacity` | attribute | number |  |
-| `text` | attribute | text |  |
-| `text` | member | text |  |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `capacity` | attribute | number | `64` | `1..4095` |  |
+| `text` | attribute | text |  |  |  |
+| `text` | member | text |  |  |  |
+| `change` | sends | | | | |
+| `submit` | sends | | | | |
 
 ### `image`
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `src` | attribute | text |  |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `src` | attribute | text |  |  |  |
 
 ### `row`
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `gap` | attribute | number |  |
-| `padding` | attribute | number |  |
-| `justify` | attribute | choice | One of `start,center,end,between,around`. |
-| `align` | attribute | choice | One of `start,center,end,stretch`. |
-| `wrap` | attribute | boolean |  |
-| `autosize` | attribute | boolean |  |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `gap` | attribute | number | `0` | `0..255` |  |
+| `padding` | attribute | number | `0` | `0..255` |  |
+| `justify` | attribute | choice | `start` |  | One of `start,center,end,between,around`. |
+| `align` | attribute | choice | `start` |  | One of `start,center,end,stretch`. |
+| `wrap` | attribute | boolean | `false` |  |  |
+| `autosize` | attribute | boolean |  |  |  |
 
 ### `column`
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `gap` | attribute | number |  |
-| `padding` | attribute | number |  |
-| `justify` | attribute | choice | One of `start,center,end,between,around`. |
-| `align` | attribute | choice | One of `start,center,end,stretch`. |
-| `wrap` | attribute | boolean |  |
-| `autosize` | attribute | boolean |  |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `gap` | attribute | number | `0` | `0..255` |  |
+| `padding` | attribute | number | `0` | `0..255` |  |
+| `justify` | attribute | choice | `start` |  | One of `start,center,end,between,around`. |
+| `align` | attribute | choice | `start` |  | One of `start,center,end,stretch`. |
+| `wrap` | attribute | boolean | `false` |  |  |
+| `autosize` | attribute | boolean |  |  |  |
 
 ### `grid`
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `rows` | attribute | text |  |
-| `cols` | attribute | text |  |
-| `gap` | attribute | number |  |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `rows` | attribute | text |  |  |  |
+| `cols` | attribute | text |  |  |  |
+| `gap` | attribute | number | `0` | `0..255` |  |
 
 ### `tabview`
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `selected` | attribute | number |  |
-| `selected` | member | number |  |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `selected` | attribute | number | `0` | `0..255` |  |
+| `selected` | member | number |  |  |  |
+| `change` | sends | | | | |
 
 ### `tab`
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `title` | attribute | text |  |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `title` | attribute | text |  |  |  |
 
 ### `dialog`
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `title` | attribute | text |  |
-| `message` | attribute | text |  |
-| `buttons` | attribute | text |  |
-| `open` | attribute | boolean |  |
-| `onchoice` | event | text |  |
-| `choice` | member | number | A script can only read it. |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `title` | attribute | text |  |  |  |
+| `message` | attribute | text |  |  |  |
+| `buttons` | attribute | text | `OK` |  |  |
+| `open` | attribute | boolean | `false` |  |  |
+| `onchoice` | event | text |  |  |  |
+| `choice` | member | number |  |  | A script can only read it. |
+| `click` | sends | | | | |
 
 ### `style`
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `bg` | style rule | color |  |
-| `color` | style rule | color |  |
-| `radius` | style rule | number |  |
-| `border` | style rule | number |  |
-| `border-color` | style rule | color |  |
-| `shadow` | style rule | number |  |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `bg` | style rule | color |  |  |  |
+| `color` | style rule | color |  |  |  |
+| `radius` | style rule | number |  |  |  |
+| `border` | style rule | number |  |  |  |
+| `border-color` | style rule | color |  |  |  |
+| `shadow` | style rule | number |  |  |  |
 
 ### `script`
 
-| Name | Kind | Type | Notes |
-|---|---|---|---|
-| `type` | attribute | choice | One of `tinyscript`. |
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `type` | attribute | choice |  |  | One of `tinyscript`. |
 
 <!-- schema:end -->
 
