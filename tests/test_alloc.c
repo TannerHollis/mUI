@@ -158,6 +158,10 @@ static void scenario(void)
     }
     MAKE(o, mg_panel_create(scr));
     mg_panel_set_color(o, MG_RGB(40, 40, 90));
+#if MG_CFG_PANEL_NONE
+    mg_panel_set_box(o, false);
+    mg_panel_set_box(o, true);
+#endif
     MAKE(child, mg_label_create(o, "in a panel"));
     MAKE(o, mg_separator_create(scr));
     MAKE(o, mg_progress_create(scr));

@@ -149,6 +149,10 @@ namespace mgui
     {
         explicit Panel(Obj parent) : Obj(mg_panel_create(parent.handle())) {}
         Panel& color(Color c) { mg_panel_set_color(h_, c); return *this; }
+#if MG_CFG_PANEL_NONE
+        Panel& box(bool on) { mg_panel_set_box(h_, on); return *this; }
+        bool box() const { return mg_panel_box(h_); }
+#endif
     };
 #endif
 #if MG_USE_SEPARATOR

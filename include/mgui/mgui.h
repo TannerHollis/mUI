@@ -864,6 +864,15 @@ bool mg_is_panel(const mg_obj_t *o);
 mg_obj_t *mg_panel_create(mg_obj_t *parent);
 /* Sets the fill color. The default is the style's surface color. */
 void mg_panel_set_color(mg_obj_t *o, mg_color_t color);
+#if MG_CFG_PANEL_NONE
+/* Turns the panel's box on or off. With the box off, the panel draws no fill,
+ * border, or shadow, so what is behind it shows through. It still clips and
+ * lays out its children, passes its style and opacity to them, and takes
+ * input like any other panel. Use it to group objects. The default is on. */
+void mg_panel_set_box(mg_obj_t *o, bool on);
+/* Returns true if the panel draws its box. Returns false if `o` isn't a panel. */
+bool mg_panel_box(const mg_obj_t *o);
+#endif
 #endif
 
 #if MG_USE_SEPARATOR

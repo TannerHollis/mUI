@@ -1171,7 +1171,7 @@ static void test_gestures(void)
 
 /* ------------------------------------------------------------------ image scaling and nine-slice */
 
-#if MG_CFG_IMG_SCALE || MG_CFG_IMG_NINE || MG_USE_ARC || MG_USE_CHART || MG_CFG_BUTTON_DEPTH
+#if MG_CFG_IMG_SCALE || MG_CFG_IMG_NINE || MG_USE_ARC || MG_USE_CHART || MG_CFG_BUTTON_DEPTH || MG_CFG_PANEL_NONE
 
 static uint8_t shot_a[sizeof panel], shot_b[sizeof panel], shot_c[sizeof panel];
 
@@ -1438,6 +1438,84 @@ static void test_button_depth(void)
     mg_refresh();
     CHECK(pixel_at(panel, 40, 10) == pixel_at(panel, 40, 20) && pixel_at(panel, 40, 33) == pixel_at(panel, 40, 20));
     mg_deinit();
+    CHECK(live_allocs == 0);
+#endif
+}
+
+#if MG_CFG_PANEL_NONE && MG_USE_PANEL
+/* A panel takes no clicks, and a gesture on it goes to its callback */
+static void panel_input(mg_obj_t *p)
+{
+    gesture_reset();
+    tap(20, 20);
+    CHECK(ev_count[MG_EV_CLICKED] == 0);
+#if MG_CFG_LONG_PRESS
+    mg_input_pointer(20, 20, true);
+    mg_tick(MG_CFG_LONG_PRESS_MS);
+    CHECK(ev_count[MG_EV_LONG_PRESS] == 1 && ev_last == p);
+    mg_input_pointer(20, 20, false);
+#endif
+    (void)p;
+}
+#endif
+
+/* A panel with its box off draws nothing, and is a panel in every other way */
+static void test_panel_box(void)
+{
+#if MG_CFG_PANEL_NONE && MG_USE_PANEL
+    mg_style_t saved_style = *mg_style();
+    memset(panel, 0, sizeof panel);
+    start(16, false, false, 256);
+    mg_style()->background = MG_RGB(0, 0, 0);
+    mg_style()->radius = 0;
+    mg_style()->border = 2;
+    mg_style()->border_color = MG_RGB(255, 255, 255);
+    mg_obj_t *p = mg_panel_create(mg_screen());
+    mg_obj_set_pos(p, 10, 10);
+    mg_obj_set_size(p, 60, 40);                         /* x 10 to 69, y 10 to 49 */
+    mg_panel_set_color(p, MG_RGB(255, 255, 255));
+    mg_obj_set_callback(p, on_gesture, NULL);
+#if MG_CFG_OBJ_STYLE
+    static mg_style_t shadowed, plain;                  /* a shadow reaches outside the panel */
+    plain = shadowed = *mg_style();
+    shadowed.shadow = 6; shadowed.shadow_dy = 3; shadowed.shadow_alpha = 200;
+    shadowed.shadow_color = MG_RGB(255, 255, 255);
+    mg_obj_set_style(p, &shadowed);
+#endif
+    mg_obj_t *child = mg_panel_create(p);               /* half of it is outside the panel */
+    mg_obj_set_pos(child, 50, 30);
+    mg_obj_set_size(child, 30, 30);
+    mg_panel_set_color(child, MG_RGB(255, 255, 255));
+#if MG_CFG_OBJ_STYLE
+    mg_obj_set_style(child, &plain);
+#endif
+    CHECK(mg_panel_box(p) && !mg_panel_box(mg_screen()) && !mg_panel_box(NULL));
+    mg_refresh();
+    uint32_t bg = pixel_at(panel, 0, 0), boxed = checksum(panel, sizeof panel);
+    CHECK(pixel_at(panel, 20, 20) != bg && pixel_at(panel, 10, 10) != bg);
+    panel_input(p);
+
+    /* with the box off, only the part of the child inside the panel is drawn */
+    mg_panel_set_box(p, false);
+    CHECK(!mg_panel_box(p));
+    mg_refresh();
+    int bad = 0;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            bool in_child = x >= 60 && x < 70 && y >= 40 && y < 50;
+            if ((pixel_at(panel, x, y) != bg) != in_child) bad++;
+        }
+    CHECK(bad == 0);
+    panel_input(p);                                     /* input is the same with the box off */
+
+    mg_panel_set_box(mg_screen(), false);               /* not a panel: nothing happens */
+    mg_panel_set_box(NULL, false);
+    mg_panel_set_box(p, true);                          /* the box comes back as it was */
+    CHECK(mg_panel_box(p));
+    mg_refresh();
+    CHECK(checksum(panel, sizeof panel) == boxed);
+    mg_deinit();
+    *mg_style() = saved_style;
     CHECK(live_allocs == 0);
 #endif
 }
@@ -2618,6 +2696,7 @@ int main(void)
     test_keyboard();
     test_getters();
     test_button_depth();
+    test_panel_box();
     test_arc();
     test_spinner();
     test_roller();

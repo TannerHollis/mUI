@@ -146,6 +146,13 @@
 #define MG_CFG_BUTTON_DEPTH 1
 #endif
 
+/* Set to 1 for a panel that draws nothing, so that it only groups, clips, and
+ * lays out its children: `mg_panel_set_box()`. It costs one byte of RAM for
+ * each panel, which alignment can round up to four. */
+#ifndef MG_CFG_PANEL_NONE
+#define MG_CFG_PANEL_NONE 1
+#endif
+
 /* Animation. Each part has its own switch. */
 
 /* Set to 1 for the animator: `mg_anim_start()`, `mg_obj_animate()`, and the

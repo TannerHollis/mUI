@@ -107,7 +107,15 @@ static void step(void)
     case 0: note(mg_label_create(parent, texts[pick(6)]), K_LABEL); break;
     case 1: note(mg_button_create(parent, texts[pick(6)]), K_BUTTON); break;
     case 2: note(mg_image_create(parent, pick(2) ? &image_mem : &image_ext), K_IMAGE); break;
-    case 3: if (pick(2)) note(mg_panel_create(parent), K_PANEL); else note(mg_progress_create(parent), K_PROGRESS); break;
+    case 3:
+        if (pick(2)) {
+            mg_obj_t *p = note(mg_panel_create(parent), K_PANEL);
+#if MG_CFG_PANEL_NONE
+            mg_panel_set_box(p, pick(2));
+#endif
+            (void)p;
+        } else note(mg_progress_create(parent), K_PROGRESS);
+        break;
     case 4: note(mg_slider_create(parent, (int16_t)range(-50, 50), (int16_t)range(-50, 50)), K_SLIDER); break;
     case 5: note(mg_toggle_create(parent), K_TOGGLE); break;
     case 6: note(mg_checkbox_create(parent, texts[pick(6)]), K_CHECK); break;

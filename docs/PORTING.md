@@ -301,6 +301,17 @@ box in your own widget, call `mg_draw_box()` from its `draw` function.
 A shadow draws outside the object, so it is clipped to the object's parent.
 `mg_obj_set_opacity()` fades an object and everything inside it.
 
+To group objects without drawing anything, turn off a panel's box:
+
+```c
+mg_obj_t *group = mg_panel_create(mg_screen());
+mg_panel_set_box(group, false);     /* no fill, border, or shadow */
+```
+
+The panel still clips and lays out its children, and passes its style and
+opacity to them. Input is the same as for any panel. This needs
+`MG_CFG_PANEL_NONE`.
+
 The lower-level calls are `mg_draw_corners()` for a separate radius in each
 corner, `mg_draw_border()`, `mg_draw_gradient()`, `mg_draw_shadow()`, and
 `mg_set_draw_alpha()`.
@@ -319,6 +330,7 @@ doesn't carry its code:
 | `MG_CFG_OPACITY` | Opacity for objects and drawing. | 1 byte of RAM for each object |
 | `MG_CFG_OBJ_STYLE` | A style for each object. | 1 pointer of RAM for each object |
 | `MG_CFG_BUTTON_DEPTH` | A light line on the top edge of a button and a dark line on the bottom edge. A pressed button moves its text down by one pixel. | |
+| `MG_CFG_PANEL_NONE` | A panel that draws nothing: `mg_panel_set_box()`. | 1 byte of RAM for each panel |
 
 Anti-aliasing and opacity blend pixels, so they are slower than a solid fill.
 An accelerator hook still handles fills, but copies and blends take the
