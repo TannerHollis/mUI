@@ -1,0 +1,270 @@
+/* The script compiler and its VM: programs that must run, errors that must be
+ * reported, traps, persistence, board calls, and damaged input. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "mg_sc.h"
+
+static int failures;
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
+
+static char out[512];
+static void print(const char *t, void *u)
+{
+    (void)u;
+    if (strlen(out) + strlen(t) + 2 < sizeof out) { strcat(out, t); strcat(out, " "); }
+}
+
+static uint8_t saved[256];
+static uint32_t saved_key, saved_size;
+static int saves;
+static void save(uint32_t key, const void *data, uint32_t size, void *u)
+{
+    (void)u;
+    saves++;
+    saved_key = key;
+    saved_size = size;
+    if (size <= sizeof saved) memcpy(saved, data, size);
+}
+static bool load(uint32_t key, void *data, uint32_t size, void *u)
+{
+    (void)u;
+    if (key != saved_key || size != saved_size) return false;
+    memcpy(data, saved, size);
+    return true;
+}
+
+static mg_sc_value_t board_add(mg_sc_vm_t *vm, const mg_sc_value_t *a, void *u)
+{
+    (void)vm; (void)u;
+    mg_sc_value_t r = { (int32_t)((uint32_t)a[0].i + (uint32_t)a[1].i) };     /* damaged input can be large */
+    return r;
+}
+
+static mg_sc_value_t board_fill(mg_sc_vm_t *vm, const mg_sc_value_t *a, void *u)
+{
+    (void)u;
+    size_t n;
+    int32_t *p = (int32_t *)mg_sc_array(vm, a, sizeof *p, &n);
+    for (size_t i = 0; p && i < n; i++) p[i] = (int32_t)(i * 10);
+    mg_sc_value_t r = { 0 };
+    return r;
+}
+
+static const mg_sc_board_t add_fn = { "add", "iii", board_add }, fill_fn = { "fill", "vi[", board_fill };
+static const mg_sc_board_t *const boards[] = { &add_fn, &fill_fn };
+static const mg_sc_hooks_t hooks = { load, save, print, NULL, 100000 };
+
+static bool compile(const char *src, mg_sc_result_t *r)
+{
+    mg_sc_source_t unit = { "test", src, strlen(src), 1 };
+    mg_sc_input_t in = { 0 };
+    in.units = &unit;
+    in.unit_count = 1;
+    return mg_sc_compile(&in, r);
+}
+
+static uint32_t memory[1024];
+
+/* Compiles `src`, runs `main`, and compares what it printed */
+static mg_sc_status_t run(const char *src, size_t mem, int line)
+{
+    mg_sc_result_t r;
+    mg_sc_vm_t vm;
+    out[0] = 0;
+    if (!compile(src, &r)) {
+        printf("line %d: %d:%d %s\n", line, r.diags[0].line, r.diags[0].column, r.diags[0].message);
+        mg_sc_result_free(&r);
+        return MG_SC_E_IMAGE;
+    }
+    mg_sc_status_t s = mg_sc_init(&vm, r.image, r.size, memory, mem, boards, 2, &hooks);
+    if (s == MG_SC_OK) s = mg_sc_call(&vm, "main", "v", NULL, NULL);
+    mg_sc_result_free(&r);
+    return s;
+}
+
+#define RUNS(src, expected) do { \
+        mg_sc_status_t s_ = run(src, sizeof memory, __LINE__); \
+        if (s_ != MG_SC_OK || strcmp(out, expected)) { \
+            printf("FAIL line %d: %s, printed \"%s\"\n", __LINE__, mg_sc_status_text(s_), out); failures++; } \
+    } while (0)
+#define TRAPS(src, status) do { \
+        mg_sc_status_t s_ = run(src, sizeof memory, __LINE__); \
+        if (s_ != status) { printf("FAIL line %d: %s\n", __LINE__, mg_sc_status_text(s_)); failures++; } \
+    } while (0)
+
+static void test_programs(void)
+{
+    RUNS("void main() { print(1 + 2 * 3); print((1 + 2) * 3); print(-7 / 2); print(7 % 3); print(1 << 4 | 1); }",
+         "7 9 -3 1 17 ");
+    RUNS("void main() { int a = 5; a += 3; a *= 2; print(a); print(a++); print(a); print(--a); }", "16 16 17 16 ");
+    RUNS("void main() { float f = 1; f = f / 4 + 2 * 1.5; print(f); print((int)(f * 2)); print(f > 3); f++; print(f); }",
+         "3.25 6 1 4.25 ");
+    RUNS("int fact(int n) { if (n < 2) return 1; return n * fact(n - 1); } void main() { print(fact(6)); }", "720 ");
+    RUNS("void main() { later(3); } void later(int n) { print(n); }", "3 ");
+    RUNS("void main() { int s = 0; for (int i = 0; i < 10; i++) { if (i == 3) continue; if (i == 7) break; s += i; } print(s);\n"
+         " int i = 0; while (i < 3) i++; print(i); do i--; while (i > 0); print(i); }", "18 3 0 ");
+    RUNS("void main() { print(0 || 2); print(1 && 0); print(!5); print(3 > 2 ? 10 : 20); int x = 0; if (x != 0 && 1 / x) print(9); }",
+         "1 0 0 10 ");
+    RUNS("int sum(const int a[]) { int s = 0; for (int i = 0; i < len(a); i++) s += a[i]; return s; }\n"
+         "int g[4] = { 1, 2, 3, 4 };\n"
+         "void main() { int a[3] = { 5, 6 }; print(sum(g)); print(sum(a)); g[2] += 10; print(g[2]); }", "10 11 13 ");
+    RUNS("void bump(int a[]) { a[0]++; } void main() { int n = 4; for (int k = 0; k < 200; k++) { int v[n * 2]; v[7] = k; }\n"
+         " int w[n]; bump(w); print(w[0]); print(len(w)); }", "1 4 ");
+    RUNS("char g[] = \"hi\";\n"
+         "void main() { char s[8] = \"ab\"; strcat(s, g); print(s); print(strlen(s)); strcpy(s, \"a long text\"); print(s);\n"
+         " print(strcmp(s, \"a long \")); print(strcmp(\"a\", \"b\")); s[1] = 0; print(s); s[0] = 'z'; print(s); }",
+         "abhi 4 a long  0 -1 a z ");
+    RUNS("int next() { static int n = 10; return n++; } void main() { next(); next(); print(next()); }", "12 ");
+    RUNS("board int add(int a, int b); board void fill(int a[]);\n"
+         "void main() { print(add(2, 40)); int a[3]; fill(a); print(a[2]); }", "42 20 ");
+    RUNS("void main() { char c = 'a'; c += 2; print((int)c); c = 255; c++; print((int)c); bool b = true; print(b); }",
+         "99 0 1 ");
+    RUNS("void main() { float x = 3e9; print((int)x); int big = 2147483647; big++; print(big); int m = big / -1; print(m); }",
+         "2147483647 -2147483648 -2147483648 ");
+}
+
+static void test_traps(void)
+{
+    TRAPS("void main() { int a[4]; int i = 4; a[i] = 1; }", MG_SC_E_INDEX);
+    TRAPS("void main() { int a[4]; int i = -1; a[i] = 1; }", MG_SC_E_INDEX);
+    TRAPS("void main() { int n = 100000; int a[n]; }", MG_SC_E_STACK);
+    TRAPS("void main() { int n = -1; char a[n]; }", MG_SC_E_STACK);
+    TRAPS("void r() { r(); } void main() { r(); }", MG_SC_E_STACK);
+    TRAPS("void main() { int z = 0; print(1 / z); }", MG_SC_E_DIVIDE);
+    TRAPS("void main() { while (true) {} }", MG_SC_E_STEPS);
+
+    /* a trap keeps the line, and the VM runs the next call */
+    mg_sc_result_t r;
+    mg_sc_vm_t vm;
+    CHECK(compile("int n;\nvoid bad() {\n int a[2];\n a[n + 5] = 1;\n}\nint good(int x) { n++; return x + n; }", &r));
+    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MG_SC_OK);
+    CHECK(mg_sc_call(&vm, "bad", "v", NULL, NULL) == MG_SC_E_INDEX && vm.fault_line == 4);
+    mg_sc_value_t arg = { 40 }, result = { 0 };
+    CHECK(mg_sc_call(&vm, "good", "ii", &arg, &result) == MG_SC_OK && result.i == 41);
+    CHECK(mg_sc_call(&vm, "good", "vi", &arg, NULL) == MG_SC_E_NAME);
+    CHECK(mg_sc_call(&vm, "none", "v", NULL, NULL) == MG_SC_E_NAME);
+    mg_sc_result_free(&r);
+}
+
+static void test_persist(void)
+{
+    mg_sc_result_t r;
+    mg_sc_vm_t vm;
+    CHECK(compile("persist int level = 5; void up() { level++; print(level); } void look() { print(level); }", &r));
+    saved_size = 0;
+    saves = 0;
+    out[0] = 0;
+    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MG_SC_OK);
+    CHECK(mg_sc_call(&vm, "look", "v", NULL, NULL) == MG_SC_OK && saves == 0);      /* unchanged: not saved */
+    CHECK(mg_sc_call(&vm, "up", "v", NULL, NULL) == MG_SC_OK && saves == 1 && saved_size == 4);
+    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MG_SC_OK);    /* a restart */
+    CHECK(mg_sc_call(&vm, "look", "v", NULL, NULL) == MG_SC_OK);
+    CHECK(!strcmp(out, "5 6 6 "));
+    mg_sc_result_free(&r);
+}
+
+static void test_errors(void)
+{
+    static const struct { const char *src; int line, column; const char *text; } cases[] = {
+        { "void main() { x = 1; }", 1, 15, "isn't declared" },
+        { "void main() {\n int a = 1\n a = 2;\n}", 2, 11, "expected `;`" },
+        { "void main() { int a = 1.5; }", 1, 23, "without a cast" },
+        { "void main() { const int a = 1; a = 2; }", 1, 34, "read-only" },
+        { "void f(int a[]) {} void main() { f(\"x\"); }", 1, 36, "expected an array of int" },
+        { "void f(int a) {} void main() { f(); }", 1, 34, "takes 1 arguments" },
+        { "void main() { break; }", 1, 15, "belongs in a loop" },
+        { "int f() { return; }", 1, 17, "return a value" },
+        { "int *p;", 1, 5, "pointers aren't supported yet" },
+        { "int a; int a;", 1, 12, "declared twice" },
+        { "void main() { \"abc }", 1, 15, "closing quote" },
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        mg_sc_result_t r;
+        bool ok = compile(cases[i].src, &r);
+        if (ok || !r.diag_count || r.image || r.diags[0].line != cases[i].line || r.diags[0].column != cases[i].column
+            || !strstr(r.diags[0].message, cases[i].text)) {
+            printf("FAIL error case %u: %d:%d %s\n", (unsigned)i, r.diag_count ? r.diags[0].line : 0,
+                   r.diag_count ? r.diags[0].column : 0, r.diag_count ? r.diags[0].message : "(none)");
+            failures++;
+        }
+        mg_sc_result_free(&r);
+    }
+    /* more than one error comes back, and the board unit and a second block are named */
+    mg_sc_source_t board = { "board", "board int add(int a, int b);", 28, 1 };
+    mg_sc_source_t units[] = { { "a", "void main() { add(1); y = 2; }", 30, 1 }, { "b", "void g() { z(); }", 17, 20 } };
+    mg_sc_input_t in = { units, 2, &board, true };
+    mg_sc_result_t r;
+    CHECK(!mg_sc_compile(&in, &r) && r.diag_count == 3);
+    CHECK(r.diag_count == 3 && r.diags[0].unit == 0 && r.diags[2].unit == 1 && r.diags[2].line == 20);
+    mg_sc_result_free(&r);
+    units[0].text = "void main() { print(add(1, 2)); }";
+    units[0].len = strlen(units[0].text);
+    in.unit_count = 1;
+    CHECK(mg_sc_compile(&in, &r) && !r.image && !r.diag_count);     /* check only */
+    mg_sc_result_free(&r);
+}
+
+/* A missing board function, damaged images, and cut or random source must not crash */
+static void test_damage(void)
+{
+    static const char src[] =
+        "board int add(int a, int b);\n"
+        "persist int p[3] = {1,2,3}; char name[] = \"n\";\n"
+        "int sum(const int a[]) { int s = 0; for (int i = 0; i < len(a); i++) s += a[i]; return s; }\n"
+        "void main() { int n = 3; int v[n]; v[1] = add(sum(p), 2); p[0] += v[1]; print(name); if (p[0] > 2 && n) print(sum(v)); }";
+    mg_sc_result_t r;
+    mg_sc_vm_t vm;
+    CHECK(compile(src, &r));
+    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MG_SC_E_BOARD);
+    CHECK(mg_sc_init(&vm, r.image, r.size, memory, 8, boards, 2, &hooks) == MG_SC_E_MEMORY);
+    CHECK(mg_sc_init(&vm, r.image, r.size - 1, memory, sizeof memory, boards, 2, &hooks) == MG_SC_E_IMAGE);
+
+    srand(1);
+    uint8_t *bad = (uint8_t *)malloc(r.size);
+    for (int i = 0; bad && i < 20000; i++) {
+        memcpy(bad, r.image, r.size);
+        for (int k = 1 + rand() % 4; k; k--) bad[rand() % r.size] = (uint8_t)rand();
+        /* put the CRC right, so that the damage gets to the VM */
+        uint32_t c = 0xFFFFFFFFu;
+        for (size_t n = 32; n < r.size; n++) {
+            c ^= bad[n];
+            for (int b = 0; b < 8; b++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+        }
+        c = ~c;
+        for (int b = 0; b < 4; b++) bad[28 + b] = (uint8_t)(c >> (8 * b));
+        out[0] = 0;
+        mg_sc_hooks_t h = { NULL, NULL, print, NULL, 2000 };
+        if (mg_sc_init(&vm, bad, r.size, memory, sizeof memory, boards, 2, &h) == MG_SC_OK)
+            mg_sc_call(&vm, "main", "v", NULL, NULL);
+    }
+    free(bad);
+    mg_sc_result_free(&r);
+
+    for (size_t n = 0; n < sizeof src; n++) {       /* every prefix, as while someone types */
+        mg_sc_source_t unit = { "t", src, n, 1 };
+        mg_sc_input_t in = { &unit, 1, NULL, false };
+        mg_sc_compile(&in, &r);
+        mg_sc_result_free(&r);
+    }
+    static const char *const bits[] = { "int", "x", "(", ")", "{", "}", "[", "]", ";", "=", "+", "1", "for", "if", "else",
+                                        "return", "\"s\"", "static", "persist", "board", ",", "?", ":", "&&", "++", "float" };
+    for (int i = 0; i < 20000; i++) {
+        char text[600] = "";
+        for (int k = rand() % 60; k; k--) { strcat(text, bits[rand() % 26]); strcat(text, " "); }
+        compile(text, &r);
+        mg_sc_result_free(&r);
+    }
+}
+
+int main(void)
+{
+    test_programs();
+    test_traps();
+    test_persist();
+    test_errors();
+    test_damage();
+    printf(failures ? "%d failures\n" : "sc: all passed\n", failures);
+    return failures != 0;
+}

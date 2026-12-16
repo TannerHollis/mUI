@@ -1,0 +1,68 @@
+/* The bytecode image, shared by the compiler and the VM. All numbers are little-endian.
+ *
+ *   header     MG_SC_HEADER bytes: "MGSC", version, 0, u16 functions, u16 boards,
+ *              u16 persists, u32 globals size, u32 code size, u32 names size,
+ *              u32 reserved, u32 CRC-32 of everything after the header
+ *   functions  16 bytes each: u32 name, u32 signature, u32 code offset,
+ *              u16 frame size, u8 argument cells, u8 0
+ *   boards     8 bytes each: u32 name, u32 signature
+ *   persists   12 bytes each: u32 key, u32 address, u32 size
+ *   code
+ *   names      strings that end with a zero byte
+ *
+ * Function 0 sets the initial values of the globals. Elements and other things
+ * that a screen holds are never offsets or XML in the code, so the screen format
+ * can change without changing the bytecode. */
+#ifndef MG_SC_BC_H
+#define MG_SC_BC_H
+
+#define MG_SC_VERSION 1
+#define MG_SC_HEADER  32
+#define MG_SC_FUNC    16
+#define MG_SC_BOARD   8
+#define MG_SC_PERSIST 12
+#define MG_SC_PARAMS  16        /* The most argument cells of one function. */
+
+/* Operands follow the opcode. u16 and i16 take 2 bytes. A jump is relative to
+ * the byte after its operand. An array value on the stack is its address, then
+ * its length. */
+enum {
+    OP_LINE,        /* u16 line */
+    OP_PUSH8,       /* i8 */
+    OP_PUSH32,      /* i32 */
+    OP_ADDG,        /* u16 offset in the globals: push the address */
+    OP_ADDL,        /* u16 offset in the frame: push the address */
+    OP_ADDG32,      /* u32 */
+    OP_LD1, OP_LD4, /* address -> value */
+    OP_ST1, OP_ST4, /* address value -> value */
+    OP_LDREF,       /* u16 slot: -> address length */
+    OP_STREF,       /* u16 slot: address length -> */
+    OP_INDEX,       /* u8 element size: address length index -> address */
+    OP_LEN,         /* address length -> length */
+    OP_ALLOCA,      /* u8 element size: length -> address length */
+    OP_MARK,        /* u16 slot: saves the top of the frames */
+    OP_RESET,       /* u16 slot: frees what ALLOCA took since MARK */
+    OP_ZERO,        /* address bytes -> */
+    OP_STRINIT,     /* u32 address, u32 name offset, u16 bytes */
+    OP_DUP, OP_DROP,
+    OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_MOD, OP_NEG,
+    OP_AND, OP_OR, OP_XOR, OP_SHL, OP_SHR, OP_BNOT,
+    OP_EQ, OP_NE, OP_LT, OP_LE, OP_GT, OP_GE,
+    OP_NOT, OP_BOOL, OP_CHAR,
+    OP_FADD, OP_FSUB, OP_FMUL, OP_FDIV, OP_FNEG,
+    OP_FEQ, OP_FNE, OP_FLT, OP_FLE, OP_FGT, OP_FGE,
+    OP_I2F, OP_I2F1,        /* OP_I2F1 converts the value under the top one */
+    OP_F2I,
+    OP_JMP, OP_JZ, OP_JNZ,  /* i16; JZ and JNZ pop */
+    OP_CALL,        /* u16 function */
+    OP_BOARD,       /* u16 board function, u8 argument cells */
+    OP_RET,         /* no result */
+    OP_RETV,        /* the result stays on the stack */
+    OP_PRINTI, OP_PRINTF, OP_PRINTS,
+    OP_STRLEN,      /* array -> length */
+    OP_STRCMP,      /* array array -> -1, 0, or 1 */
+    OP_STRCPY,      /* array array -> */
+    OP_STRCAT       /* array array -> */
+};
+
+#endif

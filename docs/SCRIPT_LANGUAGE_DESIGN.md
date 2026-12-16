@@ -1,7 +1,32 @@
 # A typed script language and a screen bundle
 
-**Status: proposal. Nothing on this page is built.** The open questions at the
-end need your decision.
+**Status: the compiler and the VM are being built, and the rest is a
+proposal.** The open questions at the end need your decision. Until then, the
+recommendations are working assumptions.
+
+## What is built
+
+The compiler and the VM are in `rt/sc`. The public header `rt/sc/mg_sc.h` has
+both APIs. Neither one depends on the rest of the runtime or on XML, and
+TinyScript still works as before.
+
+| Built | Not built yet |
+|---|---|
+| `int`, `float`, `bool`, `char` | `struct`, pointers, `switch` |
+| One-dimensional arrays: fixed, parameters with `len()`, and local arrays sized at run time | Arrays of arrays |
+| String literals, `strlen`, `strcmp`, `strcpy`, `strcat` | `format`, `parse_int` |
+| Functions, `if`, `while`, `for`, `do`, `break`, `continue`, `return`, `?:` | |
+| `static`, `persist`, `const` | |
+| `board` functions, matched by name and signature when the image loads | The generator of the C header, and `event` checks |
+| `print()` | Elements, handlers, and `bind` |
+| All errors of a source, with line, column, and length | A symbol list for editors, and the C export |
+
+The VM, linked alone for a Cortex-M0+ (GCC 13, `-Os`, `newlib-nano`), adds
+about 11.5 KB of flash with `float`, soft-float code included, and about
+6.4 KB with `MG_SC_FLOAT=0`. That is measured without the binding to elements,
+which is still to come, so the estimate of 8 to 12 KB below is likely too low
+when `float` is on. The VM allocates nothing. You give it one block for the
+variables, and the `mg_sc_vm_t` itself takes 284 B.
 
 This page proposes two changes to the runtime:
 

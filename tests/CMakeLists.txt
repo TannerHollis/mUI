@@ -242,3 +242,11 @@ add_test(NAME bake_paths COMMAND ${CMAKE_COMMAND} -DBAKE=$<TARGET_FILE:mg_bake> 
 # bad anchor.
 add_test(NAME doc_links_selftest COMMAND ${CMAKE_COMMAND} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/doc_links_selftest
          -P ${CMAKE_CURRENT_SOURCE_DIR}/check_links_selftest.cmake)
+
+# The typed script language: its compiler and its VM, which need nothing else from mgui.
+add_executable(test_sc test_sc.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_vm.c)
+target_include_directories(test_sc PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
+if(MSVC)
+    target_compile_definitions(test_sc PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+add_test(NAME sc COMMAND test_sc)

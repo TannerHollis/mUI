@@ -1,0 +1,445 @@
+/* The VM. It checks every access to memory, every jump, and every stack move, so
+ * a wrong image can't read or write outside the image and the memory block. */
+#include <string.h>
+
+#include "mg_sc.h"
+#include "mg_sc_bc.h"
+
+typedef struct { uint32_t pc, fp, top; } frame_t;
+
+static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
+static uint32_t rd32(const uint8_t *p) { return (uint32_t)rd16(p) | ((uint32_t)rd16(p + 2) << 16); }
+
+static uint32_t crc32(const uint8_t *p, size_t n)
+{
+    uint32_t c = 0xFFFFFFFFu;
+    while (n--) {
+        c ^= *p++;
+        for (int i = 0; i < 8; i++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+    }
+    return ~c;
+}
+
+const char *mg_sc_status_text(mg_sc_status_t status)
+{
+    static const char *const text[] = { "ok", "bad image", "missing board function", "out of memory", "no such function",
+                                        "index out of range", "stack overflow", "division by zero", "step limit", "bad code" };
+    return (unsigned)status < sizeof text / sizeof text[0] ? text[status] : "?";
+}
+
+/* A string in the names pool. The pool ends with a zero byte, so it is terminated. */
+static const char *name_at(const mg_sc_vm_t *vm, uint32_t off)
+{
+    uint32_t size = rd32(vm->image + 20);
+    return off < size ? (const char *)vm->names + off : "";
+}
+
+static uint8_t *at(mg_sc_vm_t *vm, uint32_t addr, uint32_t size)
+{
+    return addr <= vm->mem_size && size <= vm->mem_size - addr ? vm->mem + addr : NULL;
+}
+
+void *mg_sc_array(mg_sc_vm_t *vm, const mg_sc_value_t *args, size_t element_size, size_t *count)
+{
+    uint32_t n = (uint32_t)args[1].i;
+    *count = 0;
+    if (!element_size || n > vm->mem_size / element_size) return NULL;
+    uint8_t *p = at(vm, (uint32_t)args[0].i, (uint32_t)(n * element_size));
+    if (p) *count = n;
+    return p;
+}
+
+/* Writes `v` in decimal, and returns the end */
+static char *number_text(char *out, uint32_t v)
+{
+    char digits[10];
+    int n = 0;
+    do digits[n++] = (char)('0' + v % 10u); while ((v /= 10u) != 0);
+    while (n) *out++ = digits[--n];
+    *out = 0;
+    return out;
+}
+
+#if MG_SC_FLOAT
+static float as_float(int32_t v) { float f; memcpy(&f, &v, 4); return f; }
+static int32_t as_int(float f) { int32_t v; memcpy(&v, &f, 4); return v; }
+
+/* Up to 3 decimals, without trailing zeros. `printf()` often leaves floats out on a small part. */
+static void float_text(char *out, float x)
+{
+    if (x != x) { strcpy(out, "nan"); return; }
+    if (x < 0) { *out++ = '-'; x = -x; }
+    if (!(x < 4294967040.0f)) { strcpy(out, "big"); return; }
+    uint32_t whole = (uint32_t)x, part = (uint32_t)((x - (float)whole) * 1000.0f + 0.5f);
+    if (part >= 1000u) { part -= 1000u; whole++; }
+    out = number_text(out, whole);
+    if (!part) return;
+    *out++ = '.';
+    for (uint32_t unit = 100; part; unit /= 10u) {
+        *out++ = (char)('0' + part / unit);
+        part %= unit;
+    }
+    *out = 0;
+}
+#endif
+
+/* The length of the string in an array, which is at most the array's length */
+static uint32_t str_len(const uint8_t *p, uint32_t cap)
+{
+    uint32_t n = 0;
+    while (n < cap && p[n]) n++;
+    return n;
+}
+
+static mg_sc_status_t run(mg_sc_vm_t *vm, unsigned func)
+{
+    frame_t frames[MG_SC_DEPTH];
+    int32_t *s = vm->stack;
+    uint32_t pc = 0, fp = 0, steps = vm->hooks.step_limit ? vm->hooks.step_limit : 1000000u;
+    unsigned depth = 0, sp = vm->sp, call = func;
+    uint32_t addr;
+    uint8_t *p;
+    int32_t a, b;
+
+#define TRAP(e)     do { vm->fault_at = pc; return (e); } while (0)
+#define NEED(n)     do { if (sp < (unsigned)(n)) TRAP(MG_SC_E_CODE); } while (0)
+#define PUSH(v)     do { int32_t v_ = (int32_t)(v); if (sp >= MG_SC_STACK) TRAP(MG_SC_E_STACK); s[sp++] = v_; } while (0)
+#define OPERAND(n)  do { if (pc + (n) > vm->code_size) TRAP(MG_SC_E_CODE); pc += (n); } while (0)
+#define U8          (vm->code[pc - 1])
+#define U16         (rd16(vm->code + pc - 2))
+#define MEM(a_, n_) do { p = at(vm, (uint32_t)(a_), (uint32_t)(n_)); if (!p) TRAP(MG_SC_E_INDEX); } while (0)
+
+enter:
+    {
+        if (call >= vm->nfuncs) TRAP(MG_SC_E_CODE);
+        const uint8_t *f = vm->funcs + call * MG_SC_FUNC;
+        uint32_t size = rd16(f + 12), argc = f[14];
+        if (depth >= MG_SC_DEPTH || size > vm->mem_size - vm->top) TRAP(MG_SC_E_STACK);
+        if (argc * 4u > size || sp < argc) TRAP(MG_SC_E_CODE);
+        frames[depth].pc = pc;
+        frames[depth].fp = fp;
+        frames[depth].top = vm->top;
+        depth++;
+        fp = vm->top;
+        vm->top += size;
+        memset(vm->mem + fp, 0, size);
+        sp -= argc;
+        memcpy(vm->mem + fp, s + sp, argc * 4u);       /* a char reads the low byte: little-endian */
+        pc = rd32(f + 8);
+    }
+
+    for (;;) {
+        if (!steps--) TRAP(MG_SC_E_STEPS);
+        if (pc >= vm->code_size) TRAP(MG_SC_E_CODE);
+        uint8_t op = vm->code[pc++];
+        switch (op) {
+        case OP_LINE:   OPERAND(2); vm->fault_line = U16; break;
+        case OP_PUSH8:  OPERAND(1); PUSH((int8_t)U8); break;
+        case OP_PUSH32: OPERAND(4); PUSH(rd32(vm->code + pc - 4)); break;
+        case OP_ADDG:   OPERAND(2); PUSH(U16); break;
+        case OP_ADDG32: OPERAND(4); PUSH(rd32(vm->code + pc - 4)); break;
+        case OP_ADDL:   OPERAND(2); PUSH(fp + U16); break;
+        case OP_LD1:    NEED(1); MEM(s[sp - 1], 1); s[sp - 1] = *p; break;
+        case OP_LD4:    NEED(1); MEM(s[sp - 1], 4); memcpy(&s[sp - 1], p, 4); break;
+        case OP_ST1:    NEED(2); MEM(s[sp - 2], 1); *p = (uint8_t)s[sp - 1]; s[sp - 2] = *p; sp--; break;
+        case OP_ST4:    NEED(2); MEM(s[sp - 2], 4); memcpy(p, &s[sp - 1], 4); s[sp - 2] = s[sp - 1]; sp--; break;
+        case OP_LDREF:  OPERAND(2); MEM(fp + U16, 8); memcpy(&a, p, 4); memcpy(&b, p + 4, 4); PUSH(a); PUSH(b); break;
+        case OP_STREF:  OPERAND(2); NEED(2); MEM(fp + U16, 8); memcpy(p, &s[sp - 2], 8); sp -= 2; break;
+        case OP_INDEX:
+            OPERAND(1); NEED(3);
+            if ((uint32_t)s[sp - 1] >= (uint32_t)s[sp - 2]) TRAP(MG_SC_E_INDEX);
+            s[sp - 3] = (int32_t)((uint32_t)s[sp - 3] + (uint32_t)s[sp - 1] * U8);
+            sp -= 2;
+            break;
+        case OP_LEN:    NEED(2); s[sp - 2] = s[sp - 1]; sp--; break;
+        case OP_ALLOCA: {
+            OPERAND(1); NEED(1);
+            uint32_t n = (uint32_t)s[sp - 1], es = U8;          /* a negative length is a huge one */
+            if (!es || n > (vm->mem_size - vm->top) / es) TRAP(MG_SC_E_STACK);
+            uint32_t bytes = (n * es + 3u) & ~3u;
+            if (bytes > vm->mem_size - vm->top) TRAP(MG_SC_E_STACK);
+            memset(vm->mem + vm->top, 0, bytes);
+            s[sp - 1] = (int32_t)vm->top;
+            vm->top += bytes;
+            PUSH(n);
+            break;
+        }
+        case OP_MARK:   OPERAND(2); MEM(fp + U16, 4); memcpy(p, &vm->top, 4); break;
+        case OP_RESET:
+            OPERAND(2); MEM(fp + U16, 4); memcpy(&addr, p, 4);
+            if (addr < fp || addr > vm->top) TRAP(MG_SC_E_CODE);
+            vm->top = addr;
+            break;
+        case OP_ZERO:   NEED(2); MEM(s[sp - 2], s[sp - 1]); memset(p, 0, (uint32_t)s[sp - 1]); sp -= 2; break;
+        case OP_STRINIT: {
+            OPERAND(10);
+            uint32_t n = rd16(vm->code + pc - 2), off = rd32(vm->code + pc - 6), size = rd32(vm->image + 20);
+            MEM(rd32(vm->code + pc - 10), n);
+            if (off > size || n > size - off) TRAP(MG_SC_E_CODE);
+            memcpy(p, vm->names + off, n);
+            break;
+        }
+        case OP_DUP:    NEED(1); PUSH(s[sp - 1]); break;
+        case OP_DROP:   NEED(1); sp--; break;
+        case OP_NEG:    NEED(1); s[sp - 1] = (int32_t)(0u - (uint32_t)s[sp - 1]); break;
+        case OP_BNOT:   NEED(1); s[sp - 1] = ~s[sp - 1]; break;
+        case OP_NOT:    NEED(1); s[sp - 1] = !s[sp - 1]; break;
+        case OP_BOOL:   NEED(1); s[sp - 1] = s[sp - 1] != 0; break;
+        case OP_CHAR:   NEED(1); s[sp - 1] &= 255; break;
+        case OP_ADD: case OP_SUB: case OP_MUL: case OP_DIV: case OP_MOD:
+        case OP_AND: case OP_OR: case OP_XOR: case OP_SHL: case OP_SHR:
+        case OP_EQ: case OP_NE: case OP_LT: case OP_LE: case OP_GT: case OP_GE: {
+            NEED(2);
+            a = s[sp - 2];
+            b = s[sp - 1];
+            uint32_t x = (uint32_t)a, y = (uint32_t)b, r;       /* unsigned, so overflow wraps */
+            switch (op) {
+            case OP_ADD: r = x + y; break;
+            case OP_SUB: r = x - y; break;
+            case OP_MUL: r = x * y; break;
+            case OP_DIV: if (!b) TRAP(MG_SC_E_DIVIDE); r = b == -1 ? 0u - x : (uint32_t)(a / b); break;
+            case OP_MOD: if (!b) TRAP(MG_SC_E_DIVIDE); r = b == -1 ? 0u : (uint32_t)(a % b); break;
+            case OP_AND: r = x & y; break;
+            case OP_OR:  r = x | y; break;
+            case OP_XOR: r = x ^ y; break;
+            case OP_SHL: r = x << (y & 31u); break;
+            case OP_SHR: r = (uint32_t)(a >> (y & 31u)); break;
+            case OP_EQ:  r = a == b; break;
+            case OP_NE:  r = a != b; break;
+            case OP_LT:  r = a < b; break;
+            case OP_LE:  r = a <= b; break;
+            case OP_GT:  r = a > b; break;
+            default:     r = a >= b; break;
+            }
+            s[sp - 2] = (int32_t)r;
+            sp--;
+            break;
+        }
+#if MG_SC_FLOAT
+        case OP_FNEG:   NEED(1); s[sp - 1] = as_int(-as_float(s[sp - 1])); break;
+        case OP_I2F:    NEED(1); s[sp - 1] = as_int((float)s[sp - 1]); break;
+        case OP_I2F1:   NEED(2); s[sp - 2] = as_int((float)s[sp - 2]); break;
+        case OP_F2I: {
+            NEED(1);
+            float x = as_float(s[sp - 1]);      /* out of range stops at the limit; NaN is 0 */
+            s[sp - 1] = x >= 2147483648.0f ? INT32_MAX : x <= -2147483648.0f ? INT32_MIN : x == x ? (int32_t)x : 0;
+            break;
+        }
+        case OP_FADD: case OP_FSUB: case OP_FMUL: case OP_FDIV:
+        case OP_FEQ: case OP_FNE: case OP_FLT: case OP_FLE: case OP_FGT: case OP_FGE: {
+            NEED(2);
+            float x = as_float(s[sp - 2]), y = as_float(s[sp - 1]);
+            int32_t r;
+            switch (op) {
+            case OP_FADD: r = as_int(x + y); break;
+            case OP_FSUB: r = as_int(x - y); break;
+            case OP_FMUL: r = as_int(x * y); break;
+            case OP_FDIV: r = as_int(x / y); break;
+            case OP_FEQ:  r = x == y; break;
+            case OP_FNE:  r = x != y; break;
+            case OP_FLT:  r = x < y; break;
+            case OP_FLE:  r = x <= y; break;
+            case OP_FGT:  r = x > y; break;
+            default:      r = x >= y; break;
+            }
+            s[sp - 2] = r;
+            sp--;
+            break;
+        }
+#endif
+        case OP_JMP: case OP_JZ: case OP_JNZ:
+            OPERAND(2);
+            if (op != OP_JMP) {
+                NEED(1);
+                sp--;
+                if ((s[sp] != 0) != (op == OP_JNZ)) break;
+            }
+            pc = (uint32_t)((int32_t)pc + (int16_t)U16);        /* checked at the next fetch */
+            break;
+        case OP_CALL:   OPERAND(2); call = U16; goto enter;
+        case OP_BOARD: {
+            OPERAND(3);
+            unsigned n = rd16(vm->code + pc - 3), argc = U8;
+            if (n >= vm->nboards || argc > MG_SC_PARAMS) TRAP(MG_SC_E_CODE);
+            NEED(argc);
+            const char *name = name_at(vm, rd32(vm->boards_tab + n * MG_SC_BOARD));
+            const mg_sc_board_t *fn = NULL;
+            for (size_t i = 0; i < vm->board_count && !fn; i++)     /* mg_sc_init() checked that it exists */
+                if (!strcmp(vm->boards[i]->name, name)) fn = vm->boards[i];
+            if (!fn) TRAP(MG_SC_E_BOARD);
+            mg_sc_value_t args[MG_SC_PARAMS];
+            sp -= argc;
+            memcpy(args, s + sp, argc * sizeof args[0]);
+            mg_sc_value_t r = fn->fn(vm, args, vm->hooks.user);
+            if (name_at(vm, rd32(vm->boards_tab + n * MG_SC_BOARD + 4))[0] != 'v') PUSH(r.i);
+            break;
+        }
+        case OP_RET: case OP_RETV:
+            depth--;
+            vm->top = frames[depth].top;
+            fp = frames[depth].fp;
+            pc = frames[depth].pc;
+            if (!depth) { vm->sp = (uint16_t)sp; return MG_SC_OK; }
+            break;
+        case OP_PRINTI: case OP_PRINTF: {
+            NEED(1);
+            sp--;
+            if (!vm->hooks.print) break;
+            char text[24];
+#if MG_SC_FLOAT
+            if (op == OP_PRINTF) { float_text(text, as_float(s[sp])); vm->hooks.print(text, vm->hooks.user); break; }
+#endif
+            if (s[sp] < 0) { text[0] = '-'; number_text(text + 1, 0u - (uint32_t)s[sp]); }
+            else number_text(text, (uint32_t)s[sp]);
+            vm->hooks.print(text, vm->hooks.user);
+            break;
+        }
+        case OP_PRINTS: case OP_STRLEN: {
+            NEED(2);
+            uint32_t cap = (uint32_t)s[sp - 1];
+            MEM(s[sp - 2], cap);
+            uint32_t n = str_len(p, cap);
+            sp -= 2;
+            if (op == OP_STRLEN) { PUSH(n); break; }
+            if (vm->hooks.print) {
+                char text[96];                                  /* a longer string is cut */
+                if (n >= sizeof text) n = sizeof text - 1;
+                memcpy(text, p, n);
+                text[n] = 0;
+                vm->hooks.print(text, vm->hooks.user);
+            }
+            break;
+        }
+        case OP_STRCMP: case OP_STRCPY: case OP_STRCAT: {
+            NEED(4);
+            uint32_t dc = (uint32_t)s[sp - 3], sc = (uint32_t)s[sp - 1];
+            MEM(s[sp - 4], dc);
+            uint8_t *d = p;
+            MEM(s[sp - 2], sc);
+            uint32_t n = str_len(p, sc);
+            sp -= 4;
+            if (op == OP_STRCMP) {
+                uint32_t m = str_len(d, dc);
+                int c = memcmp(d, p, m < n ? m : n);
+                PUSH(c ? (c > 0 ? 1 : -1) : (m > n) - (m < n));
+            } else if (dc) {
+                uint32_t start = op == OP_STRCAT ? str_len(d, dc) : 0;
+                if (start >= dc) start = dc - 1;
+                if (n > dc - 1 - start) n = dc - 1 - start;
+                memmove(d + start, p, n);
+                d[start + n] = 0;
+            }
+            break;
+        }
+        default:
+            TRAP(MG_SC_E_CODE);
+        }
+    }
+}
+
+static uint32_t checksum(mg_sc_vm_t *vm, unsigned i)
+{
+    const uint8_t *e = vm->persists + i * MG_SC_PERSIST;
+    return crc32(vm->mem + rd32(e + 4), rd32(e + 8));
+}
+
+/* The last checksum of each persist variable sits after the globals */
+static void persist_save(mg_sc_vm_t *vm)
+{
+    for (unsigned i = 0; i < vm->npersists; i++) {
+        uint8_t *slot = vm->mem + vm->globals + 4u * i;
+        uint32_t old, now = checksum(vm, i);
+        memcpy(&old, slot, 4);
+        if (old == now) continue;
+        memcpy(slot, &now, 4);
+        const uint8_t *e = vm->persists + i * MG_SC_PERSIST;
+        if (vm->hooks.save) vm->hooks.save(rd32(e), vm->mem + rd32(e + 4), rd32(e + 8), vm->hooks.user);
+    }
+}
+
+static mg_sc_status_t start(mg_sc_vm_t *vm, unsigned func)
+{
+    uint32_t top = vm->top;
+    vm->fault_line = 0;
+    mg_sc_status_t status = run(vm, func);
+    if (status != MG_SC_OK) {       /* drop what the trapped call left */
+        vm->top = top;
+        vm->sp = 0;
+    }
+    vm->status = status;
+    return status;
+}
+
+mg_sc_status_t mg_sc_call(mg_sc_vm_t *vm, const char *name, const char *signature,
+                          const mg_sc_value_t *args, mg_sc_value_t *result)
+{
+    for (unsigned i = 1; i < vm->nfuncs; i++) {
+        const uint8_t *f = vm->funcs + i * MG_SC_FUNC;
+        if (strcmp(name_at(vm, rd32(f)), name)) continue;
+        if (strcmp(name_at(vm, rd32(f + 4)), signature) || strchr(signature, '[')) return MG_SC_E_NAME;
+        if (f[14] != strlen(signature) - 1 || f[14] > MG_SC_STACK || (f[14] && !args)) return MG_SC_E_NAME;
+        vm->sp = 0;
+        for (unsigned n = 0; n < f[14]; n++) vm->stack[vm->sp++] = args[n].i;
+        mg_sc_status_t status = start(vm, i);
+        if (status == MG_SC_OK && result) result->i = signature[0] != 'v' && vm->sp ? vm->stack[vm->sp - 1] : 0;
+        persist_save(vm);
+        return status;
+    }
+    return MG_SC_E_NAME;
+}
+
+mg_sc_status_t mg_sc_init(mg_sc_vm_t *vm, const uint8_t *image, size_t size, void *memory, size_t memory_size,
+                          const mg_sc_board_t *const *boards, size_t board_count, const mg_sc_hooks_t *hooks)
+{
+    memset(vm, 0, sizeof *vm);
+    if (size < MG_SC_HEADER || memcmp(image, "MGSC", 4) || image[4] != MG_SC_VERSION) return MG_SC_E_IMAGE;
+    vm->image = image;
+    if (hooks) vm->hooks = *hooks;
+    vm->mem = (uint8_t *)memory;
+    vm->mem_size = memory_size > INT32_MAX ? INT32_MAX : (uint32_t)memory_size;
+    vm->nfuncs = rd16(image + 6);
+    vm->nboards = rd16(image + 8);
+    vm->npersists = rd16(image + 10);
+    vm->globals = rd32(image + 12);
+    vm->code_size = rd32(image + 16);
+    uint32_t names_size = rd32(image + 20);
+    size_t tables = (size_t)vm->nfuncs * MG_SC_FUNC + (size_t)vm->nboards * MG_SC_BOARD + (size_t)vm->npersists * MG_SC_PERSIST;
+    size_t left = size - MG_SC_HEADER;
+    if (tables > left || vm->code_size > left - tables || names_size != left - tables - vm->code_size) return MG_SC_E_IMAGE;
+    if (!vm->nfuncs || (names_size && image[size - 1])) return MG_SC_E_IMAGE;
+    if (crc32(image + MG_SC_HEADER, left) != rd32(image + 28)) return MG_SC_E_IMAGE;
+    vm->funcs = image + MG_SC_HEADER;
+    vm->boards_tab = vm->funcs + (size_t)vm->nfuncs * MG_SC_FUNC;
+    vm->persists = vm->boards_tab + (size_t)vm->nboards * MG_SC_BOARD;
+    vm->code = vm->persists + (size_t)vm->npersists * MG_SC_PERSIST;
+    vm->names = vm->code + vm->code_size;
+
+    /* every board function that the script declares must be there, with the same signature */
+    for (unsigned i = 0; i < vm->nboards; i++) {
+        const char *name = name_at(vm, rd32(vm->boards_tab + i * MG_SC_BOARD));
+        const char *sig = name_at(vm, rd32(vm->boards_tab + i * MG_SC_BOARD + 4));
+        size_t n = 0;
+        while (n < board_count && strcmp(boards[n]->name, name)) n++;
+        if (n == board_count || strcmp(boards[n]->signature, sig)) return MG_SC_E_BOARD;
+    }
+    vm->boards = boards;
+    vm->board_count = board_count;
+
+    if (vm->globals > vm->mem_size || 4u * vm->npersists > vm->mem_size - vm->globals) return MG_SC_E_MEMORY;
+    for (unsigned i = 0; i < vm->npersists; i++) {
+        const uint8_t *e = vm->persists + i * MG_SC_PERSIST;
+        if (rd32(e + 4) > vm->globals || rd32(e + 8) > vm->globals - rd32(e + 4)) return MG_SC_E_IMAGE;
+    }
+    vm->top = (vm->globals + 4u * vm->npersists + 3u) & ~3u;
+    if (vm->top > vm->mem_size) return MG_SC_E_MEMORY;
+    memset(vm->mem, 0, vm->top);
+    mg_sc_status_t status = start(vm, 0);
+    if (status != MG_SC_OK) return status == MG_SC_E_STACK ? MG_SC_E_MEMORY : status;
+    for (unsigned i = 0; i < vm->npersists; i++) {
+        const uint8_t *e = vm->persists + i * MG_SC_PERSIST;
+        if (vm->hooks.load) vm->hooks.load(rd32(e), vm->mem + rd32(e + 4), rd32(e + 8), vm->hooks.user);
+        uint32_t c = checksum(vm, i);
+        memcpy(vm->mem + vm->globals + 4u * i, &c, 4);
+    }
+    return MG_SC_OK;
+}

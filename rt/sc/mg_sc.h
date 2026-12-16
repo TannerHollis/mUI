@@ -1,0 +1,150 @@
+/* mgui script: a typed, C-like language. A compiler turns source into an image of
+ * bytecode, and a small VM runs it. `docs/SCRIPT_LANGUAGE_DESIGN.md` has the design.
+ *
+ * The compiler (`mg_sc_compile.c`) is portable C that uses `malloc()`. A PC tool
+ * or a board can link it. The VM (`mg_sc_vm.c`) allocates nothing: you give it
+ * one block of memory. Neither file depends on the rest of mgui or on XML. */
+#ifndef MG_SC_H
+#define MG_SC_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#ifndef MG_SC_FLOAT
+#define MG_SC_FLOAT 1       /* The `float` type. 0 removes soft-float code from the VM. */
+#endif
+#ifndef MG_SC_DEPTH
+#define MG_SC_DEPTH 16      /* The deepest chain of script calls. */
+#endif
+#ifndef MG_SC_STACK
+#define MG_SC_STACK 48      /* The most values that expressions and arguments hold at once. */
+#endif
+
+/* ----------------------------------------------------------------- compiler */
+
+/* One piece of source, such as one `<script>` block. */
+typedef struct {
+    const char *name;           /* For your own use. The compiler doesn't read it. */
+    const char *text;           /* It doesn't need a final zero. */
+    size_t len;
+    int first_line;             /* The line number of the first line of `text`. 0 means 1. */
+} mg_sc_source_t;
+
+/* Set every field that you don't use to 0. Later versions add fields. */
+typedef struct {
+    const mg_sc_source_t *units;    /* Compiled together, as one program. */
+    size_t unit_count;
+    const mg_sc_source_t *board;    /* The `board` declarations, or NULL. */
+    bool check_only;                /* Report errors, and make no image. */
+} mg_sc_input_t;
+
+#define MG_SC_UNIT_BOARD (-1)
+
+typedef struct {
+    int unit;                   /* The index in `units`, or `MG_SC_UNIT_BOARD`. */
+    int line, column, length;   /* Line and column start at 1. Column and length count bytes. */
+    char message[120];
+} mg_sc_diag_t;
+
+typedef struct {
+    uint8_t *image;             /* The bytecode image, or NULL after an error or a check. */
+    size_t size;
+    mg_sc_diag_t *diags;        /* Every error that the compiler found, in source order. */
+    size_t diag_count;          /* 0 means that the source is right. */
+} mg_sc_result_t;
+
+/* Compiles the source. Returns true if there are no errors. Call
+ * `mg_sc_result_free()` in both cases. It keeps no global state, so you can call
+ * it from any thread, and it never calls `exit()` or `abort()`. */
+bool mg_sc_compile(const mg_sc_input_t *input, mg_sc_result_t *result);
+void mg_sc_result_free(mg_sc_result_t *result);
+
+/* ----------------------------------------------------------------------- VM */
+
+typedef enum {
+    MG_SC_OK,
+    MG_SC_E_IMAGE,          /* Damaged, or made by a different version. */
+    MG_SC_E_BOARD,          /* A `board` function is missing, or its signature differs. */
+    MG_SC_E_MEMORY,         /* The block that you gave is too small. */
+    MG_SC_E_NAME,           /* No function has this name, or the arguments don't match. */
+    MG_SC_E_INDEX,          /* An index is outside its array. */
+    MG_SC_E_STACK,          /* Too deep, or a local array is too large or negative. */
+    MG_SC_E_DIVIDE,         /* Division by zero. */
+    MG_SC_E_STEPS,          /* The step limit of one call ran out. */
+    MG_SC_E_CODE            /* The bytecode is inconsistent. */
+} mg_sc_status_t;
+
+/* A value that moves between C and a script. `char` and `bool` travel in `i`. */
+typedef union {
+    int32_t i;
+    float f;
+} mg_sc_value_t;
+
+typedef struct mg_sc_vm mg_sc_vm_t;
+
+/* A function in C that a script calls. `args` holds one value for each scalar
+ * parameter, and two for each array parameter; read an array with
+ * `mg_sc_array()`. Return 0 from a `void` function. */
+typedef struct {
+    const char *name;
+    const char *signature;      /* The result, then the parameters: `v`, `i`, `f`, `c`, `b`; an array adds `[`. For example "vi[c[". */
+    mg_sc_value_t (*fn)(mg_sc_vm_t *vm, const mg_sc_value_t *args, void *user);
+} mg_sc_board_t;
+
+/* The hooks are all optional. `save` and `load` keep `persist` variables, and
+ * `load` returns false if it has no value of this size under the key. */
+typedef struct {
+    bool (*load)(uint32_t key, void *data, uint32_t size, void *user);
+    void (*save)(uint32_t key, const void *data, uint32_t size, void *user);
+    void (*print)(const char *text, void *user);
+    void *user;
+    uint32_t step_limit;        /* Instructions for one call. 0 is 1,000,000. */
+} mg_sc_hooks_t;
+
+struct mg_sc_vm {
+    const uint8_t *image, *code, *funcs, *boards_tab, *persists, *names;
+    const mg_sc_board_t *const *boards;
+    size_t board_count;
+    mg_sc_hooks_t hooks;
+    uint8_t *mem;               /* globals, then the frames of running functions */
+    uint32_t mem_size, globals, top, code_size;
+    uint16_t nfuncs, nboards, npersists;
+    int32_t stack[MG_SC_STACK];
+    uint16_t sp;
+    uint8_t depth;
+    mg_sc_status_t status;
+    uint32_t fault_at;          /* The code offset of the last trap. */
+    uint16_t fault_line;        /* The source line of the last trap, or 0. */
+};
+
+/* Prepares `vm` to run `image`, which must stay valid and unchanged. `memory`
+ * holds the variables and the local variables of running functions. Sets the
+ * initial values, then loads the `persist` values. `hooks` can be NULL. Call it,
+ * and `mg_sc_call()`, from the main context only. */
+mg_sc_status_t mg_sc_init(mg_sc_vm_t *vm, const uint8_t *image, size_t size, void *memory, size_t memory_size,
+                          const mg_sc_board_t *const *boards, size_t board_count, const mg_sc_hooks_t *hooks);
+
+/* Runs a function by name, as to raise an event. `signature` is that of the
+ * function, as in `mg_sc_board_t`, and the call fails with `MG_SC_E_NAME` if it
+ * differs. Only scalar parameters. A trap stops this call and leaves the VM
+ * ready for the next one. After it returns, changed `persist` values are saved.
+ * Do not call it from a `board` function. */
+mg_sc_status_t mg_sc_call(mg_sc_vm_t *vm, const char *name, const char *signature,
+                          const mg_sc_value_t *args, mg_sc_value_t *result);
+
+/* Reads an array argument of a `board` function: `args` points at its two
+ * values. Returns the elements and their count, or NULL if they aren't inside
+ * the VM's memory. The pointer is valid only during the call. */
+void *mg_sc_array(mg_sc_vm_t *vm, const mg_sc_value_t *args, size_t element_size, size_t *count);
+
+const char *mg_sc_status_text(mg_sc_status_t status);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

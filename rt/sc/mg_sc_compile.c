@@ -1,0 +1,1465 @@
+/* The compiler: a lexer, then one pass that checks types and writes bytecode as
+ * it parses, after a first look at every function's signature. All state is in
+ * `comp_t`, so it is reentrant. After an error it skips to the next statement and
+ * goes on, to report as many errors as it can. */
+#include <setjmp.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "mg_sc.h"
+#include "mg_sc_bc.h"
+
+#define MAX_DIAGS   50
+#define MAX_NESTING 100
+#define MAX_GLOBALS 0x1000000u
+
+enum { T_VOID, T_INT, T_FLOAT, T_BOOL, T_CHAR };
+enum { TK_EOF, TK_NAME, TK_INT, TK_FLOAT, TK_CHARLIT, TK_STRING, TK_PUNCT };
+
+typedef struct {
+    uint8_t kind;
+    int unit, line, col, len;
+    const char *s;
+    uint32_t ival;              /* a number, or the bits of a float */
+} tok_t;
+
+typedef struct {
+    uint8_t base;
+    bool array, is_const;
+    int32_t len;                /* of a fixed array, or -1 */
+} type_t;
+
+/* What an expression left: a value, the address of a value, an array as address and length, or nothing */
+enum { V_VALUE, V_LVALUE, V_ARRAY, V_VOID };
+typedef struct {
+    type_t t;
+    uint8_t kind;
+    bool literal;               /* a number that fits in a char */
+} val_t;
+
+typedef struct {
+    const tok_t *name;
+    type_t t;
+    bool local, ref;            /* `ref`: the slot holds an address and a length */
+    uint32_t addr;
+} sym_t;
+
+typedef struct {
+    const tok_t *name;
+    uint8_t ret, nparams, cells;
+    bool board, defined;
+    type_t params[MG_SC_PARAMS];
+    uint32_t code, frame, index;
+} func_t;
+
+typedef struct { uint8_t *p; size_t n, cap; } buf_t;
+typedef struct { uint32_t key, addr, size; } persist_t;
+
+typedef struct {
+    mg_sc_result_t *out;
+    size_t diag_cap;
+    jmp_buf *jmp;               /* where the current error goes */
+    jmp_buf fatal;
+
+    tok_t *tok;
+    size_t ntok, tok_cap, pos;
+
+    sym_t *sym;
+    size_t nsym, sym_cap;
+    func_t *fn;
+    size_t nfn, fn_cap;
+    persist_t *persist;
+    size_t npersist, persist_cap;
+
+    buf_t code, init, names, *cur;
+    uint32_t globals, frame, frame_max;
+    func_t *f;                  /* the function being compiled */
+    bool constant;              /* in the initializer of a static: no locals */
+    int nesting;
+    size_t *breaks, nbreaks, break_cap, *conts, nconts, cont_cap;
+    int loops;
+} comp_t;
+
+/* ------------------------------------------------------------ errors and memory */
+
+static void diag(comp_t *c, const tok_t *at, const char *fmt, va_list ap)
+{
+    mg_sc_result_t *o = c->out;
+    if (o->diag_count >= MAX_DIAGS) return;
+    if (o->diag_count == c->diag_cap) {
+        size_t cap = c->diag_cap ? c->diag_cap * 2 : 8;
+        mg_sc_diag_t *d = (mg_sc_diag_t *)realloc(o->diags, cap * sizeof *d);
+        if (!d) longjmp(c->fatal, 1);
+        o->diags = d;
+        c->diag_cap = cap;
+    }
+    mg_sc_diag_t *d = &o->diags[o->diag_count++];
+    d->unit = at->unit;
+    d->line = at->line;
+    d->column = at->col;
+    d->length = at->len ? at->len : 1;
+    vsnprintf(d->message, sizeof d->message, fmt, ap);
+}
+
+/* Reports an error at a token, and goes on */
+static void report(comp_t *c, const tok_t *at, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    diag(c, at, fmt, ap);
+    va_end(ap);
+}
+
+/* Reports an error, and gives up on the current statement */
+static void fail(comp_t *c, const tok_t *at, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    diag(c, at, fmt, ap);
+    va_end(ap);
+    longjmp(*c->jmp, 1);
+}
+
+static void *grow(comp_t *c, void *p, size_t *cap, size_t need, size_t size)
+{
+    if (need <= *cap) return p;
+    size_t n = *cap ? *cap : 16;
+    while (n < need) n *= 2;
+    void *q = realloc(p, n * size);
+    if (!q) longjmp(c->fatal, 1);
+    *cap = n;
+    return q;
+}
+#define GROW(c, arr, cap, need) ((arr) = grow((c), (arr), &(cap), (need), sizeof *(arr)))
+
+static void put(comp_t *c, buf_t *b, const void *data, size_t n)
+{
+    GROW(c, b->p, b->cap, b->n + n);
+    memcpy(b->p + b->n, data, n);
+    b->n += n;
+}
+
+static void op(comp_t *c, uint8_t v) { put(c, c->cur, &v, 1); }
+static void u8(comp_t *c, unsigned v) { op(c, (uint8_t)v); }
+static void u16(comp_t *c, unsigned v) { u8(c, v & 255u); u8(c, v >> 8); }
+static void u32(comp_t *c, uint32_t v) { u16(c, v & 65535u); u16(c, v >> 16); }
+
+static void push(comp_t *c, int32_t v)
+{
+    if (v >= -128 && v <= 127) { op(c, OP_PUSH8); u8(c, (uint8_t)v); }
+    else { op(c, OP_PUSH32); u32(c, (uint32_t)v); }
+}
+
+static void address(comp_t *c, bool local, uint32_t addr)
+{
+    if (local) { op(c, OP_ADDL); u16(c, addr); }
+    else if (addr < 65536u) { op(c, OP_ADDG); u16(c, addr); }
+    else { op(c, OP_ADDG32); u32(c, addr); }
+}
+
+/* Emits a jump with a distance to fill in, and returns where */
+static size_t jump(comp_t *c, uint8_t code)
+{
+    op(c, code);
+    u16(c, 0);
+    return c->cur->n - 2;
+}
+
+static void patch(comp_t *c, size_t at, size_t target)
+{
+    long d = (long)target - (long)(at + 2);
+    if (d < -32768 || d > 32767) fail(c, &c->tok[c->pos], "this function is too long");
+    c->cur->p[at] = (uint8_t)(d & 255);
+    c->cur->p[at + 1] = (uint8_t)((d >> 8) & 255);
+}
+
+static void jump_to(comp_t *c, uint8_t code, size_t target) { patch(c, jump(c, code), target); }
+
+static uint32_t name_add(comp_t *c, const char *s, size_t n)
+{
+    uint32_t off = (uint32_t)c->names.n;
+    char zero = 0;
+    put(c, &c->names, s, n);
+    put(c, &c->names, &zero, 1);
+    return off;
+}
+
+/* ---------------------------------------------------------------------- lexer */
+
+static bool is_alpha(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
+static bool is_digit(char c) { return c >= '0' && c <= '9'; }
+
+static void add_tok(comp_t *c, tok_t t)
+{
+    GROW(c, c->tok, c->tok_cap, c->ntok + 1);
+    c->tok[c->ntok++] = t;
+}
+
+static int escape(char c)
+{
+    switch (c) {
+    case 'n': return '\n';
+    case 't': return '\t';
+    case 'r': return '\r';
+    case '0': return 0;
+    case '\\': return '\\';
+    case '"': return '"';
+    case '\'': return '\'';
+    default: return -1;
+    }
+}
+
+/* A number with a point or an exponent. `strtod()` depends on the locale, so it isn't used. */
+static float to_float(const char *s, size_t n)
+{
+    double v = 0, scale = 1;
+    size_t i = 0;
+    int e = 0, sign = 1;
+    while (i < n && is_digit(s[i])) v = v * 10 + (s[i++] - '0');
+    if (i < n && s[i] == '.')
+        for (i++; i < n && is_digit(s[i]); i++) { v = v * 10 + (s[i] - '0'); scale *= 10; }
+    v /= scale;
+    if (i < n && (s[i] == 'e' || s[i] == 'E')) {
+        i++;
+        if (i < n && (s[i] == '+' || s[i] == '-')) sign = s[i++] == '-' ? -1 : 1;
+        while (i < n && is_digit(s[i])) { if (e < 100) e = e * 10 + (s[i] - '0'); i++; }
+    }
+    while (e-- > 0) v = sign > 0 ? v * 10 : v / 10;
+    return v > 3.4e38 ? 3.4e38f : (float)v;
+}
+
+static void lex(comp_t *c, const mg_sc_source_t *u, int unit)
+{
+    static const char *const punct[] = {
+        "<<=", ">>=", "==", "!=", "<=", ">=", "&&", "||", "<<", ">>", "++", "--", "+=", "-=", "*=", "/=", "%=",
+        "&=", "|=", "^=", "->", "+", "-", "*", "/", "%", "=", "<", ">", "!", "&", "|", "^", "~", "?", ":", ";",
+        ",", ".", "(", ")", "[", "]", "{", "}",
+    };
+    const char *s = u->text;
+    size_t n = s ? u->len : 0, i = 0, start = 0;
+    int line = u->first_line > 0 ? u->first_line : 1;
+    while (i < n) {
+        char ch = s[i];
+        if (ch == '\n') { i++; line++; start = i; continue; }
+        if (ch == ' ' || ch == '\t' || ch == '\r') { i++; continue; }
+        if (ch == '/' && i + 1 < n && s[i + 1] == '/') { while (i < n && s[i] != '\n') i++; continue; }
+        tok_t t = { TK_PUNCT, unit, line, (int)(i - start) + 1, 1, s + i, 0 };
+        if (ch == '/' && i + 1 < n && s[i + 1] == '*') {
+            t.len = 2;
+            for (i += 2; i + 1 < n && !(s[i] == '*' && s[i + 1] == '/'); i++)
+                if (s[i] == '\n') { line++; start = i + 1; }
+            if (i + 1 >= n) { report(c, &t, "this comment has no end"); break; }
+            i += 2;
+            continue;
+        }
+        size_t from = i;
+        if (is_alpha(ch)) {
+            while (i < n && (is_alpha(s[i]) || is_digit(s[i]))) i++;
+            t.kind = TK_NAME;
+        } else if (is_digit(ch)) {
+            t.kind = TK_INT;
+            if (ch == '0' && i + 1 < n && (s[i + 1] == 'x' || s[i + 1] == 'X')) {
+                uint64_t v = 0;
+                for (i += 2; i < n; i++) {
+                    int d = is_digit(s[i]) ? s[i] - '0' : s[i] >= 'a' && s[i] <= 'f' ? s[i] - 'a' + 10
+                          : s[i] >= 'A' && s[i] <= 'F' ? s[i] - 'A' + 10 : -1;
+                    if (d < 0) break;
+                    if (v <= 0xFFFFFFFFu) v = v * 16u + (unsigned)d;
+                }
+                t.len = (int)(i - from);
+                if (v > 0xFFFFFFFFu || t.len == 2) report(c, &t, "bad number");
+                t.ival = (uint32_t)v;
+            } else {
+                uint64_t v = 0;
+                while (i < n && is_digit(s[i])) { if (v <= 0xFFFFFFFFu) v = v * 10u + (unsigned)(s[i] - '0'); i++; }
+                if (i < n && (s[i] == '.' || s[i] == 'e' || s[i] == 'E')) {
+                    while (i < n && (is_digit(s[i]) || s[i] == '.' || s[i] == 'e' || s[i] == 'E' ||
+                                     ((s[i] == '+' || s[i] == '-') && (s[i - 1] == 'e' || s[i - 1] == 'E')))) i++;
+                    float f = to_float(s + from, i - from);
+                    memcpy(&t.ival, &f, 4);
+                    t.kind = TK_FLOAT;
+                } else {
+                    t.len = (int)(i - from);
+                    if (v > 0x80000000u) report(c, &t, "this number doesn't fit in an int");
+                    t.ival = (uint32_t)v;
+                }
+            }
+        } else if (ch == '"' || ch == '\'') {
+            for (i++; i < n && s[i] != ch && s[i] != '\n'; i++)
+                if (s[i] == '\\' && i + 1 < n) i++;
+            if (i >= n || s[i] != ch) { report(c, &t, "this text has no closing quote"); continue; }
+            i++;
+            t.kind = ch == '"' ? TK_STRING : TK_CHARLIT;
+            if (t.kind == TK_CHARLIT) {
+                size_t len = i - from - 2;
+                int v = len == 1 ? (uint8_t)s[from + 1] : len == 2 && s[from + 1] == '\\' ? escape(s[from + 2]) : -1;
+                t.len = (int)(i - from);
+                if (v < 0) report(c, &t, "a character literal holds one byte");
+                t.ival = v < 0 ? 0 : (uint32_t)v;
+            }
+        } else {
+            size_t k = 0, len = 0;
+            for (; k < sizeof punct / sizeof punct[0]; k++) {
+                len = strlen(punct[k]);
+                if (len <= n - i && !memcmp(s + i, punct[k], len)) break;
+            }
+            if (k == sizeof punct / sizeof punct[0]) { report(c, &t, "this character isn't part of the language"); i++; continue; }
+            i += len;
+        }
+        t.len = (int)(i - from);
+        add_tok(c, t);
+    }
+}
+
+/* --------------------------------------------------------------------- tokens */
+
+static const tok_t *cur(comp_t *c) { return &c->tok[c->pos]; }
+static const tok_t *advance(comp_t *c)
+{
+    const tok_t *t = cur(c);
+    if (t->kind != TK_EOF) c->pos++;
+    return t;
+}
+static bool tok_is(const tok_t *t, const char *s)
+{
+    return (t->kind == TK_PUNCT || t->kind == TK_NAME) && (size_t)t->len == strlen(s) && !memcmp(t->s, s, (size_t)t->len);
+}
+static bool is(comp_t *c, const char *s) { return tok_is(cur(c), s); }
+static bool eat(comp_t *c, const char *s)
+{
+    if (!is(c, s)) return false;
+    advance(c);
+    return true;
+}
+static void expect(comp_t *c, const char *s)
+{
+    if (eat(c, s)) return;
+    /* a missing `;` is at the end of the line before, not at the next statement */
+    if (!strcmp(s, ";") && c->pos && cur(c)->line != c->tok[c->pos - 1].line) {
+        tok_t after = c->tok[c->pos - 1];
+        after.col += after.len;
+        after.len = 1;
+        fail(c, &after, "expected `%s`", s);
+    }
+    fail(c, cur(c), "expected `%s`", s);
+}
+static bool same(const tok_t *a, const tok_t *b) { return a->len == b->len && !memcmp(a->s, b->s, (size_t)a->len); }
+
+static int type_word(const tok_t *t)
+{
+    static const char *const words[] = { "void", "int", "float", "bool", "char" };
+    for (int i = 0; t->kind == TK_NAME && i < 5; i++)
+        if (tok_is(t, words[i])) return i;
+    return -1;
+}
+
+static bool reserved(const tok_t *t)
+{
+    static const char *const words[] = {
+        "if", "else", "while", "for", "do", "break", "continue", "return", "static", "persist", "const", "board",
+        "event", "struct", "switch", "case", "default", "true", "false", "print", "len", "strlen", "strcmp",
+        "strcpy", "strcat",
+    };
+    for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
+        if (tok_is(t, words[i])) return true;
+    return type_word(t) >= 0;
+}
+
+static const tok_t *expect_name(comp_t *c)
+{
+    const tok_t *t = cur(c);
+    if (t->kind != TK_NAME || reserved(t)) fail(c, t, "expected a name");
+    return advance(c);
+}
+
+static const char *type_name(uint8_t base)
+{
+    static const char *const names[] = { "void", "int", "float", "bool", "char" };
+    return names[base];
+}
+
+static sym_t *find_sym(comp_t *c, const tok_t *name)
+{
+    for (size_t i = c->nsym; i-- > 0;)
+        if (same(c->sym[i].name, name)) return &c->sym[i];
+    return NULL;
+}
+
+static func_t *find_func(comp_t *c, const tok_t *name)
+{
+    for (size_t i = 0; i < c->nfn; i++)
+        if (same(c->fn[i].name, name)) return &c->fn[i];
+    return NULL;
+}
+
+/* ---------------------------------------------------------------- expressions */
+
+static val_t expression(comp_t *c);
+static val_t unary(comp_t *c);
+
+static val_t value(uint8_t base)
+{
+    val_t v = { { 0, false, false, -1 }, V_VALUE, false };
+    v.t.base = base;
+    if (base == T_VOID) v.kind = V_VOID;
+    return v;
+}
+
+/* Turns an address into the value at it */
+static val_t load(comp_t *c, const tok_t *at, val_t v)
+{
+    if (v.kind == V_ARRAY) fail(c, at, "an array can't be used as a value");
+    if (v.kind == V_VOID) fail(c, at, "this has no value");
+    if (v.kind == V_LVALUE) op(c, v.t.base == T_CHAR || v.t.base == T_BOOL ? OP_LD1 : OP_LD4);
+    v.kind = V_VALUE;
+    return v;
+}
+
+static bool integral(uint8_t base) { return base == T_INT || base == T_CHAR || base == T_BOOL; }
+
+/* Converts the value on top of the stack to the type `to`, as an assignment does */
+static void coerce(comp_t *c, const tok_t *at, val_t v, uint8_t to)
+{
+    uint8_t from = v.t.base;
+    if (from == to) return;
+    if (to == T_INT && integral(from)) return;
+    if (to == T_FLOAT && integral(from)) { op(c, OP_I2F); return; }
+    if (to == T_CHAR && v.literal) return;
+    fail(c, at, "can't convert %s to %s without a cast", type_name(from), type_name(to));
+}
+
+/* A value that an `if` or `&&` can test */
+static void condition(comp_t *c, const tok_t *at, val_t v)
+{
+    v = load(c, at, v);
+    if (!integral(v.t.base)) fail(c, at, "a condition must be a bool or a number; compare the float");
+}
+
+static val_t string_literal(comp_t *c, const tok_t *t)
+{
+    uint32_t off = (uint32_t)c->names.n, len = 0;
+    for (int i = 1; i < t->len - 1; i++) {
+        char ch = t->s[i];
+        if (ch == '\\') {
+            int e = escape(t->s[++i]);
+            if (e < 0) fail(c, t, "unknown escape in this text");
+            ch = (char)e;
+        }
+        put(c, &c->names, &ch, 1);
+        len++;
+    }
+    char zero = 0;
+    put(c, &c->names, &zero, 1);
+    len++;
+    if (len > 65535u || c->globals + len > MAX_GLOBALS) fail(c, t, "this text is too long");
+    uint32_t addr = c->globals;
+    c->globals += len;
+    buf_t *back = c->cur;
+    c->cur = &c->init;
+    op(c, OP_STRINIT);
+    u32(c, addr);
+    u32(c, off);
+    u16(c, len);
+    c->cur = back;
+    address(c, false, addr);
+    push(c, (int32_t)len);
+    val_t v = { { T_CHAR, true, true, (int32_t)len }, V_ARRAY, false };
+    return v;
+}
+
+static val_t array_arg(comp_t *c, const char *what, bool writes)
+{
+    const tok_t *at = cur(c);
+    val_t v = expression(c);
+    if (v.kind != V_ARRAY) fail(c, at, "%s needs an array", what);
+    if (writes && v.t.is_const) fail(c, at, "%s writes its first array, and this one is read-only", what);
+    return v;
+}
+
+static val_t builtin(comp_t *c, const tok_t *name)
+{
+    expect(c, "(");
+    const tok_t *at = cur(c);
+    val_t r = value(T_VOID);
+    if (tok_is(name, "print")) {
+        val_t v = expression(c);
+        if (v.kind == V_ARRAY) {
+            if (v.t.base != T_CHAR) fail(c, at, "`print` takes one value or a string");
+            op(c, OP_PRINTS);
+        } else {
+            v = load(c, at, v);
+            op(c, v.t.base == T_FLOAT ? OP_PRINTF : OP_PRINTI);
+        }
+    } else if (tok_is(name, "len")) {
+        array_arg(c, "`len`", false);
+        op(c, OP_LEN);
+        r = value(T_INT);
+    } else if (tok_is(name, "strlen")) {
+        if (array_arg(c, "`strlen`", false).t.base != T_CHAR) fail(c, at, "`strlen` needs a char array");
+        op(c, OP_STRLEN);
+        r = value(T_INT);
+    } else {
+        bool cmp = tok_is(name, "strcmp");
+        if (array_arg(c, "this function", !cmp).t.base != T_CHAR) fail(c, at, "expected a char array");
+        expect(c, ",");
+        at = cur(c);
+        if (array_arg(c, "this function", false).t.base != T_CHAR) fail(c, at, "expected a char array");
+        op(c, cmp ? OP_STRCMP : tok_is(name, "strcpy") ? OP_STRCPY : OP_STRCAT);
+        if (cmp) r = value(T_INT);
+    }
+    expect(c, ")");
+    return r;
+}
+
+static val_t call(comp_t *c, const tok_t *name)
+{
+    func_t *f = find_func(c, name);
+    if (!f) fail(c, name, "there is no function `%.*s`", name->len, name->s);
+    if (c->constant) fail(c, name, "the first value of a static can't call a function");
+    expect(c, "(");
+    unsigned n = 0;
+    while (!is(c, ")")) {
+        const tok_t *at = cur(c);
+        if (n >= f->nparams) fail(c, at, "`%.*s` takes %d arguments", name->len, name->s, f->nparams);
+        type_t p = f->params[n++];
+        val_t v = expression(c);
+        if (p.array) {
+            if (v.kind != V_ARRAY || v.t.base != p.base) fail(c, at, "expected an array of %s", type_name(p.base));
+            if (v.t.is_const && !p.is_const) fail(c, at, "this array is read-only, and the parameter isn't `const`");
+        } else {
+            coerce(c, at, load(c, at, v), p.base);
+        }
+        if (!eat(c, ",")) break;
+    }
+    if (n != f->nparams) fail(c, cur(c), "`%.*s` takes %d arguments", name->len, name->s, f->nparams);
+    expect(c, ")");
+    if (f->board) {
+        op(c, OP_BOARD);
+        u16(c, f->index);
+        u8(c, f->cells);
+    } else {
+        op(c, OP_CALL);
+        u16(c, f->index);
+    }
+    return value(f->ret);
+}
+
+static val_t variable(comp_t *c, const tok_t *name)
+{
+    sym_t *s = find_sym(c, name);
+    if (!s) fail(c, name, "`%.*s` isn't declared", name->len, name->s);
+    if (c->constant && s->local) fail(c, name, "the first value of a static can't use a local variable");
+    val_t v = { s->t, V_LVALUE, false };
+    if (s->t.array) {
+        v.kind = V_ARRAY;
+        if (s->ref) { op(c, OP_LDREF); u16(c, s->addr); }
+        else { address(c, s->local, s->addr); push(c, s->t.len); }
+    } else {
+        address(c, s->local, s->addr);
+    }
+    return v;
+}
+
+static val_t primary(comp_t *c)
+{
+    const tok_t *t = cur(c);
+    switch (t->kind) {
+    case TK_INT: case TK_CHARLIT: {
+        advance(c);
+        push(c, (int32_t)t->ival);
+        val_t v = value(t->kind == TK_CHARLIT ? T_CHAR : T_INT);
+        v.literal = t->ival <= 255u;
+        return v;
+    }
+    case TK_FLOAT:
+        advance(c);
+        push(c, (int32_t)t->ival);
+        return value(T_FLOAT);
+    case TK_STRING:
+        advance(c);
+        return string_literal(c, t);
+    case TK_NAME:
+        if (eat(c, "true") || eat(c, "false")) { push(c, tok_is(t, "true")); return value(T_BOOL); }
+        if (tok_is(t, "print") || tok_is(t, "len") || tok_is(t, "strlen") || tok_is(t, "strcmp") || tok_is(t, "strcpy") ||
+            tok_is(t, "strcat")) {
+            advance(c);
+            return builtin(c, t);
+        }
+        if (reserved(t)) break;
+        advance(c);
+        return is(c, "(") ? call(c, t) : variable(c, t);
+    default:
+        if (eat(c, "(")) {
+            val_t v = expression(c);
+            expect(c, ")");
+            return v;
+        }
+        break;
+    }
+    fail(c, t, t->kind == TK_EOF ? "the script ends in the middle of a statement" : "expected a value");
+    return value(T_INT);
+}
+
+/* `++` and `--`, with the address on the stack */
+static val_t step_by_one(comp_t *c, const tok_t *at, val_t v, bool down, bool postfix)
+{
+    if (v.kind != V_LVALUE || v.t.is_const || v.t.base == T_BOOL || v.t.base == T_VOID)
+        fail(c, at, "`%.*s` needs a variable", at->len, at->s);
+    uint8_t base = v.t.base;
+    float one = 1.0f;
+    int32_t bits;
+    memcpy(&bits, &one, 4);
+    op(c, OP_DUP);
+    op(c, base == T_CHAR ? OP_LD1 : OP_LD4);
+    push(c, base == T_FLOAT ? bits : 1);
+    op(c, base == T_FLOAT ? (down ? OP_FSUB : OP_FADD) : (down ? OP_SUB : OP_ADD));
+    op(c, base == T_CHAR ? OP_ST1 : OP_ST4);
+    if (postfix) {          /* the old value is the new one, stepped back */
+        push(c, base == T_FLOAT ? bits : 1);
+        op(c, base == T_FLOAT ? (down ? OP_FADD : OP_FSUB) : (down ? OP_ADD : OP_SUB));
+        if (base == T_CHAR) op(c, OP_CHAR);
+    }
+    return value(base);
+}
+
+static val_t postfix(comp_t *c)
+{
+    val_t v = primary(c);
+    for (;;) {
+        const tok_t *at = cur(c);
+        if (eat(c, "[")) {
+            if (v.kind != V_ARRAY) fail(c, at, "only an array takes `[`");
+            const tok_t *i = cur(c);
+            val_t index = load(c, i, expression(c));
+            if (!integral(index.t.base)) fail(c, i, "an index must be a number without a point");
+            expect(c, "]");
+            op(c, OP_INDEX);
+            u8(c, v.t.base == T_CHAR || v.t.base == T_BOOL ? 1 : 4);
+            v.kind = V_LVALUE;
+            v.t.array = false;
+        } else if (is(c, "++") || is(c, "--")) {
+            advance(c);
+            v = step_by_one(c, at, v, at->s[0] == '-', true);
+        } else if (is(c, ".") || is(c, "->")) {
+            fail(c, at, "structs, pointers, and elements aren't supported yet");
+        } else {
+            return v;
+        }
+    }
+}
+
+static val_t unary(comp_t *c)
+{
+    const tok_t *t = cur(c);
+    if (++c->nesting > MAX_NESTING) fail(c, t, "this is nested too deeply");
+    val_t r;
+    if (eat(c, "-")) {
+        r = load(c, t, unary(c));
+        op(c, r.t.base == T_FLOAT ? OP_FNEG : OP_NEG);
+        if (r.t.base != T_FLOAT) r = value(T_INT);
+        r.literal = false;
+    } else if (eat(c, "!")) {
+        condition(c, t, unary(c));
+        op(c, OP_NOT);
+        r = value(T_BOOL);
+    } else if (eat(c, "~")) {
+        r = load(c, t, unary(c));
+        if (!integral(r.t.base)) fail(c, t, "`~` needs a number without a point");
+        op(c, OP_BNOT);
+        r = value(T_INT);
+    } else if (is(c, "++") || is(c, "--")) {
+        advance(c);
+        r = step_by_one(c, t, unary(c), t->s[0] == '-', false);
+    } else if (is(c, "(") && type_word(&c->tok[c->pos + 1]) > 0) {
+        advance(c);
+        uint8_t to = (uint8_t)type_word(advance(c));
+        expect(c, ")");
+        r = load(c, t, unary(c));
+        if (to == T_FLOAT) { if (r.t.base != T_FLOAT) op(c, OP_I2F); }
+        else {
+            if (r.t.base == T_FLOAT) op(c, OP_F2I);
+            if (to == T_CHAR) op(c, OP_CHAR);
+            if (to == T_BOOL) op(c, OP_BOOL);
+        }
+        r = value(to);
+    } else if (is(c, "&") || is(c, "*")) {
+        fail(c, t, "pointers aren't supported yet");
+        r = value(T_INT);
+    } else {
+        r = postfix(c);
+    }
+    c->nesting--;
+    return r;
+}
+
+typedef struct { const char *text; uint8_t prec, iop, fop; } binop_t;
+static const binop_t binops[] = {
+    { "|", 3, OP_OR, 0 }, { "^", 4, OP_XOR, 0 }, { "&", 5, OP_AND, 0 },
+    { "==", 6, OP_EQ, OP_FEQ }, { "!=", 6, OP_NE, OP_FNE },
+    { "<", 7, OP_LT, OP_FLT }, { "<=", 7, OP_LE, OP_FLE }, { ">", 7, OP_GT, OP_FGT }, { ">=", 7, OP_GE, OP_FGE },
+    { "<<", 8, OP_SHL, 0 }, { ">>", 8, OP_SHR, 0 },
+    { "+", 9, OP_ADD, OP_FADD }, { "-", 9, OP_SUB, OP_FSUB },
+    { "*", 10, OP_MUL, OP_FMUL }, { "/", 10, OP_DIV, OP_FDIV }, { "%", 10, OP_MOD, 0 },
+};
+
+/* Applies an operator to the two values on the stack */
+static val_t apply(comp_t *c, const tok_t *at, const binop_t *b, val_t l, val_t r)
+{
+    bool compare = b->prec == 6 || b->prec == 7;
+    if (l.t.base == T_FLOAT || r.t.base == T_FLOAT) {
+        if (!b->fop) fail(c, at, "`%s` needs numbers without a point", b->text);
+        if (l.t.base != T_FLOAT) op(c, OP_I2F1);
+        if (r.t.base != T_FLOAT) op(c, OP_I2F);
+        op(c, b->fop);
+        return value(compare ? T_BOOL : T_FLOAT);
+    }
+    op(c, b->iop);
+    return value(compare ? T_BOOL : T_INT);
+}
+
+static val_t binary(comp_t *c, int min)
+{
+    val_t l = unary(c);
+    for (;;) {
+        const tok_t *at = cur(c);
+        if (min <= 2 && (is(c, "&&") || is(c, "||"))) {
+            bool or_ = is(c, "||");
+            int prec = or_ ? 1 : 2;
+            if (prec < min) return l;
+            advance(c);
+            condition(c, at, l);
+            op(c, OP_BOOL);
+            op(c, OP_DUP);
+            size_t skip = jump(c, or_ ? OP_JNZ : OP_JZ);
+            op(c, OP_DROP);
+            condition(c, at, binary(c, prec + 1));
+            op(c, OP_BOOL);
+            patch(c, skip, c->cur->n);
+            l = value(T_BOOL);
+            continue;
+        }
+        const binop_t *b = NULL;
+        for (size_t i = 0; i < sizeof binops / sizeof binops[0]; i++)
+            if (tok_is(at, binops[i].text) && binops[i].prec >= min) b = &binops[i];
+        if (!b) return l;
+        advance(c);
+        l = load(c, at, l);
+        val_t r = load(c, at, binary(c, b->prec + 1));
+        l = apply(c, at, b, l, r);
+    }
+}
+
+static val_t ternary(comp_t *c)
+{
+    val_t v = binary(c, 1);
+    const tok_t *at = cur(c);
+    if (!eat(c, "?")) return v;
+    condition(c, at, v);
+    size_t other = jump(c, OP_JZ);
+    val_t a = load(c, at, expression(c));
+    size_t done = jump(c, OP_JMP);
+    patch(c, other, c->cur->n);
+    expect(c, ":");
+    val_t b = load(c, at, ternary(c));
+    if (a.t.base != b.t.base && !(integral(a.t.base) && integral(b.t.base)))
+        fail(c, at, "both sides of `?:` must have the same type");
+    patch(c, done, c->cur->n);
+    return value(a.t.base == b.t.base ? a.t.base : T_INT);
+}
+
+static val_t expression(comp_t *c)
+{
+    static const char *const assigns[] = { "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=" };
+    if (++c->nesting > MAX_NESTING) fail(c, cur(c), "this is nested too deeply");
+    val_t l = ternary(c);
+    const tok_t *at = cur(c);
+    for (size_t i = 0; i < sizeof assigns / sizeof assigns[0]; i++) {
+        if (!is(c, assigns[i])) continue;
+        advance(c);
+        if (l.kind != V_LVALUE) fail(c, at, "the left side of `%s` must be a variable", assigns[i]);
+        if (l.t.is_const) fail(c, at, "this is read-only");
+        uint8_t store = l.t.base == T_CHAR || l.t.base == T_BOOL ? OP_ST1 : OP_ST4;
+        const binop_t *b = NULL;
+        if (i) {
+            size_t n = strlen(assigns[i]) - 1;
+            for (size_t k = 0; k < sizeof binops / sizeof binops[0]; k++)
+                if (strlen(binops[k].text) == n && !memcmp(binops[k].text, assigns[i], n)) b = &binops[k];
+            op(c, OP_DUP);
+            op(c, store == OP_ST1 ? OP_LD1 : OP_LD4);
+        }
+        val_t r = load(c, at, expression(c));
+        if (b) {
+            val_t old = value(l.t.base);
+            val_t result = apply(c, at, b, old, r);
+            if (result.t.base == T_FLOAT && l.t.base != T_FLOAT)
+                fail(c, at, "can't store a float in a %s without a cast", type_name(l.t.base));
+            if (l.t.base == T_CHAR) op(c, OP_CHAR);
+            if (l.t.base == T_BOOL) fail(c, at, "`%s` doesn't work on a bool", assigns[i]);
+        } else {
+            coerce(c, at, r, l.t.base);
+        }
+        op(c, store);
+        l = value(l.t.base);
+        break;
+    }
+    c->nesting--;
+    return l;
+}
+
+/* Compiles an expression whose value nothing uses */
+static void discard(comp_t *c)
+{
+    val_t v = expression(c);
+    if (v.kind == V_ARRAY) { op(c, OP_DROP); op(c, OP_DROP); }
+    else if (v.kind != V_VOID) op(c, OP_DROP);
+}
+
+/* --------------------------------------------------------------- declarations */
+
+static uint32_t hash(uint32_t h, const char *s, size_t n)
+{
+    while (n--) h = (h ^ (uint8_t)*s++) * 16777619u;
+    return h;
+}
+
+static uint32_t element_size(uint8_t base) { return base == T_CHAR || base == T_BOOL ? 1 : 4; }
+
+static uint32_t take_frame(comp_t *c, const tok_t *at, uint32_t size)
+{
+    uint32_t off = c->frame;
+    if (size > 65532u || c->frame + size > 65532u) fail(c, at, "the local variables of this function are too large");
+    c->frame += (size + 3u) & ~3u;
+    if (c->frame > c->frame_max) c->frame_max = c->frame;
+    return off;
+}
+
+static void add_sym(comp_t *c, const tok_t *name, type_t t, bool local, bool ref, uint32_t addr)
+{
+    GROW(c, c->sym, c->sym_cap, c->nsym + 1);
+    sym_t s = { name, t, local, ref, addr };
+    c->sym[c->nsym++] = s;
+}
+
+/* `[ size ]` after a name. Returns the constant size, -1 for `[]`, or -2 after
+ * it compiles a size that is known only at run time. */
+static int32_t dimension(comp_t *c, bool may_vary)
+{
+    const tok_t *t = cur(c);
+    if (eat(c, "]")) return -1;
+    if (t->kind == TK_INT && tok_is(&c->tok[c->pos + 1], "]")) {
+        advance(c);
+        advance(c);
+        if (!t->ival || t->ival > 1000000u) fail(c, t, "an array holds 1 to 1000000 elements");
+        return (int32_t)t->ival;
+    }
+    if (!may_vary) fail(c, t, "the size of this array must be a number");
+    val_t v = load(c, t, expression(c));
+    if (!integral(v.t.base)) fail(c, t, "the size of an array must be a number without a point");
+    expect(c, "]");
+    return -2;
+}
+
+/* One declaration after its type and name, as a global, a static, or a local */
+static void declare(comp_t *c, const tok_t *name, uint8_t base, bool is_static, bool is_persist, bool is_const)
+{
+    bool global = !c->f, stored_global = global || is_static || is_persist;
+    type_t t = { base, false, is_const, -1 };
+    if (base == T_VOID) fail(c, name, "a variable can't be void");
+    if (global && find_sym(c, name)) fail(c, name, "`%.*s` is declared twice", name->len, name->s);
+    if (find_func(c, name)) fail(c, name, "`%.*s` is already a function", name->len, name->s);
+
+    buf_t *back = c->cur;
+    if (stored_global) { c->cur = &c->init; c->constant = true; }
+    if (eat(c, "[")) {
+        t.array = true;
+        t.len = dimension(c, !stored_global);
+        if (t.len == -2) {
+            op(c, OP_ALLOCA);
+            u8(c, element_size(base));
+            uint32_t slot = take_frame(c, name, 8);
+            op(c, OP_STREF);
+            u16(c, slot);
+            t.len = -1;
+            add_sym(c, name, t, true, true, slot);
+            if (is(c, "=")) fail(c, cur(c), "an array sized at run time starts as zeros");
+            c->cur = back;
+            return;
+        }
+        if (t.len == -1) {          /* `char s[] = "text"` takes its size from the text */
+            if (base != T_CHAR || !is(c, "=") || c->tok[c->pos + 1].kind != TK_STRING)
+                fail(c, name, "give the size of the array");
+            const tok_t *s = &c->tok[c->pos + 1];
+            t.len = 1;
+            for (int i = 1; i < s->len - 1; i++, t.len++)
+                if (s->s[i] == '\\') i++;
+        }
+    }
+    uint32_t bytes = t.array ? (uint32_t)t.len * element_size(base) : element_size(base);
+    uint32_t addr;
+    if (stored_global) {
+        uint32_t align = element_size(base);
+        c->globals = (c->globals + align - 1u) & ~(align - 1u);
+        if (bytes > MAX_GLOBALS - c->globals) fail(c, name, "the variables are too large");
+        addr = c->globals;
+        c->globals += bytes;
+    } else {
+        addr = take_frame(c, name, bytes);
+    }
+    /* the name isn't visible in its own first value */
+    if (eat(c, "=")) {
+        const tok_t *at = cur(c);
+        if (t.array && at->kind == TK_STRING) {
+            if (base != T_CHAR) fail(c, at, "only a char array takes a text");
+            address(c, !stored_global, addr);
+            push(c, t.len);
+            advance(c);
+            val_t s = string_literal(c, at);
+            if (s.t.len > t.len) fail(c, at, "this text needs an array of %d", s.t.len);
+            op(c, OP_STRCPY);
+        } else if (t.array) {
+            expect(c, "{");
+            if (!stored_global) { address(c, true, addr); push(c, (int32_t)bytes); op(c, OP_ZERO); }
+            for (int32_t i = 0; !is(c, "}"); i++) {
+                at = cur(c);
+                if (i >= t.len) fail(c, at, "the array holds only %d values", t.len);
+                address(c, !stored_global, addr + (uint32_t)i * element_size(base));
+                coerce(c, at, load(c, at, expression(c)), base);
+                op(c, element_size(base) == 1 ? OP_ST1 : OP_ST4);
+                op(c, OP_DROP);
+                if (!eat(c, ",")) break;
+            }
+            expect(c, "}");
+        } else {
+            address(c, !stored_global, addr);
+            coerce(c, at, load(c, at, expression(c)), base);
+            op(c, element_size(base) == 1 ? OP_ST1 : OP_ST4);
+            op(c, OP_DROP);
+        }
+    } else if (!stored_global) {
+        address(c, true, addr);
+        push(c, (int32_t)bytes);
+        op(c, OP_ZERO);
+    }
+    c->cur = back;
+    c->constant = false;
+    add_sym(c, name, t, !stored_global, false, addr);
+
+    if (is_persist) {
+        /* a new type or size is a new key, so an old value can't be read as the wrong thing */
+        uint8_t kind[5] = { base, (uint8_t)t.array, (uint8_t)(bytes & 255), (uint8_t)(bytes >> 8), (uint8_t)(bytes >> 16) };
+        uint32_t h = 2166136261u;
+        if (c->f) h = hash(hash(h, c->f->name->s, (size_t)c->f->name->len), ".", 1);
+        h = hash(hash(h, name->s, (size_t)name->len), (const char *)kind, sizeof kind);
+        GROW(c, c->persist, c->persist_cap, c->npersist + 1);
+        persist_t p = { h, addr, bytes };
+        c->persist[c->npersist++] = p;
+    }
+}
+
+static bool starts_declaration(comp_t *c)
+{
+    return is(c, "static") || is(c, "persist") || is(c, "const") || type_word(cur(c)) >= 0;
+}
+
+static void local_declaration(comp_t *c)
+{
+    bool is_static = false, is_persist = false, is_const = false;
+    for (;;) {
+        if (eat(c, "static")) is_static = true;
+        else if (eat(c, "persist")) is_persist = true;
+        else if (eat(c, "const")) is_const = true;
+        else break;
+    }
+    int base = type_word(cur(c));
+    if (base < 0) fail(c, cur(c), "expected a type");
+    advance(c);
+    if (is(c, "*")) fail(c, cur(c), "pointers aren't supported yet");
+    do {
+        const tok_t *name = expect_name(c);
+        declare(c, name, (uint8_t)base, is_static, is_persist, is_const);
+    } while (eat(c, ","));
+    expect(c, ";");
+}
+
+/* ----------------------------------------------------------------- statements */
+
+static void statement(comp_t *c);
+
+/* Skips the rest of a statement that had an error */
+static void recover(comp_t *c, size_t from)
+{
+    int depth = 0;
+    c->constant = false;
+    while (cur(c)->kind != TK_EOF) {
+        if (is(c, "{")) depth++;
+        else if (is(c, "}")) {
+            if (!depth) break;
+            if (!--depth) { advance(c); return; }
+        } else if (is(c, ";") && !depth) { advance(c); return; }
+        advance(c);
+    }
+    if (c->pos == from) advance(c);
+}
+
+/* A statement, or its error */
+static void guarded(comp_t *c)
+{
+    jmp_buf here, *back = c->jmp;
+    size_t from = c->pos;
+    buf_t *buf = c->cur;
+    int nesting = c->nesting, loops = c->loops;
+    c->jmp = &here;
+    if (!setjmp(here)) {
+        statement(c);
+    } else {
+        c->cur = buf;
+        c->nesting = nesting;
+        c->loops = loops;
+        recover(c, from);
+    }
+    c->jmp = back;
+}
+
+static void block_body(comp_t *c)
+{
+    size_t nsym = c->nsym;
+    uint32_t frame = c->frame;
+    while (!is(c, "}") && cur(c)->kind != TK_EOF) guarded(c);
+    expect(c, "}");
+    c->nsym = nsym;
+    c->frame = frame;
+}
+
+/* The body of a loop, then the jumps of its `break` and `continue` */
+static void loop_body(comp_t *c, size_t *first_break, size_t *first_cont)
+{
+    *first_break = c->nbreaks;
+    *first_cont = c->nconts;
+    c->loops++;
+    guarded(c);
+    c->loops--;
+}
+
+static void loop_close(comp_t *c, size_t first_break, size_t first_cont, size_t cont_to)
+{
+    while (c->nconts > first_cont) patch(c, c->conts[--c->nconts], cont_to);
+    while (c->nbreaks > first_break) patch(c, c->breaks[--c->nbreaks], c->cur->n);
+}
+
+static void paren_condition(comp_t *c)
+{
+    expect(c, "(");
+    const tok_t *at = cur(c);
+    condition(c, at, expression(c));
+    expect(c, ")");
+}
+
+static void statement(comp_t *c)
+{
+    const tok_t *t = cur(c);
+    if (++c->nesting > MAX_NESTING) fail(c, t, "this is nested too deeply");
+    op(c, OP_LINE);
+    u16(c, t->line > 65535 ? 65535u : (unsigned)t->line);
+
+    if (eat(c, ";")) {
+    } else if (eat(c, "{")) {
+        block_body(c);
+    } else if (eat(c, "if")) {
+        paren_condition(c);
+        size_t other = jump(c, OP_JZ);
+        guarded(c);
+        if (eat(c, "else")) {
+            size_t done = jump(c, OP_JMP);
+            patch(c, other, c->cur->n);
+            guarded(c);
+            patch(c, done, c->cur->n);
+        } else {
+            patch(c, other, c->cur->n);
+        }
+    } else if (is(c, "while") || is(c, "for") || is(c, "do")) {
+        advance(c);
+        size_t nsym = c->nsym;
+        uint32_t frame = c->frame, mark = take_frame(c, t, 4);
+        size_t first_break, first_cont, out = 0;
+        bool has_out = false;
+        if (tok_is(t, "for")) {
+            expect(c, "(");
+            if (starts_declaration(c)) local_declaration(c);
+            else { if (!is(c, ";")) discard(c); expect(c, ";"); }
+        }
+        op(c, OP_MARK);
+        u16(c, mark);
+        size_t top = c->cur->n;
+        op(c, OP_RESET);        /* each turn frees the arrays of the turn before */
+        u16(c, mark);
+        if (tok_is(t, "do")) {
+            loop_body(c, &first_break, &first_cont);
+            size_t cond = c->cur->n;
+            if (!eat(c, "while")) fail(c, cur(c), "expected `while`");
+            paren_condition(c);
+            expect(c, ";");
+            jump_to(c, OP_JNZ, top);
+            loop_close(c, first_break, first_cont, cond);
+        } else if (tok_is(t, "while")) {
+            paren_condition(c);
+            out = jump(c, OP_JZ);
+            loop_body(c, &first_break, &first_cont);
+            jump_to(c, OP_JMP, top);
+            patch(c, out, c->cur->n);
+            loop_close(c, first_break, first_cont, top);
+        } else {
+            if (!is(c, ";")) {
+                const tok_t *at = cur(c);
+                condition(c, at, expression(c));
+                out = jump(c, OP_JZ);
+                has_out = true;
+            }
+            expect(c, ";");
+            size_t step = top;
+            if (!is(c, ")")) {      /* the step runs after the body, so jump over it now */
+                size_t over = jump(c, OP_JMP);
+                step = c->cur->n;
+                discard(c);
+                jump_to(c, OP_JMP, top);
+                patch(c, over, c->cur->n);
+            }
+            expect(c, ")");
+            loop_body(c, &first_break, &first_cont);
+            jump_to(c, OP_JMP, step);
+            if (has_out) patch(c, out, c->cur->n);
+            loop_close(c, first_break, first_cont, step);
+        }
+        op(c, OP_RESET);
+        u16(c, mark);
+        c->nsym = nsym;
+        c->frame = frame;
+    } else if (is(c, "break") || is(c, "continue")) {
+        advance(c);
+        if (!c->loops) fail(c, t, "`%.*s` belongs in a loop", t->len, t->s);
+        size_t at = jump(c, OP_JMP);
+        if (tok_is(t, "break")) {
+            GROW(c, c->breaks, c->break_cap, c->nbreaks + 1);
+            c->breaks[c->nbreaks++] = at;
+        } else {
+            GROW(c, c->conts, c->cont_cap, c->nconts + 1);
+            c->conts[c->nconts++] = at;
+        }
+        expect(c, ";");
+    } else if (eat(c, "return")) {
+        if (c->f->ret == T_VOID) {
+            if (!is(c, ";")) fail(c, cur(c), "a void function returns no value");
+            op(c, OP_RET);
+        } else {
+            const tok_t *at = cur(c);
+            if (is(c, ";")) fail(c, at, "return a value of type %s", type_name(c->f->ret));
+            coerce(c, at, load(c, at, expression(c)), c->f->ret);
+            op(c, OP_RETV);
+        }
+        expect(c, ";");
+    } else if (is(c, "switch") || is(c, "struct")) {
+        fail(c, t, "`%.*s` isn't supported yet", t->len, t->s);
+    } else if (starts_declaration(c)) {
+        local_declaration(c);
+    } else {
+        discard(c);
+        expect(c, ";");
+    }
+    c->nesting--;
+}
+
+/* ------------------------------------------------------------------ top level */
+
+/* `( type name, type name[] )`. Fills the signature of `f`, and with `bind`, adds the parameters as locals. */
+static void parameters(comp_t *c, func_t *f, bool bind)
+{
+    expect(c, "(");
+    f->nparams = f->cells = 0;
+    if (tok_is(cur(c), "void") && tok_is(&c->tok[c->pos + 1], ")")) advance(c);
+    while (!is(c, ")")) {
+        bool is_const = eat(c, "const");
+        int base = type_word(cur(c));
+        if (base <= 0) fail(c, cur(c), "expected the type of a parameter");
+        advance(c);
+        if (is(c, "*")) fail(c, cur(c), "pointers aren't supported yet");
+        const tok_t *name = expect_name(c);
+        type_t t = { (uint8_t)base, false, is_const, -1 };
+        if (eat(c, "[")) {
+            expect(c, "]");
+            t.array = true;
+        }
+        if (f->nparams >= MG_SC_PARAMS || f->cells + (t.array ? 2 : 1) > MG_SC_PARAMS)
+            fail(c, name, "too many parameters");
+        f->params[f->nparams++] = t;
+        f->cells = (uint8_t)(f->cells + (t.array ? 2 : 1));
+        if (bind) add_sym(c, name, t, true, t.array, take_frame(c, name, t.array ? 8 : 4));
+        if (!eat(c, ",")) break;
+    }
+    expect(c, ")");
+}
+
+/* Records the signature of every function, so that a call can come before its function */
+static void prescan(comp_t *c)
+{
+    int depth = 0;
+    jmp_buf here;
+    size_t diags = c->out->diag_count;
+    for (c->pos = 0; cur(c)->kind != TK_EOF; ) {
+        if (is(c, "{")) depth++;
+        else if (is(c, "}")) { if (depth) depth--; }
+        else if (!depth) {
+            size_t from = c->pos;
+            bool board = eat(c, "board");
+            eat(c, "event");
+            int ret = type_word(cur(c));
+            const tok_t *name = &c->tok[c->pos + 1];
+            if (ret >= 0 && name->kind == TK_NAME && !reserved(name) && tok_is(&c->tok[c->pos + 2], "(")) {
+                c->pos += 2;
+                func_t f;
+                memset(&f, 0, sizeof f);
+                f.name = name;
+                f.ret = (uint8_t)ret;
+                f.board = board;
+                c->jmp = &here;
+                if (!setjmp(here)) parameters(c, &f, false);
+                c->out->diag_count = diags;         /* the main pass reports them */
+                if (!find_func(c, name)) {
+                    GROW(c, c->fn, c->fn_cap, c->nfn + 1);
+                    c->fn[c->nfn++] = f;
+                }
+                continue;
+            }
+            c->pos = from;
+        }
+        advance(c);
+    }
+    /* function 0 sets the globals, then the script's functions and the board's */
+    uint32_t nf = 1, nb = 0;
+    for (size_t i = 0; i < c->nfn; i++) c->fn[i].index = c->fn[i].board ? nb++ : nf++;
+    c->pos = 0;
+}
+
+static void top_level(comp_t *c)
+{
+    bool board = false, event = false, is_static = false, is_persist = false, is_const = false;
+    for (;;) {
+        if (eat(c, "board")) board = true;
+        else if (eat(c, "event")) event = true;
+        else if (eat(c, "static")) is_static = true;
+        else if (eat(c, "persist")) is_persist = true;
+        else if (eat(c, "const")) is_const = true;
+        else break;
+    }
+    if (is(c, "struct")) fail(c, cur(c), "`struct` isn't supported yet");
+    int base = type_word(cur(c));
+    if (base < 0) fail(c, cur(c), "expected a type: a script holds only variables and functions");
+    advance(c);
+    if (is(c, "*")) fail(c, cur(c), "pointers aren't supported yet");
+    const tok_t *name = expect_name(c);
+    if (!is(c, "(")) {
+        if (board || event) fail(c, name, "`board` and `event` declare functions");
+        for (;;) {
+            declare(c, name, (uint8_t)base, is_static, is_persist, is_const);
+            if (!eat(c, ",")) break;
+            name = expect_name(c);
+        }
+        expect(c, ";");
+        return;
+    }
+    func_t *f = find_func(c, name);
+    if (!f || find_sym(c, name)) fail(c, name, "`%.*s` is declared twice", name->len, name->s);
+    if (f->name != name) fail(c, name, "`%.*s` is declared twice", name->len, name->s);
+    c->f = f;
+    c->frame = c->frame_max = 0;
+    size_t nsym = c->nsym;
+    parameters(c, f, !board && !event);
+    if (board || event) {
+        /* `event` only names what the firmware raises; a script may define the function */
+        c->f = NULL;
+        c->nsym = nsym;
+        expect(c, ";");
+        return;
+    }
+    f->code = (uint32_t)c->code.n;
+    f->defined = true;
+    expect(c, "{");
+    block_body(c);
+    if (f->ret == T_VOID) op(c, OP_RET);
+    else { push(c, 0); op(c, OP_RETV); }
+    f->frame = c->frame_max;
+    c->f = NULL;
+    c->nsym = nsym;
+}
+
+static void compile(comp_t *c, const mg_sc_input_t *in)
+{
+    if (in->board) lex(c, in->board, MG_SC_UNIT_BOARD);
+    for (size_t i = 0; i < in->unit_count; i++) lex(c, &in->units[i], (int)i);
+    tok_t end = { TK_EOF, 0, 1, 1, 0, "", 0 };
+    if (c->ntok) {
+        const tok_t *last = &c->tok[c->ntok - 1];
+        end.unit = last->unit;
+        end.line = last->line;
+        end.col = last->col + last->len;
+    }
+    for (int i = 0; i < 3; i++) add_tok(c, end);    /* so that looking ahead needs no check */
+
+    c->cur = &c->code;
+    prescan(c);
+    while (cur(c)->kind != TK_EOF) {
+        jmp_buf here;
+        size_t from = c->pos;
+        c->jmp = &here;
+        if (!setjmp(here)) {
+            top_level(c);
+        } else {
+            c->cur = &c->code;
+            c->constant = false;
+            c->nesting = c->loops = 0;
+            c->nbreaks = c->nconts = 0;
+            if (c->f) {                 /* drop its locals */
+                while (c->nsym && c->sym[c->nsym - 1].local) c->nsym--;
+                c->f->defined = true;
+                c->f = NULL;
+            }
+            recover(c, from);
+            if (is(c, "}")) advance(c);
+        }
+    }
+    for (size_t i = 0; i < c->nfn; i++)
+        if (!c->fn[i].board && !c->fn[i].defined && !c->out->diag_count)
+            report(c, c->fn[i].name, "`%.*s` has no body", c->fn[i].name->len, c->fn[i].name->s);
+}
+
+/* ---------------------------------------------------------------------- image */
+
+static void le16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+static void le32(uint8_t *p, uint32_t v) { le16(p, v); le16(p + 2, v >> 16); }
+
+static uint32_t crc32(const uint8_t *p, size_t n)
+{
+    uint32_t crc = 0xFFFFFFFFu;
+    while (n--) {
+        crc ^= *p++;
+        for (int i = 0; i < 8; i++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    }
+    return ~crc;
+}
+
+/* The signature of a function, as `"vi[c["`, in the names */
+static uint32_t signature(comp_t *c, const func_t *f)
+{
+    static const char letter[] = "vifbc";
+    char s[2 + MG_SC_PARAMS * 2];
+    size_t n = 0;
+    s[n++] = letter[f->ret];
+    for (int i = 0; i < f->nparams; i++) {
+        s[n++] = letter[f->params[i].base];
+        if (f->params[i].array) s[n++] = '[';
+    }
+    return name_add(c, s, n);
+}
+
+static void write_image(comp_t *c)
+{
+    uint32_t nf = 1, nb = 0;
+    for (size_t i = 0; i < c->nfn; i++) {
+        if (c->fn[i].board) nb++;
+        else nf++;
+    }
+    if (nf > 65535u || c->npersist > 65535u) return;
+    uint32_t init_at = (uint32_t)c->code.n;
+    if (c->init.n) put(c, &c->code, c->init.p, c->init.n);
+    op(c, OP_RET);                                      /* ends function 0 */
+
+    uint8_t *funcs = (uint8_t *)calloc(nf, MG_SC_FUNC), *boards = (uint8_t *)calloc(nb ? nb : 1, MG_SC_BOARD);
+    if (!funcs || !boards) { free(funcs); free(boards); return; }
+    le32(funcs, name_add(c, "@init", 5));
+    le32(funcs + 4, name_add(c, "v", 1));
+    le32(funcs + 8, init_at);
+    for (size_t i = 0; i < c->nfn; i++) {
+        const func_t *f = &c->fn[i];
+        uint8_t *p = f->board ? boards + f->index * MG_SC_BOARD : funcs + f->index * MG_SC_FUNC;
+        le32(p, name_add(c, f->name->s, (size_t)f->name->len));
+        le32(p + 4, signature(c, f));
+        if (f->board) continue;
+        le32(p + 8, f->code);
+        le16(p + 12, f->frame);
+        p[14] = f->cells;
+    }
+
+    size_t tables = (size_t)nf * MG_SC_FUNC + (size_t)nb * MG_SC_BOARD + c->npersist * MG_SC_PERSIST;
+    size_t size = MG_SC_HEADER + tables + c->code.n + c->names.n;
+    uint8_t *img = (uint8_t *)calloc(1, size), *p;
+    if (img) {
+        memcpy(img, "MGSC", 4);
+        img[4] = MG_SC_VERSION;
+        le16(img + 6, nf);
+        le16(img + 8, nb);
+        le16(img + 10, (uint32_t)c->npersist);
+        le32(img + 12, c->globals);
+        le32(img + 16, (uint32_t)c->code.n);
+        le32(img + 20, (uint32_t)c->names.n);
+        p = img + MG_SC_HEADER;
+        memcpy(p, funcs, (size_t)nf * MG_SC_FUNC);
+        p += (size_t)nf * MG_SC_FUNC;
+        memcpy(p, boards, (size_t)nb * MG_SC_BOARD);
+        p += (size_t)nb * MG_SC_BOARD;
+        for (size_t i = 0; i < c->npersist; i++, p += MG_SC_PERSIST) {
+            le32(p, c->persist[i].key);
+            le32(p + 4, c->persist[i].addr);
+            le32(p + 8, c->persist[i].size);
+        }
+        memcpy(p, c->code.p, c->code.n);
+        memcpy(p + c->code.n, c->names.p, c->names.n);
+        le32(img + 28, crc32(img + MG_SC_HEADER, size - MG_SC_HEADER));
+        c->out->image = img;
+        c->out->size = size;
+    }
+    free(funcs);
+    free(boards);
+}
+
+bool mg_sc_compile(const mg_sc_input_t *input, mg_sc_result_t *result)
+{
+    memset(result, 0, sizeof *result);
+    comp_t *c = (comp_t *)calloc(1, sizeof *c);
+    bool ran = false;
+    if (c) {
+        c->out = result;
+        if (!setjmp(c->fatal)) {
+            compile(c, input);
+            if (!result->diag_count && !input->check_only) write_image(c);
+            ran = true;
+        }
+        free(c->tok);
+        free(c->sym);
+        free(c->fn);
+        free(c->persist);
+        free(c->code.p);
+        free(c->init.p);
+        free(c->names.p);
+        free(c->breaks);
+        free(c->conts);
+        free(c);
+    }
+    bool ok = ran && !result->diag_count && (input->check_only || result->image);
+    if (!ok && !result->diag_count) {
+        result->diags = (mg_sc_diag_t *)calloc(1, sizeof *result->diags);
+        if (result->diags) {
+            result->diag_count = 1;
+            result->diags[0].line = result->diags[0].column = result->diags[0].length = 1;
+            strcpy(result->diags[0].message, "the compiler is out of memory");
+        }
+    }
+    return ok;
+}
+
+void mg_sc_result_free(mg_sc_result_t *result)
+{
+    if (!result) return;
+    free(result->image);
+    free(result->diags);
+    memset(result, 0, sizeof *result);
+}
