@@ -42,12 +42,23 @@ typedef struct {
     const char *screen_name;
 } mg_sc_source_t;
 
+/* An element with an `id` in a screen. The scripts of that screen can use the
+ * `id` as a name, as in `status->text = "Ready";`. `mg_sc_xml.h` makes the list
+ * from a screen's XML. */
+typedef struct {
+    const char *id;
+    const char *tag;            /* Such as "label". It decides the members. An unknown tag has all of them. */
+    int screen;                 /* 1 to 255. */
+} mg_sc_element_t;
+
 /* Set every field that you don't use to 0. Later versions add fields. */
 typedef struct {
     const mg_sc_source_t *units;    /* Compiled together, as one program. */
     size_t unit_count;
     const mg_sc_source_t *board;    /* The `board` declarations, or NULL. */
     bool check_only;                /* Report errors, and make no image. */
+    const mg_sc_element_t *elements;
+    size_t element_count;
 } mg_sc_input_t;
 
 #define MG_SC_UNIT_BOARD (-1)
@@ -86,10 +97,14 @@ typedef enum {
     MG_SC_E_DIVIDE,         /* Division by zero. */
     MG_SC_E_STEPS,          /* The step limit of one call ran out. */
     MG_SC_E_CODE,           /* The bytecode is inconsistent. */
-    MG_SC_E_BUSY            /* A `board` function called back into the VM. */
+    MG_SC_E_BUSY,           /* A `board` function called back into the VM. */
+    MG_SC_E_ELEMENT         /* The element is gone, lacks the member, or there are no element hooks. */
 } mg_sc_status_t;
 
-/* A value that moves between C and a script. `char` and `bool` travel in `i`. */
+/* The most bytes of an element's text that a script reads or writes, with the final zero. */
+#define MG_SC_TEXT 64
+
+/* A value that moves between C and a script. `char`, `bool`, and elements travel in `i`. */
 typedef union {
     int32_t i;
     float f;
@@ -102,7 +117,7 @@ typedef struct mg_sc_vm mg_sc_vm_t;
  * `mg_sc_array()`. Return 0 from a `void` function. */
 typedef struct {
     const char *name;
-    const char *signature;      /* The result, then the parameters: `v`, `i`, `f`, `c`, `b`; an array adds `[`. For example "vi[c[". */
+    const char *signature;      /* The result, then the parameters: `v`, `i`, `f`, `c`, `b`, `e` for an element; an array adds `[`. For example "vi[c[". */
     mg_sc_value_t (*fn)(mg_sc_vm_t *vm, const mg_sc_value_t *args, void *user);
 } mg_sc_board_t;
 
@@ -123,6 +138,13 @@ typedef struct {
     bool (*read)(uint32_t offset, void *data, uint32_t size, void *user);
     void *code;
     uint32_t code_size;
+    /* The elements of the current screen, by `id`. `property` is "x", "y", "w",
+     * "h", "hidden", "enabled", "opacity", "checked", "value", "selected", or
+     * "text". For "text", `get` gives a text that stays valid until it's copied,
+     * and `set` takes `text`. The others are numbers. Return false if there is no
+     * such element or it lacks the property: the script then traps. */
+    bool (*get)(const char *id, const char *property, int32_t *number, const char **text, void *user);
+    bool (*set)(const char *id, const char *property, int32_t number, const char *text, void *user);
 } mg_sc_hooks_t;
 
 struct mg_sc_vm {
@@ -175,6 +197,15 @@ mg_sc_status_t mg_sc_enter(mg_sc_vm_t *vm, unsigned screen);
  * Do not call it from a `board` function. */
 mg_sc_status_t mg_sc_call(mg_sc_vm_t *vm, const char *name, const char *signature,
                           const mg_sc_value_t *args, mg_sc_value_t *result);
+
+/* The signature of the function that `mg_sc_call()` would run for this name
+ * now, or NULL. Use it to see whether a handler takes the element, "ve". Call it
+ * from the main context. */
+const char *mg_sc_signature(const mg_sc_vm_t *vm, const char *name);
+
+/* The value that stands for an element in an `e` argument. Returns false if the
+ * image doesn't know the `id`. Call it from the main context. */
+bool mg_sc_element(const mg_sc_vm_t *vm, const char *id, mg_sc_value_t *value);
 
 /* Reads an array argument of a `board` function: `args` points at its two
  * values. Returns the elements and their count, or NULL if they aren't inside

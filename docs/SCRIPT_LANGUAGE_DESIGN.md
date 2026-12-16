@@ -17,9 +17,10 @@ TinyScript still works as before.
 | String literals, `strlen`, `strcmp`, `strcpy`, `strcat` | `format`, `parse_int` |
 | Functions, `if`, `while`, `for`, `do`, `break`, `continue`, `return`, `?:` | |
 | `static`, `persist`, `const` | |
-| `board` functions, matched by name and signature when the image loads | The generator of the C header, and `event` checks |
-| `print()` | Elements, handlers, and `bind` |
+| `board` functions, matched by name and signature when the image loads | The generator of the C header |
+| `print()`, and a check of functions against `event` declarations | |
 | All errors of a source, with line, column, and length | A symbol list for editors, and the C export |
+| Element members by `id`, and handlers that take the element | `bind`, `find()`, and the binding to the runtime |
 
 The VM, linked alone for a Cortex-M0+ (GCC 13, `-Os`, `newlib-nano`), adds
 about 11.7 KB of flash with `float`, soft-float code included, and about
@@ -45,6 +46,23 @@ The two changes don't depend on each other. You can build the bundle first.
 | Persistence | `static` keeps its C meaning. `persist` adds power-off storage. |
 | Screens | A bundle with a screen table, read through `mg_asset_read()`. |
 | Layout format | Keep XML as the source that you and Studio edit. Compile it into the bundle later, as an option. |
+
+### Elements today
+
+The compiler doesn't read XML. You give it a list of `{id, tag, screen}`, which
+`mg_sc_elements_from_xml()` in `rt/sc/mg_sc_xml.h` makes for one screen.
+
+- A screen's scripts use its ids as names. The root script can't, and gets
+  elements as parameters.
+- The members are `x`, `y`, `w`, `h`, `hidden`, `enabled`, `opacity`,
+  `checked`, `value`, `selected`, and `text`. A wrong member for the tag is a
+  compile error. `.` and `->` are the same.
+- A text that a script reads or writes holds at most 63 bytes. Each place that
+  reads one takes 64 B of variable memory.
+- A handler takes nothing, or the element: `void on_ok(button *self)`. You
+  can't keep an element in a variable.
+- The VM reaches the elements through the `get` and `set` hooks. The runtime
+  doesn't give them yet, so this works only where you write the hooks.
 
 ## The language
 

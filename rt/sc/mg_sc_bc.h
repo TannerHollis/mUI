@@ -23,7 +23,7 @@
 #ifndef MG_SC_BC_H
 #define MG_SC_BC_H
 
-#define MG_SC_VERSION 3
+#define MG_SC_VERSION 4
 #define MG_SC_HEADER  40
 #define MG_SC_SCREEN  20
 #define MG_SC_FUNC    16
@@ -70,7 +70,15 @@ enum {
     OP_STRLEN,      /* array -> length */
     OP_STRCMP,      /* array array -> -1, 0, or 1 */
     OP_STRCPY,      /* array array -> */
-    OP_STRCAT       /* array array -> */
+    OP_STRCAT,       /* array array -> */
+    OP_EGET,        /* u8 property: element -> number */
+    OP_ESET,        /* u8 property: element, number -> number */
+    OP_EGETS,       /* element, address, capacity: copies the text there */
+    OP_ESETS,       /* element, address, capacity: sets the text */
 };
+
+/* The properties of an element, in the order of the operand of `OP_EGET` */
+enum { PR_X, PR_Y, PR_W, PR_H, PR_HIDDEN, PR_ENABLED, PR_OPACITY, PR_CHECKED, PR_VALUE, PR_SELECTED, PR_TEXT, PR_COUNT };
+#define MG_SC_PROP_NAMES { "x", "y", "w", "h", "hidden", "enabled", "opacity", "checked", "value", "selected", "text" }
 
 #endif

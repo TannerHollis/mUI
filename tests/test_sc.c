@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "mg_sc.h"
+#include "mg_sc_xml.h"
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
@@ -54,7 +55,7 @@ static mg_sc_value_t board_fill(mg_sc_vm_t *vm, const mg_sc_value_t *a, void *u)
 
 static const mg_sc_board_t add_fn = { "add", "iii", board_add }, fill_fn = { "fill", "vi[", board_fill };
 static const mg_sc_board_t *const boards[] = { &add_fn, &fill_fn };
-static const mg_sc_hooks_t hooks = { load, save, print, NULL, 100000, NULL, NULL, 0 };
+static const mg_sc_hooks_t hooks = { load, save, print, NULL, 100000, NULL, NULL, 0, NULL, NULL };
 
 static bool compile(const char *src, mg_sc_result_t *r)
 {
@@ -203,7 +204,7 @@ static void test_errors(void)
     mg_sc_source_t board = { "board", "board int add(int a, int b);", 28, 1, 0, NULL };
     mg_sc_source_t units[] = { { "a", "void main() { add(1); y = 2; }", 30, 1, 0, NULL },
                                { "b", "void g() { z(); }", 17, 20, 0, NULL } };
-    mg_sc_input_t in = { units, 2, &board, true };
+    mg_sc_input_t in = { units, 2, &board, true, NULL, 0 };
     mg_sc_result_t r;
     CHECK(!mg_sc_compile(&in, &r) && r.diag_count == 3);
     CHECK(r.diag_count == 3 && r.diags[0].unit == 0 && r.diags[2].unit == 1 && r.diags[2].line == 20);
@@ -226,7 +227,7 @@ static void test_scopes(void)
         { "one/a", one_a, sizeof one_a - 1, 1, 1, "one" }, { "root", root, sizeof root - 1, 1, 0, NULL },
         { "two", two, sizeof two - 1, 1, 2, "two" }, { "one/b", one_b, sizeof one_b - 1, 1, 1, "one" },
     };
-    mg_sc_input_t in = { units, 4, NULL, false };
+    mg_sc_input_t in = { units, 4, NULL, false, NULL, 0 };
     mg_sc_result_t r;
     mg_sc_vm_t vm;
     CHECK(mg_sc_compile(&in, &r) && r.error_count == 0 && r.diag_count == 1 && r.diags[0].warning && r.diags[0].unit == 1);
@@ -253,7 +254,7 @@ static void test_scopes(void)
         for (int i = 0; i < 2; i++) {
             mg_sc_source_t u[] = { { "one", "int n; void show() {}", 21, 1, 1, "one" },
                                    { "x", wrong[i], strlen(wrong[i]), 1, screen, "x" } };
-            mg_sc_input_t bad = { u, 2, NULL, true };
+            mg_sc_input_t bad = { u, 2, NULL, true, NULL, 0 };
             CHECK(!mg_sc_compile(&bad, &r) && r.error_count == 1 && r.diags[0].unit == 1);
             mg_sc_result_free(&r);
         }
@@ -305,7 +306,7 @@ static void test_split(void)
     static const char two[] = "void show() { say(\"two\"); }";
     mg_sc_source_t units[] = { { "root", root, sizeof root - 1, 1, 0, NULL }, { "one", one, sizeof one - 1, 1, 1, "one" },
                                { "two", two, sizeof two - 1, 1, 2, "two" } };
-    mg_sc_input_t in = { units, 3, NULL, false };
+    mg_sc_input_t in = { units, 3, NULL, false, NULL, 0 };
     mg_sc_result_t r;
     mg_sc_vm_t vm;
     CHECK(mg_sc_compile(&in, &r));
@@ -317,7 +318,7 @@ static void test_split(void)
     memcpy(first, r.image, resident);           /* and nothing after it, so a stray read is caught */
     storage = r.image;
     storage_size = r.size;
-    mg_sc_hooks_t h = { NULL, NULL, print, NULL, 10000, storage_read, code, buffer };
+    mg_sc_hooks_t h = { NULL, NULL, print, NULL, 10000, storage_read, code, buffer, NULL, NULL };
     out[0] = 0;
     CHECK(mg_sc_init(&vm, first, resident, memory, sizeof memory, NULL, 0, &h) == MG_SC_OK);
     for (int round = 0; round < 2; round++) {
@@ -354,7 +355,7 @@ static void test_damage(void)
     mg_sc_vm_t vm;
     static const char screen[] = "char t[] = \"s\"; void show() { int a[2]; a[1] = add(1, 2); print(t); print(a[1]); print(\"x\"); }";
     mg_sc_source_t both[] = { { "root", src, sizeof src - 1, 1, 0, NULL }, { "s", screen, sizeof screen - 1, 1, 1, "s" } };
-    mg_sc_input_t input = { both, 2, NULL, false };
+    mg_sc_input_t input = { both, 2, NULL, false, NULL, 0 };
     CHECK(mg_sc_compile(&input, &r));
     CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MG_SC_E_BOARD);
     CHECK(mg_sc_init(&vm, r.image, r.size, memory, 8, boards, 2, &hooks) == MG_SC_E_MEMORY);
@@ -371,7 +372,7 @@ static void test_damage(void)
         for (int k = 1 + rand() % 4; k; k--) bad[rand() % r.size] = (uint8_t)rand();
         fix_crcs(bad, r.image, r.size);
         out[0] = 0;
-        mg_sc_hooks_t h = { NULL, NULL, print, NULL, 2000, NULL, NULL, 0 };
+        mg_sc_hooks_t h = { NULL, NULL, print, NULL, 2000, NULL, NULL, 0, NULL, NULL };
         if (mg_sc_init(&vm, bad, r.size, memory, sizeof memory, boards, 2, &h) == MG_SC_OK) {
             mg_sc_call(&vm, "main", "v", NULL, NULL);
             if (mg_sc_enter(&vm, 1) == MG_SC_OK) mg_sc_call(&vm, "show", "v", NULL, NULL);
@@ -382,7 +383,7 @@ static void test_damage(void)
 
     for (size_t n = 0; n < sizeof src; n++) {       /* every prefix, as while someone types */
         mg_sc_source_t unit = { "t", src, n, 1, (int)(n % 3), NULL };
-        mg_sc_input_t in = { &unit, 1, NULL, false };
+        mg_sc_input_t in = { &unit, 1, NULL, false, NULL, 0 };
         mg_sc_compile(&in, &r);
         mg_sc_result_free(&r);
     }
@@ -396,9 +397,96 @@ static void test_damage(void)
     }
 }
 
+/* Elements: members, handlers that take the element, and the list from XML */
+static struct { const char *id; int32_t value, hidden; char text[80]; } el[2] = { { "status", 0, 0, "" }, { "level", 7, 0, "" } };
+
+static int find_el(const char *id) { return !strcmp(id, "status") ? 0 : !strcmp(id, "level") ? 1 : -1; }
+
+static bool el_get(const char *id, const char *property, int32_t *number, const char **text, void *u)
+{
+    (void)u;
+    int i = find_el(id);
+    if (i < 0) return false;
+    if (!strcmp(property, "value")) *number = el[i].value;
+    else if (!strcmp(property, "hidden")) *number = el[i].hidden;
+    else if (!strcmp(property, "text")) *text = el[i].text;
+    else return false;
+    return true;
+}
+
+static bool el_set(const char *id, const char *property, int32_t number, const char *text, void *u)
+{
+    (void)u;
+    int i = find_el(id);
+    if (i < 0) return false;
+    if (!strcmp(property, "value")) el[i].value = number;
+    else if (!strcmp(property, "hidden")) el[i].hidden = number;
+    else if (!strcmp(property, "text")) snprintf(el[i].text, sizeof el[i].text, "%s", text);
+    else return false;
+    return true;
+}
+
+static bool compile_screen(const char *src, const mg_sc_elements_t *elements, mg_sc_result_t *r)
+{
+    mg_sc_source_t unit = { "screen", src, strlen(src), 1, 1, "home" };
+    mg_sc_input_t in = { 0 };
+    in.units = &unit;
+    in.unit_count = 1;
+    in.elements = elements->list;
+    in.element_count = elements->count;
+    return mg_sc_compile(&in, r);
+}
+
+static void test_elements(void)
+{
+    static const char xml[] = "<mgui><label id=\"status\"/><panel><slider id=\"level\"/></panel><label id=\"gone\"/></mgui>";
+    mg_sc_elements_t elements = { 0 };
+    CHECK(mg_sc_elements_from_xml(xml, sizeof xml - 1, 1, &elements));
+    CHECK(elements.count == 3 && !strcmp(elements.list[1].id, "level") && !strcmp(elements.list[1].tag, "slider"));
+
+    mg_sc_result_t r;
+    static const char *const wrong[] = {
+        "void f(void) { status->value = 1; }", "void f(void) { level.text = \"a\"; }", "void f(void) { status->nothing = 1; }",
+        "void f(void) { int n = status + 1; }", "void f(void) { nowhere.x = 1; }",
+        "void g(button *b) {} void f(void) { g(status); }", "void f(label *s) { s = status; }",
+        "void f(void) { status.text += \"a\"; }", "static int n = level.value;",
+    };
+    for (size_t i = 0; i < sizeof wrong / sizeof wrong[0]; i++) {
+        CHECK(!compile_screen(wrong[i], &elements, &r) && r.error_count);
+        mg_sc_result_free(&r);
+    }
+
+    CHECK(compile_screen("void set(label *l, const char t[]) { l->text = t; }\n"
+                         "void main(void) {\n"
+                         "  level.value += 3; level->hidden = level.value > 5;\n"
+                         "  set(status, \"ten\"); char copy[8]; strcpy(copy, status.text); print(copy); print(level.value);\n"
+                         "}\n"
+                         "void on_change(slider *self) { self->value = self.value * 2; }\n"
+                         "void broken(void) { gone.x = 1; }\n", &elements, &r));
+    mg_sc_hooks_t h = hooks;
+    h.get = el_get;
+    h.set = el_set;
+    mg_sc_vm_t vm;
+    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, boards, 2, &h) == MG_SC_OK);
+    CHECK(mg_sc_enter(&vm, 1) == MG_SC_OK);
+    out[0] = 0;
+    CHECK(mg_sc_call(&vm, "main", "v", NULL, NULL) == MG_SC_OK);
+    CHECK(el[1].value == 10 && el[1].hidden == 1 && !strcmp(el[0].text, "ten") && !strcmp(out, "ten 10 "));
+    mg_sc_value_t self;
+    CHECK(!mg_sc_element(&vm, "absent", &self));
+    CHECK(mg_sc_element(&vm, "level", &self));
+    CHECK(mg_sc_signature(&vm, "on_change") && !strcmp(mg_sc_signature(&vm, "on_change"), "ve"));
+    CHECK(!mg_sc_signature(&vm, "absent"));
+    CHECK(mg_sc_call(&vm, "on_change", "ve", &self, NULL) == MG_SC_OK && el[1].value == 20);
+    CHECK(mg_sc_call(&vm, "broken", "v", NULL, NULL) == MG_SC_E_ELEMENT);
+    mg_sc_result_free(&r);
+    mg_sc_elements_free(&elements);
+}
+
 int main(void)
 {
     test_programs();
+    test_elements();
     test_traps();
     test_persist();
     test_scopes();

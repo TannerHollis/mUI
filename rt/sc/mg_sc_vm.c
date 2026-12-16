@@ -23,7 +23,8 @@ static uint32_t crc32(const uint8_t *p, size_t n)
 const char *mg_sc_status_text(mg_sc_status_t status)
 {
     static const char *const text[] = { "ok", "bad image", "missing board function", "out of memory", "no such function",
-                                        "index out of range", "stack overflow", "division by zero", "step limit", "bad code", "busy" };
+                                        "index out of range", "stack overflow", "division by zero", "step limit", "bad code", "busy",
+                                        "no such element or member" };
     return (unsigned)status < sizeof text / sizeof text[0] ? text[status] : "?";
 }
 
@@ -90,6 +91,8 @@ static uint32_t str_len(const uint8_t *p, uint32_t cap)
     while (n < cap && p[n]) n++;
     return n;
 }
+
+static const char *const prop_name[PR_COUNT] = MG_SC_PROP_NAMES;
 
 static mg_sc_status_t run(mg_sc_vm_t *vm, unsigned func)
 {
@@ -342,6 +345,44 @@ enter:
             }
             break;
         }
+        case OP_EGET: case OP_ESET: {
+            OPERAND(1);
+            unsigned prop = U8, used = op == OP_ESET ? 2u : 1u;
+            NEED(used);
+            if (prop >= PR_TEXT) TRAP(MG_SC_E_CODE);
+            const char *id = name_at(vm, (uint32_t)s[sp - used]), *text = NULL;
+            int32_t n = op == OP_ESET ? s[sp - 1] : 0;
+            if (op == OP_ESET ? !vm->hooks.set || !vm->hooks.set(id, prop_name[prop], n, NULL, vm->hooks.user)
+                              : !vm->hooks.get || !vm->hooks.get(id, prop_name[prop], &n, &text, vm->hooks.user))
+                TRAP(MG_SC_E_ELEMENT);
+            sp -= used - 1;
+            s[sp - 1] = n;
+            break;
+        }
+        case OP_EGETS: case OP_ESETS: {
+            NEED(3);
+            uint32_t cap = (uint32_t)s[sp - 1];
+            MEM(s[sp - 2], cap);
+            const char *id = name_at(vm, (uint32_t)s[sp - 3]), *text = NULL;
+            int32_t n = 0;
+            sp -= 3;
+            if (op == OP_EGETS) {
+                if (!vm->hooks.get || !vm->hooks.get(id, prop_name[PR_TEXT], &n, &text, vm->hooks.user) || !text)
+                    TRAP(MG_SC_E_ELEMENT);
+                uint32_t len = 0;
+                while (len + 1 < cap && text[len]) len++;
+                if (cap) { memmove(p, text, len); p[len] = 0; }
+            } else {
+                char copy[MG_SC_TEXT];
+                uint32_t len = str_len(p, cap);
+                if (len >= sizeof copy) len = sizeof copy - 1;
+                memcpy(copy, p, len);
+                copy[len] = 0;
+                if (!vm->hooks.set || !vm->hooks.set(id, prop_name[PR_TEXT], 0, copy, vm->hooks.user))
+                    TRAP(MG_SC_E_ELEMENT);
+            }
+            break;
+        }
         default:
             TRAP(MG_SC_E_CODE);
         }
@@ -444,6 +485,28 @@ mg_sc_status_t mg_sc_call(mg_sc_vm_t *vm, const char *name, const char *signatur
         found = MG_SC_OK;
     }
     return found;
+}
+
+const char *mg_sc_signature(const mg_sc_vm_t *vm, const char *name)
+{
+    const char *found = NULL;
+    for (unsigned i = 1; name[0] != '@' && i < vm->nfuncs; i++) {
+        const uint8_t *f = vm->funcs + i * MG_SC_FUNC;
+        if ((f[15] && (f[15] != vm->screen || !vm->screen_code)) || strcmp(name_at(vm, rd32(f)), name)) continue;
+        found = name_at(vm, rd32(f + 4));       /* the screen's comes last, and wins */
+    }
+    return found;
+}
+
+bool mg_sc_element(const mg_sc_vm_t *vm, const char *id, mg_sc_value_t *value)
+{
+    uint32_t size = vm->nfuncs ? rd32(vm->image + 20) : 0;
+    for (uint32_t off = 0; off < size; off += (uint32_t)strlen(name_at(vm, off)) + 1u)
+        if (!strcmp(name_at(vm, off), id)) {
+            value->i = (int32_t)off;
+            return true;
+        }
+    return false;
 }
 
 uint32_t mg_sc_resident_size(const uint8_t *header)

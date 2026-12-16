@@ -15,7 +15,7 @@
 #define MAX_NESTING 100
 #define MAX_GLOBALS 0x1000000u
 
-enum { T_VOID, T_INT, T_FLOAT, T_BOOL, T_CHAR };
+enum { T_VOID, T_INT, T_FLOAT, T_BOOL, T_CHAR, T_ELEM };
 enum { TK_EOF, TK_NAME, TK_INT, TK_FLOAT, TK_CHARLIT, TK_STRING, TK_PUNCT };
 
 typedef struct {
@@ -29,14 +29,16 @@ typedef struct {
     uint8_t base;
     bool array, is_const;
     int32_t len;                /* of a fixed array, or -1 */
+    uint8_t tag;                /* of an element: an index in `tags`, 0 for any */
 } type_t;
 
 /* What an expression left: a value, the address of a value, an array as address and length, or nothing */
-enum { V_VALUE, V_LVALUE, V_ARRAY, V_VOID };
+enum { V_VALUE, V_LVALUE, V_ARRAY, V_VOID, V_MEMBER };  /* `V_MEMBER`: an element is on the stack */
 typedef struct {
     type_t t;
     uint8_t kind;
     bool literal;               /* a number that fits in a char */
+    uint8_t prop;               /* of a `V_MEMBER` */
 } val_t;
 
 typedef struct {
@@ -87,6 +89,7 @@ typedef struct {
     int nesting;
     size_t *breaks, nbreaks, break_cap, *conts, nconts, cont_cap;
     int loops;
+    uint32_t *element_names;    /* where each element's `id` is in `names` */
 } comp_t;
 
 /* ------------------------------------------------------------ errors and memory */
@@ -370,6 +373,35 @@ static void expect(comp_t *c, const char *s)
 }
 static bool same(const tok_t *a, const tok_t *b) { return a->len == b->len && !memcmp(a->s, b->s, (size_t)a->len); }
 
+/* The tags, and the members that only some of them have */
+static const char *const tags[] = { "element", "label", "button", "checkbox", "toggle", "slider", "progress", "textfield",
+                                    "panel", "image", "row", "column", "grid", "separator", "tabview", "tab", "dialog", "keyboard" };
+enum { TAGS = sizeof tags / sizeof tags[0] };
+static const char *const props[PR_COUNT] = MG_SC_PROP_NAMES;
+
+/* TAGS for a tag that the runtime doesn't provide: it can have any member */
+static uint8_t tag_of(const char *s, size_t n)
+{
+    uint8_t i = 0;
+    while (i < TAGS && !(strlen(tags[i]) == n && !memcmp(tags[i], s, n))) i++;
+    return i;
+}
+
+static bool has_member(uint8_t tag, uint8_t prop)
+{
+    if (!tag || tag >= TAGS) return true;
+    const char *t = tags[tag];
+    switch (prop) {
+    case PR_CHECKED:  return !strcmp(t, "checkbox") || !strcmp(t, "toggle");
+    case PR_VALUE:    return !strcmp(t, "slider") || !strcmp(t, "progress");
+    case PR_SELECTED: return !strcmp(t, "tabview");
+    case PR_TEXT:     return !strcmp(t, "label") || !strcmp(t, "button") || !strcmp(t, "textfield");
+    default:          return true;
+    }
+}
+
+static bool bool_member(uint8_t prop) { return prop == PR_HIDDEN || prop == PR_ENABLED || prop == PR_CHECKED; }
+
 static int type_word(const tok_t *t)
 {
     static const char *const words[] = { "void", "int", "float", "bool", "char" };
@@ -399,7 +431,7 @@ static const tok_t *expect_name(comp_t *c)
 
 static const char *type_name(uint8_t base)
 {
-    static const char *const names[] = { "void", "int", "float", "bool", "char" };
+    static const char *const names[] = { "void", "int", "float", "bool", "char", "element" };
     return names[base];
 }
 
@@ -433,7 +465,7 @@ static val_t unary(comp_t *c);
 
 static val_t value(uint8_t base)
 {
-    val_t v = { { 0, false, false, -1 }, V_VALUE, false };
+    val_t v = { { 0, false, false, -1, 0 }, V_VALUE, false, 0 };
     v.t.base = base;
     if (base == T_VOID) v.kind = V_VOID;
     return v;
@@ -444,12 +476,18 @@ static val_t load(comp_t *c, const tok_t *at, val_t v)
 {
     if (v.kind == V_ARRAY) fail(c, at, "an array can't be used as a value");
     if (v.kind == V_VOID) fail(c, at, "this has no value");
+    if (v.kind == V_MEMBER) fail(c, at, "put the assignment to a member in parentheses");
     if (v.kind == V_LVALUE) op(c, v.t.base == T_CHAR || v.t.base == T_BOOL ? OP_LD1 : OP_LD4);
     v.kind = V_VALUE;
     return v;
 }
 
 static bool integral(uint8_t base) { return base == T_INT || base == T_CHAR || base == T_BOOL; }
+
+static void not_element(comp_t *c, const tok_t *at, val_t v)
+{
+    if (v.t.base == T_ELEM) fail(c, at, "an element isn't a number: use one of its members");
+}
 
 /* Converts the value on top of the stack to the type `to`, as an assignment does */
 static void coerce(comp_t *c, const tok_t *at, val_t v, uint8_t to)
@@ -502,7 +540,7 @@ static val_t string_literal(comp_t *c, const tok_t *t)
     c->cur = back;
     address(c, false, addr);
     push(c, (int32_t)len);
-    val_t v = { { T_CHAR, true, true, (int32_t)len }, V_ARRAY, false };
+    val_t v = { { T_CHAR, true, true, (int32_t)len, 0 }, V_ARRAY, false, 0 };
     return v;
 }
 
@@ -527,6 +565,7 @@ static val_t builtin(comp_t *c, const tok_t *name)
             op(c, OP_PRINTS);
         } else {
             v = load(c, at, v);
+            not_element(c, at, v);
             op(c, v.t.base == T_FLOAT ? OP_PRINTF : OP_PRINTI);
         }
     } else if (tok_is(name, "len")) {
@@ -566,7 +605,10 @@ static val_t call(comp_t *c, const tok_t *name)
             if (v.kind != V_ARRAY || v.t.base != p.base) fail(c, at, "expected an array of %s", type_name(p.base));
             if (v.t.is_const && !p.is_const) fail(c, at, "this array is read-only, and the parameter isn't `const`");
         } else {
-            coerce(c, at, load(c, at, v), p.base);
+            v = load(c, at, v);
+            if (p.base == T_ELEM && v.t.base == T_ELEM && p.tag && v.t.tag != p.tag)
+                fail(c, at, "expected a `%s`", tags[p.tag]);
+            coerce(c, at, v, p.base);
         }
         if (!eat(c, ",")) break;
     }
@@ -586,9 +628,18 @@ static val_t call(comp_t *c, const tok_t *name)
 static val_t variable(comp_t *c, const tok_t *name)
 {
     sym_t *s = find_sym(c, name);
+    for (size_t i = 0; !s && c->screen && i < c->in->element_count; i++) {
+        const mg_sc_element_t *e = &c->in->elements[i];
+        if (e->screen != c->screen || strlen(e->id) != (size_t)name->len || memcmp(e->id, name->s, (size_t)name->len)) continue;
+        if (c->constant) fail(c, name, "the first value of a static can't use an element");
+        push(c, (int32_t)c->element_names[i]);
+        val_t v = value(T_ELEM);
+        v.t.tag = tag_of(e->tag, strlen(e->tag));
+        return v;
+    }
     if (!s) fail(c, name, "`%.*s` isn't declared", name->len, name->s);
     if (c->constant && s->local) fail(c, name, "the first value of a static can't use a local variable");
-    val_t v = { s->t, V_LVALUE, false };
+    val_t v = { s->t, V_LVALUE, false, 0 };
     if (s->t.array) {
         v.kind = V_ARRAY;
         if (s->ref) { op(c, OP_LDREF); u16(c, s->addr); }
@@ -661,6 +712,51 @@ static val_t step_by_one(comp_t *c, const tok_t *at, val_t v, bool down, bool po
     return value(base);
 }
 
+static const char *const assigns[] = { "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=" };
+enum { ASSIGNS = sizeof assigns / sizeof assigns[0] };
+
+/* Reads a member of the element on the stack. A text goes into a buffer of its
+ * own, one for each place that reads it. */
+static val_t read_member(comp_t *c, const tok_t *at, uint8_t prop)
+{
+    if (prop != PR_TEXT) {
+        op(c, OP_EGET);
+        u8(c, prop);
+        return value(bool_member(prop) ? T_BOOL : T_INT);
+    }
+    if (c->globals > MAX_GLOBALS - MG_SC_TEXT) fail(c, at, "the variables are too large");
+    uint32_t addr = c->globals;
+    c->globals += MG_SC_TEXT;
+    address(c, false, addr);
+    push(c, MG_SC_TEXT);
+    op(c, OP_EGETS);
+    address(c, false, addr);
+    push(c, MG_SC_TEXT);
+    val_t v = { { T_CHAR, true, true, MG_SC_TEXT, 0 }, V_ARRAY, false, 0 };
+    return v;
+}
+
+/* `element.name`: leaves it for an assignment, or reads it */
+static val_t member(comp_t *c, const tok_t *at, val_t element)
+{
+    uint8_t tag = element.t.tag;
+    load(c, at, element);
+    const tok_t *name = cur(c);
+    uint8_t prop = 0;
+    while (prop < PR_COUNT && !tok_is(name, props[prop])) prop++;
+    if (name->kind != TK_NAME || prop == PR_COUNT || !has_member(tag, prop))
+        fail(c, name, "a `%s` has no member `%.*s`", tag < TAGS ? tags[tag] : "element", name->len, name->s);
+    advance(c);
+    for (int i = 0; i < ASSIGNS; i++)
+        if (is(c, assigns[i])) {
+            val_t v = value(bool_member(prop) ? T_BOOL : prop == PR_TEXT ? T_CHAR : T_INT);
+            v.kind = V_MEMBER;
+            v.prop = prop;
+            return v;
+        }
+    return read_member(c, at, prop);
+}
+
 static val_t postfix(comp_t *c)
 {
     val_t v = primary(c);
@@ -680,7 +776,9 @@ static val_t postfix(comp_t *c)
             advance(c);
             v = step_by_one(c, at, v, at->s[0] == '-', true);
         } else if (is(c, ".") || is(c, "->")) {
-            fail(c, at, "structs, pointers, and elements aren't supported yet");
+            if (v.t.base != T_ELEM) fail(c, at, "structs and pointers aren't supported yet");
+            advance(c);
+            v = member(c, at, v);
         } else {
             return v;
         }
@@ -694,6 +792,7 @@ static val_t unary(comp_t *c)
     val_t r;
     if (eat(c, "-")) {
         r = load(c, t, unary(c));
+        not_element(c, t, r);
         op(c, r.t.base == T_FLOAT ? OP_FNEG : OP_NEG);
         if (r.t.base != T_FLOAT) r = value(T_INT);
         r.literal = false;
@@ -714,6 +813,7 @@ static val_t unary(comp_t *c)
         uint8_t to = (uint8_t)type_word(advance(c));
         expect(c, ")");
         r = load(c, t, unary(c));
+        not_element(c, t, r);
         if (to == T_FLOAT) { if (r.t.base != T_FLOAT) op(c, OP_I2F); }
         else {
             if (r.t.base == T_FLOAT) op(c, OP_F2I);
@@ -745,6 +845,8 @@ static const binop_t binops[] = {
 static val_t apply(comp_t *c, const tok_t *at, const binop_t *b, val_t l, val_t r)
 {
     bool compare = b->prec == 6 || b->prec == 7;
+    not_element(c, at, l);
+    not_element(c, at, r);
     if (l.t.base == T_FLOAT || r.t.base == T_FLOAT) {
         if (!b->fop) fail(c, at, "`%s` needs numbers without a point", b->text);
         if (l.t.base != T_FLOAT) op(c, OP_I2F1);
@@ -808,14 +910,21 @@ static val_t ternary(comp_t *c)
 
 static val_t expression(comp_t *c)
 {
-    static const char *const assigns[] = { "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=" };
     if (++c->nesting > MAX_NESTING) fail(c, cur(c), "this is nested too deeply");
     val_t l = ternary(c);
     const tok_t *at = cur(c);
-    for (size_t i = 0; i < sizeof assigns / sizeof assigns[0]; i++) {
+    for (size_t i = 0; i < ASSIGNS; i++) {
         if (!is(c, assigns[i])) continue;
         advance(c);
-        if (l.kind != V_LVALUE) fail(c, at, "the left side of `%s` must be a variable", assigns[i]);
+        if (l.kind == V_MEMBER && l.prop == PR_TEXT) {
+            if (i) fail(c, at, "use `=` for a text");
+            if (array_arg(c, "`text`", false).t.base != T_CHAR) fail(c, at, "a text is a string");
+            op(c, OP_ESETS);
+            l = value(T_VOID);
+            break;
+        }
+        if (l.kind != V_LVALUE && l.kind != V_MEMBER)
+            fail(c, at, "the left side of `%s` must be a variable", assigns[i]);
         if (l.t.is_const) fail(c, at, "this is read-only");
         uint8_t store = l.t.base == T_CHAR || l.t.base == T_BOOL ? OP_ST1 : OP_ST4;
         const binop_t *b = NULL;
@@ -824,7 +933,8 @@ static val_t expression(comp_t *c)
             for (size_t k = 0; k < sizeof binops / sizeof binops[0]; k++)
                 if (strlen(binops[k].text) == n && !memcmp(binops[k].text, assigns[i], n)) b = &binops[k];
             op(c, OP_DUP);
-            op(c, store == OP_ST1 ? OP_LD1 : OP_LD4);
+            if (l.kind == V_MEMBER) { op(c, OP_EGET); u8(c, l.prop); }
+            else op(c, store == OP_ST1 ? OP_LD1 : OP_LD4);
         }
         val_t r = load(c, at, expression(c));
         if (b) {
@@ -837,7 +947,8 @@ static val_t expression(comp_t *c)
         } else {
             coerce(c, at, r, l.t.base);
         }
-        op(c, store);
+        if (l.kind == V_MEMBER) { op(c, OP_ESET); u8(c, l.prop); }
+        else op(c, store);
         l = value(l.t.base);
         break;
     }
@@ -902,7 +1013,7 @@ static int32_t dimension(comp_t *c, bool may_vary)
 static void declare(comp_t *c, const tok_t *name, uint8_t base, bool is_static, bool is_persist, bool is_const)
 {
     bool global = !c->f, stored_global = global || is_static || is_persist;
-    type_t t = { base, false, is_const, -1 };
+    type_t t = { base, false, is_const, -1, 0 };
     if (base == T_VOID) fail(c, name, "a variable can't be void");
     sym_t *other = global ? find_sym(c, name) : NULL;
     if (other && other->screen == c->screen) fail(c, name, "`%.*s` is declared twice", name->len, name->s);
@@ -1235,12 +1346,18 @@ static void parameters(comp_t *c, func_t *f, bool bind)
     while (!is(c, ")")) {
         bool is_const = eat(c, "const");
         int base = type_word(cur(c));
+        uint8_t tag = 0;
+        if (base < 0 && cur(c)->kind == TK_NAME && tok_is(&c->tok[c->pos + 1], "*")) {
+            tag = tag_of(cur(c)->s, (size_t)cur(c)->len);       /* `button *self` */
+            if (tag < TAGS) { base = T_ELEM; advance(c); advance(c); }
+        }
         if (base <= 0) fail(c, cur(c), "expected the type of a parameter");
-        advance(c);
+        if (base != T_ELEM) advance(c);
         if (is(c, "*")) fail(c, cur(c), "pointers aren't supported yet");
         const tok_t *name = expect_name(c);
-        type_t t = { (uint8_t)base, false, is_const, -1 };
+        type_t t = { (uint8_t)base, false, is_const || base == T_ELEM, -1, tag };
         if (eat(c, "[")) {
+            if (base == T_ELEM) fail(c, name, "arrays of elements aren't supported");
             expect(c, "]");
             t.array = true;
         }
@@ -1391,6 +1508,11 @@ static void compile(comp_t *c, const mg_sc_input_t *in)
     for (int i = 0; i < 3; i++) add_tok(c, end);    /* so that looking ahead needs no check */
 
     c->cur = &c->code;
+    /* every `id` is in the names, so that the firmware can pass any element to a handler */
+    c->element_names = (uint32_t *)calloc(in->element_count ? in->element_count : 1, sizeof *c->element_names);
+    if (!c->element_names) longjmp(c->fatal, 1);
+    for (size_t i = 0; i < in->element_count; i++)
+        c->element_names[i] = name_add(c, in->elements[i].id, strlen(in->elements[i].id));
     prescan(c);
     while (cur(c)->kind != TK_EOF) {
         jmp_buf here;
@@ -1447,7 +1569,7 @@ static uint32_t crc32(const uint8_t *p, size_t n)
 /* The signature of a function, as `"vi[c["`, in the names */
 static uint32_t signature(comp_t *c, const func_t *f)
 {
-    static const char letter[] = "vifbc";
+    static const char letter[] = "vifbce";
     char s[2 + MG_SC_PARAMS * 2];
     size_t n = 0;
     s[n++] = letter[f->ret];
@@ -1590,6 +1712,7 @@ bool mg_sc_compile(const mg_sc_input_t *input, mg_sc_result_t *result)
         free(c->sym);
         free(c->fn);
         free(c->ev);
+        free(c->element_names);
         free(c->persist);
         free(c->code.p);
         free(c->init.p);
