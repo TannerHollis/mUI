@@ -54,7 +54,7 @@ static mg_sc_value_t board_fill(mg_sc_vm_t *vm, const mg_sc_value_t *a, void *u)
 
 static const mg_sc_board_t add_fn = { "add", "iii", board_add }, fill_fn = { "fill", "vi[", board_fill };
 static const mg_sc_board_t *const boards[] = { &add_fn, &fill_fn };
-static const mg_sc_hooks_t hooks = { load, save, print, NULL, 100000 };
+static const mg_sc_hooks_t hooks = { load, save, print, NULL, 100000, NULL, NULL, 0 };
 
 static bool compile(const char *src, mg_sc_result_t *r)
 {
@@ -251,6 +251,89 @@ static void test_scopes(void)
         }
 }
 
+static uint32_t get32(const uint8_t *p) { return p[0] | (p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
+static void put32(uint8_t *p, uint32_t v) { for (int b = 0; b < 4; b++) p[b] = (uint8_t)(v >> (8 * b)); }
+static uint32_t crc_of(const uint8_t *p, size_t n)
+{
+    uint32_t c = 0xFFFFFFFFu;
+    while (n--) {
+        c ^= *p++;
+        for (int b = 0; b < 8; b++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+    }
+    return ~c;
+}
+
+/* Puts the CRCs of a damaged image right, so that the damage gets to the VM. The
+ * layout comes from the good image. */
+static void fix_crcs(uint8_t *bad, const uint8_t *good, size_t size)
+{
+    size_t resident = get32(good + 24);
+    size_t at = 40 + (size_t)(good[6] | (good[7] << 8)) * 16 + (size_t)(good[8] | (good[9] << 8)) * 8 +
+                (size_t)(good[10] | (good[11] << 8)) * 12;
+    for (int i = 0; i < (good[36] | (good[37] << 8)); i++, at += 20) {
+        uint32_t off = get32(good + at + 4), n = get32(good + at + 8) + get32(good + at + 12);
+        if (off <= size && n <= size - off) put32(bad + at + 16, crc_of(bad + off, n));
+    }
+    put32(bad + 28, crc_of(bad + 32, resident - 32));
+}
+
+/* An image in storage: the first part is in memory, and each screen's code comes on demand */
+static const uint8_t *storage;
+static size_t storage_size, last_read;
+static bool storage_read(uint32_t offset, void *data, uint32_t size, void *u)
+{
+    (void)u;
+    if (offset > storage_size || size > storage_size - offset) return false;
+    memcpy(data, storage + offset, size);
+    last_read = size;
+    return true;
+}
+
+static void test_split(void)
+{
+    static const char root[] = "char who[8] = \"root\"; void say(const char t[]) { print(t); print(who); }";
+    static const char one[] = "static char keep[8] = \"kept\"; char mine[] = \"one\";\n"
+                              "void show() { say(\"first screen\"); say(mine); print(keep); keep[0]++; }";
+    static const char two[] = "void show() { say(\"two\"); }";
+    mg_sc_source_t units[] = { { "root", root, sizeof root - 1, 1, 0, NULL }, { "one", one, sizeof one - 1, 1, 1, "one" },
+                               { "two", two, sizeof two - 1, 1, 2, "two" } };
+    mg_sc_input_t in = { units, 3, NULL, false };
+    mg_sc_result_t r;
+    mg_sc_vm_t vm;
+    CHECK(mg_sc_compile(&in, &r));
+    if (!r.image) return;
+    uint32_t resident = mg_sc_resident_size(r.image), buffer = mg_sc_code_buffer_size(r.image);
+    CHECK(resident >= MG_SC_HEADER_SIZE && resident < r.size && buffer && buffer < r.size - resident);
+
+    uint8_t *first = (uint8_t *)malloc(resident), *code = (uint8_t *)malloc(buffer);
+    memcpy(first, r.image, resident);           /* and nothing after it, so a stray read is caught */
+    storage = r.image;
+    storage_size = r.size;
+    mg_sc_hooks_t h = { NULL, NULL, print, NULL, 10000, storage_read, code, buffer };
+    out[0] = 0;
+    CHECK(mg_sc_init(&vm, first, resident, memory, sizeof memory, NULL, 0, &h) == MG_SC_OK);
+    for (int round = 0; round < 2; round++) {
+        CHECK(mg_sc_enter(&vm, 1) == MG_SC_OK && mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_OK);
+        CHECK(mg_sc_enter(&vm, 2) == MG_SC_OK && last_read < r.size - resident);
+        CHECK(mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_OK);
+    }
+    CHECK(!strcmp(out, "first screen root one root kept two root first screen root one root lept two root "));
+    CHECK(mg_sc_enter(&vm, 7) == MG_SC_OK && mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_E_NAME);
+    CHECK(mg_sc_enter(&vm, 0) == MG_SC_OK && mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_E_NAME);
+
+    vm.hooks.code_size = 1;                      /* too small a buffer, and damaged storage */
+    CHECK(mg_sc_enter(&vm, 1) == MG_SC_E_MEMORY && mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_E_NAME);
+    vm.hooks.code_size = buffer;
+    r.image[resident] ^= 1;
+    CHECK(mg_sc_enter(&vm, 1) == MG_SC_E_IMAGE);
+    r.image[resident] ^= 1;
+    storage_size = resident;
+    CHECK(mg_sc_enter(&vm, 1) == MG_SC_E_IMAGE);
+    free(first);
+    free(code);
+    mg_sc_result_free(&r);
+}
+
 /* A missing board function, damaged images, and cut or random source must not crash */
 static void test_damage(void)
 {
@@ -261,7 +344,10 @@ static void test_damage(void)
         "void main() { int n = 3; int v[n]; v[1] = add(sum(p), 2); p[0] += v[1]; print(name); if (p[0] > 2 && n) print(sum(v)); }";
     mg_sc_result_t r;
     mg_sc_vm_t vm;
-    CHECK(compile(src, &r));
+    static const char screen[] = "char t[] = \"s\"; void show() { int a[2]; a[1] = add(1, 2); print(t); print(a[1]); print(\"x\"); }";
+    mg_sc_source_t both[] = { { "root", src, sizeof src - 1, 1, 0, NULL }, { "s", screen, sizeof screen - 1, 1, 1, "s" } };
+    mg_sc_input_t input = { both, 2, NULL, false };
+    CHECK(mg_sc_compile(&input, &r));
     CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MG_SC_E_BOARD);
     CHECK(mg_sc_init(&vm, r.image, r.size, memory, 8, boards, 2, &hooks) == MG_SC_E_MEMORY);
     CHECK(mg_sc_init(&vm, r.image, r.size - 1, memory, sizeof memory, boards, 2, &hooks) == MG_SC_E_IMAGE);
@@ -271,18 +357,13 @@ static void test_damage(void)
     for (int i = 0; bad && i < 20000; i++) {
         memcpy(bad, r.image, r.size);
         for (int k = 1 + rand() % 4; k; k--) bad[rand() % r.size] = (uint8_t)rand();
-        /* put the CRC right, so that the damage gets to the VM */
-        uint32_t c = 0xFFFFFFFFu;
-        for (size_t n = 32; n < r.size; n++) {
-            c ^= bad[n];
-            for (int b = 0; b < 8; b++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
-        }
-        c = ~c;
-        for (int b = 0; b < 4; b++) bad[28 + b] = (uint8_t)(c >> (8 * b));
+        fix_crcs(bad, r.image, r.size);
         out[0] = 0;
-        mg_sc_hooks_t h = { NULL, NULL, print, NULL, 2000 };
-        if (mg_sc_init(&vm, bad, r.size, memory, sizeof memory, boards, 2, &h) == MG_SC_OK)
+        mg_sc_hooks_t h = { NULL, NULL, print, NULL, 2000, NULL, NULL, 0 };
+        if (mg_sc_init(&vm, bad, r.size, memory, sizeof memory, boards, 2, &h) == MG_SC_OK) {
             mg_sc_call(&vm, "main", "v", NULL, NULL);
+            if (mg_sc_enter(&vm, 1) == MG_SC_OK) mg_sc_call(&vm, "show", "v", NULL, NULL);
+        }
     }
     free(bad);
     mg_sc_result_free(&r);
@@ -309,6 +390,7 @@ int main(void)
     test_traps();
     test_persist();
     test_scopes();
+    test_split();
     test_errors();
     test_damage();
     printf(failures ? "%d failures\n" : "sc: all passed\n", failures);

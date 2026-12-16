@@ -85,7 +85,8 @@ typedef enum {
     MG_SC_E_STACK,          /* Too deep, or a local array is too large or negative. */
     MG_SC_E_DIVIDE,         /* Division by zero. */
     MG_SC_E_STEPS,          /* The step limit of one call ran out. */
-    MG_SC_E_CODE            /* The bytecode is inconsistent. */
+    MG_SC_E_CODE,           /* The bytecode is inconsistent. */
+    MG_SC_E_BUSY            /* A `board` function called back into the VM. */
 } mg_sc_status_t;
 
 /* A value that moves between C and a script. `char` and `bool` travel in `i`. */
@@ -113,10 +114,23 @@ typedef struct {
     void (*print)(const char *text, void *user);
     void *user;
     uint32_t step_limit;        /* Instructions for one call. 0 is 1,000,000. */
+    /* For an image in storage that the CPU can't address. Put only its first
+     * part in memory (see `mg_sc_resident_size()`), and give a buffer of
+     * `mg_sc_code_buffer_size()` bytes. `mg_sc_enter()` reads the code of one
+     * screen into it, with `read`, which takes an offset from the start of the
+     * image and returns false on failure. Leave all three 0 for an image that
+     * is whole in memory: then nothing is copied. */
+    bool (*read)(uint32_t offset, void *data, uint32_t size, void *user);
+    void *code;
+    uint32_t code_size;
 } mg_sc_hooks_t;
 
 struct mg_sc_vm {
-    const uint8_t *image, *code, *funcs, *boards_tab, *persists, *names;
+    const uint8_t *image, *code, *funcs, *boards_tab, *persists, *screens_tab, *names;
+    const uint8_t *screen_code;     /* of the screen that is loaded, or NULL */
+    uint32_t lit_size, screen_code_size, screen_lit_size, image_size;
+    uint16_t nscreens;
+    bool running;
     const mg_sc_board_t *const *boards;
     size_t board_count;
     mg_sc_hooks_t hooks;
@@ -132,6 +146,13 @@ struct mg_sc_vm {
     uint16_t fault_line;        /* The source line of the last trap, or 0. */
 };
 
+/* The bytes at the start of an image that must be in memory, from its first
+ * `MG_SC_HEADER_SIZE` bytes. Returns 0 if they aren't the start of an image. */
+#define MG_SC_HEADER_SIZE 40
+uint32_t mg_sc_resident_size(const uint8_t *header);
+/* The bytes of the largest screen's code, from the first part of an image. */
+uint32_t mg_sc_code_buffer_size(const uint8_t *resident);
+
 /* Prepares `vm` to run `image`, which must stay valid and unchanged. `memory`
  * holds the variables and the local variables of running functions. Sets the
  * initial values, then loads the `persist` values. `hooks` can be NULL. Call it,
@@ -139,7 +160,7 @@ struct mg_sc_vm {
 mg_sc_status_t mg_sc_init(mg_sc_vm_t *vm, const uint8_t *image, size_t size, void *memory, size_t memory_size,
                           const mg_sc_board_t *const *boards, size_t board_count, const mg_sc_hooks_t *hooks);
 
-/* Starts a screen: sets its variables to their initial values, except the
+/* Starts a screen: loads its code, sets its variables to their initial values, except the
  * `static` and `persist` ones, and makes its functions the ones that
  * `mg_sc_call()` finds. Call it each time the screen loads. 0 leaves every
  * screen. */

@@ -126,10 +126,14 @@ strings   each ends with a zero byte
 The loader reads one record at a time into a small buffer, creates the widget,
 and moves on, so a screen never sits in RAM whole.
 
-**Bytecode in external storage** is the exception. The VM runs from memory that
-the CPU can address. If the scripts section isn't memory-mapped, the loader
-copies the script of the current screen into RAM, and frees it when the screen
-unloads. Put the scripts section in internal flash to avoid the copy.
+**Bytecode in external storage** is the exception. The VM runs code from
+memory that the CPU can address. The compiled image is therefore split: a first
+part with the tables and the root script's code, and then the code of each
+screen. For storage that isn't memory-mapped, you keep the first part in RAM
+(`mg_sc_resident_size()`), and `mg_sc_enter()` reads the current screen's code
+into a buffer of `mg_sc_code_buffer_size()` bytes through your `read` hook. For
+an image that is whole in memory, nothing is copied. The variables of every
+screen stay in RAM in both cases. The VM does this today.
 
 ### XML loading
 
@@ -160,11 +164,6 @@ tree. The compiler and the VM do this today (`screen` in `mg_sc_source_t`, and
   for an event, both run, the root's first.
 - A screen's timers stop when it unloads. Timers that the root script starts
   keep running. (Timers aren't built yet.)
-
-The compiler puts the root script and all the screens into one image for now,
-so `static` variables keep their values with no extra work. The cost is that
-bytecode in storage that isn't memory-mapped must be copied to RAM whole, not
-one screen at a time. Splitting the image is possible later.
 
 **How the memory is arranged:** one block holds the variables of the root
 script and of every screen, and then the local variables of the functions that

@@ -62,8 +62,10 @@ typedef struct {
     mg_sc_result_t *out;
     const mg_sc_input_t *in;
     uint8_t screen;             /* of the script being compiled */
-    buf_t enter[256];           /* what `mg_sc_enter()` runs for each screen */
-    bool entered[256];
+    /* For each screen: what sets its texts, what sets its variables, its functions,
+     * and its texts. The root's functions are in `code`, and its texts in `pool[0]`. */
+    buf_t texts[256], enter[256], seg[256], pool[256];
+    bool present[256];          /* the screen has code */
     size_t diag_cap;
     jmp_buf *jmp;               /* where the current error goes */
     jmp_buf fatal;
@@ -469,7 +471,11 @@ static void condition(comp_t *c, const tok_t *at, val_t v)
 
 static val_t string_literal(comp_t *c, const tok_t *t)
 {
-    uint32_t off = (uint32_t)c->names.n, len = 0;
+    /* A text goes with the code that uses it: a screen's own, or the root's. The
+     * first value of a static runs when its screen isn't loaded, so it is the root's. */
+    uint8_t screen = c->cur == &c->init ? 0 : c->screen;
+    buf_t *pool = &c->pool[screen];
+    uint32_t off = (uint32_t)pool->n, len = 0;
     for (int i = 1; i < t->len - 1; i++) {
         char ch = t->s[i];
         if (ch == '\\') {
@@ -477,17 +483,18 @@ static val_t string_literal(comp_t *c, const tok_t *t)
             if (e < 0) fail(c, t, "unknown escape in this text");
             ch = (char)e;
         }
-        put(c, &c->names, &ch, 1);
+        put(c, pool, &ch, 1);
         len++;
     }
     char zero = 0;
-    put(c, &c->names, &zero, 1);
+    put(c, pool, &zero, 1);
     len++;
     if (len > 65535u || c->globals + len > MAX_GLOBALS) fail(c, t, "this text is too long");
     uint32_t addr = c->globals;
     c->globals += len;
     buf_t *back = c->cur;
-    c->cur = &c->init;
+    c->cur = screen ? &c->texts[screen] : &c->init;
+    if (screen) c->present[screen] = true;
     op(c, OP_STRINIT);
     u32(c, addr);
     u32(c, off);
@@ -908,7 +915,7 @@ static void declare(comp_t *c, const tok_t *name, uint8_t base, bool is_static, 
 
     buf_t *back = c->cur;
     if (stored_global) { c->cur = resets ? &c->enter[c->screen] : &c->init; c->constant = true; }
-    if (resets) c->entered[c->screen] = true;
+    if (resets) c->present[c->screen] = true;
     if (eat(c, "[")) {
         t.array = true;
         t.len = dimension(c, !stored_global);
@@ -1336,13 +1343,18 @@ static void top_level(comp_t *c)
         expect(c, ";");
         return;
     }
-    f->code = (uint32_t)c->code.n;
+    if (c->screen) {
+        c->cur = &c->seg[c->screen];
+        c->present[c->screen] = true;
+    }
+    f->code = (uint32_t)c->cur->n;
     f->defined = true;
     expect(c, "{");
     block_body(c);
     if (f->ret == T_VOID) op(c, OP_RET);
     else { push(c, 0); op(c, OP_RETV); }
     f->frame = c->frame_max;
+    c->cur = &c->code;
     c->f = NULL;
     c->nsym = nsym;
 }
@@ -1425,28 +1437,44 @@ static uint32_t signature(comp_t *c, const func_t *f)
     return name_add(c, s, n);
 }
 
+static void append(comp_t *c, buf_t *b, const buf_t *from)
+{
+    if (from->n) put(c, b, from->p, from->n);
+}
+
 static void write_image(comp_t *c)
 {
-    uint32_t nf = 1, nb = 0;
+    uint32_t nf = 1, nb = 0, ns = 0;
     for (size_t i = 0; i < c->nfn; i++) {
         if (c->fn[i].board) nb++;
         else nf++;
     }
-    uint32_t enters = 0, enter_at[256];
+    /* each screen: the code of `mg_sc_enter()`, then its functions */
+    uint32_t before[256] = { 0 }, code_size[256];
+    buf_t *chunk = c->enter;
     for (int n = 1; n < 256; n++) {
-        if (!c->entered[n]) continue;
-        enters++;
-        enter_at[n] = (uint32_t)c->code.n;
-        if (c->enter[n].n) put(c, &c->code, c->enter[n].p, c->enter[n].n);
+        if (!c->present[n]) continue;
+        ns++;
+        buf_t first = { 0 };
+        c->cur = &first;
+        append(c, &first, &c->texts[n]);
+        append(c, &first, &chunk[n]);
         op(c, OP_RET);
+        before[n] = (uint32_t)first.n;
+        append(c, &first, &c->seg[n]);
+        code_size[n] = (uint32_t)first.n;
+        append(c, &first, &c->pool[n]);
+        free(chunk[n].p);
+        chunk[n] = first;
     }
-    if (nf + enters > 65535u || c->npersist > 65535u) return;
+    if (nf + ns > 65535u || c->npersist > 65535u) return;
+    c->cur = &c->code;
     uint32_t init_at = (uint32_t)c->code.n;
-    if (c->init.n) put(c, &c->code, c->init.p, c->init.n);
+    append(c, &c->code, &c->init);
     op(c, OP_RET);                                      /* ends function 0 */
 
     uint32_t first_enter = nf;
-    nf += enters;
+    nf += ns;
     uint8_t *funcs = (uint8_t *)calloc(nf, MG_SC_FUNC), *boards = (uint8_t *)calloc(nb ? nb : 1, MG_SC_BOARD);
     if (!funcs || !boards) { free(funcs); free(boards); return; }
     le32(funcs, name_add(c, "@init", 5));
@@ -1458,22 +1486,24 @@ static void write_image(comp_t *c)
         le32(p, name_add(c, f->name->s, (size_t)f->name->len));
         le32(p + 4, signature(c, f));
         if (f->board) continue;
-        le32(p + 8, f->code);
+        le32(p + 8, f->code + before[f->screen]);
         le16(p + 12, f->frame);
         p[14] = f->cells;
         p[15] = f->screen;
     }
     for (int n = 1; n < 256; n++) {
-        if (!c->entered[n]) continue;
+        if (!c->present[n]) continue;
         uint8_t *p = funcs + first_enter++ * MG_SC_FUNC;
         le32(p, name_add(c, "@enter", 6));
         le32(p + 4, name_add(c, "v", 1));
-        le32(p + 8, enter_at[n]);
-        p[15] = (uint8_t)n;
+        p[15] = (uint8_t)n;                             /* it starts at 0 */
     }
 
-    size_t tables = (size_t)nf * MG_SC_FUNC + (size_t)nb * MG_SC_BOARD + c->npersist * MG_SC_PERSIST;
-    size_t size = MG_SC_HEADER + tables + c->code.n + c->names.n;
+    size_t tables = (size_t)nf * MG_SC_FUNC + (size_t)nb * MG_SC_BOARD + c->npersist * MG_SC_PERSIST +
+                    (size_t)ns * MG_SC_SCREEN;
+    size_t resident = MG_SC_HEADER + tables + c->code.n + c->pool[0].n + c->names.n, size = resident;
+    for (int n = 1; n < 256; n++)
+        if (c->present[n]) size += chunk[n].n;
     uint8_t *img = (uint8_t *)calloc(1, size), *p;
     if (img) {
         memcpy(img, "MGSC", 4);
@@ -1484,6 +1514,9 @@ static void write_image(comp_t *c)
         le32(img + 12, c->globals);
         le32(img + 16, (uint32_t)c->code.n);
         le32(img + 20, (uint32_t)c->names.n);
+        le32(img + 24, (uint32_t)resident);
+        le32(img + 32, (uint32_t)c->pool[0].n);
+        le16(img + 36, ns);
         p = img + MG_SC_HEADER;
         memcpy(p, funcs, (size_t)nf * MG_SC_FUNC);
         p += (size_t)nf * MG_SC_FUNC;
@@ -1494,9 +1527,24 @@ static void write_image(comp_t *c)
             le32(p + 4, c->persist[i].addr);
             le32(p + 8, c->persist[i].size);
         }
+        size_t at = resident;
+        for (int n = 1; n < 256; n++) {
+            if (!c->present[n]) continue;
+            p[0] = (uint8_t)n;
+            le32(p + 4, (uint32_t)at);
+            le32(p + 8, code_size[n]);
+            le32(p + 12, (uint32_t)(chunk[n].n - code_size[n]));
+            le32(p + 16, crc32(chunk[n].p, chunk[n].n));
+            memcpy(img + at, chunk[n].p, chunk[n].n);
+            at += chunk[n].n;
+            p += MG_SC_SCREEN;
+        }
         memcpy(p, c->code.p, c->code.n);
-        memcpy(p + c->code.n, c->names.p, c->names.n);
-        le32(img + 28, crc32(img + MG_SC_HEADER, size - MG_SC_HEADER));
+        p += c->code.n;
+        if (c->pool[0].n) memcpy(p, c->pool[0].p, c->pool[0].n);
+        p += c->pool[0].n;
+        memcpy(p, c->names.p, c->names.n);
+        le32(img + 28, crc32(img + 32, resident - 32));
         c->out->image = img;
         c->out->size = size;
     }
@@ -1526,7 +1574,12 @@ bool mg_sc_compile(const mg_sc_input_t *input, mg_sc_result_t *result)
         free(c->names.p);
         free(c->breaks);
         free(c->conts);
-        for (int i = 0; i < 256; i++) free(c->enter[i].p);
+        for (int i = 0; i < 256; i++) {
+            free(c->texts[i].p);
+            free(c->enter[i].p);
+            free(c->seg[i].p);
+            free(c->pool[i].p);
+        }
         free(c);
     }
     bool ok = ran && !result->error_count && (input->check_only || result->image);

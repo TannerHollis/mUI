@@ -2,13 +2,19 @@
  *
  *   header     MG_SC_HEADER bytes: "MGSC", version, 0, u16 functions, u16 boards,
  *              u16 persists, u32 globals size, u32 code size, u32 names size,
- *              u32 reserved, u32 CRC-32 of everything after the header
+ *              u32 resident size, u32 CRC-32 of bytes 32 to the resident size,
+ *              u32 root literal size, u16 screens, u16 0
  *   functions  16 bytes each: u32 name, u32 signature, u32 code offset,
  *              u16 frame size, u8 argument cells, u8 screen
  *   boards     8 bytes each: u32 name, u32 signature
  *   persists   12 bytes each: u32 key, u32 address, u32 size
- *   code
+ *   screens    20 bytes each: u8 number, 3 zeros, u32 offset in the image,
+ *              u32 code size, u32 literal size, u32 CRC-32 of the code and literals
+ *   root code, then its literals
  *   names      strings that end with a zero byte
+ *   then, after the resident size, each screen: its code, then its literals
+ *
+ * A function's code offset is in the code of its screen, or in the root code.
  *
  * Function 0 sets the initial values of what stays for as long as the VM. A
  * function named "@enter" sets the other variables of its screen. Elements and other things
@@ -17,8 +23,9 @@
 #ifndef MG_SC_BC_H
 #define MG_SC_BC_H
 
-#define MG_SC_VERSION 2
-#define MG_SC_HEADER  32
+#define MG_SC_VERSION 3
+#define MG_SC_HEADER  40
+#define MG_SC_SCREEN  20
 #define MG_SC_FUNC    16
 #define MG_SC_BOARD   8
 #define MG_SC_PERSIST 12
@@ -44,7 +51,7 @@ enum {
     OP_MARK,        /* u16 slot: saves the top of the frames */
     OP_RESET,       /* u16 slot: frees what ALLOCA took since MARK */
     OP_ZERO,        /* address bytes -> */
-    OP_STRINIT,     /* u32 address, u32 name offset, u16 bytes */
+    OP_STRINIT,     /* u32 address, u32 offset in the literals of this code, u16 bytes */
     OP_DUP, OP_DROP,
     OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_MOD, OP_NEG,
     OP_AND, OP_OR, OP_XOR, OP_SHL, OP_SHR, OP_BNOT,

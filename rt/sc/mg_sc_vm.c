@@ -5,7 +5,7 @@
 #include "mg_sc.h"
 #include "mg_sc_bc.h"
 
-typedef struct { uint32_t pc, fp, top; } frame_t;
+typedef struct { uint32_t pc, fp, top; bool screen; } frame_t;
 
 static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 static uint32_t rd32(const uint8_t *p) { return (uint32_t)rd16(p) | ((uint32_t)rd16(p + 2) << 16); }
@@ -23,7 +23,7 @@ static uint32_t crc32(const uint8_t *p, size_t n)
 const char *mg_sc_status_text(mg_sc_status_t status)
 {
     static const char *const text[] = { "ok", "bad image", "missing board function", "out of memory", "no such function",
-                                        "index out of range", "stack overflow", "division by zero", "step limit", "bad code" };
+                                        "index out of range", "stack overflow", "division by zero", "step limit", "bad code", "busy" };
     return (unsigned)status < sizeof text / sizeof text[0] ? text[status] : "?";
 }
 
@@ -100,13 +100,20 @@ static mg_sc_status_t run(mg_sc_vm_t *vm, unsigned func)
     uint32_t addr;
     uint8_t *p;
     int32_t a, b;
+    const uint8_t *code = vm->code;                     /* of the root, or of the screen */
+    uint32_t code_size = vm->code_size, lit_size = vm->lit_size;
+    bool in_screen = false;
 
 #define TRAP(e)     do { vm->fault_at = pc; return (e); } while (0)
 #define NEED(n)     do { if (sp < (unsigned)(n)) TRAP(MG_SC_E_CODE); } while (0)
 #define PUSH(v)     do { int32_t v_ = (int32_t)(v); if (sp >= MG_SC_STACK) TRAP(MG_SC_E_STACK); s[sp++] = v_; } while (0)
-#define OPERAND(n)  do { if (pc + (n) > vm->code_size) TRAP(MG_SC_E_CODE); pc += (n); } while (0)
-#define U8          (vm->code[pc - 1])
-#define U16         (rd16(vm->code + pc - 2))
+#define OPERAND(n)  do { if (pc + (n) > code_size) TRAP(MG_SC_E_CODE); pc += (n); } while (0)
+#define U8          (code[pc - 1])
+#define U16         (rd16(code + pc - 2))
+#define SEGMENT(s)  do { in_screen = (s); \
+                         code = in_screen ? vm->screen_code : vm->code; \
+                         code_size = in_screen ? vm->screen_code_size : vm->code_size; \
+                         lit_size = in_screen ? vm->screen_lit_size : vm->lit_size; } while (0)
 #define MEM(a_, n_) do { p = at(vm, (uint32_t)(a_), (uint32_t)(n_)); if (!p) TRAP(MG_SC_E_INDEX); } while (0)
 
 enter:
@@ -116,10 +123,13 @@ enter:
         uint32_t size = rd16(f + 12), argc = f[14];
         if (depth >= MG_SC_DEPTH || size > vm->mem_size - vm->top) TRAP(MG_SC_E_STACK);
         if (argc * 4u > size || sp < argc) TRAP(MG_SC_E_CODE);
+        if (f[15] && (f[15] != vm->screen || !vm->screen_code)) TRAP(MG_SC_E_CODE);
         frames[depth].pc = pc;
         frames[depth].fp = fp;
         frames[depth].top = vm->top;
+        frames[depth].screen = in_screen;
         depth++;
+        SEGMENT(f[15] != 0);
         fp = vm->top;
         vm->top += size;
         memset(vm->mem + fp, 0, size);
@@ -130,14 +140,14 @@ enter:
 
     for (;;) {
         if (!steps--) TRAP(MG_SC_E_STEPS);
-        if (pc >= vm->code_size) TRAP(MG_SC_E_CODE);
-        uint8_t op = vm->code[pc++];
+        if (pc >= code_size) TRAP(MG_SC_E_CODE);
+        uint8_t op = code[pc++];
         switch (op) {
         case OP_LINE:   OPERAND(2); vm->fault_line = U16; break;
         case OP_PUSH8:  OPERAND(1); PUSH((int8_t)U8); break;
-        case OP_PUSH32: OPERAND(4); PUSH(rd32(vm->code + pc - 4)); break;
+        case OP_PUSH32: OPERAND(4); PUSH(rd32(code + pc - 4)); break;
         case OP_ADDG:   OPERAND(2); PUSH(U16); break;
-        case OP_ADDG32: OPERAND(4); PUSH(rd32(vm->code + pc - 4)); break;
+        case OP_ADDG32: OPERAND(4); PUSH(rd32(code + pc - 4)); break;
         case OP_ADDL:   OPERAND(2); PUSH(fp + U16); break;
         case OP_LD1:    NEED(1); MEM(s[sp - 1], 1); s[sp - 1] = *p; break;
         case OP_LD4:    NEED(1); MEM(s[sp - 1], 4); memcpy(&s[sp - 1], p, 4); break;
@@ -173,10 +183,10 @@ enter:
         case OP_ZERO:   NEED(2); MEM(s[sp - 2], s[sp - 1]); memset(p, 0, (uint32_t)s[sp - 1]); sp -= 2; break;
         case OP_STRINIT: {
             OPERAND(10);
-            uint32_t n = rd16(vm->code + pc - 2), off = rd32(vm->code + pc - 6), size = rd32(vm->image + 20);
-            MEM(rd32(vm->code + pc - 10), n);
-            if (off > size || n > size - off) TRAP(MG_SC_E_CODE);
-            memcpy(p, vm->names + off, n);
+            uint32_t n = U16, off = rd32(code + pc - 6);
+            MEM(rd32(code + pc - 10), n);
+            if (off > lit_size || n > lit_size - off) TRAP(MG_SC_E_CODE);
+            memcpy(p, code + code_size + off, n);
             break;
         }
         case OP_DUP:    NEED(1); PUSH(s[sp - 1]); break;
@@ -259,7 +269,7 @@ enter:
         case OP_CALL:   OPERAND(2); call = U16; goto enter;
         case OP_BOARD: {
             OPERAND(3);
-            unsigned n = rd16(vm->code + pc - 3), argc = U8;
+            unsigned n = rd16(code + pc - 3), argc = U8;
             if (n >= vm->nboards || argc > MG_SC_PARAMS) TRAP(MG_SC_E_CODE);
             NEED(argc);
             const char *name = name_at(vm, rd32(vm->boards_tab + n * MG_SC_BOARD));
@@ -279,6 +289,7 @@ enter:
             vm->top = frames[depth].top;
             fp = frames[depth].fp;
             pc = frames[depth].pc;
+            SEGMENT(frames[depth].screen);
             if (!depth) { vm->sp = (uint16_t)sp; return MG_SC_OK; }
             break;
         case OP_PRINTI: case OP_PRINTF: {
@@ -361,7 +372,9 @@ static mg_sc_status_t start(mg_sc_vm_t *vm, unsigned func)
 {
     uint32_t top = vm->top;
     vm->fault_line = 0;
+    vm->running = true;
     mg_sc_status_t status = run(vm, func);
+    vm->running = false;
     if (status != MG_SC_OK) {       /* drop what the trapped call left */
         vm->top = top;
         vm->sp = 0;
@@ -370,11 +383,37 @@ static mg_sc_status_t start(mg_sc_vm_t *vm, unsigned func)
     return status;
 }
 
+static const uint8_t *screen_entry(const mg_sc_vm_t *vm, unsigned i) { return vm->screens_tab + i * MG_SC_SCREEN; }
+
 mg_sc_status_t mg_sc_enter(mg_sc_vm_t *vm, unsigned screen)
 {
-    vm->screen = screen > 255u ? 0 : (uint8_t)screen;
+    if (vm->running) return MG_SC_E_BUSY;
+    vm->screen = 0;
+    vm->screen_code = NULL;
+    if (screen > 255u) return MG_SC_E_NAME;
+    for (unsigned i = 0; screen && i < vm->nscreens; i++) {
+        const uint8_t *e = screen_entry(vm, i);
+        if (e[0] != screen) continue;
+        uint32_t off = rd32(e + 4), code = rd32(e + 8), lit = rd32(e + 12), size = code + lit;
+        if (size < code) return MG_SC_E_IMAGE;
+        const uint8_t *base;
+        if (vm->hooks.read) {
+            if (!vm->hooks.code || size > vm->hooks.code_size) return MG_SC_E_MEMORY;
+            if (!vm->hooks.read(off, vm->hooks.code, size, vm->hooks.user)) return MG_SC_E_IMAGE;
+            base = (const uint8_t *)vm->hooks.code;
+        } else {
+            if (off > vm->image_size || size > vm->image_size - off) return MG_SC_E_IMAGE;
+            base = vm->image + off;
+        }
+        if (crc32(base, size) != rd32(e + 16)) return MG_SC_E_IMAGE;
+        vm->screen_code = base;
+        vm->screen_code_size = code;
+        vm->screen_lit_size = lit;
+        break;
+    }
+    vm->screen = (uint8_t)screen;           /* a screen with no script has no code to load */
     mg_sc_status_t status = MG_SC_OK;
-    for (unsigned i = 1; vm->screen && i < vm->nfuncs && status == MG_SC_OK; i++) {
+    for (unsigned i = 1; vm->screen_code && i < vm->nfuncs && status == MG_SC_OK; i++) {
         const uint8_t *f = vm->funcs + i * MG_SC_FUNC;
         if (f[15] != vm->screen || strcmp(name_at(vm, rd32(f)), "@enter")) continue;
         vm->sp = 0;
@@ -388,11 +427,12 @@ mg_sc_status_t mg_sc_call(mg_sc_vm_t *vm, const char *name, const char *signatur
                           const mg_sc_value_t *args, mg_sc_value_t *result)
 {
     mg_sc_status_t found = MG_SC_E_NAME;
+    if (vm->running) return MG_SC_E_BUSY;
     if (name[0] == '@') return found;
     /* the root's functions come first in the table */
     for (unsigned i = 1; i < vm->nfuncs; i++) {
         const uint8_t *f = vm->funcs + i * MG_SC_FUNC;
-        if ((f[15] && f[15] != vm->screen) || strcmp(name_at(vm, rd32(f)), name)) continue;
+        if ((f[15] && (f[15] != vm->screen || !vm->screen_code)) || strcmp(name_at(vm, rd32(f)), name)) continue;
         if (strcmp(name_at(vm, rd32(f + 4)), signature) || strchr(signature, '[')) return MG_SC_E_NAME;
         if (f[14] != strlen(signature) - 1 || f[14] > MG_SC_STACK || (f[14] && !args)) return MG_SC_E_NAME;
         vm->sp = 0;
@@ -406,12 +446,40 @@ mg_sc_status_t mg_sc_call(mg_sc_vm_t *vm, const char *name, const char *signatur
     return found;
 }
 
+uint32_t mg_sc_resident_size(const uint8_t *header)
+{
+    if (memcmp(header, "MGSC", 4) || header[4] != MG_SC_VERSION) return 0;
+    uint32_t size = rd32(header + 24);
+    return size >= MG_SC_HEADER ? size : 0;
+}
+
+/* Where the table of screens starts */
+static size_t screens_at(const uint8_t *image)
+{
+    return MG_SC_HEADER + (size_t)rd16(image + 6) * MG_SC_FUNC + (size_t)rd16(image + 8) * MG_SC_BOARD +
+           (size_t)rd16(image + 10) * MG_SC_PERSIST;
+}
+
+uint32_t mg_sc_code_buffer_size(const uint8_t *resident)
+{
+    uint32_t most = 0, size = mg_sc_resident_size(resident);
+    size_t at = size ? screens_at(resident) : 0;
+    for (unsigned i = 0; size && i < rd16(resident + 36) && at + MG_SC_SCREEN <= size; i++, at += MG_SC_SCREEN) {
+        uint32_t n = rd32(resident + at + 8) + rd32(resident + at + 12);
+        if (n > most) most = n;
+    }
+    return most;
+}
+
 mg_sc_status_t mg_sc_init(mg_sc_vm_t *vm, const uint8_t *image, size_t size, void *memory, size_t memory_size,
                           const mg_sc_board_t *const *boards, size_t board_count, const mg_sc_hooks_t *hooks)
 {
     memset(vm, 0, sizeof *vm);
-    if (size < MG_SC_HEADER || memcmp(image, "MGSC", 4) || image[4] != MG_SC_VERSION) return MG_SC_E_IMAGE;
+    if (size < MG_SC_HEADER) return MG_SC_E_IMAGE;
+    uint32_t resident = mg_sc_resident_size(image);
+    if (!resident || resident > size) return MG_SC_E_IMAGE;
     vm->image = image;
+    vm->image_size = size > UINT32_MAX ? UINT32_MAX : (uint32_t)size;
     if (hooks) vm->hooks = *hooks;
     vm->mem = (uint8_t *)memory;
     vm->mem_size = memory_size > INT32_MAX ? INT32_MAX : (uint32_t)memory_size;
@@ -421,16 +489,26 @@ mg_sc_status_t mg_sc_init(mg_sc_vm_t *vm, const uint8_t *image, size_t size, voi
     vm->globals = rd32(image + 12);
     vm->code_size = rd32(image + 16);
     uint32_t names_size = rd32(image + 20);
-    size_t tables = (size_t)vm->nfuncs * MG_SC_FUNC + (size_t)vm->nboards * MG_SC_BOARD + (size_t)vm->npersists * MG_SC_PERSIST;
-    size_t left = size - MG_SC_HEADER;
-    if (tables > left || vm->code_size > left - tables || names_size != left - tables - vm->code_size) return MG_SC_E_IMAGE;
-    if (!vm->nfuncs || (names_size && image[size - 1])) return MG_SC_E_IMAGE;
-    if (crc32(image + MG_SC_HEADER, left) != rd32(image + 28)) return MG_SC_E_IMAGE;
+    vm->lit_size = rd32(image + 32);
+    vm->nscreens = rd16(image + 36);
+    size_t tables = screens_at(image) - MG_SC_HEADER + (size_t)vm->nscreens * MG_SC_SCREEN;
+    size_t left = resident - MG_SC_HEADER;
+    if (tables > left || vm->code_size > left - tables || vm->lit_size > left - tables - vm->code_size ||
+        names_size != left - tables - vm->code_size - vm->lit_size) return MG_SC_E_IMAGE;
+    if (!vm->nfuncs || (names_size && image[resident - 1])) return MG_SC_E_IMAGE;
+    if (crc32(image + 32, resident - 32) != rd32(image + 28)) return MG_SC_E_IMAGE;
     vm->funcs = image + MG_SC_HEADER;
     vm->boards_tab = vm->funcs + (size_t)vm->nfuncs * MG_SC_FUNC;
     vm->persists = vm->boards_tab + (size_t)vm->nboards * MG_SC_BOARD;
-    vm->code = vm->persists + (size_t)vm->npersists * MG_SC_PERSIST;
-    vm->names = vm->code + vm->code_size;
+    vm->screens_tab = vm->persists + (size_t)vm->npersists * MG_SC_PERSIST;
+    vm->code = vm->screens_tab + (size_t)vm->nscreens * MG_SC_SCREEN;
+    vm->names = vm->code + vm->code_size + vm->lit_size;
+    /* an image that is whole in memory must hold every screen: find a cut one now, not on the first visit */
+    for (unsigned i = 0; !vm->hooks.read && i < vm->nscreens; i++) {
+        const uint8_t *e = screen_entry(vm, i);
+        uint32_t off = rd32(e + 4), code = rd32(e + 8), lit = rd32(e + 12);
+        if (off > vm->image_size || code > vm->image_size - off || lit > vm->image_size - off - code) return MG_SC_E_IMAGE;
+    }
 
     /* every board function that the script declares must be there, with the same signature */
     for (unsigned i = 0; i < vm->nboards; i++) {

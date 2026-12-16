@@ -22,11 +22,11 @@ TinyScript still works as before.
 | All errors of a source, with line, column, and length | A symbol list for editors, and the C export |
 
 The VM, linked alone for a Cortex-M0+ (GCC 13, `-Os`, `newlib-nano`), adds
-about 11.5 KB of flash with `float`, soft-float code included, and about
-6.4 KB with `MG_SC_FLOAT=0`. That is measured without the binding to elements,
+about 11.7 KB of flash with `float`, soft-float code included, and about
+6.7 KB with `MG_SC_FLOAT=0`. That is measured without the binding to elements,
 which is still to come, so the estimate of 8 to 12 KB below is likely too low
 when `float` is on. The VM allocates nothing. You give it one block for the
-variables, and the `mg_sc_vm_t` itself takes 284 B.
+variables, and the `mg_sc_vm_t` itself takes 328 B.
 
 This page proposes two changes to the runtime:
 
