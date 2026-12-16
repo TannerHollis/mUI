@@ -22,6 +22,11 @@ static char g_stack[MG_RT_NAV_DEPTH][MG_RT_PAGE_NAME];
 static uint8_t g_depth;
 static nav_op_t g_op;
 static char g_target[MG_RT_PAGE_NAME];
+/* Another place to look before `g_pages`, such as a bundle. With no parent, it says whether it has the page. */
+static bool (*g_source)(const char *, mg_obj_t *, mg_rt_doc_t **, mg_rt_error_t *);
+
+void mg_rt_nav_set_source(bool (*source)(const char *, mg_obj_t *, mg_rt_doc_t **, mg_rt_error_t *));
+void mg_rt_nav_set_source(bool (*source)(const char *, mg_obj_t *, mg_rt_doc_t **, mg_rt_error_t *)) { g_source = source; }
 
 void mg_rt_set_pages(mg_rt_page_t pages, void *user)
 {
@@ -36,7 +41,7 @@ mg_rt_doc_t *mg_rt_page(void) { return mg_rt_doc_live(g_current) ? g_current : N
 bool mg_rt_navigate(const char *name)
 {
     size_t n = name ? strlen(name) : 0;
-    if (!g_pages || !n || n >= MG_RT_PAGE_NAME) return false;
+    if ((!g_pages && !g_source) || !n || n >= MG_RT_PAGE_NAME) return false;
     memcpy(g_target, name, n + 1);
     g_op = NAV_GO;
     return true;
@@ -54,8 +59,9 @@ static mg_rt_doc_t *load_page(const char *name)
 {
     size_t len = 0;
     mg_rt_error_t err;
-    const char *xml = g_pages(name, &len, g_pages_user);
-    if (!xml) {
+    bool sourced = g_source && g_source(name, NULL, NULL, NULL);
+    const char *xml = !sourced && g_pages ? g_pages(name, &len, g_pages_user) : NULL;
+    if (!xml && !sourced) {
         NAV_LOG("no such page");
         return NULL;
     }
@@ -65,7 +71,10 @@ static mg_rt_doc_t *load_page(const char *name)
 #endif
     mg_rt_reset_scripts();              /* so does the namespace: every page starts clean */
 #endif
-    mg_rt_doc_t *doc = mg_rt_load(g_parent ? g_parent : mg_screen(), xml, len, &err);
+    mg_obj_t *parent = g_parent ? g_parent : mg_screen();
+    mg_rt_doc_t *doc = NULL;
+    if (sourced) g_source(name, parent, &doc, &err);
+    else doc = mg_rt_load(parent, xml, len, &err);
     if (!doc) NAV_LOG(mg_rt_error_text(&err));
     return doc;
 }

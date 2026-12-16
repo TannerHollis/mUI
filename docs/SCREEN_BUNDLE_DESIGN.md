@@ -1,9 +1,21 @@
 # Compiled screens, the bundle, and script scopes
 
-**Status: a design that is not built.** You approved compiled screens and
-compiled scripts. The details on this page, the scope rules included, are
-proposals. For the language, see
-[A typed script language and a screen bundle](SCRIPT_LANGUAGE_DESIGN.md).
+**Status: the bundle table is built, and the rest is a design.** For the
+language, see [A typed script language and a screen bundle](SCRIPT_LANGUAGE_DESIGN.md).
+
+Built: the writer (`rt/tools/mg_bundle_write.c`), the reader
+(`mg_bundle_check()` and `mg_bundle_find()` in `mgui/mg_bundle.h`), and
+`mg_rt_set_bundle()`, which makes `mg_rt_navigate()` load screens from the
+bundle, in memory or in external storage. Until the binary screen exists, a
+screen in a bundle is XML text, plain or packed.
+
+A project has three outputs:
+
+| Output | Runtime on the board |
+|---|---|
+| Plain C, for a static UI | None |
+| Embedded bundle: `const` arrays in C | Yes |
+| Binary bundle: `.bin` files with a `.h` and a `.c` | Yes |
 
 ## Overview
 
@@ -24,13 +36,14 @@ A bundle is a table of entries. All numbers are little-endian.
 
 | Part | Contents |
 |---|---|
-| Header, 24 bytes | Magic `MGB1`, version, entry count, section count, CRC of the table |
-| Table, 16 bytes each | Name hash, offset, size, kind, section, 2 spare bytes. Sorted by name hash. |
+| Header, 24 bytes | Magic `MGB1`, version, section count, entry count, CRC of the entries |
+| Table, 16 bytes each | Name hash, offset, size, kind, section, 2 spare bytes. Sorted by hash, then kind. |
 | Data | The entries |
 
-The kinds are screen, global script, image, font, and data. The device keeps no
+The kinds are XML screen, binary screen, script, font, image, and data. One name
+can have one entry of each kind, as a screen and its script do. The device keeps no
 names: it hashes the name that `navigate()` gets, and the build fails if two
-names have the same hash. The loader searches the table with a small buffer, so
+entries have the same hash and kind. The loader searches the table with a small buffer, so
 the table takes no RAM.
 
 ### Sections
@@ -141,8 +154,8 @@ A project has one global script, and each screen has a script.
 - Going back to a screen resets its variables, except `static` and `persist`.
 - A screen's timers stop when it unloads. Timers that the global script starts
   keep running.
-- An event from the firmware goes to the function of the current screen if it
-  has one, and to the global one if not.
+- An event from the firmware runs the function of the global script first, and
+  then the function of the current screen.
 
 **What this changes in the language built so far:** a variable at the top of a
 script lives as long as its VM. In a screen script, it must reset on unload,
@@ -181,5 +194,8 @@ and the global code stays loaded.
    time.
 2. **Bytecode in external storage.** Is copying the current screen's script into
    RAM acceptable?
-3. **Events that both define.** Should the screen's function replace the global
-   one, or should both run?
+3. **Events that both define.** Both run, global first.
+
+The second and third questions have working answers, which are in the text
+above: the script of the current screen is copied into RAM, and the global
+function runs first.

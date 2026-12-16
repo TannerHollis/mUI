@@ -1,0 +1,80 @@
+/* A bundle: the screens of a project, their scripts, and other assets, found by
+ * name, in memory or in external storage, with no filesystem.
+ * `docs/SCREEN_BUNDLE_DESIGN.md` has the format. */
+#ifndef MG_BUNDLE_H
+#define MG_BUNDLE_H
+
+#include "mgui/mg_rt.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* What an entry is. One name can have an entry of each kind, as a screen and
+ * its script do. */
+enum {
+    MG_BUNDLE_XML = 1,      /* A screen as XML text, plain or packed. */
+    MG_BUNDLE_SCREEN,       /* A compiled screen. */
+    MG_BUNDLE_SCRIPT,       /* The bytecode of a script. */
+    MG_BUNDLE_FONT,
+    MG_BUNDLE_IMAGE,
+    MG_BUNDLE_DATA
+};
+
+/* The blocks that you can place in memory on their own. */
+enum { MG_SECTION_SCREENS, MG_SECTION_SCRIPTS, MG_SECTION_FONTS, MG_SECTION_IMAGES, MG_BUNDLE_SECTIONS };
+
+typedef struct {
+    mg_asset_t table;                           /* The header and the table. */
+    mg_asset_t section[MG_BUNDLE_SECTIONS];     /* Where each block is. Leave an empty one 0. */
+} mg_bundle_t;
+
+/* The hash of a name, which is all that the table keeps of it. */
+uint32_t mg_bundle_hash(const char *name);
+
+/* Checks the header and the CRC of the table. It reads the whole table, so call
+ * it once, from the main loop. */
+bool mg_bundle_check(const mg_bundle_t *bundle);
+
+/* Finds the entry of a name and a kind. Returns false if there is none. It reads
+ * from storage, so call it from the main loop. */
+bool mg_bundle_find(const mg_bundle_t *bundle, const char *name, uint8_t kind, mg_asset_t *out, uint32_t *size);
+
+#if MG_RT_PAGES
+/* Makes `mg_rt_navigate()` load screens from the bundle. A name that isn't in
+ * it still goes to the function of `mg_rt_set_pages()`. `bundle` must stay
+ * valid. NULL removes it. Returns false if `mg_bundle_check()` fails. Call it
+ * from the main loop. */
+bool mg_rt_set_bundle(const mg_bundle_t *bundle);
+#endif
+
+/* ------------------------------------------------------------- on the host */
+
+/* The writer is in `rt/tools/mg_bundle_write.c`, for the tools that build a
+ * bundle. It uses `malloc()`. */
+typedef struct {
+    const char *name;
+    uint8_t kind, section;
+    const void *data;
+    uint32_t size;
+} mg_bundle_item_t;
+
+typedef struct {
+    uint8_t *table;                             /* The header and the table. */
+    uint32_t table_size;
+    uint8_t *section[MG_BUNDLE_SECTIONS];       /* NULL if the section is empty. */
+    uint32_t section_size[MG_BUNDLE_SECTIONS];
+    char error[96];
+} mg_bundle_image_t;
+
+/* Lays out the items. Each one starts on a multiple of 4 bytes in its section.
+ * Returns false, with `out->error`, for two names with one hash and kind, a bad
+ * section, or too little memory. Free `out` with `mg_bundle_free()` in both
+ * cases. */
+bool mg_bundle_write(const mg_bundle_item_t *items, size_t count, mg_bundle_image_t *out);
+void mg_bundle_free(mg_bundle_image_t *out);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

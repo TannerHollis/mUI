@@ -1,0 +1,98 @@
+/* Reads a bundle. It keeps no copy of the table: it reads one record at a time. */
+#include <string.h>
+
+#include "mgui/mg_bundle.h"
+
+#define HEADER 24
+#define ENTRY  16
+
+static uint32_t rd32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+uint32_t mg_bundle_hash(const char *name)
+{
+    uint32_t h = 2166136261u;           /* FNV-1a */
+    while (*name) h = (h ^ (uint8_t)*name++) * 16777619u;
+    return h;
+}
+
+/* The number of entries, or -1 if this isn't a bundle */
+static int32_t header(const mg_bundle_t *b, uint8_t h[HEADER])
+{
+    mg_asset_read(&b->table, 0, h, HEADER);
+    if (memcmp(h, "MGB1", 4) || h[4] != 1 || h[5] != MG_BUNDLE_SECTIONS) return -1;
+    return (int32_t)(h[6] | (h[7] << 8));
+}
+
+bool mg_bundle_check(const mg_bundle_t *bundle)
+{
+    uint8_t h[HEADER], chunk[ENTRY];
+    int32_t n = header(bundle, h);
+    if (n < 0) return false;
+    uint32_t crc = 0xFFFFFFFFu;
+    for (int32_t i = 0; i < n; i++) {
+        mg_asset_read(&bundle->table, HEADER + (uint32_t)i * ENTRY, chunk, ENTRY);
+        for (int k = 0; k < ENTRY; k++) {
+            crc ^= chunk[k];
+            for (int bit = 0; bit < 8; bit++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+        }
+    }
+    return ~crc == rd32(h + 8);
+}
+
+bool mg_bundle_find(const mg_bundle_t *bundle, const char *name, uint8_t kind, mg_asset_t *out, uint32_t *size)
+{
+    uint8_t h[HEADER], e[ENTRY];
+    int32_t lo = 0, hi = header(bundle, h);
+    uint32_t want = mg_bundle_hash(name);
+    while (lo < hi) {                   /* the table is sorted by hash, then kind */
+        int32_t mid = lo + (hi - lo) / 2;
+        mg_asset_read(&bundle->table, HEADER + (uint32_t)mid * ENTRY, e, ENTRY);
+        uint32_t hash = rd32(e);
+        if (hash < want || (hash == want && e[12] < kind)) lo = mid + 1;
+        else if (hash > want || e[12] > kind) hi = mid;
+        else {
+            if (e[13] >= MG_BUNDLE_SECTIONS) return false;
+            const mg_asset_t *s = &bundle->section[e[13]];
+            out->mem = s->mem ? s->mem + rd32(e + 4) : NULL;
+            out->addr = s->mem ? 0 : s->addr + rd32(e + 4);
+            *size = rd32(e + 8);
+            return true;
+        }
+    }
+    return false;
+}
+
+#if MG_RT_PAGES
+
+static const mg_bundle_t *g_bundle;
+
+/* With no parent, says whether the bundle has the page */
+static bool load_from_bundle(const char *name, mg_obj_t *parent, mg_rt_doc_t **doc, mg_rt_error_t *error)
+{
+    mg_asset_t asset;
+    uint32_t size;
+    if (!mg_bundle_find(g_bundle, name, MG_BUNDLE_XML, &asset, &size)) return false;
+    if (!parent) return true;
+#if MG_RT_PACKED
+    *doc = mg_rt_load_packed(parent, &asset, size, error);      /* plain XML too */
+#else
+    *doc = mg_rt_load_asset(parent, &asset, size, error);
+#endif
+    return true;
+}
+
+/* In mg_rt_nav.c. A firmware that never sets a bundle links none of this file. */
+void mg_rt_nav_set_source(bool (*source)(const char *, mg_obj_t *, mg_rt_doc_t **, mg_rt_error_t *));
+
+bool mg_rt_set_bundle(const mg_bundle_t *bundle)
+{
+    if (bundle && !mg_bundle_check(bundle)) return false;
+    g_bundle = bundle;
+    mg_rt_nav_set_source(bundle ? load_from_bundle : NULL);
+    return true;
+}
+
+#endif

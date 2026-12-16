@@ -174,6 +174,12 @@ foreach(FMT MONO1 RGB565)
     target_link_libraries(test_rt_packed_${fmt} mgui_rt_${fmt})
     target_compile_definitions(test_rt_packed_${fmt} PRIVATE MGUI_ROOT="${PROJECT_SOURCE_DIR}")
     add_test(NAME rt_packed_${fmt} COMMAND test_rt_packed_${fmt})
+    add_executable(test_bundle_${fmt} test_bundle.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_bundle_write.c)
+    target_link_libraries(test_bundle_${fmt} mgui_rt_${fmt})
+    if(MSVC)
+        target_compile_definitions(test_bundle_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    endif()
+    add_test(NAME bundle_${fmt} COMMAND test_bundle_${fmt})
 endforeach()
 
 # The attribute tables in docs/RUNTIME_TAGS.md come from the schema table.
