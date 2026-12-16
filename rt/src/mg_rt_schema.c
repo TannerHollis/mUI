@@ -20,7 +20,7 @@
 static const mg_rt_schema_row_t rows[] = {
     /* every tag */
     A("*", "id", TEXT, NULL), AX("*", "x", SIZE, NULL, "0", "-32768..32767"), AX("*", "y", SIZE, NULL, "0", "-32768..32767"),
-    AX("*", "w", SIZE, NULL, "", "0..32767"), AX("*", "h", SIZE, NULL, "", "0..32767"), AX("*", "hidden", BOOL, NULL, "false", NULL),
+    AX("*", "w", SIZE, NULL, "", "-32768..32767"), AX("*", "h", SIZE, NULL, "", "-32768..32767"), AX("*", "hidden", BOOL, NULL, "false", NULL),
     AX("*", "disabled", BOOL, NULL, "false", NULL), AX("*", "opacity", NUMBER, NULL, "255", "0..255"), A("*", "font", TEXT, NULL),
     A("*", "class", TEXT, NULL),
     A("*", "bg", COLOR, NULL), A("*", "color", COLOR, NULL), AX("*", "radius", NUMBER, NULL, "", "0..255"),
@@ -43,7 +43,7 @@ static const mg_rt_schema_row_t rows[] = {
     M("button", "text", TEXT),
     A("checkbox", "text", TEXT, NULL), AX("checkbox", "checked", BOOL, NULL, "false", NULL), M("checkbox", "checked", BOOL),
     AX("toggle", "on", BOOL, NULL, "false", NULL), M("toggle", "checked", BOOL),
-    AX("slider", "min", NUMBER, NULL, "0", NULL), AX("slider", "max", NUMBER, NULL, "100", NULL), AX("slider", "value", NUMBER, NULL, "min", "min..max"),
+    AX("slider", "min", NUMBER, NULL, "0", "-32768..32767"), AX("slider", "max", NUMBER, NULL, "100", "-32768..32767"), AX("slider", "value", NUMBER, NULL, "min", "min..max"),
     M("slider", "value", NUMBER),
     AX("progress", "value", NUMBER, NULL, "0", "0..100"), M("progress", "value", NUMBER),
     AX("textfield", "capacity", NUMBER, NULL, "64", "1..4095"), A("textfield", "text", TEXT, NULL), M("textfield", "text", TEXT),

@@ -131,8 +131,8 @@ const mg_rt_tag_t mg_rt_tag_separator = { "separator", create_separator, NULL, N
 #if MG_USE_TEXTFIELD
 static mg_obj_t *create_textfield(mg_obj_t *parent, const mg_rt_attrs_t *a)
 {
-    int cap = (int)mg_rt_attr_int(a, "capacity", 64);
-    mg_obj_t *o = cap > 0 && cap < 4096 ? mg_textfield_create(parent, (uint16_t)cap) : NULL;
+    int cap = (int)mg_rt_attr_range(a, "capacity", 64, 1, 4095);
+    mg_obj_t *o = mg_textfield_create(parent, (uint16_t)cap);
     if (o && mg_rt_attr(a, "text")) mg_textfield_set(o, mg_rt_attr(a, "text"));
     return o;
 }
@@ -158,8 +158,8 @@ static mg_obj_t *create_flex(mg_obj_t *parent, const mg_rt_attrs_t *a, mg_flex_d
     mg_obj_t *o = mg_flex_create(parent, dir);
     const char *s;
     if (!o) return NULL;
-    mg_flex_set_gap(o, (uint8_t)mg_rt_attr_int(a, "gap", 0));
-    mg_flex_set_padding(o, (uint8_t)mg_rt_attr_int(a, "padding", 0));
+    mg_flex_set_gap(o, mg_rt_attr_u8(a, "gap", 0));
+    mg_flex_set_padding(o, mg_rt_attr_u8(a, "padding", 0));
     s = mg_rt_attr(a, "justify");
     for (uint8_t i = 0; s && i < 5; i++)
         if (!strcmp(s, justify[i])) mg_flex_set_justify(o, (mg_flex_justify_t)i);
@@ -212,7 +212,7 @@ static mg_obj_t *create_grid(mg_obj_t *parent, const mg_rt_attrs_t *a)
     const int16_t *kc = (const int16_t *)mg_rt_keep_data(cols, nc * sizeof cols[0]);
     if (!kr || !kc) return NULL;
     mg_obj_t *o = mg_grid_create(parent, kr, nr, kc, nc);
-    if (o) mg_grid_set_gap(o, (uint8_t)mg_rt_attr_int(a, "gap", 0));
+    if (o) mg_grid_set_gap(o, mg_rt_attr_u8(a, "gap", 0));
     return o;
 }
 const mg_rt_tag_t mg_rt_tag_grid = { "grid", create_grid, NULL, NULL };
@@ -232,7 +232,7 @@ static mg_obj_t *create_tabview(mg_obj_t *parent, const mg_rt_attrs_t *a)
     if (o) {
         g_tabs_obj = o;
         g_tabs_added = 0;
-        g_tabs_want = (uint8_t)mg_rt_attr_int(a, "selected", 0);
+        g_tabs_want = mg_rt_attr_u8(a, "selected", 0);
     }
     return o;
 }

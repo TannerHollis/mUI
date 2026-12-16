@@ -46,7 +46,7 @@ typedef struct {
     const char *choices;        /* Words separated by commas for `MG_RT_SCHEMA_CHOICE`, else NULL. */
     const char *parent;         /* Tags separated by commas. The attribute applies only to a child of one of them, such as "row,column". NULL means any parent. */
     const char *def;            /* The value that the runtime uses when the attribute is absent, as text. It is "" when the style or the content decides, or when there is none. Never NULL. */
-    const char *range;          /* The valid values, such as "0..255", or NULL if the type says it all. A value outside it is clamped, or it wraps for the types that say so in the docs. */
+    const char *range;          /* The valid values, such as "0..255", or NULL if the type says it all. A value outside it becomes the nearest end of the range, without a log line. */
 } mg_rt_schema_row_t;
 
 /* Returns the number of rows. */

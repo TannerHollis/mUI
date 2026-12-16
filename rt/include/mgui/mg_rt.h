@@ -124,8 +124,15 @@ typedef struct mg_rt_attrs {
 /* Returns an attribute's value, or NULL if it isn't there. */
 const char *mg_rt_attr(const mg_rt_attrs_t *a, const char *name);
 /* Returns an attribute as a number, or `fallback` if it is missing or isn't a
- * number. */
+ * number. A number is kept between -32768 and 32767. */
 int32_t mg_rt_attr_int(const mg_rt_attrs_t *a, const char *name, int32_t fallback);
+/* Returns an attribute as a number, kept between `lo` and `hi`. A value outside
+ * the range becomes the nearest end, without a log line, and a missing or bad
+ * value is `fallback`. A tag uses it for an attribute that the widget stores in
+ * a smaller type, so that 300 doesn't wrap to 44. */
+int32_t mg_rt_attr_range(const mg_rt_attrs_t *a, const char *name, int32_t fallback, int32_t lo, int32_t hi);
+/* Returns an attribute as a number from 0 to 255, with the rules of `mg_rt_attr_range()`. */
+uint8_t mg_rt_attr_u8(const mg_rt_attrs_t *a, const char *name, int32_t fallback);
 /* Returns an attribute as a boolean, or `fallback` if it is missing. A bare
  * attribute, "true", and "1" are true. */
 bool mg_rt_attr_bool(const mg_rt_attrs_t *a, const char *name, bool fallback);

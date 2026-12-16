@@ -71,7 +71,8 @@ static bool parse_int(const char *s, int32_t *out)
     if (*s == '-') { neg = true; s++; }
     for (; *s >= '0' && *s <= '9'; s++) { v = v * 10 + (*s - '0'); any = true; if (v > 1000000) return false; }
     if (!any || *s) return false;
-    *out = neg ? -v : v;
+    /* Every number is kept in 16 bits, because the widgets store them so: 40000 is 32767, and not -25536 */
+    *out = neg ? (v > 32768 ? -32768 : -v) : (v > 32767 ? 32767 : v);
     return true;
 }
 
@@ -80,6 +81,18 @@ int32_t mg_rt_attr_int(const mg_rt_attrs_t *a, const char *name, int32_t fallbac
     const char *v = mg_rt_attr(a, name);
     int32_t n;
     return v && parse_int(v, &n) ? n : fallback;
+}
+
+int32_t mg_rt_attr_range(const mg_rt_attrs_t *a, const char *name, int32_t fallback, int32_t lo, int32_t hi)
+{
+    int32_t n = mg_rt_attr_int(a, name, fallback);
+    return n < lo ? lo : n > hi ? hi : n;
+}
+
+uint8_t mg_rt_attr_u8(const mg_rt_attrs_t *a, const char *name, int32_t fallback)
+{
+    int32_t n = mg_rt_attr_int(a, name, fallback);
+    return (uint8_t)(n < 0 ? 0 : n > 255 ? 255 : n);
 }
 
 bool mg_rt_attr_bool(const mg_rt_attrs_t *a, const char *name, bool fallback)
@@ -455,13 +468,15 @@ static bool apply_style(mg_rt_doc_t *doc, mg_obj_t *obj, const mg_rt_attrs_t *a)
     s->style = *mg_obj_style(obj);          /* inherit, then change */
     mg_color_t c;
     if (mg_rt_parse_color(mg_rt_attr(a, "bg"), &c)) {
-        /* `accent` is the fill of buttons, sliders, and toggles. `surface` is what a
-         * button writes its label in and what a toggle draws its knob in, so only a
-         * panel takes the color there. */
-        s->style.accent = s->style.accent_hover = c;
+        /* A style passes down to the children that have none of their own. `accent` is the
+         * fill of buttons, sliders, and toggles, so a panel must not set it: a button in a
+         * colored panel would get the panel's color for its fill and for its label. A panel
+         * draws with its own color. */
 #if MG_USE_PANEL
-        if (mg_is_panel(obj)) { s->style.surface = c; mg_panel_set_color(obj, c); }
+        if (mg_is_panel(obj)) mg_panel_set_color(obj, c);
+        else
 #endif
+            s->style.accent = s->style.accent_hover = c;
     }
     if (mg_rt_parse_color(mg_rt_attr(a, "color"), &c)) {
         s->style.text = c;
@@ -469,14 +484,14 @@ static bool apply_style(mg_rt_doc_t *doc, mg_obj_t *obj, const mg_rt_attrs_t *a)
         if (mg_is_button(obj)) s->style.surface = c;       /* a button draws its label in `surface` */
 #endif
     }
-    s->style.radius = (uint8_t)mg_rt_attr_int(a, "radius", s->style.radius);
+    s->style.radius = mg_rt_attr_u8(a, "radius", s->style.radius);
 #if MG_CFG_BORDER
-    s->style.border = (uint8_t)mg_rt_attr_int(a, "border", s->style.border);
+    s->style.border = mg_rt_attr_u8(a, "border", s->style.border);
     s->style.border_color = mg_rt_attr_color(a, "border-color", s->style.border ? s->style.text : 0);
 #endif
 #if MG_CFG_SHADOW
     if (mg_rt_attr(a, "shadow")) {
-        s->style.shadow = (uint8_t)mg_rt_attr_int(a, "shadow", 0);
+        s->style.shadow = mg_rt_attr_u8(a, "shadow", 0);
         s->style.shadow_dy = 2;
         s->style.shadow_alpha = 90;
         s->style.shadow_color = 0;
@@ -534,7 +549,7 @@ static bool apply_common(struct mg_rt_load *L, mg_obj_t *obj, mg_obj_t *parent, 
         s = mg_rt_attr(a, "self");
         for (uint8_t i = 0; s && i < 4; i++)
             if (!strcmp(s, names[i])) self = i;
-        mg_flex_item(obj, (uint8_t)mg_rt_attr_int(a, "grow", 0), (uint8_t)mg_rt_attr_int(a, "margin", 0), self);
+        mg_flex_item(obj, mg_rt_attr_u8(a, "grow", 0), mg_rt_attr_u8(a, "margin", 0), self);
     }
 #endif
 #if MG_USE_GRID
@@ -546,8 +561,8 @@ static bool apply_common(struct mg_rt_load *L, mg_obj_t *obj, mg_obj_t *parent, 
         s = mg_rt_attr(a, "cell");
         for (uint8_t i = 0; s && i < 10; i++)
             if (!strcmp(s, names[i])) align = (mg_align_t)i;
-        mg_grid_place_span(obj, (uint8_t)mg_rt_attr_int(a, "row", 0), (uint8_t)mg_rt_attr_int(a, "col", 0),
-                           (uint8_t)mg_rt_attr_int(a, "row-span", 1), (uint8_t)mg_rt_attr_int(a, "col-span", 1), align);
+        mg_grid_place_span(obj, mg_rt_attr_u8(a, "row", 0), mg_rt_attr_u8(a, "col", 0),
+                           (uint8_t)mg_rt_attr_range(a, "row-span", 1, 1, 255), (uint8_t)mg_rt_attr_range(a, "col-span", 1, 1, 255), align);
     }
 #endif
 #if MG_RT_STYLE_ATTRS && MG_CFG_OBJ_STYLE

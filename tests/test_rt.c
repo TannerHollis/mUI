@@ -298,6 +298,75 @@ static void test_classes(void)
 }
 #endif
 
+/* A number that doesn't fit the widget's type is clamped to the range of the schema table, and it doesn't wrap */
+#if MG_CFG_OBJ_STYLE && MG_USE_PANEL && MG_USE_SLIDER && MG_USE_PROGRESS && MG_USE_FLEX
+static void test_ranges(void)
+{
+    mg_rt_error_t err;
+    static const char doc_text[] =
+        "<mgui>"
+        "<panel id=\"in\" radius=\"255\" border=\"1\" shadow=\"2\" x=\"3\" y=\"4\"/>"
+        "<panel id=\"over\" radius=\"256\" border=\"300\" shadow=\"1000\" x=\"40000\" w=\"70000\"/>"
+        "<panel id=\"under\" radius=\"-1\" border=\"-300\" shadow=\"-5\" x=\"-40000\"/>"
+        "<slider id=\"s\" min=\"-40000\" max=\"40000\" value=\"50000\"/>"
+        "<progress id=\"p\" value=\"300\"/><progress id=\"q\" value=\"-5\"/>"
+        "<row id=\"r\" gap=\"256\" padding=\"-3\"/>"
+        "</mgui>";
+    mg_set_allocator(count_alloc, count_free, NULL);
+    start();
+    mg_rt_doc_t *doc = mg_rt_load(mg_screen(), doc_text, sizeof doc_text - 1, &err);
+    CHECK(doc && err.status == MG_RT_OK);
+    if (doc) {
+        const mg_style_t *in = mg_obj_style(mg_rt_find(doc, "in"));
+        const mg_style_t *over = mg_obj_style(mg_rt_find(doc, "over"));
+        const mg_style_t *under = mg_obj_style(mg_rt_find(doc, "under"));
+        CHECK(in->radius == 255);                                   /* the largest value is kept */
+        CHECK(over->radius == 255 && over->border == 255 && over->shadow == 255);   /* 256 and more stop at 255 */
+        CHECK(under->radius == 0 && under->border == 0 && under->shadow == 0);      /* a negative value is 0 */
+        CHECK(mg_rt_find(doc, "over")->rect.x == 32767);
+        CHECK(mg_rt_find(doc, "under")->rect.x == -32768);
+        CHECK(mg_slider_value(mg_rt_find(doc, "s")) == 32767);
+        CHECK(mg_progress_value(mg_rt_find(doc, "p")) == 100 && mg_progress_value(mg_rt_find(doc, "q")) == 0);
+        mg_rt_unload(doc);
+    }
+    mg_refresh();
+    mg_deinit();
+    CHECK(live == 0);
+}
+#endif
+
+/* A style belongs to the element that has it and to every descendant that has none, as in mg_obj_style() */
+#if MG_CFG_OBJ_STYLE && MG_USE_PANEL && MG_USE_BUTTON && MG_USE_LABEL
+static void test_style_inherits(void)
+{
+    mg_rt_error_t err;
+    static const char doc_text[] =
+        "<mgui>"
+        "<panel id=\"p\" bg=\"#ff0000\" color=\"#00ff00\" radius=\"5\" font=\"big\">"
+        "<button id=\"b\">B</button><label id=\"l\" color=\"#0000ff\">L</label><panel><label id=\"deep\">D</label></panel>"
+        "</panel></mgui>";
+    mg_set_allocator(count_alloc, count_free, NULL);
+    start();
+    mg_rt_doc_t *doc = mg_rt_load(mg_screen(), doc_text, sizeof doc_text - 1, &err);
+    CHECK(doc && err.status == MG_RT_OK);
+    if (doc) {
+        const mg_style_t *parent = mg_obj_style(mg_rt_find(doc, "p"));
+        const mg_style_t *b = mg_obj_style(mg_rt_find(doc, "b"));
+        const mg_style_t *l = mg_obj_style(mg_rt_find(doc, "l"));
+        const mg_style_t *deep = mg_obj_style(mg_rt_find(doc, "deep"));
+        CHECK(b == parent && deep == parent);                      /* no style of its own: the nearest ancestor's */
+        CHECK(l != parent && l->text == MG_RGB(0, 0, 255));        /* a style of its own starts as a copy of the inherited one */
+        CHECK(l->radius == 5 && l->accent == parent->accent);
+        CHECK(parent->text == MG_RGB(0, 255, 0) && parent->radius == 5);
+        CHECK(b->accent != MG_RGB(255, 0, 0) && b->surface != MG_RGB(255, 0, 0));    /* a panel's bg doesn't color the buttons in it */
+        mg_rt_unload(doc);
+    }
+    mg_refresh();
+    mg_deinit();
+    CHECK(live == 0);
+}
+#endif
+
 #if MG_USE_FLEX && MG_USE_GRID
 static void test_layout(void)
 {
@@ -492,6 +561,12 @@ int main(void)
 #endif
 #if MG_RT_CLASSES && MG_CFG_OBJ_STYLE
     test_classes();
+#endif
+#if MG_CFG_OBJ_STYLE && MG_USE_PANEL && MG_USE_SLIDER && MG_USE_PROGRESS && MG_USE_FLEX
+    test_ranges();
+#endif
+#if MG_CFG_OBJ_STYLE && MG_USE_PANEL && MG_USE_BUTTON && MG_USE_LABEL
+    test_style_inherits();
 #endif
 #if MG_USE_TABVIEW && MG_USE_KEYBOARD && MG_USE_DIALOG
     test_widget_tags();

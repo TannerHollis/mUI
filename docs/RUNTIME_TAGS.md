@@ -54,13 +54,31 @@ behind the table. To update the page after you change the table, run
 empty when the style or the content decides, as for `bg`, or when there is none.
 The default of `autosize` is true for a container inside a flex container when it
 has no `w` and no `h`, and false in every other case. **Range** is the valid
-values. A `progress` value, a `slider` value, and `opacity` are clamped to their
-range. The attributes `radius`, `border`, `shadow`, `gap`, `padding`, `grow`,
-`margin`, and the grid attributes are stored in one byte, so a value outside 0 to
-255 wraps. The rows of kind **sends** list the events that a tag sends. The
+values. A number outside its range becomes the nearest end of the range, without
+a log line: `radius="300"` is 255, and `radius="-1"` is 0. Every number is kept
+between -32768 and 32767 first, so `x="40000"` is 32767. A negative `w` or `h` makes
+an empty element. The `value` of a
+`slider` is also kept between `min` and `max`. The rows of kind **sends** list the events that a tag sends. The
 attribute `onclick`, `onchange`, or `onsubmit` runs only when its tag sends that
 event. A `goto` or `back` is a click handler, so it works on a tag that sends
 `click`.
+
+**What a child inherits.** A style belongs to the element that has it and to
+every descendant that has none of its own. If a `panel` has `color`, `radius`,
+`border`, or `shadow`, every label, button, and panel inside it that has no style
+of its own draws with those values. An element with its own `bg`, `color`,
+`radius`, `border`, or `shadow` starts from a copy of the style that it would
+have inherited, and then it changes the values that it names. `class` and
+`<style>` rules work on the element that matches them, and the style that they
+make is inherited in the same way. The `font` attribute is not inherited. It sets
+the font of that element only, so give it to each label, button, checkbox, or text
+field. The attribute `bg` on a `panel` colors the panel and nothing below it,
+because `bg` on other tags sets the fill color of the widget, and a panel must not
+pass that down. The attribute `color` on a `panel` is the text color of the labels
+and the check marks inside it, but not the label of a button, which a button
+takes from its own `color`. The `hidden`, `disabled`, and `opacity` attributes
+are not inherited by the style, but hiding or disabling a parent hides or
+disables its children too.
 
 **What a tag draws.** The attributes `bg`, `color`, `radius`, `border`,
 `border-color`, and `shadow` change the style of the element, and each widget
@@ -95,8 +113,8 @@ parent. A percentage of `opacity` is a percentage of 255.
 | `id` | attribute | text |  |  |  |
 | `x` | attribute | size | `0` | `-32768..32767` |  |
 | `y` | attribute | size | `0` | `-32768..32767` |  |
-| `w` | attribute | size |  | `0..32767` |  |
-| `h` | attribute | size |  | `0..32767` |  |
+| `w` | attribute | size |  | `-32768..32767` |  |
+| `h` | attribute | size |  | `-32768..32767` |  |
 | `hidden` | attribute | boolean | `false` |  |  |
 | `disabled` | attribute | boolean | `false` |  |  |
 | `opacity` | attribute | number | `255` | `0..255` |  |
@@ -165,8 +183,8 @@ parent. A percentage of `opacity` is a percentage of 255.
 
 | Name | Kind | Type | Default | Range | Notes |
 |---|---|---|---|---|---|
-| `min` | attribute | number | `0` |  |  |
-| `max` | attribute | number | `100` |  |  |
+| `min` | attribute | number | `0` | `-32768..32767` |  |
+| `max` | attribute | number | `100` | `-32768..32767` |  |
 | `value` | attribute | number | `min` | `min..max` |  |
 | `value` | member | number |  |  |  |
 | `change` | sends | | | | |
