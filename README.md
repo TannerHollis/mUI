@@ -131,7 +131,20 @@ TinyScript.
 
 mgui Studio is in `studio/`. It is a Windows desktop editor, built with Qt 6.
 You draw a screen on a canvas that uses the real library, so the canvas shows
-what the device draws. A project exports in two ways:
+what the device draws. In Studio you can:
+
+- Place elements with snapping, guides, a grid, and rulers, and select several
+  at once.
+- Align, distribute, and size a set of elements, center or fill an element in
+  its parent, and copy a set with Step and Repeat. For the children of a row,
+  column, or grid, the commands set the container instead.
+- Edit the properties of an element in groups, with a search box, reset
+  buttons, and list editors for grid tracks, dialog buttons, and tabs. The
+  panel offers only what the runtime uses for the element.
+- Keep your screens, fonts, images, and display settings in a `.mguiproj`
+  project, and reopen it from **File > Open Recent**.
+
+A project exports in two ways:
 
 - A **static export** writes C code and asset files to compile into firmware.
 - A **runtime export** stores the screens as documents for the runtime.
@@ -150,7 +163,7 @@ default. Set a define to 0 on the compiler command line, for example
 
 | Area | Features | Defines |
 |---|---|---|
-| Shapes and styles | Antialiasing, borders, gradients, shadows, opacity, per-object styles, button depth, focus outline | `MG_CFG_AA`, `MG_CFG_BORDER`, `MG_CFG_GRADIENT`, `MG_CFG_SHADOW`, `MG_CFG_OPACITY`, `MG_CFG_OBJ_STYLE`, `MG_CFG_BUTTON_DEPTH`, `MG_CFG_FOCUS_OUTLINE` |
+| Shapes and styles | Antialiasing, borders, gradients, shadows, opacity, per-object styles, button depth, focus outline, panels that draw nothing | `MG_CFG_AA`, `MG_CFG_BORDER`, `MG_CFG_GRADIENT`, `MG_CFG_SHADOW`, `MG_CFG_OPACITY`, `MG_CFG_OBJ_STYLE`, `MG_CFG_BUTTON_DEPTH`, `MG_CFG_FOCUS_OUTLINE`, `MG_CFG_PANEL_NONE` |
 | Animation | Tweens, extra easing curves, color fades between states, flick scrolling | `MG_CFG_ANIM`, `MG_CFG_EASING_EXTRA`, `MG_CFG_STATE_ANIM`, `MG_CFG_KINETIC` |
 | Layout | Flex rows and columns, wrapping, auto size | `MG_USE_FLEX`, `MG_CFG_FLEX_WRAP`, `MG_CFG_FLEX_AUTOSIZE` |
 | Text | Letter and line spacing, kerning, text area | `MG_CFG_TEXT_SPACING`, `MG_CFG_FONT_KERNING`, `MG_USE_TEXTAREA` |
@@ -165,8 +178,8 @@ Every other widget has a `MG_USE_*` define too. The
 
 | Build | Flash | Static RAM | Toolchain | Measured at |
 |---|---|---|---|---|
-| Core, every feature on | 49,062 bytes | 962 bytes | clang 22, Cortex-M0, `-Os` | Commit `c994564`, 2026-12-15 |
-| Core, optional features off | 28,170 bytes | 516 bytes | clang 22, Cortex-M0, `-Os` | Commit `c994564`, 2026-12-15 |
+| Core, every feature on | 49,160 bytes | 962 bytes | clang 22, Cortex-M0, `-Os` | Commit `60670a6`, 2026-12-15 |
+| Core, optional features off | 28,170 bytes | 516 bytes | clang 22, Cortex-M0, `-Os` | Commit `60670a6`, 2026-12-15 |
 | Runtime, two tags, and the script engine, every language feature on | 45,098 bytes | 5,072 bytes | GCC 13, Cortex-M0+, `-Os` | Commit `5d3b201` |
 | Runtime, two tags, and the script engine, optional language features off | 41,698 bytes | 4,788 bytes | GCC 13, Cortex-M0+, `-Os` | Commit `5d3b201` |
 
