@@ -842,6 +842,8 @@ int16_t mui_text_line(const mui_font_t *font, const char *text, int16_t width, c
     font_info_t info;
     const char *e, *n;
     if (!text || !font_info(font, &info)) {
+        /* one line with all of the text, so that a loop over the lines ends */
+        if (text) text += strlen(text);
         if (end) *end = text;
         if (next) *next = text;
         return 0;

@@ -413,7 +413,8 @@ int16_t mui_font_line_pitch(const mui_font_t *font);
  * too long. It returns the line's width. `*end` is the end of the line's
  * characters, and `*next` is where the next line starts, after a newline or
  * the spaces at the break. At the end of the text, `*next` points to the
- * terminator. Either pointer may be NULL. */
+ * terminator. Either pointer may be NULL. Without a usable font, the whole text
+ * is one line of width 0. */
 int16_t mui_text_line(const mui_font_t *font, const char *text, int16_t width, const char **end, const char **next);
 
 typedef enum { MUI_TEXT_LEFT, MUI_TEXT_CENTER, MUI_TEXT_RIGHT } mui_text_align_t;

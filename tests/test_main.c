@@ -3066,6 +3066,42 @@ static void test_grid_and_style(void)
     CHECK(live_allocs == 0);
 }
 
+/* Without a font, or with one that can't be read, there is no text, but nothing
+ * hangs or divides by zero. */
+static void test_no_font(void)
+{
+    static const uint8_t bad[64];
+    static const mui_font_t unreadable = MUI_FONT_MEM(bad);
+    static const char *const items[] = { "one", "two" };
+    for (int pass = 0; pass < 2; pass++) {
+        start(16, false, false, 4096);
+        mui_style()->font = pass ? &unreadable : NULL;
+        const char *text = "ab\ncd", *end = NULL, *next = NULL;
+        CHECK(mui_text_line(mui_style()->font, text, 50, &end, &next) == 0);
+        CHECK(end == text + 5 && next == text + 5);
+        mui_obj_t *a = mui_textarea_create(mui_screen(), 40);
+        mui_textarea_set(a, text);
+        mui_obj_t *l = mui_listbox_create(mui_screen());
+        mui_listbox_set_items(l, items, 2);
+        mui_obj_t *r = mui_roller_create(mui_screen());
+        mui_roller_set_items(r, items, 2);
+        mui_obj_t *w[] = { a, l, r, mui_textfield_create(mui_screen(), 20), mui_keyboard_create(mui_screen()),
+                           mui_combobox_create(mui_screen()), mui_button_create(mui_screen(), "x"),
+                           mui_checkbox_create(mui_screen(), "x"), mui_tabview_create(mui_screen()) };
+        for (size_t i = 0; i < sizeof w / sizeof w[0]; i++) {
+            for (size_t k = 0; k < sizeof w / sizeof w[0]; k++) mui_obj_set_hidden(w[k], k != i);
+            mui_obj_set_pos(w[i], 0, 0);
+            mui_obj_set_size(w[i], 100, 60);
+            mui_refresh();
+            tap(20, 20);
+            mui_input_wheel(20, 20, 1);
+            mui_tick(20);
+            mui_refresh();
+        }
+        mui_deinit();
+    }
+}
+
 int main(void)
 {
     for (size_t i = 0; i < sizeof assets / sizeof assets[0]; i++) memcpy(ext + assets[i].addr, assets[i].data, *assets[i].size);
@@ -3074,6 +3110,7 @@ int main(void)
     test_overlap();
     test_hook_threshold();
     test_golden();
+    test_no_font();
     test_pipeline();
     test_font_cache();
     test_images();

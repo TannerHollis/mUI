@@ -46,7 +46,12 @@ static mui_text_spacing_t spacing_on(const area_t *a)
 static const mui_font_t *font_of(const area_t *a) { return a->font ? a->font : mui_obj_style(&a->o)->font; }
 static int text_width(const area_t *a) { return a->o.rect.w - 2 * PAD_X; }
 static int view_height(const area_t *a) { return a->o.rect.h - 2 * PAD_Y; }
-static int pitch(const area_t *a) { return mui_font_line_pitch(font_of(a)); }
+/* At least 1, because a tap divides by it, and without a font it would be 0 */
+static int pitch(const area_t *a)
+{
+    int p = mui_font_line_pitch(font_of(a));
+    return p > 0 ? p : 1;
+}
 
 static bool iter_next(const area_t *a, iter_t *it, line_t *l)
 {
