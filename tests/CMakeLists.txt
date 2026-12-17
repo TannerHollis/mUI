@@ -239,7 +239,7 @@ if(MUI_RT_TS)
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
         # The same firmware, loading its page with mg_rt_load_packed(). It measured
-        # 46,114 B on 5d3b201. The loader
+        # 46,114 B on 1f2c541. The loader
         # is the difference from size_ts_m0, and docs/COMPRESSED_DOCUMENTS.md says how big it is.
         set(MUI_TS_PACKED_FLASH_BUDGET 46200 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware with the packed-document loader")
         add_test(NAME size_ts_packed_m0 COMMAND ${CMAKE_COMMAND}
@@ -251,7 +251,7 @@ if(MUI_RT_TS)
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main_packed.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
         # The same firmware with every optional language feature off.
-        # 41,600 B, because the allocation-failure fix in c994564 added 36 B to the core
+        # 41,600 B, because the allocation-failure fix in 6b16b59 added 36 B to the core
         # (button and label creation) and the lean firmware then measured 41,522 B.
         set(MUI_TS_LEAN_FLASH_BUDGET 41600 CACHE STRING "Largest allowed flash use, in bytes, for the lean TinyScript firmware")
         set(MUI_TS_LEAN_RAM_BUDGET 4900 CACHE STRING "Largest allowed RAM use, in bytes, for the lean TinyScript firmware")

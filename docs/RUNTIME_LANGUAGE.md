@@ -151,7 +151,7 @@ store, the name `store` doesn't exist.
 Each feature has a switch. A firmware that doesn't use a feature turns it off,
 and the code goes away. The sizes are for a Cortex-M0+ with GCC 13 and `-Os`,
 with the runtime, two tags, and the engine. They are exact figures that the
-`size_engine_m0.cmake` script measured on commit `5d3b201`, with one switch off
+`size_engine_m0.cmake` script measured on commit `1f2c541`, with one switch off
 at a time:
 
 | Switch | Turns off | Flash it saves | RAM it saves |

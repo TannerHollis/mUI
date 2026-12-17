@@ -190,7 +190,7 @@ The following table shows what the switches do to the size of the whole core lib
 | Every feature on | 49,400 bytes | 962 bytes |
 | Optional features off | 28,402 bytes | 516 bytes |
 
-The numbers are for a Cortex-M0 in RGB565, compiled with clang 22 and `-Os` at commit `3e4e1fa`. They don't include the band buffers or the objects, which the library
+The numbers are for a Cortex-M0 in RGB565, compiled with clang 22 and `-Os` at commit `ca29b50`. They don't include the band buffers or the objects, which the library
 allocates when it runs. To measure again, see [Measure the size](13-build-test-extend.md#measure-the-size).
 
 ## What to remember

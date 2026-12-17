@@ -103,3 +103,8 @@ To build mUI Studio, you also need Qt 6.5 or later. See [Build Studio](docs/guid
 
 > [!IMPORTANT]
 > mUI has never run on a physical board. Its tests run on a PC, and for the Cortex-M0 and the Cortex-M0+ the code is only compiled and measured. Before you put it in a product, read [Limits](docs/guide/14-limits.md) and test it on your hardware.
+
+## License
+
+mUI is under the [MIT License](LICENSE). The code in `third_party/` and the
+[fonts](resources/fonts/README.md) keep their own licenses.
