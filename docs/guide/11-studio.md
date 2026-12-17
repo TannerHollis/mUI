@@ -283,6 +283,21 @@ state of the project before and after the change, and undo puts the old state ba
 For the steps to create a project, see
 [Create a project](../../studio/docs/GUIDE.md#create-a-project).
 
+### The assets folder
+
+A project keeps its fonts and images in the `assets` folder next to the `.muiproj` file. Projects
+in the same folder share it, and **Save Project As** copies it.
+
+- **Project > Add Resource** copies the file that you pick into `assets`. It doesn't write over a
+  file there. A different file with the same name gets a number.
+- A file that you put into `assets` yourself shows as **not set up** in the **Project Explorer**.
+  A build leaves it out and warns you until you set it up.
+- **Remove from Project** removes the resource and keeps the file.
+- A resource of an older project can point to a file anywhere, as the thermostat example does. It
+  keeps working.
+
+For the steps, see [Add fonts and images](../../studio/docs/GUIDE.md#add-fonts-and-images).
+
 ## How fonts and images are baked
 
 Studio doesn't convert fonts and images itself. It runs `mui_bake`, the same command-line tool
