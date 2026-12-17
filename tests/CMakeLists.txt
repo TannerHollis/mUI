@@ -148,7 +148,7 @@ if(MUI_CLANG AND MUI_LLVM_SIZE)
         -P ${CMAKE_CURRENT_SOURCE_DIR}/size_m0.cmake)
 endif()
 
-# A mutation fuzzer for the XML parser and the runtime.
+# A mutation fuzzer for the parser, the screen compiler, and the runtime.
 foreach(FMT MONO1 RGB565 ARGB8888)
     string(TOLOWER ${FMT} fmt)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
@@ -189,16 +189,12 @@ if(MUI_RT_TS)
     endforeach()
 endif()
 
-# Packed documents: the encoder against the decoder, the real documents, damaged
-# data, and a fuzzer. Build with a sanitizer to get the most out of them.
+# Bundles, compiled screens, scripts, assets, and themes.
 foreach(FMT MONO1 RGB565)
     string(TOLOWER ${FMT} fmt)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
-    add_executable(test_rt_packed_${fmt} test_rt_packed.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_rt_pack.c ${dir}/test_font_all.c)
-    target_link_libraries(test_rt_packed_${fmt} mui_rt_${fmt})
-    target_compile_definitions(test_rt_packed_${fmt} PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
-    add_test(NAME rt_packed_${fmt} COMMAND test_rt_packed_${fmt})
-    add_executable(test_bundle_${fmt} test_bundle.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c)
+    add_executable(test_bundle_${fmt} test_bundle.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c
+        ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen_write.c)
     target_link_libraries(test_bundle_${fmt} mui_rt_${fmt})
     if(MSVC)
         target_compile_definitions(test_bundle_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -228,24 +224,13 @@ foreach(FMT MONO1 RGB565)
     endif()
     add_test(NAME rt_assets_${fmt} COMMAND test_rt_assets_${fmt})
     add_executable(test_rt_theme_${fmt} test_rt_theme.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen_write.c
-        ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_rt_pack.c)
+        ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c)
     target_link_libraries(test_rt_theme_${fmt} mui_rt_${fmt})
     if(MSVC)
         target_compile_definitions(test_rt_theme_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
     add_test(NAME rt_theme_${fmt} COMMAND test_rt_theme_${fmt})
 endforeach()
-
-# A firmware with no XML parser: compiled screens alone.
-mui_add_rt(mui_rt_noxml mui_rgb565)
-target_compile_definitions(mui_rt_noxml PUBLIC MUI_RT_XML=0)
-add_executable(test_rt_screen_noxml test_rt_screen.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen_write.c
-    ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
-target_link_libraries(test_rt_screen_noxml mui_rt_noxml)
-if(MSVC)
-    target_compile_definitions(test_rt_screen_noxml PRIVATE _CRT_SECURE_NO_WARNINGS)
-endif()
-add_test(NAME rt_screen_noxml COMMAND test_rt_screen_noxml)
 
 # The attribute tables in docs/RUNTIME_TAGS.md come from the schema table.
 add_executable(mui_rt_schema_md ${PROJECT_SOURCE_DIR}/rt/tools/mui_rt_schema_md.c ${PROJECT_SOURCE_DIR}/rt/src/mui_rt_schema.c)
@@ -272,18 +257,6 @@ if(MUI_RT_TS)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
         # The next two builds leave out the touch options, as they do other optional features.
         set(touch_off "-DMUI_CFG_TOUCH_THROUGH=0$<SEMICOLON>-DMUI_CFG_CLICK_UP=0$<SEMICOLON>-DMUI_CFG_SLIDE_OFF=0")
-        # The same firmware, loading its page with mui_rt_load_packed(). It measured
-        # 46,114 B on 1f2c541. The loader
-        # is the difference from size_ts_m0, and docs/COMPRESSED_DOCUMENTS.md says how big it is.
-        set(MUI_TS_PACKED_FLASH_BUDGET 46200 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware with the packed-document loader")
-        add_test(NAME size_ts_packed_m0 COMMAND ${CMAKE_COMMAND}
-            -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_packed_m0 -DFLASH_BUDGET=${MUI_TS_PACKED_FLASH_BUDGET}
-            -DRAM_BUDGET=${MUI_TS_RAM_BUDGET} -DENGINE=TinyScript-packed
-            "-DENGINE_DEFS=-DMUI_CFG_PANEL_NONE=0$<SEMICOLON>-DMUI_RT_THEME=0$<SEMICOLON>${touch_off}"
-            "-DENGINE_FILES=rt/ts/mui_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
-            -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main_packed.c
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
         # The same firmware with every optional language feature off.
         # 41,600 B, because the allocation-failure fix in 6b16b59 added 36 B to the core
         # (button and label creation) and the lean firmware then measured 41,522 B.
@@ -293,7 +266,7 @@ if(MUI_RT_TS)
             -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_lean_m0 -DFLASH_BUDGET=${MUI_TS_LEAN_FLASH_BUDGET}
             -DRAM_BUDGET=${MUI_TS_LEAN_RAM_BUDGET} -DENGINE=TinyScript-lean
-            "-DENGINE_DEFS=-DTS_METHODS=0$<SEMICOLON>-DTS_BIND=0$<SEMICOLON>-DTS_ON=0$<SEMICOLON>-DMUI_RT_TS_STORE=0$<SEMICOLON>-DMUI_RT_PROPS_EXTRA=0$<SEMICOLON>-DMUI_RT_PACKED=0$<SEMICOLON>-DMUI_RT_WATCH=0$<SEMICOLON>-DMUI_RT_THEME=0$<SEMICOLON>-DMUI_CFG_PANEL_NONE=0$<SEMICOLON>${touch_off}"
+            "-DENGINE_DEFS=-DTS_METHODS=0$<SEMICOLON>-DTS_BIND=0$<SEMICOLON>-DTS_ON=0$<SEMICOLON>-DMUI_RT_TS_STORE=0$<SEMICOLON>-DMUI_RT_PROPS_EXTRA=0$<SEMICOLON>-DMUI_RT_WATCH=0$<SEMICOLON>-DMUI_RT_THEME=0$<SEMICOLON>-DMUI_CFG_PANEL_NONE=0$<SEMICOLON>${touch_off}"
             "-DENGINE_FILES=rt/ts/mui_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
@@ -345,7 +318,7 @@ target_include_directories(mui_screen PRIVATE ${PROJECT_SOURCE_DIR}/include ${PR
 if(MSVC)
     target_compile_definitions(mui_screen PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
-add_test(NAME screen_tool COMMAND mui_screen ${PROJECT_SOURCE_DIR}/examples/runtime/home.xml
+add_test(NAME screen_tool COMMAND mui_screen ${PROJECT_SOURCE_DIR}/examples/runtime/home.screen
     ${CMAKE_CURRENT_BINARY_DIR}/home_screen.h home_screen)
 
 # The C that joins a firmware to its board file: generate it, build it, and use it.
@@ -375,8 +348,8 @@ set(SC_C ${CMAKE_CURRENT_BINARY_DIR}/sc_export)
 set(SC_IN ${CMAKE_CURRENT_SOURCE_DIR}/sc_export)
 add_custom_command(OUTPUT ${SC_C}/muis_scripts.c ${SC_C}/muis_scripts.h
     COMMAND ${CMAKE_COMMAND} -E make_directory ${SC_C}
-    COMMAND mui_sc_export ${SC_C} ${SC_IN}/board.muis ${SC_IN}/global.muis ${SC_IN}/home.muis ${SC_IN}/home.xml
-    DEPENDS mui_sc_export ${SC_IN}/board.muis ${SC_IN}/global.muis ${SC_IN}/home.muis ${SC_IN}/home.xml)
+    COMMAND mui_sc_export ${SC_C} ${SC_IN}/board.muis ${SC_IN}/global.muis ${SC_IN}/home.muis ${SC_IN}/home.screen
+    DEPENDS mui_sc_export ${SC_IN}/board.muis ${SC_IN}/global.muis ${SC_IN}/home.muis ${SC_IN}/home.screen)
 add_custom_command(OUTPUT ${SC_C}/board_api.c ${SC_C}/board_api.h
     COMMAND ${CMAKE_COMMAND} -E make_directory ${SC_C}
     COMMAND mui_board_api ${SC_IN}/board.muis ${SC_C}
@@ -390,3 +363,22 @@ if(MSVC)
     target_compile_definitions(test_sc_export PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 add_test(NAME sc_export COMMAND test_sc_export)
+
+# Tests that load screen text compile it first, as a build does.
+foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
+    string(TOLOWER ${FMT} fmt)
+    foreach(name test_rt_${fmt} fuzz_rt_${fmt} test_rt_ts_${fmt} fuzz_ts_${fmt} test_rt_sc_${fmt} test_rt_theme_${fmt} test_rt_examples)
+        if(TARGET ${name} AND NOT name STREQUAL "test_rt_examples" OR name STREQUAL "test_rt_examples" AND FMT STREQUAL "RGB565" AND TARGET ${name})
+            get_target_property(have ${name} SOURCES)
+            foreach(writer mui_screen_write.c mui_bundle_write.c)
+                if(NOT have MATCHES "${writer}")
+                    target_sources(${name} PRIVATE ${PROJECT_SOURCE_DIR}/rt/tools/${writer})
+                    list(APPEND have ${writer})
+                endif()
+            endforeach()
+            if(MSVC)
+                target_compile_definitions(${name} PRIVATE _CRT_SECURE_NO_WARNINGS)
+            endif()
+        endif()
+    endforeach()
+endforeach()

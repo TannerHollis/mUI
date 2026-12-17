@@ -17,12 +17,13 @@ tags and attributes, see [Tags and attributes reference](RUNTIME_TAGS.md).
 ## Before you start
 
 Each document is a page: the firmware gives the runtime a function that returns
-the XML of a page by name, and then it shows the first page.
+the compiled screen of a page by name, and then it shows the first page. Each
+document below is the screen file that you compile.
 
 ```c
 mui_rt_register(tags, tag_count);             /* the tags that your documents use */
 mui_rt_ts_init(memory, sizeof memory);        /* the script engine and its memory */
-mui_rt_set_pages(get_page, NULL);             /* returns the XML of a page by name */
+mui_rt_set_pages(get_page, NULL);             /* returns the compiled screen of a page */
 mui_rt_navigate("label-button");              /* the page to show first */
 
 for (;;) {                                    /* the main loop */
@@ -50,7 +51,7 @@ sets the text of the label with `id="status"`.
 Works in: runtime and export.
 
 <!-- snippet:label-button -->
-```xml
+```html
 <mui>
   <label id="status" x="10" y="10">Ready</label>
   <button id="go" x="10" y="30" onclick="on_go">Start</button>
@@ -76,7 +77,7 @@ An `if` runs a block when a condition is true. The methods `show()` and
 Works in: runtime and export.
 
 <!-- snippet:toggle-details -->
-```xml
+```html
 <mui>
   <toggle id="sw" x="10" y="10" onchange="on_sw"/>
   <panel id="details" x="10" y="40" w="120" h="40" hidden>
@@ -108,7 +109,7 @@ loop repeats a block, and `if`, `elseif`, and `else` pick one.
 Works in: runtime and export.
 
 <!-- snippet:arrays-loops -->
-```xml
+```html
 <mui>
   <label id="sum" x="10" y="10">0</label>
   <label id="verdict" x="10" y="30"></label>
@@ -146,7 +147,7 @@ calls it once. Both give the name of the function as text. The time passes in
 Works in: runtime and export.
 
 <!-- snippet:timers -->
-```xml
+```html
 <mui>
   <label id="clock" x="10" y="10">0</label>
   <label id="note" x="10" y="30"></label>
@@ -181,7 +182,7 @@ Works in: runtime and export. The rules that both follow are in
 [Bindings in an export](RUNTIME_EXPORT.md).
 
 <!-- snippet:slider-bind -->
-```xml
+```html
 <mui>
   <slider id="level" x="10" y="10" w="100" h="14" min="0" max="100" value="30"/>
   <progress id="bar" x="10" y="34" w="100" h="10" value="30"/>
@@ -209,7 +210,7 @@ attributes need no script.
 Works in: runtime and export.
 
 <!-- snippet:store-counter -->
-```xml
+```html
 <mui>
   <label id="shown" x="10" y="10">0</label>
   <button id="next" x="10" y="30" goto="store-counter-other">Other page</button>
@@ -224,7 +225,7 @@ Works in: runtime and export.
 The button goes to this page, which returns with `back`:
 
 <!-- snippet:store-counter-other -->
-```xml
+```html
 <mui>
   <label x="10" y="10">The other page</label>
   <button id="return" x="10" y="30" back>Back</button>
@@ -247,7 +248,7 @@ attached it. A second `on` for the same element and event replaces the first.
 Works in: runtime and export.
 
 <!-- snippet:on-handlers -->
-```xml
+```html
 <mui>
   <button id="a" x="10" y="10">A</button>
   <button id="b" x="60" y="10">B</button>
@@ -287,7 +288,7 @@ it after the `add`. Everything else in this example, `add` with a template,
 `remove()`, and a handler that the template names, exports.
 
 <!-- snippet:rows -->
-```xml
+```html
 <mui>
   <button id="add" x="10" y="5" onclick="on_add">Add a row</button>
   <column id="list" x="10" y="30" w="140" h="80" gap="2"/>
@@ -321,7 +322,7 @@ so it starts from the beginning.
 Works in: runtime and export.
 
 <!-- snippet:animate-pages -->
-```xml
+```html
 <mui>
   <panel id="box" x="10" y="10" w="20" h="20" bg="red"/>
   <button id="slide" x="10" y="50" onclick="on_slide">Slide</button>
@@ -337,7 +338,7 @@ Works in: runtime and export.
 The second page:
 
 <!-- snippet:animate-pages-next -->
-```xml
+```html
 <mui>
   <label x="10" y="10">The next page</label>
   <button id="return" x="10" y="30" back>Back</button>
@@ -370,7 +371,7 @@ static const mui_rt_native_t native_backlight = { "backlight", backlight };
 Works in: runtime and export.
 
 <!-- snippet:call-native -->
-```xml
+```html
 <mui>
   <slider id="level" x="10" y="10" w="100" h="14" min="0" max="100" value="80"/>
   <button id="apply" x="10" y="34" onclick="on_apply">Apply</button>
@@ -402,7 +403,7 @@ Works in: runtime only. The text of the log lines comes from the runtime, and
 an export reports errors its own way.
 
 <!-- snippet:errors -->
-```xml
+```html
 <mui>
   <label id="status" x="10" y="10">Ready</label>
   <button id="ok" x="10" y="30" onclick="on_ok">Try it</button>

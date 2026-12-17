@@ -3,7 +3,7 @@
  *
  *   mui_rt_demo [--pages folder] [--click x,y]... [--shot file.bmp]
  *
- * `home.xml` is the first page. With `--shot`, it runs without a window, taps
+ * `home.screen` is the first page. With `--shot`, it runs without a window, taps
  * each `--click` position, and saves the screen as a BMP. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <mui/mui_bundle.h>
 #include <mui/mui_rt_ts.h>
 
 extern const uint8_t sim_font[];
@@ -32,19 +33,26 @@ static void flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint
     mui_display_flush_done();
 }
 
-/* The page source: a page is the file `<name>.xml` in the pages folder */
-static const char *page_source(const char *name, size_t *len, void *user)
+/* The page source: a page is the file `<name>.screen` in the pages folder. A
+ * device loads only compiled screens, so the demo compiles each one first. */
+static const void *page_source(const char *name, size_t *len, void *user)
 {
-    char path[512];
+    static uint8_t *screen;             /* valid until the next page */
+    char path[512], why[96];
+    uint32_t size = 0;
     (void)user;
     for (const char *p = name; *p; p++)
         if (!((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '_')) return NULL;
-    snprintf(path, sizeof path, "%s/%s.xml", pages_dir, name);
+    snprintf(path, sizeof path, "%s/%s.screen", pages_dir, name);
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
-    *len = fread(page_text, 1, sizeof page_text, f);
+    size_t n = fread(page_text, 1, sizeof page_text, f);
     fclose(f);
-    return page_text;
+    free(screen);
+    screen = NULL;
+    if (!mui_bundle_compile_screen(page_text, n, &screen, &size, why)) { fprintf(stderr, "%s: %s\n", path, why); return NULL; }
+    *len = size;
+    return screen;
 }
 
 static int32_t native_beep(const char *arg)
@@ -116,7 +124,7 @@ int main(int argc, char **argv)
     mui_rt_ts_set_store(&store);
     mui_rt_navigate("home");
     frame(0);
-    if (!mui_rt_page()) { fprintf(stderr, "can't load %s/home.xml\n", pages_dir); return 1; }
+    if (!mui_rt_page()) { fprintf(stderr, "can't load %s/home.screen\n", pages_dir); return 1; }
 
     SDL_SetMainReady();
     SDL_Window *window = NULL;

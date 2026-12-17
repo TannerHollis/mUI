@@ -6,7 +6,7 @@ This page describes the language that `<script type="tinyscript">` elements use,
 
 Variables hold integers. A string literal, in double quotes or in braces, is a
 value that you pass to a function. Braces nest and can hold quotes, so they suit
-XML:
+markup:
 
 ```
 var n = 0
@@ -58,7 +58,7 @@ func on_del(who, event) { who.remove() }
 | `enable()`, `disable()` | Sets `enabled` to 1 or 0. |
 | `remove()` | Deletes the element and everything under it. |
 | `clear()` | Deletes everything under the element. |
-| `add(template, a, b, c)` | Adds the elements of the filled-in template. Returns 1, or 0 if the XML is wrong. |
+| `add(template, a, b, c)` | Adds the elements of the filled-in template. Returns 1, or 0 if the markup is wrong. |
 | `animate("property", to, ms, ease)` | Animates `x`, `y`, `w`, `h`, or `opacity`. `ease` is optional: `"linear"`, `"in"`, `"out"`, `"inout"`, `"overshoot"`, or `"bounce"`. |
 
 A **binding** says that a member follows an expression. You write it once, and
@@ -164,7 +164,7 @@ at a time:
 With every feature on, the firmware is 45,970 B of flash and 5,084 B of RAM,
 with the core included. With the optional features off, it is 41,594 B and
 4,788 B. That build turns off the four switches in the table, and also sets
-`MUI_RT_PROPS_EXTRA=0`, `MUI_RT_PACKED=0`, `MUI_RT_WATCH=0`, `MUI_RT_THEME=0`,
+`MUI_RT_PROPS_EXTRA=0`, `MUI_RT_WATCH=0`, `MUI_RT_THEME=0`,
 `MUI_CFG_PANEL_NONE=0`, and the three touch options of the core. The test `rt_ts` tests the features, and `size_ts_m0`
 and `size_ts_lean_m0` check both sizes against a budget.
 
@@ -193,7 +193,7 @@ later, so don't keep an element in a variable across a `remove()`.
 | `set(element, "property", value)` | Sets a property, like `element.property = value`. |
 | `find("id")` | Returns an element, or 0. |
 | `animate(element, "property", to, ms)` | Animates `"x"`, `"y"`, `"w"`, `"h"`, or `"opacity"`. |
-| `append("parentId", xml)` | Adds the elements of an XML fragment to an element. An empty `parentId` means the root of the newest page. |
+| `append("parentId", text)` | Adds the elements of a markup fragment to an element. An empty `parentId` means the root of the newest page. |
 | `remove(element)` | Deletes an element and everything under it. `element.remove()` does the same. |
 | `navigate("page")` | Shows another page after the handler returns. |
 | `back()` | Returns to the previous page. |

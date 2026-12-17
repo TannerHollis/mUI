@@ -31,7 +31,7 @@ compiles, and it can't build one while the program runs. These limits remain, an
 the export reports each one as an error when it builds:
 
 - **A template that the script builds at run time.** `add` and `append` need the
-  XML as a text in the script. `var row = {<label/>}` followed by `list.add(row)`
+  markup as a text in the script. `var row = {<label/>}` followed by `list.add(row)`
   doesn't export.
 - **`$1` to `$9` slots in `add()`.** The export fills no slot. Put the changing
   part in a variable, and set it after the `add`.

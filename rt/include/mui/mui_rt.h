@@ -1,4 +1,4 @@
-/* The runtime: it turns an XML document into a live widget tree, and serves it.
+/* The runtime: it turns a compiled screen into a live widget tree, and serves it.
  *
  * The document is the application. Its elements are widgets, its attributes
  * are properties, and `onclick="name"` attributes connect events to handlers
@@ -29,21 +29,6 @@ typedef struct mui_rt_doc mui_rt_doc_t;
 #endif
 #ifndef MUI_RT_PROPS_EXTRA
 #define MUI_RT_PROPS_EXTRA 1        /* Scripts read a button's `text`, a progress `value`, and `opacity`. Writing them always works. */
-#endif
-#ifndef MUI_RT_XML
-#define MUI_RT_XML 1                /* Loading XML text. 0 leaves out the parser, for firmware that loads only compiled screens. */
-#endif
-#ifndef MUI_RT_BINARY
-#define MUI_RT_BINARY 1             /* `mui_rt_load_screen()`, which reads a compiled screen. */
-#endif
-#ifndef MUI_RT_PACKED
-#define MUI_RT_PACKED 1             /* `mui_rt_load_packed()`, which reads a compressed document. */
-#endif
-#ifndef MUI_RT_PACKED_WINDOW
-#define MUI_RT_PACKED_WINDOW 10     /* The largest window that it accepts, as a base-2 logarithm: 10 is 1 KB, and it is RAM while it loads. */
-#endif
-#ifndef MUI_RT_PACKED_MAX
-#define MUI_RT_PACKED_MAX 262144u   /* The largest original document that it accepts, in bytes. */
 #endif
 #ifndef MUI_RT_WATCH
 #define MUI_RT_WATCH 1              /* `mui_rt_watch()` and `mui_rt_changed()`, which script bindings use. Needs `MUI_RT_HANDLERS`. */
@@ -99,16 +84,11 @@ typedef struct mui_rt_doc mui_rt_doc_t;
 #ifndef MUI_RT_TEXT_MAX
 #define MUI_RT_TEXT_MAX 256         /* The longest text inside one element. */
 #endif
-#if !MUI_RT_XML
-#undef MUI_RT_PACKED
-#define MUI_RT_PACKED 0             /* A packed document is XML text. */
-#endif
-
 /* ------------------------------------------------------------------ results */
 
 typedef enum {
     MUI_RT_OK,
-    MUI_RT_E_XML,                   /* The document isn't well-formed. See `mui_rt_error_t.xml`. */
+    MUI_RT_E_XML,                   /* The markup isn't well-formed. See `mui_rt_error_t.xml`. */
     MUI_RT_E_TAG,                   /* An element that no registered tag handles. */
     MUI_RT_E_MEMORY,
     MUI_RT_E_ATTR,                  /* A value that the tag can't use. */
@@ -190,7 +170,7 @@ extern const mui_rt_tag_t mui_rt_tag_mui, mui_rt_tag_panel, mui_rt_tag_label, mu
 extern const mui_rt_tag_t mui_rt_tag_mgui;
 
 /* Makes every `<dialog>` open, so that a designer can draw it. A dialog that has
- * no `open` attribute is closed otherwise. Call it before `mui_rt_load()`. */
+ * no `open` attribute is closed otherwise. Call it before you load a screen. */
 void mui_rt_set_preview(bool on);
 
 /* Chooses the tags that documents may use. The table must stay valid. Call it
@@ -350,8 +330,7 @@ void mui_rt_timers_run(uint32_t ms);         /* `mui_rt_tick()` calls this. */
 
 /* -------------------------------------------------- changing a document */
 
-#if MUI_RT_XML
-/* Parses an XML fragment and adds its elements as the last children of the
+/* Adds the elements of a fragment of screen text as the last children of the
  * element `parent_id`. An empty `parent_id` means the root of the newest
  * document. The fragment can use any tag, attribute, class, and handler, but
  * not `<script>` or `<style>`. If the fragment fails, nothing is added, and
@@ -360,12 +339,11 @@ void mui_rt_timers_run(uint32_t ms);         /* `mui_rt_tick()` calls this. */
  * What an element needs for its style, handlers, and text stays with its
  * document until you unload it. An app that adds and removes elements all day
  * grows by a few dozen bytes each time, so reuse elements where you can. */
-bool mui_rt_append(const char *parent_id, const char *xml, size_t len, mui_rt_error_t *error);
+bool mui_rt_append(const char *parent_id, const char *text, size_t len, mui_rt_error_t *error);
 
 /* Does what `mui_rt_append()` does, for an element that you hold, whether or not
  * it has an `id`. */
-bool mui_rt_append_to(mui_obj_t *parent, const char *xml, size_t len, mui_rt_error_t *error);
-#endif
+bool mui_rt_append_to(mui_obj_t *parent, const char *text, size_t len, mui_rt_error_t *error);
 
 /* Returns true if `doc` is loaded and not yet unloaded. */
 bool mui_rt_doc_live(const mui_rt_doc_t *doc);
@@ -395,14 +373,12 @@ void mui_rt_tick(uint32_t ms);
 #if MUI_RT_PAGES
 /* ------------------------------------------------------------------- pages */
 
-#if MUI_RT_XML
-/* Returns the XML of a page by name, and its length in `*len`, or NULL if you
- * don't have it. The text must stay valid until the page loads. */
-typedef const char *(*mui_rt_page_t)(const char *name, size_t *len, void *user);
-/* Sets the function that returns the XML of a page. Call it from the main loop,
- * before you call `mui_rt_navigate()`. */
+/* Returns the compiled screen of a page by name, and its size in `*len`, or
+ * NULL if you don't have it. It must stay valid until the page loads. */
+typedef const void *(*mui_rt_page_t)(const char *name, size_t *len, void *user);
+/* Sets the function that returns a page. Call it from the main loop, before you
+ * call `mui_rt_navigate()`. */
 void mui_rt_set_pages(mui_rt_page_t pages, void *user);
-#endif
 
 /* Sets the object that the pages load into. The default is `mui_screen()`. */
 void mui_rt_set_page_parent(mui_obj_t *parent);
@@ -430,59 +406,13 @@ mui_rt_doc_t *mui_rt_page(void);
 /* Call the loaders from the main loop, and not from an event handler of an
  * element that the call unloads. */
 
-#if MUI_RT_XML
-/* Loads a complete document from memory into a new container under `parent`.
- * Returns NULL on failure, and fills `error` if it isn't NULL. */
-mui_rt_doc_t *mui_rt_load(mui_obj_t *parent, const char *xml, size_t len, mui_rt_error_t *error);
-
-/* Loads a document as it arrives. Feed it any chunk size, and call
- * `mui_rt_end()` after the last chunk, which returns the document. The widgets
- * appear in the tree as their elements arrive, so they draw while a long page
- * is still coming in. `mui_rt_abort()` throws a partial document away. */
-#endif
-typedef struct mui_rt_load mui_rt_load_t;
-/* Starts a load under `parent`. Returns NULL if memory runs out. */
-mui_rt_load_t *mui_rt_begin(mui_obj_t *parent);
-#if MUI_RT_XML
-/* Gives the parser the next chunk. Returns false if the document is wrong, and
- * then you call `mui_rt_end()` to get the error. */
-bool mui_rt_feed(mui_rt_load_t *load, const char *data, size_t len);
-#endif
-/* Finishes the load. Returns the document, or NULL on failure, with `error`
- * filled in if it isn't NULL. It frees `load`. */
-mui_rt_doc_t *mui_rt_end(mui_rt_load_t *load, mui_rt_error_t *error);
-/* Stops a load and removes the widgets that it made. It frees `load`. */
-void mui_rt_abort(mui_rt_load_t *load);
-/* Call all four functions from the main loop. */
-
-#if MUI_RT_XML
-/* Loads a document of `size` bytes from an asset, in memory or in external
- * storage, in pieces that fit in a small buffer. */
-mui_rt_doc_t *mui_rt_load_asset(mui_obj_t *parent, const mui_asset_t *asset, uint32_t size,
-                                mui_rt_error_t *error);
-#endif
-
-#if MUI_RT_BINARY
 /* Loads a compiled screen of `size` bytes, which a tool made with
- * `mui_bundle_compile_screen()`, from an asset in memory or in external
- * storage. It reads one element at a time, with no XML parser, and builds the
- * same widgets as the XML would. If the data is damaged, it discards the
- * partial document, and `error` has the status `MUI_RT_E_READ`. Call it from the
- * main loop. */
+ * `mui_bundle_compile_screen()` or `mui_screen`, from an asset in memory or in
+ * external storage, into a new container under `parent`. It reads one element at
+ * a time. Returns NULL on failure, and fills `error` if it isn't NULL. If the
+ * data is damaged, it discards the partial document, and `error` has the status
+ * `MUI_RT_E_READ`. Call it from the main loop. */
 mui_rt_doc_t *mui_rt_load_screen(mui_obj_t *parent, const mui_asset_t *asset, uint32_t size, mui_rt_error_t *error);
-#endif
-
-#if MUI_RT_PACKED
-/* Loads a packed document, which a tool made with `mui_rt_pack()`, from an asset
- * of `size` bytes in memory or in external storage. See
- * `docs/COMPRESSED_DOCUMENTS.md`. A document that doesn't start with the packed
- * magic loads as plain XML. The function decodes 32 bytes at a time and feeds
- * the parser, and it takes a window of up to `1 << MUI_RT_PACKED_WINDOW` bytes
- * from the heap until it returns. If the data is damaged, it discards the
- * partial document, and `error` has the status `MUI_RT_E_READ`. Call it from the
- * main loop, because it waits for external storage. */
-mui_rt_doc_t *mui_rt_load_packed(mui_obj_t *parent, const mui_asset_t *asset, uint32_t size, mui_rt_error_t *error);
-#endif
 
 /* The container that holds the document's widgets. */
 mui_obj_t *mui_rt_root(const mui_rt_doc_t *doc);

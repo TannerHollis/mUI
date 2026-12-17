@@ -7,7 +7,7 @@ recommendations are working assumptions.
 ## What is built
 
 The compiler and the VM are in `rt/sc`. The public header `rt/sc/mui_sc.h` has
-both APIs. Neither one depends on the rest of the runtime or on XML, and
+both APIs. Neither one depends on the rest of the runtime or on the screen markup, and
 TinyScript still works as before.
 
 | Built | Not built yet |
@@ -47,11 +47,11 @@ The two changes don't depend on each other. You can build the bundle first.
 | Board interface | One declaration file. A tool generates the C header and glue from it. |
 | Persistence | `static` keeps its C meaning. `persist` adds power-off storage. |
 | Screens | A bundle with a screen table, read through `mui_asset_read()`. |
-| Layout format | Keep XML as the source that you and Studio edit. Compile it into the bundle later, as an option. |
+| Layout format | Screen markup is the source that you and Studio edit. The build compiles it, and the board loads only compiled screens. |
 
 ### Elements today
 
-The compiler doesn't read XML. You give it a list of `{id, tag, screen}`, which
+The compiler doesn't read screen markup. You give it a list of `{id, tag, screen}`, which
 `mui_sc_elements_from_xml()` in `rt/sc/mui_sc_xml.h` makes for one screen.
 
 - A screen's scripts use its ids as names. The root script can't, and gets
@@ -75,7 +75,7 @@ The compiler doesn't read XML. You give it a list of `{id, tag, screen}`, which
 | `cancel(timer)` | `true` if the timer was running. |
 | `navigate("name")`, `back()` | Changes the screen after the handler returns. `false` if there is no screen to go to. |
 | `find("id")` | The element, or `NULL`. The `id` holds at most 31 bytes. |
-| `e->append(xml)` | Adds elements inside `e`. `false` if the XML is wrong. It needs `MUI_RT_XML`. |
+| `e->append(text)` | Adds elements inside `e`. `false` if the markup is wrong. |
 | `e->remove()`, `e->clear()` | Removes `e`, or everything inside `e`. |
 | `e->animate("x", to, ms)` | Changes a member over time. |
 | `event_source()` | The element where the current click or change started, or `NULL` if it has no `id`, or if a timer or the firmware called you. |
@@ -109,13 +109,13 @@ values:
 Don't use `dst` as one of its own values, because `format` empties it first.
 
 `e->add("...", values)` formats in the same way, and appends the result inside
-`e` as XML. This is how you add rows:
+`e` as markup. This is how you add rows:
 
 ```c
 list->add("<label id='row%d' text='%s'/>", count, name);
 ```
 
-The text holds at most 255 bytes. If it doesn't fit, or a value breaks the XML,
+The text holds at most 255 bytes. If it doesn't fit, or a value breaks the markup,
 `add` returns `false`. Nothing escapes the values.
 
 ### Keep a member up to date with `bind`
@@ -450,19 +450,11 @@ In every option:
 
 ## Screens
 
-### The problem today
+### How a screen reaches the board
 
-This is confirmed in `rt/src/mui_rt_nav.c`. `mui_rt_set_pages()` takes a
-function that returns a `const char *` and a length, and `mui_rt_navigate()`
-passes that text to `mui_rt_load()`. Navigation never calls
-`mui_rt_load_asset()` or `mui_rt_load_packed()`. So:
-
-- Pages in internal flash or in memory-mapped external flash work.
-- Pages in external flash that isn't memory-mapped work only if your function
-  copies the whole page into a RAM buffer first.
-- Compressed pages don't work with navigation at all.
-
-You don't need a filesystem. You do need the text at an address.
+The build compiles each screen, and the board loads the compiled form from
+internal flash or from external storage, a record at a time. You don't need a
+filesystem.
 
 ### The bundle
 
@@ -471,7 +463,7 @@ A host tool packs the project into one image that you write to any flash:
 | Part | Contents |
 |---|---|
 | Header | Magic, version, board hash, screen count, size, CRC |
-| Screen table | For each screen: name, offset, size, and kind (XML, packed XML, or compiled) |
+| Screen table | For each screen: name, offset, size, and kind |
 | Screen data | One entry for each screen |
 
 ```c
@@ -486,38 +478,24 @@ screen streams in pieces. `goto`, `back`, and `navigate` don't change.
 `mui_rt_set_pages()` stays for screens that you generate yourself. The estimated
 cost is 0.4 to 0.7 KB of flash. Fonts and images can join the bundle later.
 
-### Keep XML or replace it
-
-| | Keep XML | Compile the layout to binary | Build the layout in the script |
-|---|---|---|---|
-| You and Studio edit | XML | XML | Code |
-| On the device | XML parser (about 2.2 KB) | A small record reader, so likely 2 to 4 KB less flash (estimate) | Only the VM |
-| Screen size | Largest, and compresses well | Smallest | Small |
-| Studio | Works today | New exporter | Loses its round trip between canvas and file |
-| Text that arrives at run time | Works | Needs the XML loader too | No |
-
-Keep XML as the source. Add the binary form later as a kind of bundle entry,
-with the XML loader behind a switch. Don't move layout into code.
-
 ## What breaks
 
 | Area | Effect |
 |---|---|
-| Documents | Every `<script type="tinyscript">` needs a rewrite. Automatic conversion isn't reliable, because TinyScript has no types. The layout XML doesn't change. |
+| Documents | Every `<script type="tinyscript">` needs a rewrite. Automatic conversion isn't reliable, because TinyScript has no types. The layout markup doesn't change. |
 | `store` | Replaced by `persist`. Saved values don't carry over unless you write a migration. |
 | Templates | `list->add(row, ...)` needs typed arguments in place of `$1` to `$9`. The design of templates is still open. |
 | Handlers | `onclick="f"` stays. The signature of `f` becomes `void f(button *self)`, or no parameter. |
 | Natives | `mui_rt_native_t` goes. Board declarations replace it. |
 | Studio | The script editor, completion, checks, parser, and C generator for TinyScript (`Script*`, `Ts*` in `studio/src/core`) need replacements. It needs a form for the board file. |
 | Export subset | [The subset for a static export](RUNTIME_EXPORT.md) gets much simpler, because one compiler defines both. |
-| Packed documents | The format doesn't change. A compiled entry compresses less than XML. |
 | Tests and budgets | The `rt_ts_*` tests and the TinyScript size checks need new versions, with new budgets. |
 
 ## Stages
 
 Each stage is useful by itself, and TinyScript keeps working until stage 5.
 
-1. **The bundle.** Screen table, `mui_rt_set_bundle()`, and a pack tool. XML and
+1. **The bundle.** Screen table, `mui_rt_set_bundle()`, and a pack tool. Screens and
    TinyScript stay as they are.
 2. **The board file.** The declaration format and the C generator.
 3. **The compiler and the C export.** The language runs through your C

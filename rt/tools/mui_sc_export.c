@@ -1,4 +1,4 @@
-/* `mui_sc_export outdir board.muis global.muis [screen.muis screen.xml]...` writes
+/* `mui_sc_export outdir board.muis global.muis [screen.muis name.screen]...` writes
  * `muis_scripts.h` and `muis_scripts.c`. The screens are numbered from 1. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,7 +36,7 @@ static bool write_text(const char *dir, const char *name, const char *text)
 int main(int argc, char **argv)
 {
     if (argc < 4 || (argc - 4) % 2 || (argc - 4) / 2 > SCREENS) {
-        fprintf(stderr, "usage: mui_sc_export outdir board.muis global.muis [screen.muis screen.xml]...\n");
+        fprintf(stderr, "usage: mui_sc_export outdir board.muis global.muis [screen.muis name.screen]...\n");
         return 2;
     }
     static mui_sc_source_t units[1 + SCREENS];
@@ -55,13 +55,13 @@ int main(int argc, char **argv)
         units[i].screen = i;
         if (!i) continue;
         size_t len;
-        const char *xml_path = argv[5 + 2 * (i - 1)];
-        char *xml = read_file(xml_path, &len);
-        if (!mui_sc_elements_from_xml(xml, len, i, &elements)) {
-            fprintf(stderr, "%s:%d: %s\n", xml_path, elements.line, elements.error);
+        const char *screen_path = argv[5 + 2 * (i - 1)];
+        char *text = read_file(screen_path, &len);
+        if (!mui_sc_elements_from_xml(text, len, i, &elements)) {
+            fprintf(stderr, "%s:%d: %s\n", screen_path, elements.line, elements.error);
             return 1;
         }
-        free(xml);
+        free(text);
     }
 
     mui_sc_input_t in;

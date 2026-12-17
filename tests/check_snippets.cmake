@@ -1,6 +1,6 @@
 # Fails if the examples page and the example files differ. Each file in
 # examples/runtime/snippets must appear in docs/RUNTIME_EXAMPLES.md, in a block
-# that starts with `<!-- snippet:NAME -->` and a ```xml fence, and the text must
+# that starts with `<!-- snippet:NAME -->` and a ```html fence, and the text must
 # match the file. The page can't name a snippet that has no file.
 #
 # Run with -P and these variables:
@@ -17,7 +17,7 @@ if(doc MATCHES "\r\n")
     string(REPLACE "\r\n" "\n" doc "${doc}")
 endif()
 
-file(GLOB files ${ROOT}/examples/runtime/snippets/*.xml)
+file(GLOB files ${ROOT}/examples/runtime/snippets/*.screen)
 set(problems "")
 set(known "")
 foreach(file ${files})
@@ -25,7 +25,7 @@ foreach(file ${files})
     string(APPEND known "${name},")
     file(READ ${file} text)
     string(REPLACE "\r\n" "\n" text "${text}")
-    set(marker "<!-- snippet:${name} -->\n```xml\n")
+    set(marker "<!-- snippet:${name} -->\n```html\n")
     string(FIND "${doc}" "${marker}" at)
     if(at EQUAL -1)
         string(APPEND problems "  ${name}: the page has no block for it\n")

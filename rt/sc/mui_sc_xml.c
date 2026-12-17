@@ -31,7 +31,7 @@ static bool on_start(void *user, const char *tag, const mui_xml_attr_t *attrs, u
 static bool on_end(void *user, const char *tag) { (void)user; (void)tag; return true; }
 static bool on_text(void *user, const char *text, uint16_t len) { (void)user; (void)text; (void)len; return true; }
 
-bool mui_sc_elements_from_xml(const char *xml, size_t len, int screen, mui_sc_elements_t *elements)
+bool mui_sc_elements_from_xml(const char *text, size_t len, int screen, mui_sc_elements_t *elements)
 {
     static const mui_xml_handler_t handler = { on_start, on_end, on_text };
     walk_t w = { elements, screen, true };
@@ -41,7 +41,7 @@ bool mui_sc_elements_from_xml(const char *xml, size_t len, int screen, mui_sc_el
         return false;
     }
     mui_xml_init(x, &handler, &w);
-    bool ok = mui_xml_feed(x, xml, len) && mui_xml_finish(x);
+    bool ok = mui_xml_feed(x, text, len) && mui_xml_finish(x);
     if (!ok) {
         snprintf(elements->error, sizeof elements->error, "%s", w.memory ? mui_xml_error_text(x->error) : "out of memory");
         elements->line = x->line;

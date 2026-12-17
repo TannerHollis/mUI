@@ -418,7 +418,7 @@ parent. A percentage of `opacity` is a percentage of 255.
 Three more tags need their widget, `MUI_USE_TABVIEW`, `MUI_USE_DIALOG`, or
 `MUI_USE_KEYBOARD`, and your firmware registers them with `mui_rt_register()`.
 
-```xml
+```html
 <tabview id="tabs" w="200" h="120" selected="1" onchange="on_tab">
   <tab title="Home"><label>Welcome</label></tab>
   <tab title="Settings"><toggle id="dark"/></tab>
@@ -446,7 +446,7 @@ Three more tags need their widget, `MUI_USE_TABVIEW`, `MUI_USE_DIALOG`, or
   navigate to another page.
 
 To draw every dialog open, for example in a designer, call
-`mui_rt_set_preview(true)` before `mui_rt_load()`.
+`mui_rt_set_preview(true)` before you load a screen.
 
 
 ## Lay out a document
@@ -454,7 +454,7 @@ To draw every dialog open, for example in a designer, call
 Without a layout tag, every element sits at its `x` and `y`. Three tags place
 their children for you.
 
-```xml
+```html
 <column padding="14" gap="10">
   <label>Title</label>
   <row w="452" h="34" gap="10" align="center">

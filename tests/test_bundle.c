@@ -32,8 +32,8 @@ static void start(void)
     mui_rt_register(tags, 3);
 }
 
-static const char home[] = "<mui><button id=\"go\" goto=\"settings\">Go</button></mui>";
-static const char settings[] = "<mui><label id=\"s\">Settings</label></mui>";
+static const char home_text[] = "<mui><button id=\"go\" goto=\"settings\">Go</button></mui>";
+static const char settings_text[] = "<mui><label id=\"s\">Settings</label></mui>";
 
 static void navigate(const mui_bundle_t *b)
 {
@@ -56,9 +56,15 @@ static void navigate(const mui_bundle_t *b)
 int main(void)
 {
     static const uint8_t code[5] = { 1, 2, 3, 4, 5 };
+    uint8_t *home, *settings;
+    uint32_t home_size, settings_size;
+    char why[96];
+    CHECK(mui_bundle_compile_screen(home_text, sizeof home_text - 1, &home, &home_size, why));
+    CHECK(mui_bundle_compile_screen(settings_text, sizeof settings_text - 1, &settings, &settings_size, why));
+    if (!home || !settings) return 1;
     const mui_bundle_item_t items[] = {
-        { "home", MUI_BUNDLE_XML, MUI_SECTION_SCREENS, home, sizeof home - 1 },
-        { "settings", MUI_BUNDLE_XML, MUI_SECTION_SCREENS, settings, sizeof settings - 1 },
+        { "home", MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, home, home_size },
+        { "settings", MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, settings, settings_size },
         { "home", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS, code, sizeof code },   /* the same name, another kind */
     };
     mui_bundle_image_t img;
@@ -73,9 +79,9 @@ int main(void)
     mui_asset_t a;
     uint32_t size;
     CHECK(mui_bundle_find(&mem, "home", MUI_BUNDLE_SCRIPT, &a, &size) && size == 5 && !memcmp(a.mem, code, 5));
-    CHECK(mui_bundle_find(&mem, "settings", MUI_BUNDLE_XML, &a, &size) && size == sizeof settings - 1);
+    CHECK(mui_bundle_find(&mem, "settings", MUI_BUNDLE_SCREEN, &a, &size) && size == settings_size);
     CHECK(!mui_bundle_find(&mem, "settings", MUI_BUNDLE_SCRIPT, &a, &size));
-    CHECK(!mui_bundle_find(&mem, "", MUI_BUNDLE_XML, &a, &size));
+    CHECK(!mui_bundle_find(&mem, "", MUI_BUNDLE_SCREEN, &a, &size));
     navigate(&mem);
 
     /* the table and the screens in external storage */

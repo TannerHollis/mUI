@@ -1,7 +1,7 @@
-/* Compiles the XML of a screen on the host, for `mui_rt_load_screen()`.
+/* Compiles a screen on the host, for `mui_rt_load_screen()`.
  *
- *     mui_screen <screen.xml> <screen.bin>
- *     mui_screen <screen.xml> <screen.h> <name>
+ *     mui_screen <name.screen> <screen.bin>
+ *     mui_screen <name.screen> <screen.h> <name>
  *
  * With a name, the output is a C array `name` and its size `name_size`. */
 #include <stdio.h>
@@ -55,20 +55,20 @@ static bool write_out(const char *path, const uint8_t *data, uint32_t size, cons
 int main(int argc, char **argv)
 {
     if (argc != 3 && argc != 4) {
-        fprintf(stderr, "usage: mui_screen <screen.xml> <output> [C name]\n");
+        fprintf(stderr, "usage: mui_screen <name.screen> <output> [C name]\n");
         return 2;
     }
     size_t len = 0;
-    char *xml = read_all(argv[1], &len);
-    if (!xml) {
+    char *text = read_all(argv[1], &len);
+    if (!text) {
         fprintf(stderr, "%s: can't read it\n", argv[1]);
         return 1;
     }
     uint8_t *screen = NULL;
     uint32_t size = 0;
     char error[96];
-    bool ok = mui_bundle_compile_screen(xml, len, &screen, &size, error);
-    free(xml);
+    bool ok = mui_bundle_compile_screen(text, len, &screen, &size, error);
+    free(text);
     if (!ok) {
         fprintf(stderr, "%s: %s\n", argv[1], error);
         return 1;

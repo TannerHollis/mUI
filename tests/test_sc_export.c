@@ -112,7 +112,7 @@ int main(void)
     units[1].screen_name = "home";
     board.text = slurp("board.muis", &board.len);
     size_t xml_len;
-    const char *xml = slurp("home.xml", &xml_len);
+    const char *xml = slurp("home.screen", &xml_len);
     mui_sc_elements_t elements;
     memset(&elements, 0, sizeof elements);
     CHECK(mui_sc_elements_from_xml(xml, xml_len, 1, &elements));

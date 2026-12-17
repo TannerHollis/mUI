@@ -1,6 +1,7 @@
 /* Compiled scripts in the runtime: a bundle with two screens and its script,
  * run from memory and from external storage. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <mui/mui_rt_sc.h>
@@ -250,10 +251,17 @@ int main(void)
     for (size_t i = 0; i < r.diag_count; i++) printf("%d:%d %s\n", r.diags[i].line, r.diags[i].column, r.diags[i].message);
     if (!r.image) return 1;
 
+    uint8_t *screens[3];
+    uint32_t sizes[3];
+    char why[96];
+    CHECK(mui_bundle_compile_screen(home, sizeof home - 1, &screens[0], &sizes[0], why));
+    CHECK(mui_bundle_compile_screen(other, sizeof other - 1, &screens[1], &sizes[1], why));
+    CHECK(mui_bundle_compile_screen(taps, sizeof taps - 1, &screens[2], &sizes[2], why));
+
     mui_bundle_item_t items[] = {
-        { "home", MUI_BUNDLE_XML, MUI_SECTION_SCREENS, home, sizeof home - 1, 1 },
-        { "other", MUI_BUNDLE_XML, MUI_SECTION_SCREENS, other, sizeof other - 1, 2 },
-        { "taps", MUI_BUNDLE_XML, MUI_SECTION_SCREENS, taps, sizeof taps - 1, 3 },
+        { "home", MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, screens[0], sizes[0], 1 },
+        { "other", MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, screens[1], sizes[1], 2 },
+        { "taps", MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, screens[2], sizes[2], 3 },
         { "main", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS },
         { "cal", MUI_BUNDLE_DATA, MUI_SECTION_DATA, cal, sizeof cal, 0 },
         { "@1", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS }, { "@2", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS },
@@ -276,6 +284,7 @@ int main(void)
     mui_sc_result_free(&r);
     if (!img.file || img.file_size > sizeof flash) return 1;
     memcpy(flash, img.file, img.file_size);
+    for (int i = 0; i < 3; i++) free(screens[i]);
 
     static mui_bundle_t memory_bundle, external_bundle;
     static uint32_t mapped[4096];                           /* aligned, as flash is */

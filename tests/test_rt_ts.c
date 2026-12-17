@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include <mui/mui_rt_ts.h>
+#include "load_text.h"
 #include <mui/mui_rt_lang.h>
 
 extern const uint8_t test_font[];
@@ -107,7 +108,7 @@ static const char app[] =
     "]]></script>\n"
     "</mui>\n";
 
-static const char *page_source(const char *name, size_t *len, void *user)
+static const char *page_text(const char *name, size_t *len, void *user)
 {
     static const char home[] =
         "<mui><button id=\"go\" goto=\"about\">Go</button>"
@@ -121,6 +122,22 @@ static const char *page_source(const char *name, size_t *len, void *user)
     if (!strcmp(name, "about")) { *len = sizeof about - 1; return about; }
     if (!strcmp(name, "broken")) { *len = sizeof broken - 1; return broken; }
     return NULL;
+}
+
+/* The pages as a device gets them: compiled screens */
+static const void *page_source(const char *name, size_t *len, void *user)
+{
+    static uint8_t *screen;             /* valid until the next page */
+    uint32_t size = 0;
+    char why[96];
+    size_t n = 0;
+    const char *text = page_text(name, &n, user);
+    if (!text) return NULL;
+    free(screen);
+    screen = NULL;
+    if (!mui_bundle_compile_screen(text, n, &screen, &size, why)) return NULL;
+    *len = size;
+    return screen;
 }
 
 static void tap(mui_obj_t *o)
@@ -268,7 +285,7 @@ int main(void)
     CHECK(mui_rt_ts_init(memory, sizeof memory));
 
     /* a script runs after the load, and every id is a variable that holds a handle */
-    mui_rt_doc_t *doc = mui_rt_load(mui_screen(), app, sizeof app - 1, &err);
+    mui_rt_doc_t *doc = load_text(mui_screen(), app, sizeof app - 1, &err);
     CHECK(doc && err.status == MUI_RT_OK);
     if (!doc) { printf("load: %s (%s)\n", mui_rt_error_text(&err), log_text); return 1; }
     mui_obj_t *title = mui_rt_find(doc, "title");
@@ -559,11 +576,11 @@ int main(void)
     CHECK(strstr(mui_rt_ts_last_error(), "unknown"));
     CHECK(!mui_rt_ts_exec("var = ="));
     const char *bad = "<mui><label id=\"l\">x</label><script type=\"tinyscript\">this is not valid</script></mui>";
-    mui_rt_doc_t *doc2 = mui_rt_load(mui_screen(), bad, strlen(bad), &err);
+    mui_rt_doc_t *doc2 = load_text(mui_screen(), bad, strlen(bad), &err);
     CHECK(doc2 && err.status == MUI_RT_E_SCRIPT);
     mui_rt_unload(doc2);
     const char *other = "<mui><script type=\"javascript\">garbage(</script></mui>";
-    mui_rt_doc_t *doc3 = mui_rt_load(mui_screen(), other, strlen(other), &err);
+    mui_rt_doc_t *doc3 = load_text(mui_screen(), other, strlen(other), &err);
     CHECK(doc3 && err.status == MUI_RT_OK);                               /* left for another engine */
     mui_rt_unload(doc3);
 
@@ -577,7 +594,7 @@ int main(void)
     /* a dialog deletes itself when answered, and its id finds nothing after that */
     {
         static const char dlg[] = "<mui><dialog id=\"ask\" open=\"true\" buttons=\"A,B\"/></mui>";
-        mui_rt_doc_t *dd = mui_rt_load(mui_screen(), dlg, sizeof dlg - 1, &err);
+        mui_rt_doc_t *dd = load_text(mui_screen(), dlg, sizeof dlg - 1, &err);
         CHECK(dd && mui_rt_find(dd, "ask") != NULL && value_of("find(\"ask\")") != 0);
         CHECK(mui_rt_ts_exec("var dh = find(\"ask\")"));
         mui_input_key(MUI_KEY_ENTER);                                     /* the first button has the focus */

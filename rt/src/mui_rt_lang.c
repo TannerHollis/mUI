@@ -30,7 +30,7 @@ static const mui_rt_lang_func_t functions[] = {
     { "find", "Returns the element with an id, or 0 if there is none.", { "id" }, { T }, 1, 1, E, 1 },
     { "begin", "Starts a new text for `print` to fill.", P0, { 0 }, 0, 0, V, 1 },
     { "text", "Returns the text that `print` built since `begin()`.", P0, { 0 }, 0, 0, T, 1 },
-    { "append", "Loads an XML fragment into the element with an id. Returns 1 if it worked.", { "parent_id", "xml" }, { T, T }, 2, 2, N, 1 },
+    { "append", "Loads a markup fragment into the element with an id. Returns 1 if it worked.", { "parent_id", "text" }, { T, T }, 2, 2, N, 1 },
     { "remove", "Deletes an element.", { "element" }, { E }, 1, 1, V, 1 },
     { "call", "Calls a native function that the firmware registered.", { "name", "argument" }, { T, X }, 2, 2, N, 1 },
     { "log", "Writes a value to the log.", { "value" }, { X }, 1, 1, V, 1 },

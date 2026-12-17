@@ -21,7 +21,7 @@ typedef struct {
  * call, and call it once for each screen. Returns false if the XML is wrong or
  * memory runs out. It keeps no global state, so you can call it from any
  * thread. */
-bool mui_sc_elements_from_xml(const char *xml, size_t len, int screen, mui_sc_elements_t *elements);
+bool mui_sc_elements_from_xml(const char *text, size_t len, int screen, mui_sc_elements_t *elements);
 
 /* Frees the list and its strings. Call it from the thread that owns the list. */
 void mui_sc_elements_free(mui_sc_elements_t *elements);

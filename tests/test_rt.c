@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include <mui/mui_rt.h>
+#include "load_text.h"
 #include <mui/mui_rt_schema.h>
 
 extern const uint8_t test_font[];
@@ -201,7 +202,7 @@ static void test_runtime(void)
     mui_rt_error_t err;
     mui_set_allocator(count_alloc, count_free, NULL);
     start();
-    mui_rt_doc_t *doc = mui_rt_load(mui_screen(), app, sizeof app - 1, &err);
+    mui_rt_doc_t *doc = load_text(mui_screen(), app, sizeof app - 1, &err);
     CHECK(err.status == MUI_RT_OK);
     check_app(doc);
     mui_refresh();
@@ -217,19 +218,10 @@ static void test_runtime(void)
     CHECK(changes == 1 && !mui_checkbox_checked(mui_rt_find(doc, "cb")));
     mui_refresh();
 
-    /* feeding the document one byte at a time builds the same tree */
-    mui_rt_load_t *L = mui_rt_begin(mui_screen());
-    CHECK(L);
-    for (size_t i = 0; i < sizeof app - 1; i++) CHECK(mui_rt_feed(L, app + i, 1));
-    mui_rt_doc_t *doc2 = mui_rt_end(L, &err);
+    /* a second copy of the screen builds the same tree */
+    mui_rt_doc_t *doc2 = load_text(mui_screen(), app, sizeof app - 1, &err);
     check_app(doc2);
 
-    /* and so does loading from an asset in memory */
-    mui_asset_t a = MUI_ASSET_MEM((const uint8_t *)app);
-    mui_rt_doc_t *doc3 = mui_rt_load_asset(mui_screen(), &a, (uint32_t)sizeof app - 1, &err);
-    check_app(doc3);
-
-    mui_rt_unload(doc3);
     mui_rt_unload(doc2);
     mui_rt_unload(doc);
     mui_refresh();
@@ -246,7 +238,7 @@ static void test_click_on_panel(void)
     static const char *const ids[] = { "l", "b" };
     mui_rt_error_t err;
     start();
-    mui_rt_doc_t *doc = mui_rt_load(mui_screen(), doc_text, sizeof doc_text - 1, &err);
+    mui_rt_doc_t *doc = load_text(mui_screen(), doc_text, sizeof doc_text - 1, &err);
     CHECK(doc);
     mui_refresh();
     clicks = 0;
@@ -267,23 +259,16 @@ static void test_runtime_errors(void)
     mui_rt_error_t err;
     start();
     int before = live;
-    CHECK(!mui_rt_load(mui_screen(), "<mui><bogus/></mui>", 21, &err) && err.status == MUI_RT_E_TAG && !strcmp(err.tag, "bogus"));
-    CHECK(!mui_rt_load(mui_screen(), "<mui><label>x</mui>", 21, &err) && err.status == MUI_RT_E_XML && err.xml == MUI_XML_E_MISMATCH);
-    CHECK(!mui_rt_load(mui_screen(), "<mui><slider min=\"5\" max=\"1\"/></mui>", 38, &err) && err.status == MUI_RT_E_ATTR);
+    CHECK(!load_text(mui_screen(), "<mui><bogus/></mui>", strlen("<mui><bogus/></mui>"), &err) && err.status == MUI_RT_E_TAG && !strcmp(err.tag, "bogus"));
+    CHECK(!load_text(mui_screen(), "<mui><label>x</mui>", strlen("<mui><label>x</mui>"), &err) && err.status == MUI_RT_E_XML);
+    CHECK(!load_text(mui_screen(), "<mui><slider min=\"5\" max=\"1\"/></mui>", strlen("<mui><slider min=\"5\" max=\"1\"/></mui>"), &err) && err.status == MUI_RT_E_ATTR);
     CHECK(mui_rt_error_text(&err)[0] != 0);
     CHECK(live == before);              /* a failed load frees everything */
-    CHECK(!mui_rt_load(NULL, "<mui/>", 7, &err));
-
-    /* a half-fed document can be dropped */
-    mui_rt_load_t *L = mui_rt_begin(mui_screen());
-    mui_rt_feed(L, "<mui><label>half", 17);
-    mui_rt_abort(L);
-    mui_refresh();
-    CHECK(live == before);
+    CHECK(!load_text(NULL, "<mui/>", strlen("<mui/>"), &err));
 
     /* nothing registered: every tag is unknown */
     mui_rt_register(NULL, 0);
-    CHECK(!mui_rt_load(mui_screen(), "<mui/>", 7, &err) && err.status == MUI_RT_E_TAG);
+    CHECK(!load_text(mui_screen(), "<mui/>", strlen("<mui/>"), &err) && err.status == MUI_RT_E_TAG);
     mui_deinit();
 }
 
@@ -306,7 +291,7 @@ static void test_classes(void)
         "</mui>";
     mui_set_allocator(count_alloc, count_free, NULL);
     start();
-    mui_rt_doc_t *doc = mui_rt_load(mui_screen(), sheet, sizeof sheet - 1, &err);
+    mui_rt_doc_t *doc = load_text(mui_screen(), sheet, sizeof sheet - 1, &err);
     CHECK(doc && err.status == MUI_RT_OK);
     if (doc) {
         const mui_style_t *a = mui_obj_style(mui_rt_find(doc, "a"));
@@ -342,7 +327,7 @@ static void test_ranges(void)
         "</mui>";
     mui_set_allocator(count_alloc, count_free, NULL);
     start();
-    mui_rt_doc_t *doc = mui_rt_load(mui_screen(), doc_text, sizeof doc_text - 1, &err);
+    mui_rt_doc_t *doc = load_text(mui_screen(), doc_text, sizeof doc_text - 1, &err);
     CHECK(doc && err.status == MUI_RT_OK);
     if (doc) {
         const mui_style_t *in = mui_obj_style(mui_rt_find(doc, "in"));
@@ -375,7 +360,7 @@ static void test_style_inherits(void)
         "</panel></mui>";
     mui_set_allocator(count_alloc, count_free, NULL);
     start();
-    mui_rt_doc_t *doc = mui_rt_load(mui_screen(), doc_text, sizeof doc_text - 1, &err);
+    mui_rt_doc_t *doc = load_text(mui_screen(), doc_text, sizeof doc_text - 1, &err);
     CHECK(doc && err.status == MUI_RT_OK);
     if (doc) {
         const mui_style_t *parent = mui_obj_style(mui_rt_find(doc, "p"));
@@ -407,7 +392,7 @@ static void test_panel_none(void)
         "</mui>";
     mui_set_allocator(count_alloc, count_free, NULL);
     start();
-    mui_rt_doc_t *doc = mui_rt_load(mui_screen(), doc_text, sizeof doc_text - 1, &err);
+    mui_rt_doc_t *doc = load_text(mui_screen(), doc_text, sizeof doc_text - 1, &err);
     CHECK(doc && err.status == MUI_RT_OK);
     if (doc) {
         CHECK(!mui_panel_box(mui_rt_find(doc, "a")));               /* no fill, border, or shadow */
@@ -446,7 +431,7 @@ static void test_layout(void)
         "</mui>";
     mui_set_allocator(count_alloc, count_free, NULL);
     start();
-    mui_rt_doc_t *doc = mui_rt_load(mui_screen(), page, sizeof page - 1, &err);
+    mui_rt_doc_t *doc = load_text(mui_screen(), page, sizeof page - 1, &err);
     CHECK(doc && err.status == MUI_RT_OK);
     mui_refresh();
     if (doc) {
@@ -486,7 +471,7 @@ static void test_widget_tags(void)
         "</mui>";
     mui_set_allocator(count_alloc, count_free, NULL);
     start();
-    mui_rt_doc_t *doc = mui_rt_load(mui_screen(), page, sizeof page - 1, &err);
+    mui_rt_doc_t *doc = load_text(mui_screen(), page, sizeof page - 1, &err);
     CHECK(doc && err.status == MUI_RT_OK);
     mui_refresh();
     if (doc) {
@@ -505,7 +490,7 @@ static void test_widget_tags(void)
     {
         /* a dialog belongs to its page: unloading the page closes it */
         static const char open_doc[] = "<mui><dialog id=\"d\" open=\"true\" buttons=\"A\"/></mui>";
-        mui_rt_doc_t *p = mui_rt_load(mui_screen(), open_doc, sizeof open_doc - 1, &err);
+        mui_rt_doc_t *p = load_text(mui_screen(), open_doc, sizeof open_doc - 1, &err);
         mui_obj_t *dlg = p ? mui_rt_find(p, "d") : NULL;
         CHECK(dlg && mui_obj_valid(dlg));
         mui_rt_unload(p);
@@ -514,7 +499,7 @@ static void test_widget_tags(void)
     }
     /* a designer asks for the preview, and a closed dialog is drawn open */
     mui_rt_set_preview(true);
-    doc = mui_rt_load(mui_screen(), page, sizeof page - 1, &err);
+    doc = load_text(mui_screen(), page, sizeof page - 1, &err);
     CHECK(doc && mui_is_dialog(mui_rt_find(doc, "closed")));
     mui_rt_set_preview(false);
     mui_refresh();
@@ -580,7 +565,7 @@ static void test_textarea(void)
     static const char xml[] = "<mui><textarea id=\"t\" capacity=\"4\" text=\"hello\"/></mui>";
     mui_rt_error_t err;
     start();
-    mui_rt_doc_t *doc = mui_rt_load(mui_screen(), xml, sizeof xml - 1, &err);
+    mui_rt_doc_t *doc = load_text(mui_screen(), xml, sizeof xml - 1, &err);
     CHECK(doc);
     if (!doc) return;
     CHECK(!strcmp(mui_textarea_text(mui_rt_find(doc, "t")), "hel"));
@@ -600,7 +585,7 @@ static void test_attached(void)
     mui_rt_error_t err;
     start();
     for (int round = 0; round < 2; round++) {          /* a second load finds no tooltip left over */
-        mui_rt_doc_t *doc = mui_rt_load(mui_screen(), xml, sizeof xml - 1, &err);
+        mui_rt_doc_t *doc = load_text(mui_screen(), xml, sizeof xml - 1, &err);
         CHECK(doc);
         if (!doc) return;
         mui_obj_t *view = mui_rt_find(doc, "v"), *bar = mui_rt_find(doc, "b"), *chart = mui_rt_find(doc, "c");
@@ -615,7 +600,7 @@ static void test_attached(void)
         mui_rt_unload(doc);
         CHECK(!mui_screen()->child);
     }
-    for (int i = 0; i < 2; i++) CHECK(!mui_rt_load(mui_screen(), wrong[i], strlen(wrong[i]), &err));
+    for (int i = 0; i < 2; i++) CHECK(!load_text(mui_screen(), wrong[i], strlen(wrong[i]), &err));
     CHECK(!mui_screen()->child);
 }
 #endif
@@ -639,7 +624,7 @@ static void test_schema(void)
         if (!strcmp(tag, "tabview")) snprintf(xml, sizeof xml, "<mui><tabview id=\"t\"><tab title=\"a\"/></tabview></mui>");
         else if (!strcmp(tag, "dialog")) snprintf(xml, sizeof xml, "<mui><dialog id=\"t\" open=\"true\"/></mui>");
         else snprintf(xml, sizeof xml, "<mui><%s id=\"t\"%s/></mui>", tag, !strcmp(tag, "textfield") ? " capacity=\"8\"" : "");
-        mui_rt_doc_t *doc = mui_rt_load(mui_screen(), xml, strlen(xml), &err);
+        mui_rt_doc_t *doc = load_text(mui_screen(), xml, strlen(xml), &err);
         if (!doc) { CHECK(0); continue; }
         o = mui_rt_find(doc, "t");
         CHECK(o);

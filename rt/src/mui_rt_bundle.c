@@ -112,7 +112,7 @@ bool mui_bundle_at(const mui_bundle_t *bundle, int32_t index, uint8_t kind, mui_
 uint8_t mui_bundle_screen(const mui_bundle_t *bundle, const char *name)
 {
     uint8_t e[ENTRY];
-    return lookup(bundle, name, MUI_BUNDLE_SCREEN, e) >= 0 || lookup(bundle, name, MUI_BUNDLE_XML, e) >= 0 ? e[14] : 0;
+    return lookup(bundle, name, MUI_BUNDLE_SCREEN, e) >= 0 ? e[14] : 0;
 }
 
 #if MUI_RT_PAGES
@@ -124,26 +124,9 @@ static bool load_from_bundle(const char *name, mui_obj_t *parent, mui_rt_doc_t *
 {
     mui_asset_t asset;
     uint32_t size;
-#if MUI_RT_BINARY
-    /* a compiled screen wins over XML of the same name */
-    if (mui_bundle_find(g_bundle, name, MUI_BUNDLE_SCREEN, &asset, &size)) {
-        if (parent) *doc = mui_rt_load_screen(parent, &asset, size, error);
-        return true;
-    }
-#endif
-#if MUI_RT_XML
-    if (!mui_bundle_find(g_bundle, name, MUI_BUNDLE_XML, &asset, &size)) return false;
-    if (!parent) return true;
-#if MUI_RT_PACKED
-    *doc = mui_rt_load_packed(parent, &asset, size, error);     /* plain XML too */
-#else
-    *doc = mui_rt_load_asset(parent, &asset, size, error);
-#endif
+    if (!mui_bundle_find(g_bundle, name, MUI_BUNDLE_SCREEN, &asset, &size)) return false;
+    if (parent) *doc = mui_rt_load_screen(parent, &asset, size, error);
     return true;
-#else
-    (void)doc; (void)error; (void)asset; (void)size;
-    return false;
-#endif
 }
 
 /* In mui_rt_nav.c. A firmware that never sets a bundle links none of this file. */

@@ -140,13 +140,11 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
         }
         *result = 1;
         return true;
-#if MUI_RT_XML
     case MUI_SC_SYS_APPEND: {
         mui_rt_error_t error;
         *result = mui_rt_append_to(o, texts[1], strlen(texts[1]), &error);
         return true;
     }
-#endif
 #if MUI_CFG_ANIM
     case MUI_SC_SYS_ANIMATE:
         if (numbers[1] < 0 || numbers[1] > 65535) return false;

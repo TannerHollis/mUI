@@ -1,7 +1,8 @@
 # Runtime
 
-The runtime turns an XML document into a live widget tree. The document is the
-application: you load it at run time, the widgets appear, and your code or a
+The runtime turns a screen into a live widget tree. The screen is the
+application: you write it as markup, compile it on your computer, and load it at
+run time, the widgets appear, and your code or a
 script reacts to events. It sits on top of the core library (see the [glossary](PORTING.md#glossary) for terms such as band and main context), and it is for
 products that have the memory for it.
 
@@ -14,11 +15,10 @@ it.
 - [Tags and attributes reference](RUNTIME_TAGS.md): every tag and attribute, layout, tab views, dialogs, and the table that tools read.
 - [Script examples](RUNTIME_EXAMPLES.md): short documents that show how to use the script, from a label and a button to timers, bindings, and `store`.
 - [The subset for a static export](RUNTIME_EXPORT.md): what the C export of Studio supports.
-- [Compressed documents](COMPRESSED_DOCUMENTS.md): the packed format.
 
 ## Write a document
 
-```xml
+```html
 <mui>
   <panel id="card" x="10" y="10" w="50%" h="80" bg="#223344" radius="6">
     <label id="title" x="4" y="4" color="white">Hello</label>
@@ -68,26 +68,30 @@ such as ids, handlers, style attributes, and percentages have switches in
 `mui_rt.h`: `MUI_RT_IDS`, `MUI_RT_HANDLERS`, `MUI_RT_STYLE_ATTRS`, and
 `MUI_RT_PERCENT`.
 
-## Load a document
+## Load a screen
 
-Three ways, with the same result:
+A device loads only compiled screens. Compile each one on your computer, with
+the `mui_screen` tool or `mui_bundle_compile_screen()`:
+
+```powershell
+mui_screen home.screen home.h home_screen
+```
+
+Then load the array, or the same bytes in external storage:
 
 ```c
-/* From memory. */
-mui_rt_doc_t *doc = mui_rt_load(mui_screen(), xml, length, &error);
+#include "home.h"
 
-/* As it arrives, in chunks of any size. Widgets appear as their elements do. */
-mui_rt_load_t *load = mui_rt_begin(mui_screen());
-mui_rt_feed(load, chunk, chunk_length);
-mui_rt_doc_t *doc = mui_rt_end(load, &error);
-
-/* From an asset in flash or external storage. */
-mui_rt_doc_t *doc = mui_rt_load_asset(mui_screen(), &asset, size, &error);
+const mui_asset_t asset = MUI_ASSET_MEM(home_screen);
+mui_rt_doc_t *doc = mui_rt_load_screen(mui_screen(), &asset, sizeof home_screen, &error);
 ```
 
 A failed load returns NULL, removes everything it built, and fills in `error`
-with the problem, the line, and the element. Call `mui_rt_unload()` to remove a
-document, for example to show the next page.
+with the problem and the element. A syntax error in the markup stops the compile
+on your computer, which reports the line. Call `mui_rt_unload()` to remove a
+document, for example to show the next page. To keep several screens with their
+scripts and assets in one image, use a
+[bundle](SCREEN_BUNDLE_DESIGN.md).
 
 ## Handle events
 
@@ -128,7 +132,7 @@ keeps a pointer to its text, such as `checkbox`, must copy the text with
 A `<style>` element holds rules that set the style attributes of many
 elements at once:
 
-```xml
+```html
 <mui>
   <style>
     button { radius: 4; border: 1 }
@@ -198,8 +202,8 @@ widget.
 loads. The names are `light`, `dark`, `mono`, `mui-light`, and `mui-dark`, as in
 `mui_style_light()` and its siblings. A document with no `theme`, or with a name
 that the runtime doesn't know, keeps the current style. So a theme stays when
-you go to a page that doesn't name one. It works in XML, packed documents,
-compiled screens, and bundles.
+you go to a page that doesn't name one. It works for a single compiled screen
+and for a bundle.
 
 `MUI_RT_THEME=0` leaves it out. The documents still load.
 
@@ -209,7 +213,7 @@ A document can carry its own code, the way a web page carries JavaScript. Put
 it in a `<script>` element. Use a CDATA section, so that `<` and `&` in the
 code need no escapes:
 
-```xml
+```html
 <mui>
   <label id="title" x="10" y="10">Hello</label>
   <button id="ok" x="10" y="40" onclick="on_ok">OK</button>
@@ -267,7 +271,7 @@ Don't call into the engine from an interrupt.
 
 ### Add and remove elements
 
-A script builds new elements from XML text, so every tag, attribute, class and
+A script builds new elements from markup, so every tag, attribute, class and
 handler works in them:
 
 ```
@@ -292,13 +296,13 @@ for rows that come and go.
 ### Pages
 
 An app is usually several pages. Give the runtime a function that returns the
-XML for a page name, and then ask for pages by name:
+compiled screen for a page name, and then ask for pages by name:
 
 ```c
-static const char *pages(const char *name, size_t *len, void *user)
+static const void *pages(const char *name, size_t *len, void *user)
 {
-    if (!strcmp(name, "home"))     { *len = sizeof home_xml - 1;     return home_xml; }
-    if (!strcmp(name, "settings")) { *len = sizeof settings_xml - 1; return settings_xml; }
+    if (!strcmp(name, "home"))     { *len = sizeof home_screen;     return home_screen; }
+    if (!strcmp(name, "settings")) { *len = sizeof settings_screen; return settings_screen; }
     return NULL;
 }
 
@@ -372,20 +376,11 @@ To use a different language, fill in a `mui_rt_script_engine_t` with `run` and
 `mui_rt_id()`, and `mui_rt_prop_get()` and its siblings give your binding access
 to the elements without knowing the widgets.
 
-## Packed documents
-
-`mui_rt_load_packed()` loads a document that a tool compressed, from internal
-flash or from external storage, and it feeds the parser a piece at a time. The
-loader is 1,016 B of flash, the window is 1 KB of heap while it loads, and the
-documents are about a third smaller. `MUI_RT_PACKED` turns it off. The format,
-the encoder, and the numbers are in [Compressed documents](COMPRESSED_DOCUMENTS.md).
-
 ## Compiled screens
 
-A tool can also compile a screen, so that the board reads it without the XML
-parser. `mui_rt_load_screen()` loads one, and it builds the same widgets as the
-XML would. Set `MUI_RT_XML` to 0 to leave the parser out of your firmware. For
-the format and the functions that go with it, see
+A compiled screen holds what the compiler read from the markup, as records, so
+the board needs no text parser to load it. For the format and the functions that
+go with it, see
 [Compiled screens, the bundle, and script scopes](SCREEN_BUNDLE_DESIGN.md#the-compiled-screen).
 
 ## Data assets
@@ -453,9 +448,9 @@ them before the file, for example:
 
 ## Run the demo
 
-`examples/runtime` has two pages, `home.xml` and `settings.xml`, that use
+`examples/runtime` has two pages, `home.screen` and `settings.screen`, that use
 styles, rows, columns, a grid, timers, added and removed elements, native
-calls, and navigation. The simulator serves them. Build
+calls, and navigation. The demo compiles them on your computer and serves them. Build
 `mui_rt_demo`, and run it:
 
 ```sh
@@ -470,7 +465,7 @@ and saves the screen.
 
 ## Limits
 
-- The parser reads a subset of XML: no DTDs and no namespaces. Its buffers
+- The compiler reads a small markup language: no DTDs and no namespaces. Its buffers
   have fixed sizes that you set with `MUI_XML_BUF_MAX`, `MUI_XML_ATTR_MAX`,
   `MUI_XML_DEPTH_MAX`, and `MUI_XML_TEXT_MAX`.
 - The tests include a mutation fuzzer that loads thousands of damaged

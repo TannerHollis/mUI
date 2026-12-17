@@ -3,7 +3,7 @@
  *
  * The compiler (`mui_sc_compile.c`) is portable C that uses `malloc()`. A PC tool
  * or a board can link it. The VM (`mui_sc_vm.c`) allocates nothing: you give it
- * one block of memory. Neither file depends on the rest of mUI or on XML. */
+ * one block of memory. Neither file depends on the rest of mUI or on the screen markup. */
 #ifndef MUI_SC_H
 #define MUI_SC_H
 
@@ -44,7 +44,7 @@ typedef struct {
 
 /* An element with an `id` in a screen. The scripts of that screen can use the
  * `id` as a name, as in `status->text = "Ready";`. `mui_sc_xml.h` makes the list
- * from a screen's XML. */
+ * from a screen's markup. */
 typedef struct {
     const char *id;
     const char *tag;            /* Such as "label". It decides the members. An unknown tag has all of them. */
@@ -206,7 +206,7 @@ typedef enum {
     MUI_SC_SYS_BACK,        /* Result: 1 if there is a screen to go back to. */
     MUI_SC_SYS_REMOVE,      /* texts: id. Result: 1 if it's removed. */
     MUI_SC_SYS_CLEAR,       /* texts: id. Removes its children. */
-    MUI_SC_SYS_APPEND,      /* texts: id, XML. Result: 1 if it's added. */
+    MUI_SC_SYS_APPEND,      /* texts: id, markup. Result: 1 if it's added. */
     MUI_SC_SYS_ANIMATE,     /* texts: id, property; numbers: target, ms. */
     MUI_SC_SYS_FIND,        /* texts: id. Result: 1 if there is such an element. */
     MUI_SC_SYS_IS,          /* texts: id; numbers: property index. Result: 1 if the element has it. */

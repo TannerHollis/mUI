@@ -191,18 +191,13 @@ static Val fn_text(Val u0, Val u1, Val u2, Val u3)
     return (Val)g_text;
 }
 
-static Val fn_append(Val parent, Val xml, Val u2, Val u3)
+static Val fn_append(Val parent, Val markup, Val u2, Val u3)
 {
-    const char *id = str_of(parent), *text = str_of(xml);
+    const char *id = str_of(parent), *text = str_of(markup);
     mui_rt_error_t err;
     (void)u2; (void)u3;
-#if MUI_RT_XML
-    if (!id || !text) return fail("append: needs an id and XML text");
-    return mui_rt_append(id, text, strlen(text), &err) ? 1 : fail("append: the XML or the parent is wrong");
-#else
-    (void)id; (void)text; (void)err;
-    return fail("append: this firmware has no XML parser");
-#endif
+    if (!id || !text) return fail("append: needs an id and screen text");
+    return mui_rt_append(id, text, strlen(text), &err) ? 1 : fail("append: the text or the parent is wrong");
 }
 
 static Val fn_remove(Val h, Val u1, Val u2, Val u3)
@@ -329,13 +324,7 @@ static bool add_fragment(mui_obj_t *o, const Val *a, int n)
     buf = (char *)mui_malloc(len + 1);
     if (!buf) return false;
     expand(tpl, a + 1, n - 1, buf);
-#if MUI_RT_XML
     ok = mui_rt_append_to(o, buf, len, &err);
-#else
-    (void)err;
-    (void)o;
-    ok = false;                 /* templates are XML text */
-#endif
     mui_free(buf);
     return ok;
 }

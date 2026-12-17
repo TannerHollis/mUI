@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include <mui/mui_rt_ts.h>
+#include "load_text.h"
 
 extern const uint8_t test_font[];
 static const mui_font_t font_mem = MUI_FONT_MEM(test_font);
@@ -119,7 +120,7 @@ int main(int argc, char **argv)
 
     for (int it = 0; it < iters; it++) {
         char script[sizeof seed_script + 160];
-        char xml[sizeof head + sizeof script + sizeof tail];
+        char text[sizeof head + sizeof script + sizeof tail];
         size_t len = sizeof seed_script - 1;
         mui_rt_error_t err;
         mui_rt_doc_t *doc;
@@ -157,8 +158,8 @@ int main(int argc, char **argv)
 
         if (mui_rt_ts_init(memory, sizeof memory)) {
             mui_rt_ts_set_store(&store);
-            snprintf(xml, sizeof xml, "%s%s%s", head, script, tail);
-            doc = mui_rt_load(mui_screen(), xml, strlen(xml), &err);
+            snprintf(text, sizeof text, "%s%s%s", head, script, tail);
+            doc = load_text(mui_screen(), text, strlen(text), &err);
             if (doc) {
                 loaded++;
                 mui_refresh();

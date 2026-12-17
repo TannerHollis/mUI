@@ -1,4 +1,4 @@
-/* Compiles the XML of a screen into records, for `mui_rt_load_screen()`. It runs
+/* Compiles a screen into records, for `mui_rt_load_screen()`. It runs
  * on the host. It uses the parser and the limits of the runtime, so a screen
  * that compiles is one that the board can read, if both have the same
  * `MUI_XML_*` settings. */
@@ -89,7 +89,7 @@ static bool on_text(void *user, const char *text, uint16_t len)
     return true;
 }
 
-bool mui_bundle_compile_screen(const char *xml, size_t len, uint8_t **out, uint32_t *size, char error[96])
+bool mui_bundle_compile_screen(const char *text, size_t len, uint8_t **out, uint32_t *size, char error[96])
 {
     static const mui_xml_handler_t handler = { on_start, on_end, on_text };
     writer_t w = { 0 };
@@ -100,7 +100,7 @@ bool mui_bundle_compile_screen(const char *xml, size_t len, uint8_t **out, uint3
     error[0] = 0;
     mui_xml_init(&x, &handler, &w);
     bool ok = append(&w, header, sizeof header);
-    if (ok) ok = mui_xml_feed(&x, xml, len) && mui_xml_finish(&x);
+    if (ok) ok = mui_xml_feed(&x, text, len) && mui_xml_finish(&x);
     free(w.text);
     if (ok && w.size > 0x7FFFFFFFu) { w.why = "the screen is too large"; ok = false; }
     if (!ok) {

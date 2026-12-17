@@ -1,4 +1,4 @@
-/* Builds widgets from XML events, and owns what a document allocates. */
+/* Builds widgets from parser events, and owns what a document allocates. */
 #include <string.h>
 
 #include "mui/mui_rt.h"
@@ -429,10 +429,9 @@ static bool attach_handlers(mui_rt_doc_t *doc, mui_obj_t *obj, const mui_rt_attr
 
 typedef struct { mui_obj_t *obj; const mui_rt_tag_t *tag; uint8_t fixed; } frame_t;
 
+typedef struct mui_rt_load mui_rt_load_t;
+
 struct mui_rt_load {
-#if MUI_RT_XML
-    mui_xml_t xml;
-#endif
     mui_rt_doc_t *doc;
     mui_rt_error_t error;
     frame_t stack[MUI_XML_DEPTH_MAX];
@@ -856,7 +855,8 @@ static const mui_xml_handler_t k_handler = { on_start, on_end, on_text };
 
 /* ------------------------------------------------------------------ loading */
 
-mui_rt_load_t *mui_rt_begin(mui_obj_t *parent)
+/* Starts a load under `parent` */
+static mui_rt_load_t *load_begin(mui_obj_t *parent)
 {
     mui_rect_t pr;
     if (!parent) return NULL;
@@ -872,27 +872,11 @@ mui_rt_load_t *mui_rt_begin(mui_obj_t *parent)
     g_live = L->doc;
     pr = mui_obj_screen_rect(parent);
     mui_obj_set_size(L->doc->root, pr.w, pr.h);
-#if MUI_RT_XML
-    mui_xml_init(&L->xml, &k_handler, L);
-#endif
     return L;
 }
 
-#if MUI_RT_XML
-bool mui_rt_feed(mui_rt_load_t *L, const char *data, size_t len)
-{
-    if (!L || L->error.status) return false;
-    if (!mui_xml_feed(&L->xml, data, len)) {
-        if (!L->error.status) L->error.status = MUI_RT_E_XML;    /* a handler's own error wins */
-        L->error.xml = L->xml.error;
-        L->error.line = L->xml.line;
-        return false;
-    }
-    return true;
-}
-#endif
-
-void mui_rt_abort(mui_rt_load_t *L)
+/* Stops a load and removes the widgets that it made */
+static void load_abort(mui_rt_load_t *L)
 {
     if (!L) return;
 #if MUI_RT_SCRIPTS || MUI_RT_CLASSES
@@ -902,18 +886,10 @@ void mui_rt_abort(mui_rt_load_t *L)
     mui_free(L);
 }
 
-mui_rt_doc_t *mui_rt_end(mui_rt_load_t *L, mui_rt_error_t *error)
+static mui_rt_doc_t *load_end(mui_rt_load_t *L, mui_rt_error_t *error)
 {
     mui_rt_doc_t *doc = NULL;
     if (!L) return NULL;
-#if MUI_RT_XML
-    /* a parser that got no input, as for a compiled screen, finishes cleanly */
-    if (!L->error.status && !mui_xml_finish(&L->xml)) {
-        L->error.status = MUI_RT_E_XML;
-        L->error.xml = L->xml.error;
-        L->error.line = L->xml.line;
-    }
-#endif
 #if MUI_RT_SCRIPTS || MUI_RT_CLASSES
     mui_free(L->script);
     L->script = NULL;
@@ -943,37 +919,6 @@ mui_rt_doc_t *mui_rt_end(mui_rt_load_t *L, mui_rt_error_t *error)
     return doc;
 }
 
-#if MUI_RT_XML
-mui_rt_doc_t *mui_rt_load(mui_obj_t *parent, const char *xml, size_t len, mui_rt_error_t *error)
-{
-    mui_rt_load_t *L = mui_rt_begin(parent);
-    if (!L) {
-        if (error) { memset(error, 0, sizeof *error); error->status = MUI_RT_E_MEMORY; }
-        return NULL;
-    }
-    mui_rt_feed(L, xml, len);
-    return mui_rt_end(L, error);
-}
-
-mui_rt_doc_t *mui_rt_load_asset(mui_obj_t *parent, const mui_asset_t *asset, uint32_t size, mui_rt_error_t *error)
-{
-    char chunk[64];
-    mui_rt_load_t *L = mui_rt_begin(parent);
-    if (!L || !asset) {
-        if (L) mui_rt_abort(L);
-        if (error) { memset(error, 0, sizeof *error); error->status = MUI_RT_E_MEMORY; }
-        return NULL;
-    }
-    for (uint32_t off = 0; off < size; off += sizeof chunk) {
-        uint32_t n = size - off < sizeof chunk ? size - off : (uint32_t)sizeof chunk;
-        mui_asset_read(asset, off, chunk, n);
-        if (!mui_rt_feed(L, chunk, n)) break;
-    }
-    return mui_rt_end(L, error);
-}
-#endif
-
-#if MUI_RT_BINARY
 /* A compiled screen is what the parser would report, saved as records: 1 byte
  * of kind, 2 of length, and the data. `rt/tools/mui_screen_write.c` makes it. */
 #define SCREEN_START 1          /* count, the tag, and `count` pairs of name and value; each string ends with a zero */
@@ -995,7 +940,7 @@ static const char *screen_string(const char **at, const char *end)
     return s;
 }
 
-/* Gives one record to the handlers that the XML parser calls. Returns false if
+/* Gives one record to the handlers that the markup parser calls. Returns false if
  * the record is damaged, or if a handler stops the load. */
 static bool screen_record(struct mui_rt_load *L, uint8_t kind, const char *data, uint16_t len)
 {
@@ -1019,7 +964,7 @@ mui_rt_doc_t *mui_rt_load_screen(mui_obj_t *parent, const mui_asset_t *asset, ui
 {
     char data[MUI_XML_BUF_MAX + 1];
     uint8_t h[SCREEN_HEADER];
-    struct mui_rt_load *L = asset ? mui_rt_begin(parent) : NULL;
+    struct mui_rt_load *L = asset ? load_begin(parent) : NULL;
     if (!L) {
         if (error) { memset(error, 0, sizeof *error); error->status = MUI_RT_E_MEMORY; }
         return NULL;
@@ -1048,26 +993,21 @@ mui_rt_doc_t *mui_rt_load_screen(mui_obj_t *parent, const mui_asset_t *asset, ui
         off += (uint32_t)sizeof r + len;
         ok = screen_record(L, r[0], data, len);
     }
-    if (L->error.status) return mui_rt_end(L, error);       /* a tag said what is wrong */
+    if (L->error.status) return load_end(L, error);       /* a tag said what is wrong */
     /* check before `mui_rt_end()`, which runs the scripts */
     if (!ok || L->depth || ~crc != screen_u32(h + 12)) {
-        mui_rt_abort(L);
+        load_abort(L);
         if (error) { memset(error, 0, sizeof *error); error->status = MUI_RT_E_READ; }
         return NULL;
     }
-    return mui_rt_end(L, error);
+    return load_end(L, error);
 }
-#endif
 
 const char *mui_rt_error_text(const mui_rt_error_t *e)
 {
     switch (e->status) {
     case MUI_RT_OK: return "ok";
-#if MUI_RT_XML
     case MUI_RT_E_XML: return mui_xml_error_text(e->xml);
-#else
-    case MUI_RT_E_XML: return "bad XML";
-#endif
     case MUI_RT_E_TAG: return "unknown element";
     case MUI_RT_E_MEMORY: return "out of memory";
     case MUI_RT_E_ATTR: return "an attribute is missing or not usable";
@@ -1100,7 +1040,6 @@ static void purge_ids(mui_rt_doc_t *doc, const mui_obj_t *o)
 }
 #endif
 
-#if MUI_RT_XML
 static mui_obj_t *last_child(const mui_obj_t *o)
 {
     mui_obj_t *c = o->child;
@@ -1108,15 +1047,15 @@ static mui_obj_t *last_child(const mui_obj_t *o)
     return c;
 }
 
-bool mui_rt_append(const char *parent_id, const char *xml, size_t len, mui_rt_error_t *error)
+bool mui_rt_append(const char *parent_id, const char *text, size_t len, mui_rt_error_t *error)
 {
     mui_obj_t *parent = NULL;
     if (parent_id && *parent_id) parent = mui_rt_find_any(parent_id);
     else if (g_live) parent = g_live->root;
-    return mui_rt_append_to(parent, xml, len, error);
+    return mui_rt_append_to(parent, text, len, error);
 }
 
-bool mui_rt_append_to(mui_obj_t *parent, const char *xml, size_t len, mui_rt_error_t *error)
+bool mui_rt_append_to(mui_obj_t *parent, const char *text, size_t len, mui_rt_error_t *error)
 {
     mui_rt_error_t scratch;
     if (!error) error = &scratch;
@@ -1124,20 +1063,22 @@ bool mui_rt_append_to(mui_obj_t *parent, const char *xml, size_t len, mui_rt_err
     mui_rt_doc_t *doc = owner_of(parent);
     if (!doc) { error->status = MUI_RT_E_ATTR; copy_str(error->tag, "parent", sizeof error->tag); return false; }
 
-    struct mui_rt_load *L = (struct mui_rt_load *)mui_malloc(sizeof *L);
-    if (!L) { error->status = MUI_RT_E_MEMORY; return false; }
-    memset(L, 0, sizeof *L);
+    struct { struct mui_rt_load load; mui_xml_t xml; } *block = mui_malloc(sizeof *block);
+    if (!block) { error->status = MUI_RT_E_MEMORY; return false; }
+    memset(block, 0, sizeof *block);
+    struct mui_rt_load *L = &block->load;
+    mui_xml_t *parser = &block->xml;
     L->doc = doc;
     L->base = parent;
     L->fragment = true;
-    mui_xml_init(&L->xml, &k_handler, L);
+    mui_xml_init(parser, &k_handler, L);
     mui_obj_t *before = last_child(parent);
 
-    bool ok = mui_xml_feed(&L->xml, xml, len) && mui_xml_finish(&L->xml);
+    bool ok = mui_xml_feed(parser, text, len) && mui_xml_finish(parser);
     if (!ok && !L->error.status) {
         L->error.status = MUI_RT_E_XML;
-        L->error.xml = L->xml.error;
-        L->error.line = L->xml.line;
+        L->error.xml = parser->error;
+        L->error.line = parser->line;
     }
     if (L->error.status) {
         /* Take back what the fragment added, so that a failure changes nothing */
@@ -1158,10 +1099,9 @@ bool mui_rt_append_to(mui_obj_t *parent, const char *xml, size_t len, mui_rt_err
 #if MUI_RT_SCRIPTS || MUI_RT_CLASSES
     mui_free(L->script);
 #endif
-    mui_free(L);
+    mui_free(block);
     return ok;
 }
-#endif
 
 bool mui_rt_remove_obj(mui_obj_t *o)
 {

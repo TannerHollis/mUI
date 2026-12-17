@@ -13,10 +13,8 @@
 
 typedef enum { NAV_NONE, NAV_GO, NAV_BACK } nav_op_t;
 
-#if MUI_RT_XML
 static mui_rt_page_t g_pages;
 static void *g_pages_user;
-#endif
 static mui_obj_t *g_parent;
 static mui_rt_doc_t *g_current;
 static char g_name[MUI_RT_PAGE_NAME];
@@ -36,13 +34,11 @@ static void (*g_shown)(const char *);
 void mui_rt_nav_set_shown(void (*shown)(const char *));
 void mui_rt_nav_set_shown(void (*shown)(const char *)) { g_shown = shown; }
 
-#if MUI_RT_XML
 void mui_rt_set_pages(mui_rt_page_t pages, void *user)
 {
     g_pages = pages;
     g_pages_user = user;
 }
-#endif
 
 void mui_rt_set_page_parent(mui_obj_t *parent) { g_parent = parent; }
 
@@ -51,11 +47,7 @@ mui_rt_doc_t *mui_rt_page(void) { return mui_rt_doc_live(g_current) ? g_current 
 bool mui_rt_navigate(const char *name)
 {
     size_t n = name ? strlen(name) : 0;
-#if MUI_RT_XML
     if (!g_pages && !g_source) return false;
-#else
-    if (!g_source) return false;
-#endif
     if (!n || n >= MUI_RT_PAGE_NAME) return false;
     memcpy(g_target, name, n + 1);
     g_op = NAV_GO;
@@ -74,13 +66,9 @@ static mui_rt_doc_t *load_page(const char *name)
 {
     mui_rt_error_t err;
     bool sourced = g_source && g_source(name, NULL, NULL, NULL);
-#if MUI_RT_XML
     size_t len = 0;
-    const char *xml = !sourced && g_pages ? g_pages(name, &len, g_pages_user) : NULL;
-    if (!xml && !sourced) {
-#else
-    if (!sourced) {
-#endif
+    const void *screen = !sourced && g_pages ? g_pages(name, &len, g_pages_user) : NULL;
+    if (!screen && !sourced) {
         NAV_LOG("no such page");
         return NULL;
     }
@@ -92,12 +80,11 @@ static mui_rt_doc_t *load_page(const char *name)
 #endif
     mui_obj_t *parent = g_parent ? g_parent : mui_screen();
     mui_rt_doc_t *doc = NULL;
-#if MUI_RT_XML
     if (sourced) g_source(name, parent, &doc, &err);
-    else doc = mui_rt_load(parent, xml, len, &err);
-#else
-    g_source(name, parent, &doc, &err);
-#endif
+    else {
+        const mui_asset_t asset = MUI_ASSET_MEM(screen);
+        doc = mui_rt_load_screen(parent, &asset, (uint32_t)len, &err);
+    }
     if (!doc) NAV_LOG(mui_rt_error_text(&err));
     return doc;
 }

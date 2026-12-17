@@ -1,11 +1,12 @@
 #define _CRT_SECURE_NO_WARNINGS
-/* Runs every example of docs/RUNTIME_EXAMPLES.md: loads the document from
+/* Runs every example of docs/RUNTIME_EXAMPLES.md: compiles the screen from
  * examples/runtime/snippets, sends it input, and checks what a user would see.
  * The page shows the same files, and the test `examples_doc` keeps them equal. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include <mui/mui_bundle.h>
 #include <mui/mui_rt_ts.h>
 
 extern const uint8_t test_font[];
@@ -64,19 +65,24 @@ static void on_log(const char *text)
 
 /* ------------------------------------------------------------------- the pages */
 
-static char page_text[4096];
-static const char *pages(const char *name, size_t *len, void *user)
+static const void *pages(const char *name, size_t *len, void *user)
 {
-    char path[512];
+    static char text[4096];
+    static uint8_t *screen;             /* valid until the next page */
+    char path[512], why[96];
+    uint32_t size = 0;
     FILE *f;
     (void)user;
-    snprintf(path, sizeof path, "%s/examples/runtime/snippets/%s.xml", MUI_ROOT, name);
+    snprintf(path, sizeof path, "%s/examples/runtime/snippets/%s.screen", MUI_ROOT, name);
     f = fopen(path, "rb");
     if (!f) return NULL;
-    *len = fread(page_text, 1, sizeof page_text - 1, f);
+    size_t n = fread(text, 1, sizeof text, f);
     fclose(f);
-    page_text[*len] = 0;
-    return page_text;
+    free(screen);
+    screen = NULL;
+    if (!mui_bundle_compile_screen(text, n, &screen, &size, why)) { printf("%s: %s\n", path, why); return NULL; }
+    *len = size;
+    return screen;
 }
 
 /* Starts an example as the current page, with an empty store and no log */

@@ -13,8 +13,7 @@ extern "C" {
 /* What an entry is. One name can have an entry of each kind, as a screen and
  * its script do. */
 enum {
-    MUI_BUNDLE_XML = 1,     /* A screen as XML text, plain or packed. */
-    MUI_BUNDLE_SCREEN,      /* A compiled screen. */
+    MUI_BUNDLE_SCREEN = 2,  /* A compiled screen. */
     MUI_BUNDLE_SCRIPT,      /* The bytecode of a script. */
     MUI_BUNDLE_FONT,
     MUI_BUNDLE_IMAGE,
@@ -63,7 +62,7 @@ bool mui_bundle_at(const mui_bundle_t *bundle, int32_t index, uint8_t kind, mui_
 /* Adds `len` bytes to a CRC-32. Start with 0xFFFFFFFF, and invert the result. */
 uint32_t mui_bundle_crc(uint32_t crc, const void *data, uint32_t len);
 
-/* The number that the scripts know a screen by, from its XML entry, or 0 if the
+/* The number that the scripts know a screen by, from its screen entry, or 0 if the
  * screen has none. It reads from storage, so call it from the main loop. */
 uint8_t mui_bundle_screen(const mui_bundle_t *bundle, const char *name);
 
@@ -100,11 +99,11 @@ typedef struct {
     char error[96];
 } mui_bundle_image_t;
 
-/* Compiles the XML of a screen into the form that `mui_rt_load_screen()` reads,
+/* Compiles the text of a screen into the form that `mui_rt_load_screen()` reads,
  * for a `MUI_BUNDLE_SCREEN` item. The writer is in `rt/tools/mui_screen_write.c`,
- * with `rt/src/mui_xml.c`. Returns false, with `error`, if the XML is wrong or
+ * with `rt/src/mui_xml.c`. Returns false, with `error`, if the text is wrong or
  * memory runs out. Free `*out` with `free()`. */
-bool mui_bundle_compile_screen(const char *xml, size_t len, uint8_t **out, uint32_t *size, char error[96]);
+bool mui_bundle_compile_screen(const char *text, size_t len, uint8_t **out, uint32_t *size, char error[96]);
 
 /* Lays out the items. Each one starts on a multiple of 4 bytes in its section,
  * and each section in `file` on a multiple of its value in `align`, which is a

@@ -34,7 +34,7 @@
  *   show(), hide(), enable(), disable()
  *   remove()                  Deletes the element and everything under it.
  *   clear()                   Deletes everything under the element.
- *   add(template, a, b, c)    Adds the elements of an XML template. `$1` to `$9`
+ *   add(template, a, b, c)    Adds the elements of a markup template. `$1` to `$9`
  *                             in the template become the arguments, numbers or
  *                             strings, and `$$` is a dollar sign.
  *   animate("prop", to, ms, ease)  `ease` is optional.
@@ -65,7 +65,7 @@
  *                             Returns 1, or 0 if the element lacks the property.
  *   find("id")                Returns the handle of an element, or 0.
  *   animate(h, "prop", to, ms)  Animates "x", "y", "w", "h", or "opacity".
- *   append("parent", xml)     Adds the elements that the XML text describes to
+ *   append("parent", text)     Adds the elements that the markup describes to
  *                             the element with this id. Returns 1 or 0.
  *   remove(h)                 Deletes an element.
  *   navigate("page")          Shows a page. `back()` returns to the last one.
