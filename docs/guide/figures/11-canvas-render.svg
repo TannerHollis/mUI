@@ -12,13 +12,13 @@
   <text x="75" y="86" text-anchor="middle" font-size="10.3" fill="#5f6368">Studio edits</text>
 
   <rect x="176" y="30" width="118" height="64" rx="6" fill="#f1f3f4" stroke="#5f6368"/>
-  <text x="235" y="56" text-anchor="middle" font-size="12.5" font-weight="600" fill="#202124">XML text</text>
-  <text x="235" y="73" text-anchor="middle" font-size="10.3" fill="#5f6368">each id replaced</text>
-  <text x="235" y="86" text-anchor="middle" font-size="10.3" fill="#5f6368">by u + the uid</text>
+  <text x="235" y="56" text-anchor="middle" font-size="12.5" font-weight="600" fill="#202124">Compiled screen</text>
+  <text x="235" y="73" text-anchor="middle" font-size="10.3" fill="#5f6368">markup, each id u + uid,/text>
+  <text x="235" y="86" text-anchor="middle" font-size="10.3" fill="#5f6368">then compiled</text>
 
   <rect x="336" y="18" width="150" height="88" rx="6" fill="#e6f4ea" stroke="#188038"/>
   <text x="411" y="42" text-anchor="middle" font-size="12.5" font-weight="600" fill="#202124">The real library</text>
-  <text x="411" y="60" text-anchor="middle" font-size="10.3" fill="#5f6368">mui_rt_load()</text>
+  <text x="411" y="60" text-anchor="middle" font-size="10.3" fill="#5f6368">mui_rt_load_screen()</text>
   <text x="411" y="74" text-anchor="middle" font-size="10.3" fill="#5f6368">mui_refresh()</text>
   <text x="411" y="92" text-anchor="middle" font-size="10.3" fill="#5f6368">built for 32-bit color</text>
 

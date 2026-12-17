@@ -74,17 +74,19 @@ it. The class that does this is `Renderer` in `studio/src/render/Renderer.cpp`.
 
 The following figure shows the path from the document to the picture.
 
-![The document becomes XML text, the real library loads and draws it into a 32-bit frame, the quantizer reduces the colors, and the canvas gets the picture and the rectangle of each element](figures/11-canvas-render.svg "How the canvas gets its picture")
+![The document becomes a compiled screen, the real library loads and draws it into a 32-bit frame, the quantizer reduces the colors, and the canvas gets the picture and the rectangle of each element](figures/11-canvas-render.svg "How the canvas gets its picture")
 
 Each time the document changes, the renderer does the following:
 
-1. It writes the tree as XML text. In this copy, the `id` of each element is `u` followed by the
+1. It writes the tree as markup. In this copy, the `id` of each element is `u` followed by the
    element's internal number, so that the renderer can find each element again.
-2. It calls `mui_rt_load()`, the same function that a device calls, on the library's screen.
-3. It calls `mui_refresh()`, which draws one frame into a framebuffer that Studio owns.
-4. It asks the library for the screen rectangle of each element, with `mui_rt_find()` and
+2. It compiles the markup with `mui_bundle_compile_screen()`, as a bundle build does.
+3. It calls `mui_rt_load_screen()`, the same function that a device calls, on the compiled screen
+   in memory, with `MUI_ASSET_MEM`.
+4. It calls `mui_refresh()`, which draws one frame into a framebuffer that Studio owns.
+5. It asks the library for the screen rectangle of each element, with `mui_rt_find()` and
    `mui_obj_screen_rect()`.
-5. It unloads the document.
+6. It unloads the document.
 
 The canvas paints the frame, and it uses the rectangles for everything else: the selection
 outline, the handles, hit tests, snapping, and the rubber band. Studio never computes a layout
