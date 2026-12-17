@@ -17,7 +17,8 @@ enum {
     MUI_BUNDLE_SCRIPT,      /* The bytecode of a script. */
     MUI_BUNDLE_FONT,
     MUI_BUNDLE_IMAGE,
-    MUI_BUNDLE_DATA
+    MUI_BUNDLE_DATA,
+    MUI_BUNDLE_TEMPLATE     /* A compiled screen with one element. It goes in the screens section. */
 };
 
 /* The blocks that you can place in memory on their own. */

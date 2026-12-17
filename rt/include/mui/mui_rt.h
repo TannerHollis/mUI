@@ -345,6 +345,38 @@ bool mui_rt_append(const char *parent_id, const char *text, size_t len, mui_rt_e
  * it has an `id`. */
 bool mui_rt_append_to(mui_obj_t *parent, const char *text, size_t len, mui_rt_error_t *error);
 
+#if MUI_RT_IDS
+/* -------------------------------------------------------------- templates */
+
+/* A template is a screen with one element. You design it once, compile it as a
+ * screen, and add copies of it. */
+typedef struct {
+    const char *name;
+    const void *data;           /* the compiled screen */
+    uint32_t size;
+} mui_rt_template_t;
+
+/* Sets the templates of a firmware that has no bundle. The list must stay valid.
+ * A bundle's templates need no list. */
+void mui_rt_set_templates(const mui_rt_template_t *templates, size_t count);
+
+/* Adds a copy of the template `name` as the last child of `parent`, which is in
+ * a loaded document. Returns the copy, or NULL if there is no such template or
+ * memory runs out. Part names are local to the copy. Remove it with
+ * `mui_rt_remove_obj()`. Call it from the main context. */
+mui_obj_t *mui_rt_add(mui_obj_t *parent, const char *name);
+
+/* The element that has the `id` `name` in a copy, or NULL. */
+mui_obj_t *mui_rt_part(const mui_obj_t *copy, const char *name);
+
+/* The copy that `obj` is in, or is, or NULL. In a handler, use it on the object
+ * to reach the other parts of the same copy. */
+mui_obj_t *mui_rt_copy_of(const mui_obj_t *obj);
+
+/* For `mui_rt_set_bundle()`. */
+void mui_rt_set_template_source(bool (*source)(const char *, mui_asset_t *, uint32_t *));
+#endif
+
 /* Returns true if `doc` is loaded and not yet unloaded. */
 bool mui_rt_doc_live(const mui_rt_doc_t *doc);
 

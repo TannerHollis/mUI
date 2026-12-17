@@ -438,6 +438,7 @@ struct mui_rt_load {
     uint8_t depth;
     mui_obj_t *base;            /* where top-level elements go; NULL means the document root */
     bool fragment;              /* true when appending to a loaded document */
+    uint16_t copy;              /* the number of a template's copy, or 0 */
     uint16_t text_len;
     char text[MUI_RT_TEXT_MAX];
 #if MUI_RT_SCRIPTS || MUI_RT_CLASSES
@@ -449,6 +450,32 @@ struct mui_rt_load {
     size_t script_len, script_cap;
 #endif
 };
+
+#if MUI_RT_IDS
+/* Names `obj`: `id` in a screen, `#<copy>.id` in a template's copy, and
+ * `#<copy>` for a copy itself, which has an empty `id` */
+static bool add_id(mui_rt_doc_t *doc, mui_obj_t *obj, uint16_t copy, const char *id)
+{
+    char number[8];
+    size_t n = 0, len = strlen(id);
+    if (copy) {
+        char digits[5];
+        int d = 0;
+        for (unsigned v = copy; v; v /= 10) digits[d++] = (char)('0' + v % 10);
+        number[n++] = '#';
+        while (d) number[n++] = digits[--d];
+        if (len) number[n++] = '.';
+    }
+    id_blk_t *e = (id_blk_t *)mui_malloc(sizeof *e + n + len);
+    if (!e) return false;
+    e->obj = obj;
+    memcpy(e->id, number, n);
+    memcpy(e->id + n, id, len + 1);
+    e->next = doc->ids;
+    doc->ids = e;
+    return true;
+}
+#endif
 
 static bool set_error(struct mui_rt_load *L, mui_rt_status_t status, const char *tag)
 {
@@ -548,12 +575,7 @@ static bool apply_common(struct mui_rt_load *L, mui_obj_t *obj, mui_obj_t *paren
     }
 #if MUI_RT_IDS
     if ((s = mui_rt_attr(a, "id")) && *s) {
-        id_blk_t *e = (id_blk_t *)mui_malloc(sizeof *e + strlen(s));
-        if (!e) return set_error(L, MUI_RT_E_MEMORY, "id");
-        e->obj = obj;
-        copy_str(e->id, s, strlen(s) + 1);
-        e->next = L->doc->ids;
-        L->doc->ids = e;
+        if (!add_id(L->doc, obj, L->copy, s)) return set_error(L, MUI_RT_E_MEMORY, "id");
     }
 #endif
 #if MUI_RT_HANDLERS
@@ -791,6 +813,13 @@ static bool on_start(void *user, const char *name, const mui_xml_attr_t *attrs, 
 #endif
     const mui_rt_tag_t *tag = find_tag(name);
     if (!tag) return set_error(L, MUI_RT_E_TAG, name);
+    if (L->copy && !L->depth) {         /* a template's `<mui>` only holds its element */
+        L->stack[0].obj = parent;
+        L->stack[0].tag = tag;
+        L->stack[0].fixed = 0;
+        L->depth = 1;
+        return true;
+    }
     g_creating = L->doc;
     mui_obj_t *obj = tag->create(parent, &a);
     g_creating = NULL;
@@ -960,15 +989,12 @@ static bool screen_record(struct mui_rt_load *L, uint8_t kind, const char *data,
     return k_handler.start(L, name, attrs, count);
 }
 
-mui_rt_doc_t *mui_rt_load_screen(mui_obj_t *parent, const mui_asset_t *asset, uint32_t size, mui_rt_error_t *error)
+/* Gives the records of a compiled screen of `size` bytes to the handlers.
+ * Returns false if the data is damaged or a handler stops. */
+static bool screen_read(struct mui_rt_load *L, const mui_asset_t *asset, uint32_t size)
 {
     char data[MUI_XML_BUF_MAX + 1];
     uint8_t h[SCREEN_HEADER];
-    struct mui_rt_load *L = asset ? load_begin(parent) : NULL;
-    if (!L) {
-        if (error) { memset(error, 0, sizeof *error); error->status = MUI_RT_E_MEMORY; }
-        return NULL;
-    }
     bool ok = size >= SCREEN_HEADER;
     if (ok) {
         mui_asset_read(asset, 0, h, SCREEN_HEADER);
@@ -993,9 +1019,20 @@ mui_rt_doc_t *mui_rt_load_screen(mui_obj_t *parent, const mui_asset_t *asset, ui
         off += (uint32_t)sizeof r + len;
         ok = screen_record(L, r[0], data, len);
     }
+    return ok && ~crc == screen_u32(h + 12);
+}
+
+mui_rt_doc_t *mui_rt_load_screen(mui_obj_t *parent, const mui_asset_t *asset, uint32_t size, mui_rt_error_t *error)
+{
+    struct mui_rt_load *L = asset ? load_begin(parent) : NULL;
+    if (!L) {
+        if (error) { memset(error, 0, sizeof *error); error->status = MUI_RT_E_MEMORY; }
+        return NULL;
+    }
+    bool ok = screen_read(L, asset, size);
     if (L->error.status) return load_end(L, error);       /* a tag said what is wrong */
-    /* check before `mui_rt_end()`, which runs the scripts */
-    if (!ok || L->depth || ~crc != screen_u32(h + 12)) {
+    /* check before `load_end()`, which runs the scripts */
+    if (!ok || L->depth) {
         load_abort(L);
         if (error) { memset(error, 0, sizeof *error); error->status = MUI_RT_E_READ; }
         return NULL;
@@ -1102,6 +1139,97 @@ bool mui_rt_append_to(mui_obj_t *parent, const char *text, size_t len, mui_rt_er
     mui_free(block);
     return ok;
 }
+
+/* ---------------------------------------------------------------- templates */
+
+#if MUI_RT_IDS
+static const mui_rt_template_t *g_templates;
+static size_t g_ntemplates;
+static bool (*g_bundle_template)(const char *name, mui_asset_t *asset, uint32_t *size);
+static uint16_t g_copies;
+
+void mui_rt_set_templates(const mui_rt_template_t *templates, size_t count)
+{
+    g_templates = templates;
+    g_ntemplates = count;
+}
+
+void mui_rt_set_template_source(bool (*source)(const char *, mui_asset_t *, uint32_t *))
+{
+    g_bundle_template = source;
+}
+
+static bool template_find(const char *name, mui_asset_t *asset, uint32_t *size)
+{
+    for (size_t i = 0; i < g_ntemplates; i++)
+        if (!strcmp(g_templates[i].name, name)) {
+            asset->mem = (const uint8_t *)g_templates[i].data;
+            asset->addr = 0;
+            *size = g_templates[i].size;
+            return true;
+        }
+    return g_bundle_template && g_bundle_template(name, asset, size);
+}
+
+mui_obj_t *mui_rt_add(mui_obj_t *parent, const char *name)
+{
+    mui_asset_t asset;
+    uint32_t size;
+    mui_rt_doc_t *doc = owner_of(parent);
+    if (!doc || !name || !template_find(name, &asset, &size)) return NULL;
+    struct mui_rt_load *L = (struct mui_rt_load *)mui_malloc(sizeof *L);
+    if (!L) return NULL;
+    memset(L, 0, sizeof *L);
+    L->doc = doc;
+    L->base = parent;
+    L->fragment = true;
+    if (!++g_copies) g_copies = 1;
+    L->copy = g_copies;
+    mui_obj_t *before = last_child(parent);
+
+    bool ok = screen_read(L, &asset, size) && !L->depth && !L->error.status;
+    mui_obj_t *first = before ? before->next : parent->child, *copy = first;
+    ok = ok && copy && !copy->next && add_id(doc, copy, L->copy, "");     /* one element */
+    if (!ok) {
+        for (mui_obj_t *c = first, *next; c; c = next) {
+            next = c->next;
+            purge_ids(doc, c);
+            mui_obj_delete(c);
+        }
+        copy = NULL;
+    } else {
+        mui_obj_invalidate(parent);
+    }
+#if MUI_RT_SCRIPTS || MUI_RT_CLASSES
+    mui_free(L->script);
+#endif
+    mui_free(L);
+    return copy;
+}
+
+mui_obj_t *mui_rt_copy_of(const mui_obj_t *obj)
+{
+    for (; obj; obj = obj->parent)
+        for (const mui_rt_doc_t *d = g_live; d; d = d->live_next)
+            for (const id_blk_t *e = d->ids; e; e = e->next)
+                if (e->obj == obj && e->id[0] == '#' && !strchr(e->id, '.')) return e->obj;
+    return NULL;
+}
+
+mui_obj_t *mui_rt_part(const mui_obj_t *copy, const char *name)
+{
+    if (!copy || !name) return NULL;
+    for (const mui_rt_doc_t *d = g_live; d; d = d->live_next)
+        for (const id_blk_t *e = d->ids; e; e = e->next)
+            if (e->obj == copy && e->id[0] == '#' && !strchr(e->id, '.')) {
+                size_t n = strlen(e->id);
+                for (const id_blk_t *p = d->ids; p; p = p->next)
+                    if (!strncmp(p->id, e->id, n) && p->id[n] == '.' && !strcmp(p->id + n + 1, name))
+                        return mui_obj_valid(p->obj) ? p->obj : NULL;
+            }
+    return NULL;
+}
+#endif
 
 bool mui_rt_remove_obj(mui_obj_t *o)
 {

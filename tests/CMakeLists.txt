@@ -207,6 +207,13 @@ foreach(FMT MONO1 RGB565)
         target_compile_definitions(test_rt_screen_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
     add_test(NAME rt_screen_${fmt} COMMAND test_rt_screen_${fmt})
+    add_executable(test_rt_template_${fmt} test_rt_template.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen_write.c
+        ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c)
+    target_link_libraries(test_rt_template_${fmt} mui_rt_${fmt})
+    if(MSVC)
+        target_compile_definitions(test_rt_template_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    endif()
+    add_test(NAME rt_template_${fmt} COMMAND test_rt_template_${fmt})
     add_executable(test_rt_sc_${fmt} test_rt_sc.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c
         ${PROJECT_SOURCE_DIR}/rt/sc/mui_rt_sc.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_vm.c)
     target_include_directories(test_rt_sc_${fmt} PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
