@@ -1373,6 +1373,46 @@ static bool lower_right(int dx, int dy, int m) { return dx >= m && dy >= m; }
 static bool not_bottom_wedge(int dx, int dy, int m) { return !(dy + 2 * m >= (dx < 0 ? -dx : dx)); }
 #endif
 
+static int luma_of(mg_color_t c)
+{
+    return (int)((((c >> 16) & 255u) * 77u + ((c >> 8) & 255u) * 150u + (c & 255u) * 29u) >> 8);
+}
+static int apart(mg_color_t a, mg_color_t b) { int d = luma_of(a) - luma_of(b); return d < 0 ? -d : d; }
+
+/* The mUI presets must stay readable by brightness alone, because a
+ * grayscale display shows nothing else */
+static void test_mui_style(void)
+{
+    start(16, false, false, 256);
+    mg_style_t first = *mg_style();
+    for (int dark = 0; dark < 2; dark++) {
+        if (dark) mg_style_mui_dark(); else mg_style_mui_light();
+        const mg_style_t *s = mg_style();
+        CHECK(s->font == &font_mem);                            /* a preset keeps the font */
+        CHECK((luma_of(s->background) < 128) == (dark == 1));
+        CHECK(apart(s->text, s->background) >= 128 && apart(s->text, s->surface) >= 128);
+#if MG_CFG_FORMAT == MG_FMT_MONO1
+        CHECK(s->outline && s->accent == s->text);
+#else
+        /* a button draws its text in the surface color on the accent or the hover color */
+        CHECK(apart(s->surface, s->accent) >= 64 && apart(s->surface, s->accent_hover) >= 64);
+        CHECK(apart(s->accent, s->background) >= 64 && apart(s->disabled, s->background) >= 32);
+        CHECK(s->accent != s->accent_hover);
+#if MG_CFG_FORMAT == MG_FMT_GRAY4 || MG_CFG_FORMAT == MG_FMT_GRAY8
+        CHECK(apart(s->accent, s->accent_hover) >= 48);         /* at least three of 16 gray levels */
+#endif
+#endif
+    }
+#if MG_CFG_FORMAT == MG_FMT_MONO1
+    mg_style_mono();
+#else
+    mg_style_light();
+#endif
+    CHECK(!memcmp(mg_style(), &first, sizeof first));           /* the default style is the same as before */
+    mg_deinit();
+    CHECK(live_allocs == 0);
+}
+
 static void test_getters(void)
 {
     start(16, false, false, 256);
@@ -2695,6 +2735,7 @@ int main(void)
     test_tabview();
     test_keyboard();
     test_getters();
+    test_mui_style();
     test_button_depth();
     test_panel_box();
     test_arc();

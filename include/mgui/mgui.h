@@ -488,6 +488,19 @@ void mg_style_light(void);
 void mg_style_dark(void);
 void mg_style_mono(void);
 
+/* Replace the colors and shape settings with a preset in the colors of the
+ * mgui icon, and redraw the screen. The presets keep the font.
+ * `mg_style_mui_light()` is dark text on cream, and `mg_style_mui_dark()`
+ * is cream text on a dark blue-gray. Both use blue for the accent, and magenta for an
+ * object that is hovered, focused, or pressed.
+ *
+ * On a grayscale display the blue and the magenta are the same gray, so a
+ * grayscale build uses a gray that stands apart from the accent in place of
+ * the magenta. A 1-bit build has no colors: `mg_style_mui_light()` is
+ * `mg_style_mono()`, and `mg_style_mui_dark()` is white on black. */
+void mg_style_mui_light(void);
+void mg_style_mui_dark(void);
+
 /* --------------------------------------------------------------------- objects */
 
 typedef struct mg_obj mg_obj_t;

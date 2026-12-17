@@ -21,6 +21,8 @@ namespace mgui
     inline void light_style() { mg_style_light(); }
     inline void dark_style() { mg_style_dark(); }
     inline void mono_style() { mg_style_mono(); }
+    inline void mui_light_style() { mg_style_mui_light(); }
+    inline void mui_dark_style() { mg_style_mui_dark(); }
 
     // Installs a function that receives library errors, such as a transfer that
     // timed out. Pass nullptr to remove it.

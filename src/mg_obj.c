@@ -22,6 +22,30 @@ static mg_obj_t g_screen = { .cls = &screen_class };
                       .accent_hover = MG_RGB(0, 0, 0), .text = MG_RGB(0, 0, 0),                   \
                       .disabled = MG_RGB(0, 0, 0), .outline = true }
 
+/* The mUI presets use the three colors of the mgui icon: cream, blue, and
+ * magenta, with the blue and the magenta adjusted so that text on them is
+ * readable. Blue and magenta have the same brightness, so a grayscale build
+ * uses a gray for the hover color that stands apart from the accent. */
+#if MG_CFG_FORMAT == MG_FMT_GRAY4 || MG_CFG_FORMAT == MG_FMT_GRAY8
+#define MUI_HOVER_LIGHT MG_RGB(36, 36, 36)
+#define MUI_HOVER_DARK  MG_RGB(215, 215, 215)
+#else
+#define MUI_HOVER_LIGHT MG_RGB(180, 36, 107)
+#define MUI_HOVER_DARK  MG_RGB(240, 107, 171)
+#endif
+#define STYLE_MUI_LIGHT { .background = MG_RGB(253, 246, 227), .surface = MG_RGB(244, 236, 214),  \
+                      .control = MG_RGB(217, 207, 180), .accent = MG_RGB(26, 109, 168),           \
+                      .accent_hover = MUI_HOVER_LIGHT, .text = MG_RGB(28, 43, 51),                \
+                      .disabled = MG_RGB(178, 171, 150), .radius = 6 }
+#define STYLE_MUI_DARK  { .background = MG_RGB(14, 27, 34), .surface = MG_RGB(19, 35, 44),        \
+                      .control = MG_RGB(43, 66, 78), .accent = MG_RGB(74, 168, 232),              \
+                      .accent_hover = MUI_HOVER_DARK, .text = MG_RGB(242, 234, 211),              \
+                      .disabled = MG_RGB(64, 86, 96), .radius = 6 }
+#define STYLE_MONO_DARK   { .background = MG_RGB(0, 0, 0), .surface = MG_RGB(0, 0, 0),              \
+                      .control = MG_RGB(255, 255, 255), .accent = MG_RGB(255, 255, 255),          \
+                      .accent_hover = MG_RGB(255, 255, 255), .text = MG_RGB(255, 255, 255),       \
+                      .disabled = MG_RGB(255, 255, 255), .outline = true }
+
 #if MG_CFG_FORMAT == MG_FMT_MONO1
 static mg_style_t g_style = STYLE_MONO;
 #else
@@ -86,6 +110,13 @@ static void apply_style(const mg_style_t *preset)
 void mg_style_light(void) { static const mg_style_t s = STYLE_LIGHT; apply_style(&s); }
 void mg_style_dark(void) { static const mg_style_t s = STYLE_DARK; apply_style(&s); }
 void mg_style_mono(void) { static const mg_style_t s = STYLE_MONO; apply_style(&s); }
+#if MG_CFG_FORMAT == MG_FMT_MONO1       /* two colors: black on white, and white on black */
+void mg_style_mui_light(void) { mg_style_mono(); }
+void mg_style_mui_dark(void) { static const mg_style_t s = STYLE_MONO_DARK; apply_style(&s); }
+#else
+void mg_style_mui_light(void) { static const mg_style_t s = STYLE_MUI_LIGHT; apply_style(&s); }
+void mg_style_mui_dark(void) { static const mg_style_t s = STYLE_MUI_DARK; apply_style(&s); }
+#endif
 mg_obj_t *mg_screen(void) { return &g_screen; }
 mg_obj_t *mg_focused(void) { return g_focus; }
 void mg_request_layout(void) { g_layout_dirty = true; }

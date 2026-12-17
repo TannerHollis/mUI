@@ -273,6 +273,19 @@ preset. A preset keeps your font. The mono preset uses only black and white,
 and it is the default in a 1-bit build. To change a single value, edit the
 structure that `mg_style()` returns, and then call `mg_invalidate_all()`.
 
+Two more presets use the colors of the mgui icon: cream, blue, and magenta.
+`mg_style_mui_light()` is dark text on cream, and `mg_style_mui_dark()` is
+cream text on a dark blue-gray. Blue is the accent, and magenta marks an object that
+is hovered, focused, or pressed.
+
+The mUI presets change with the pixel format of the build:
+
+| Format | What you get |
+|---|---|
+| RGB565, RGB888, ARGB8888 | The full colors. |
+| GRAY4, GRAY8 | Grays with the same brightness. Blue and magenta are the same gray, so a gray that stands apart from the accent replaces the magenta. |
+| MONO1 | `mg_style_mui_light()` is the mono preset, and `mg_style_mui_dark()` is white on black. |
+
 ## Style one object
 
 The global style applies to every object. To give an object, and the objects
