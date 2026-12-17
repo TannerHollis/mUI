@@ -92,7 +92,7 @@ The bytecode is split, as the screens are. The script entry `main` holds what
 stays in use: the root script, the names, and the tables. Each screen that has
 code has its own script entry, named `@` and the screen's number, such as `@1`.
 The tool that writes the bundle gets each part from `mui_sc_part()`. The
-screen's XML entry holds the same number.
+screen's entry holds the same number.
 
 The engine loads a screen's part when the screen is shown. It uses a part in
 memory where it is, and copies a part in external storage into one buffer, sized
@@ -113,7 +113,7 @@ mui_rt_navigate("home");
 ```
 
 Your firmware decides what to do with a refused bundle. The runtime doesn't
-unload it for you, and its XML screens still load without scripts.
+unload it for you, and its screens still load without scripts.
 
 ## The two outputs
 
@@ -154,7 +154,7 @@ No filesystem is needed. In both outputs, you also write the functions in
 ## The compiled screen
 
 A compiled screen is what the compiler reads from the markup, saved as records,
-so the board reads it with no text parser. Every tag works as it does with XML, including
+so the board reads it with no text parser. Every tag works, including
 your own tags, `<style>` rules, and scripts.
 
 ```c

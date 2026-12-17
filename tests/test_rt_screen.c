@@ -1,4 +1,4 @@
-/* Compiled screens: each one builds what its XML builds, and damaged data is
+/* Compiled screens: each one builds what its markup says, and damaged data is
  * refused without a leak. */
 #include <stdio.h>
 #include <stdlib.h>

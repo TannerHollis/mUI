@@ -1,5 +1,5 @@
-/* The `theme` of `<mui>`, loaded each way that a screen can be: XML, a packed
- * document, a compiled screen, and a page of a bundle. */
+/* The `theme` of `<mui>`, loaded each way that a screen can be: alone, and as a
+ * page of a bundle. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -171,7 +171,7 @@ int main(void)
 #endif
 
 #if MUI_CFG_TOUCH_THROUGH
-    /* `touch` reaches the object from XML and from a compiled screen */
+    /* `touch` reaches the object from a compiled screen */
     static const char touching[] = "<mui><label id=\"a\" touch=\"block\"/><label id=\"b\" touch=\"pass\"/>"
         "<label id=\"c\" touch=\"auto\"/></mui>";
     static const char *const ids[] = { "a", "b", "c" };

@@ -463,7 +463,7 @@ static void test_damage(void)
     }
 }
 
-/* Elements: members, handlers that take the element, and the list from XML */
+/* Elements: members, handlers that take the element, and the list from markup */
 static struct { const char *id; int32_t value, hidden; char text[80]; } el[2] = { { "status", 0, 0, "" }, { "level", 7, 0, "" } };
 
 static int find_el(const char *id) { return !strcmp(id, "status") ? 0 : !strcmp(id, "level") ? 1 : -1; }
@@ -505,9 +505,9 @@ static bool compile_screen(const char *src, const mui_sc_elements_t *elements, m
 
 static void test_elements(void)
 {
-    static const char xml[] = "<mui><label id=\"status\"/><panel><slider id=\"level\"/></panel><label id=\"gone\"/></mui>";
+    static const char text[] = "<mui><label id=\"status\"/><panel><slider id=\"level\"/></panel><label id=\"gone\"/></mui>";
     mui_sc_elements_t elements = { 0 };
-    CHECK(mui_sc_elements_from_xml(xml, sizeof xml - 1, 1, &elements));
+    CHECK(mui_sc_elements_from_xml(text, sizeof text - 1, 1, &elements));
     CHECK(elements.count == 3 && !strcmp(elements.list[1].id, "level") && !strcmp(elements.list[1].tag, "slider"));
 
     mui_sc_result_t r;

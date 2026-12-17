@@ -1,4 +1,4 @@
-/* Tests for the XML parser and the runtime. Built for every pixel format. */
+/* Tests for the markup parser and the runtime. Built for every pixel format. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,14 +38,14 @@ static bool on_text(void *u, const char *t, uint16_t n)
 static const mui_xml_handler_t log_handler = { on_start, on_end, on_text };
 
 /* Parses in chunks of `step` bytes. A step of 0 means everything at once. */
-static bool parse(const char *xml, size_t step, mui_xml_t *x)
+static bool parse(const char *text, size_t step, mui_xml_t *x)
 {
-    size_t len = strlen(xml);
+    size_t len = strlen(text);
     log_buf[0] = 0;
     mui_xml_init(x, &log_handler, NULL);
     if (!step) step = len ? len : 1;
     for (size_t i = 0; i < len; i += step)
-        if (!mui_xml_feed(x, xml + i, len - i < step ? len - i : step)) return false;
+        if (!mui_xml_feed(x, text + i, len - i < step ? len - i : step)) return false;
     return mui_xml_finish(x);
 }
 
@@ -562,10 +562,10 @@ static void test_schema_attributes(void)
 /* a text area needs a font to load its text */
 static void test_textarea(void)
 {
-    static const char xml[] = "<mui><textarea id=\"t\" capacity=\"4\" text=\"hello\"/></mui>";
+    static const char text[] = "<mui><textarea id=\"t\" capacity=\"4\" text=\"hello\"/></mui>";
     mui_rt_error_t err;
     start();
-    mui_rt_doc_t *doc = load_text(mui_screen(), xml, sizeof xml - 1, &err);
+    mui_rt_doc_t *doc = load_text(mui_screen(), text, sizeof text - 1, &err);
     CHECK(doc);
     if (!doc) return;
     CHECK(!strcmp(mui_textarea_text(mui_rt_find(doc, "t")), "hel"));
@@ -577,7 +577,7 @@ static void test_textarea(void)
 /* `for` joins elements, and a chart reads its series from text */
 static void test_attached(void)
 {
-    static const char xml[] = "<mui><scrollview id=\"v\" w=\"60\" h=\"40\"><label y=\"100\" text=\"low\"/></scrollview>"
+    static const char text[] = "<mui><scrollview id=\"v\" w=\"60\" h=\"40\"><label y=\"100\" text=\"low\"/></scrollview>"
         "<scrollbar id=\"b\" for=\"v\" x=\"60\" w=\"6\" h=\"40\"/><tooltip for=\"v\" text=\"tip\"/>"
         "<chart id=\"c\" values=\"1,2,3|40,-5\" colors=\"red|#00f\" min=\"-10\" type=\"bar\"/></mui>";
     static const char *const wrong[] = { "<mui><tooltip for=\"none\" text=\"t\"/></mui>",
@@ -585,7 +585,7 @@ static void test_attached(void)
     mui_rt_error_t err;
     start();
     for (int round = 0; round < 2; round++) {          /* a second load finds no tooltip left over */
-        mui_rt_doc_t *doc = load_text(mui_screen(), xml, sizeof xml - 1, &err);
+        mui_rt_doc_t *doc = load_text(mui_screen(), text, sizeof text - 1, &err);
         CHECK(doc);
         if (!doc) return;
         mui_obj_t *view = mui_rt_find(doc, "v"), *bar = mui_rt_find(doc, "b"), *chart = mui_rt_find(doc, "c");
@@ -613,7 +613,7 @@ static void test_schema(void)
     CHECK(mui_rt_schema_count() > 40 && !mui_rt_schema_at(mui_rt_schema_count()));
     for (size_t i = 0; i < mui_rt_schema_count(); i++) {
         const mui_rt_schema_row_t *r = mui_rt_schema_at(i);
-        char xml[160];
+        char text[160];
         mui_rt_error_t err;
         mui_obj_t *o;
         int32_t num = 0;
@@ -621,10 +621,10 @@ static void test_schema(void)
         const char *tag = strcmp(r->tag, "*") ? r->tag : "panel";
         CHECK(!strcmp(r->tag, "*") || mui_rt_schema_has_tag(r->tag));
         if (r->kind != MUI_RT_SCHEMA_MEMBER) continue;
-        if (!strcmp(tag, "tabview")) snprintf(xml, sizeof xml, "<mui><tabview id=\"t\"><tab title=\"a\"/></tabview></mui>");
-        else if (!strcmp(tag, "dialog")) snprintf(xml, sizeof xml, "<mui><dialog id=\"t\" open=\"true\"/></mui>");
-        else snprintf(xml, sizeof xml, "<mui><%s id=\"t\"%s/></mui>", tag, !strcmp(tag, "textfield") ? " capacity=\"8\"" : "");
-        mui_rt_doc_t *doc = load_text(mui_screen(), xml, strlen(xml), &err);
+        if (!strcmp(tag, "tabview")) snprintf(text, sizeof text, "<mui><tabview id=\"t\"><tab title=\"a\"/></tabview></mui>");
+        else if (!strcmp(tag, "dialog")) snprintf(text, sizeof text, "<mui><dialog id=\"t\" open=\"true\"/></mui>");
+        else snprintf(text, sizeof text, "<mui><%s id=\"t\"%s/></mui>", tag, !strcmp(tag, "textfield") ? " capacity=\"8\"" : "");
+        mui_rt_doc_t *doc = load_text(mui_screen(), text, strlen(text), &err);
         if (!doc) { CHECK(0); continue; }
         o = mui_rt_find(doc, "t");
         CHECK(o);

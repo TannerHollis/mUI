@@ -111,11 +111,11 @@ int main(void)
     units[1].text = slurp("home.muis", &units[1].len);
     units[1].screen_name = "home";
     board.text = slurp("board.muis", &board.len);
-    size_t xml_len;
-    const char *xml = slurp("home.screen", &xml_len);
+    size_t text_len;
+    const char *text = slurp("home.screen", &text_len);
     mui_sc_elements_t elements;
     memset(&elements, 0, sizeof elements);
-    CHECK(mui_sc_elements_from_xml(xml, xml_len, 1, &elements));
+    CHECK(mui_sc_elements_from_xml(text, text_len, 1, &elements));
     mui_sc_input_t in;
     memset(&in, 0, sizeof in);
     in.units = units;

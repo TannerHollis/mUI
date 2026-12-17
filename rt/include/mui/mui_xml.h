@@ -1,7 +1,7 @@
-/* A small streaming XML parser. It needs no heap and no file system. You feed
+/* A small streaming markup parser. It needs no heap and no file system. You feed
  * it bytes in chunks of any size, and it calls your handler for each element.
  *
- * The parser accepts the XML that user interfaces need: elements, attributes
+ * The parser accepts the markup that user interfaces need: elements, attributes
  * in single or double quotes, text, comments, CDATA sections, processing
  * instructions, and the five standard entities plus numeric references. An
  * attribute without a value, such as `<button disabled>`, has the value "".
