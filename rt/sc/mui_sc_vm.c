@@ -517,6 +517,7 @@ enter:
                     v++;
                 }
             }
+            if (what == MUI_SC_SYS_SOURCE) { keep[0] = 0; texts[0] = (const char *)keep; }   /* the host fills it */
             if (!(what == MUI_SC_SYS_IS && null)) {
                 if (keep && strlen(texts[0]) >= MUI_SC_ID) result = 0;
                 else if (!vm->hooks.sys || !vm->hooks.sys(what, numbers, texts, &result, vm->hooks.user))
@@ -525,6 +526,9 @@ enter:
             if (what == MUI_SC_SYS_FIND) {
                 if (result) { memmove(keep, texts[0], strlen(texts[0]) + 1); result = EL_FOUND + (int32_t)(keep - vm->mem); }
                 else result = MUI_SC_NULL;
+            } else if (what == MUI_SC_SYS_SOURCE) {
+                keep[MUI_SC_ID - 1] = 0;
+                result = result && keep[0] ? EL_FOUND + (int32_t)(keep - vm->mem) : MUI_SC_NULL;
             } else if (what == MUI_SC_SYS_IS) {
                 result = result ? s[sp] : MUI_SC_NULL;
             }

@@ -87,7 +87,7 @@ enum {
  * are as in a function signature. An argument `s` is a string, address and
  * length; `f` is a function name, as an offset in the names; `a` is the address
  * of the `MUI_SC_ID` bytes that keep the `id` that `find` found. */
-#define MUI_SC_SYS_ARGS { "iif", "iif", "bi", "bs", "b", "be", "be", "bes", "besii", "eas", "eei" }
+#define MUI_SC_SYS_ARGS { "iif", "iif", "bi", "bs", "b", "be", "be", "bes", "besii", "eas", "eei", "ea", "v" }
 
 /* `NULL`, as a pointer or an element. No address is this far, also after the
  * offset of a field is added to it. */

@@ -78,6 +78,8 @@ The compiler doesn't read XML. You give it a list of `{id, tag, screen}`, which
 | `e->append(xml)` | Adds elements inside `e`. `false` if the XML is wrong. It needs `MUI_RT_XML`. |
 | `e->remove()`, `e->clear()` | Removes `e`, or everything inside `e`. |
 | `e->animate("x", to, ms)` | Changes a member over time. |
+| `event_source()` | The element where the current click or change started, or `NULL` if it has no `id`, or if a timer or the firmware called you. |
+| `event_stop()` | Keeps the current click from going to the parents. |
 
 An element can be compared only with `NULL`. A cast such as `(slider *)e` gives
 `NULL` if `e` doesn't have the member that sets a slider apart, `value`. So the

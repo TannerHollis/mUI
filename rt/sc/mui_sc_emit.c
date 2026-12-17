@@ -485,12 +485,15 @@ static const char sys_code[] =
     "            const uint8_t *p = at_(v[0], (uint32_t)v[1]);\n"
     "            if (!memchr(p, 0, (uint32_t)v[1])) trap_(MUIS_E_INDEX);\n"
     "            texts[nt++] = (const char *)p;\n            v++;\n        }\n    }\n"
+    "    if (what == MUIS_SYS_SOURCE) { keep[0] = 0; texts[0] = (const char *)keep; }\n"
     "    if (!(what == MUIS_SYS_IS && null)) {\n"
     "        if (keep && strlen(texts[0]) >= 32) result = 0;\n"
     "        else if (!muis_system(what, numbers, texts, &result)) trap_(MUIS_E_ELEMENT);\n    }\n"
     "    if (what == MUIS_SYS_FIND) {\n"
     "        if (!result) return INT32_MIN;\n        memmove(keep, texts[0], strlen(texts[0]) + 1);\n"
     "        return 0x40000000 + (int32_t)(keep - g_memory.b);\n    }\n"
+    "    if (what == MUIS_SYS_SOURCE) {\n        keep[31] = 0;\n"
+    "        return result && keep[0] ? 0x40000000 + (int32_t)(keep - g_memory.b) : INT32_MIN;\n    }\n"
     "    if (what == MUIS_SYS_IS) return result ? *start : INT32_MIN;\n"
     "    return result;\n}\n\n";
 
@@ -697,7 +700,8 @@ static bool header(emit_t *e, const mui_sc_source_t *board, text_t *h)
 {
     str(h, header_top);
     static const char *const sys_name[MUI_SC_SYS_COUNT] = { "AFTER", "EVERY", "CANCEL", "NAVIGATE", "BACK", "REMOVE",
-                                                            "CLEAR", "APPEND", "ANIMATE", "FIND", "IS" };
+                                                            "CLEAR", "APPEND", "ANIMATE", "FIND", "IS", "SOURCE",
+                                                            "STOP" };
     str(h, "/* What `muis_system()` is asked, as `mui_sc_sys_t` says. */\nenum {");
     for (int i = 0; i < MUI_SC_SYS_COUNT; i++) out(h, " MUIS_SYS_%s,", sys_name[i]);
     str(h, " };\n#define MUIS_SYS_ARGS {");

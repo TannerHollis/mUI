@@ -352,6 +352,9 @@ static void run_handler(mui_obj_t *obj, mui_event_t ev, void *user)
 #if MUI_RT_PAGES
     /* A name that starts with '@' is built in: `goto="page"` and `back` */
     if (h->name[ev][0] == '@') {
+#if MUI_CFG_CLICK_UP
+        mui_event_stop();               /* the innermost `goto` or `back` wins over a parent's */
+#endif
         if (!strncmp(h->name[ev], "@goto:", 6)) mui_rt_navigate(h->name[ev] + 6);
         else if (!strcmp(h->name[ev], "@back")) mui_rt_back();
         return;
@@ -1178,6 +1181,11 @@ bool mui_rt_watch(mui_obj_t *obj)
     handler_blk_t *h;
     if (!doc) return false;
     if (obj->cb == trampoline) return true;                 /* it has handlers already */
+#if MUI_CFG_TOUCH_THROUGH
+    /* a callback would make it block touches, and the user can't change it: a write reports through
+     * `mui_rt_changed()` */
+    if (!obj->cb && obj->cls->through) return true;
+#endif
     if (obj->cb) return false;                              /* the firmware's own callback */
     h = (handler_blk_t *)doc_alloc(doc, sizeof *h);
     if (!h) return false;

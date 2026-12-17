@@ -436,7 +436,7 @@ static bool reserved(const tok_t *t)
     static const char *const words[] = {
         "if", "else", "while", "for", "do", "break", "continue", "return", "static", "persist", "const", "board",
         "event", "struct", "switch", "case", "default", "true", "false", "print", "len", "parse_int", "strlen", "strcmp",
-        "strcpy", "strcat", "after", "every", "cancel", "navigate", "back", "find", "NULL", "format", "bind",
+        "strcpy", "strcat", "after", "every", "cancel", "navigate", "back", "find", "event_source", "event_stop", "NULL", "format", "bind",
     };
     for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
         if (tok_is(t, words[i])) return true;
@@ -759,13 +759,20 @@ static val_t host_function(comp_t *c, const tok_t *name)
         sys(c, MUI_SC_SYS_NAVIGATE);
     } else if (tok_is(name, "back")) {
         sys(c, MUI_SC_SYS_BACK);
+    } else if (tok_is(name, "event_stop")) {
+        sys(c, MUI_SC_SYS_STOP);
+        r = value(T_VOID);
     } else {
-        /* each `find` keeps the `id` that it found in a place of its own */
+        /* each `find` and `event_source` keeps its `id` in a place of its own */
         if (c->globals > MAX_GLOBALS - MUI_SC_ID) fail(c, name, "the variables are too large");
         address(c, false, c->globals);
         c->globals += MUI_SC_ID;
-        string_arg(c, "`find`");
-        sys(c, MUI_SC_SYS_FIND);
+        if (tok_is(name, "find")) {
+            string_arg(c, "`find`");
+            sys(c, MUI_SC_SYS_FIND);
+        } else {
+            sys(c, MUI_SC_SYS_SOURCE);
+        }
         r = value(T_ELEM);
     }
     expect(c, ")");
@@ -833,7 +840,8 @@ static val_t builtin(comp_t *c, const tok_t *name)
     const tok_t *at = cur(c);
     val_t r = value(T_VOID);
     if (tok_is(name, "after") || tok_is(name, "every") || tok_is(name, "cancel") || tok_is(name, "navigate") ||
-        tok_is(name, "back") || tok_is(name, "find"))
+        tok_is(name, "back") || tok_is(name, "find") ||
+        tok_is(name, "event_source") || tok_is(name, "event_stop"))
         return host_function(c, name);
     if (tok_is(name, "format")) {
         if (!c->f) fail(c, name, "`format` belongs in a function");
@@ -966,7 +974,7 @@ static val_t primary(comp_t *c)
         if (eat(c, "NULL")) { push(c, MUI_SC_NULL); return null_element(); }
         if (tok_is(t, "print") || tok_is(t, "len") || tok_is(t, "parse_int") || tok_is(t, "strlen") || tok_is(t, "strcmp") || tok_is(t, "strcpy") ||
             tok_is(t, "strcat") || tok_is(t, "after") || tok_is(t, "every") || tok_is(t, "cancel") ||
-            tok_is(t, "navigate") || tok_is(t, "back") || tok_is(t, "find") || tok_is(t, "format")) {
+            tok_is(t, "navigate") || tok_is(t, "back") || tok_is(t, "find") || tok_is(t, "event_source") || tok_is(t, "event_stop") || tok_is(t, "format")) {
             advance(c);
             return builtin(c, t);
         }

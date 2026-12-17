@@ -146,6 +146,20 @@ attribute on the element beats a class rule, a class rule beats a tag rule, and
 a later rule beats an earlier one. A rule that the parser can't read is skipped.
 Turn the feature off with `MUI_RT_CLASSES`.
 
+### Clicks and touches
+
+A click goes to the element that you tap, and then to each parent that has an
+`onclick`. So one handler on a `column` hears the taps on everything inside it.
+A `dialog` keeps the clicks of its children. `goto` and `back` stop the click,
+so the innermost one wins. In a `muis` handler, `event_source()` returns the
+element where the click started, and `event_stop()` ends it. See
+`MUI_CFG_CLICK_UP`.
+
+Elements that only show something, such as a label or a progress bar, let a
+touch reach what is under them, unless they have a handler. From C,
+`mui_obj_set_touch()` overrides that for one element. See
+`MUI_CFG_TOUCH_THROUGH`.
+
 ### Themes
 
 `<mui theme="mui-dark">` sets the style of the whole display when the document

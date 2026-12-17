@@ -200,6 +200,9 @@ typedef enum {
     MUI_SC_SYS_ANIMATE,     /* texts: id, property; numbers: target, ms. */
     MUI_SC_SYS_FIND,        /* texts: id. Result: 1 if there is such an element. */
     MUI_SC_SYS_IS,          /* texts: id; numbers: property index. Result: 1 if the element has it. */
+    MUI_SC_SYS_SOURCE,      /* texts: a buffer of `MUI_SC_ID` bytes. Cast it to `char *`, write the `id` of the
+                             * element where the event started, and set the result to 1. */
+    MUI_SC_SYS_STOP,        /* Keeps the current click from going to the parents. */
     MUI_SC_SYS_COUNT
 } mui_sc_sys_t;
 

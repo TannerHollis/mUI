@@ -105,6 +105,22 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
     case MUI_SC_SYS_FIND:
         *result = element(texts[0]) != NULL;
         return true;
+    case MUI_SC_SYS_SOURCE: {
+#if MUI_CFG_CLICK_UP
+        const mui_obj_t *from = mui_event_source();
+        const char *id = from ? mui_rt_id(from) : NULL;
+        if (id && strlen(id) < MUI_SC_ID) {
+            strcpy((char *)texts[0], id);
+            *result = 1;
+        }
+#endif
+        return true;
+    }
+    case MUI_SC_SYS_STOP:
+#if MUI_CFG_CLICK_UP
+        mui_event_stop();
+#endif
+        return true;
     default:
         break;
     }

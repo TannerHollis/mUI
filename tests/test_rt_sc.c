@@ -49,6 +49,16 @@ static const char other[] = "<mui><label id=\"total\">-</label><button id=\"back
     "<slider id=\"level\"/><label id=\"echo\">-</label><progress id=\"meter\"/>"
     "<button id=\"more\" onclick=\"on_more\">+</button></mui>";
 
+/* real taps: a click goes on to the parents, and `event_source()` says where it started */
+static const char taps[] =
+    "<mui><column id=\"box\" w=\"60\" h=\"64\" onclick=\"on_box\"><button id=\"in\" w=\"60\" h=\"16\" onclick=\"on_in\">I</button>"
+    "<button id=\"quiet\" w=\"60\" h=\"16\" onclick=\"on_quiet\">Q</button><label id=\"cap\" w=\"60\" h=\"16\">cap</label></column>"
+    "<column id=\"outer\" x=\"64\" w=\"60\" h=\"32\" goto=\"home\"><button id=\"deep\" w=\"60\" h=\"16\" goto=\"other\">D</button></column></mui>";
+static const char taps_script[] =
+    "void on_in(void) { print(\"in\"); }\n"
+    "void on_quiet(void) { print(\"quiet\"); event_stop(); }\n"
+    "void on_box(void) { label *from = (label *)event_source(); if (from == NULL) print(\"-\"); else print(from->text); }\n";
+
 static const char root[] = "int clicks = 0;\nvoid seen(void) { clicks += 1; beep(clicks); }\n";
 static const char home_script[] =
     "int here = 0;\n"
@@ -93,6 +103,17 @@ static const char *text(const char *id)
     int32_t n;
     if (o) mui_rt_prop_get(o, "text", &n, &t);
     return t;
+}
+
+static void tap(const char *id)
+{
+    mui_obj_t *o = mui_rt_page() ? mui_rt_find(mui_rt_page(), id) : NULL;
+    CHECK(o);
+    if (!o) return;
+    mui_rect_t r = mui_obj_screen_rect(o);
+    mui_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), true);
+    mui_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), false);
+    mui_rt_tick(1);
 }
 
 static void play(const mui_bundle_t *bundle)
@@ -160,6 +181,26 @@ static void play(const mui_bundle_t *bundle)
     mui_rt_prop_get(meter, "value", &n, &s);
     CHECK(n == 42);
 
+    /* a binding doesn't make an element that only shows something block touches */
+    CHECK(!meter->cb);
+
+#if MUI_CFG_CLICK_UP
+    CHECK(mui_rt_navigate("taps"));
+    mui_rt_tick(1);
+    mui_refresh();
+    logged[0] = 0;
+    tap("in");
+    CHECK(!strcmp(logged, "in;I;") || (printf("%s\n", logged), 0));
+    logged[0] = 0;
+    tap("quiet");
+    CHECK(!strcmp(logged, "quiet;") || (printf("%s\n", logged), 0));
+    logged[0] = 0;
+    tap("cap");
+    CHECK(!strcmp(logged, "cap;") || (printf("%s\n", logged), 0));
+    tap("deep");                        /* the button's page, not its column's */
+    CHECK(mui_rt_page() && mui_rt_find(mui_rt_page(), "total"));
+#endif
+
     mui_rt_unload(mui_rt_page());
     mui_rt_sc_stop();
     CHECK(!mui_rt_sc_vm());
@@ -180,18 +221,21 @@ int main(void)
         { "total", "label", 2 }, { "back", "button", 2 },
         { "level", "slider", 2 }, { "echo", "label", 2 }, { "meter", "progress", 2 }, { "more", "button", 2 },
         { "list", "column", 1 }, { "go", "button", 1 }, { "wait", "button", 1 }, { "grow", "button", 1 },
+        { "box", "column", 3 }, { "in", "button", 3 }, { "quiet", "button", 3 }, { "cap", "label", 3 },
+        { "outer", "column", 3 }, { "deep", "button", 3 },
     };
     const mui_sc_source_t units[] = {
         { "global", root, sizeof root - 1, 1, 0, NULL },
         { "home", home_script, sizeof home_script - 1, 1, 1, "home" },
         { "other", other_script, sizeof other_script - 1, 1, 2, "other" },
         { "more", more_script, sizeof more_script - 1, 1, 1, "home" },
+        { "taps", taps_script, sizeof taps_script - 1, 1, 3, "taps" },
     };
     static const char decl[] = "board void beep(int times);";
     const mui_sc_source_t board = { "board", decl, sizeof decl - 1, 1, 0, NULL };
     mui_sc_input_t in = { 0 };
     in.units = units;
-    in.unit_count = 4;
+    in.unit_count = 5;
     in.board = &board;
     in.elements = elements;
     in.element_count = sizeof elements / sizeof elements[0];
@@ -203,10 +247,11 @@ int main(void)
     const mui_bundle_item_t items[] = {
         { "home", MUI_BUNDLE_XML, MUI_SECTION_SCREENS, home, sizeof home - 1, 1 },
         { "other", MUI_BUNDLE_XML, MUI_SECTION_SCREENS, other, sizeof other - 1, 2 },
+        { "taps", MUI_BUNDLE_XML, MUI_SECTION_SCREENS, taps, sizeof taps - 1, 3 },
         { "main", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS, r.image, (uint32_t)r.size, 0 },
     };
     mui_bundle_image_t img;
-    CHECK(mui_bundle_write(items, 3, NULL, &img) && img.file_size <= sizeof flash);
+    CHECK(mui_bundle_write(items, 4, NULL, &img) && img.file_size <= sizeof flash);
     mui_sc_result_free(&r);
     if (!img.file || img.file_size > sizeof flash) return 1;
     memcpy(flash, img.file, img.file_size);
