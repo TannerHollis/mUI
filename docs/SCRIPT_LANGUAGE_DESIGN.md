@@ -84,8 +84,8 @@ An element can be compared only with `NULL`. A cast such as `(slider *)e` gives
 cast doesn't tell a slider from a progress bar.
 
 The result of `find()` stays valid until the same `find()` in the source runs
-again. A timer keeps running after you leave its screen, so cancel it first, or
-use a function of the root script.
+again. In the runtime, a page change stops every timer, including the timers
+that the root script started. Start a timer again on the page that needs it.
 
 In the C export, these calls go to one function that you write,
 `mgs_system()`. The header lists what it receives.

@@ -224,8 +224,8 @@ tree. The compiler and the VM do this today (`screen` in `mg_sc_source_t`, and
 - The root script sees no screen, and no element of a screen.
 - When the root script and the current screen have a function of one name, as
   for an event, both run, the root's first.
-- A screen's timers stop when it unloads. Timers that the root script starts
-  keep running. (Timers aren't built yet.)
+- A page change stops every timer, including the timers that the root script
+  starts.
 
 **How the memory is arranged:** one block holds the variables of the root
 script and of every screen, and then the local variables of the functions that
