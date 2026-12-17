@@ -223,6 +223,52 @@ twice as far, and 128 means half as far. The events go to the object under the
 point between the fingers when the second finger went down. Use `scale` to
 zoom an image or a chart.
 
+### Touches and clicks
+
+Three switches decide where a touch goes. Each one adds code but no setup:
+
+| Define | What it does | Also costs |
+|---|---|---|
+| `MUI_CFG_TOUCH_THROUGH` | A touch passes an object that only shows something, and reaches what is under it. | 1 byte of RAM for each object, which usually fits in padding |
+| `MUI_CFG_CLICK_UP` | A click also goes to the parents of the object. | |
+| `MUI_CFG_SLIDE_OFF` | A button stops looking pressed while the finger is outside it. | |
+
+**Touches pass through** labels, images, progress bars, separators, spinners,
+charts, flex and grid containers, and panels without a box. An object with a
+callback keeps its touches. To decide for one object, call
+`mui_obj_set_touch()`:
+
+```c
+mui_obj_set_touch(photo, MUI_TOUCH_BLOCK);  /* nothing under the photo reacts */
+mui_obj_set_touch(tint, MUI_TOUCH_PASS);    /* the panel only tints what is under it */
+```
+
+`MUI_TOUCH_PASS` doesn't apply to the children, so a button inside the panel
+still works. In a widget of your own, set `through` in the `mui_class_t` if it
+only shows something.
+
+**Clicks go up** from the object to the screen, and each parent with a callback
+receives `MUI_EV_CLICKED`. One callback can therefore serve a whole list:
+
+```c
+static void on_row(mui_obj_t *row, mui_event_t ev, void *user)
+{
+    if (ev != MUI_EV_CLICKED) return;
+    if (mui_event_source() == delete_button) remove_row(row);
+    else open_row(row);
+    mui_event_stop();           /* the list around the row doesn't hear it */
+}
+```
+
+- `mui_event_source()` returns the object that the user clicked, or `NULL` if a
+  callback deleted it.
+- `mui_event_stop()` keeps the click from the parents that haven't received it.
+- A tap on an object that takes no input, such as a label or a panel, is also a
+  click. A drag, a long press, and a tap on a disabled object aren't.
+- Only clicks go up. A slider's `MUI_EV_CHANGED` stays with the slider, so it
+  can't look like a page change of the tab view around it.
+- Clicks inside a dialog stay there, because a click on a dialog means a choice.
+
 ## Handle events safely
 
 An event callback can delete any object, including the object that called it.
@@ -322,7 +368,7 @@ mui_panel_set_box(group, false);    /* no fill, border, or shadow */
 ```
 
 The panel still clips and lays out its children, and passes its style and
-opacity to them. Input is the same as for any panel. This needs
+opacity to them. A touch passes through the panel, but not through its children. This needs
 `MUI_CFG_PANEL_NONE`.
 
 The lower-level calls are `mui_draw_corners()` for a separate radius in each
@@ -389,7 +435,13 @@ starts. If your program never calls `mui_tick()`, the color changes at once.
 
 With `MUI_CFG_KINETIC`, a scroll view and a list box keep moving after a quick
 drag, and then slow down over about `MUI_CFG_KINETIC_DECAY_MS`. A press stops
-the motion. The content stops at its ends and doesn't bounce.
+the motion.
+
+With `MUI_CFG_BOUNCE`, the content can go past its first and last line. A drag
+past an end moves it at half the speed, up to a third of the visible height, and
+then it springs back. Content that fits doesn't move. While it bounces,
+`mui_scrollview_offset()` can return a value below 0 or past the last offset.
+Flick scrolling and the bounce are vertical only.
 
 ### Turn animation features off
 
@@ -399,6 +451,7 @@ the motion. The content stops at its ends and doesn't bounce.
 | `MUI_CFG_EASING_EXTRA` | The overshoot and bounce curves. | |
 | `MUI_CFG_STATE_ANIM` | Color fades. It needs `MUI_CFG_ANIM`. | 1 byte of RAM for each object |
 | `MUI_CFG_KINETIC` | Flick scrolling. | 16 bytes of RAM for each scroll view and list box |
+| `MUI_CFG_BOUNCE` | The bounce at the ends. It needs `MUI_CFG_KINETIC`. | |
 
 ## Lay out children with flex
 

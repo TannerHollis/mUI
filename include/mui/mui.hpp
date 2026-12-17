@@ -51,6 +51,9 @@ namespace mui
         Obj& font(const mui_font_t& f) { mui_obj_set_font(h_, &f); return *this; }
         Obj& hidden(bool v) { mui_obj_set_hidden(h_, v); return *this; }
         Obj& enabled(bool v) { mui_obj_set_enabled(h_, v); return *this; }
+#if MUI_CFG_TOUCH_THROUGH
+        Obj& touch(mui_touch_t v) { mui_obj_set_touch(h_, v); return *this; }
+#endif
 #if MUI_CFG_OPACITY
         uint8_t opacity() const { return mui_obj_opacity(h_); }
 #endif

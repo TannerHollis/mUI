@@ -91,19 +91,27 @@ void mui_anim_reset(void);
  * lifts, `mui_kin_release()` returns true if the content keeps moving. Then
  * `mui_kin_step()` returns how many pixels to move on each tick, with the same
  * sign as the finger's movement. Call `mui_kin_stop()` when the content hits an
- * end. */
+ * end.
+ *
+ * A widget whose offset runs from 0 to `max` uses `mui_kin_pull()` for a drag and
+ * `mui_kin_tick()` for a tick instead. They return the new offset, and they bounce
+ * at the ends. `page` is the visible height, and `held` is true while the finger
+ * holds the widget. */
 typedef struct {
     int32_t v;                  /* pixels per second, times 256 */
     int32_t rem;
     uint32_t t_last;
     int16_t acc;
     bool flinging;
+    bool over;                  /* past an end */
 } mui_kinetic_t;
 void mui_kin_press(mui_kinetic_t *k);
 void mui_kin_drag(mui_kinetic_t *k, int dy);
 bool mui_kin_release(mui_kinetic_t *k);
 int mui_kin_step(mui_kinetic_t *k, uint32_t ms);
 void mui_kin_stop(mui_kinetic_t *k);
+int16_t mui_kin_pull(mui_kinetic_t *k, int pos, int max, int page, int dy);
+int16_t mui_kin_tick(mui_kinetic_t *k, int pos, int max, int page, uint32_t ms, bool held);
 #endif
 
 /* font cache (mui_image.c) */
@@ -123,6 +131,7 @@ void mui_draw_text_in(mui_canvas_t *c, mui_rect_t r, const mui_font_t *font, con
 mui_color_t mui_widget_color(const mui_obj_t *o, mui_color_t normal);
 bool mui_is_disabled(const mui_obj_t *o);
 bool mui_hovering(const mui_obj_t *target);
+bool mui_is_held(const mui_obj_t *o);   /* the object has the press */
 int16_t mui_row_height(void);
 
 #if MUI_USE_ARC || MUI_USE_SPINNER

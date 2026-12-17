@@ -23,7 +23,8 @@ static void tick(mui_obj_t *o, uint32_t ms)
     mui_emit(o, MUI_EV_CLICKED);
     mui_obj_delete(o);
 }
-static const mui_class_t cls = { .draw = draw, .tick = tick };
+/* A click on a dialog means a choice, so the clicks of its children stay inside. */
+static const mui_class_t cls = { .draw = draw, .tick = tick, .closed = true };
 
 bool mui_is_dialog(const mui_obj_t *o) { return mui_obj_is(o, &cls); }
 

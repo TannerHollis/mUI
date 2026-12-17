@@ -234,6 +234,31 @@ static void test_runtime(void)
     CHECK(live == 0);                   /* nothing leaked */
 }
 
+/* `onclick` on a panel hears a tap on the panel, on its label, and on its button */
+static void test_click_on_panel(void)
+{
+    static const char doc_text[] =
+        "<mui><panel w=\"100\" h=\"80\" onclick=\"on_ok\"><label id=\"l\" x=\"4\" y=\"4\">name</label>"
+        "<button id=\"b\" x=\"4\" y=\"40\">go</button></panel></mui>";
+    static const char *const ids[] = { "l", "b" };
+    mui_rt_error_t err;
+    start();
+    mui_rt_doc_t *doc = mui_rt_load(mui_screen(), doc_text, sizeof doc_text - 1, &err);
+    CHECK(doc);
+    mui_refresh();
+    clicks = 0;
+    for (int i = 0; i < 2; i++) {
+        mui_rect_t r = mui_obj_screen_rect(mui_rt_find(doc, ids[i]));
+        mui_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), true);
+        mui_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), false);
+    }
+    mui_input_pointer(95, 75, true);
+    mui_input_pointer(95, 75, false);
+    CHECK(clicks == 3 * MUI_CFG_CLICK_UP);
+    mui_rt_unload(doc);
+    mui_deinit();
+}
+
 static void test_runtime_errors(void)
 {
     mui_rt_error_t err;
@@ -584,6 +609,7 @@ int main(void)
 {
     test_parser();
     test_runtime();
+    test_click_on_panel();
     test_runtime_errors();
 #if MUI_USE_FLEX && MUI_USE_GRID
     test_layout();

@@ -29,7 +29,7 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
 #endif
     mui_draw_image(c, r.x, r.y, i->img, i->tint);
 }
-static const mui_class_t cls = { .draw = draw };
+static const mui_class_t cls = { .through = true, .draw = draw };
 
 bool mui_is_image(const mui_obj_t *o) { return mui_obj_is(o, &cls); }
 

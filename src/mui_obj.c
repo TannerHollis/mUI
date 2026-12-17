@@ -52,11 +52,18 @@ static mui_style_t g_style = STYLE_MONO;
 static mui_style_t g_style = STYLE_LIGHT;
 #endif
 
+/* Long presses, swipes, and taps start at the object under the finger. */
+#define GTARGET (MUI_CFG_LONG_PRESS || MUI_CFG_SWIPE || MUI_CFG_CLICK_UP)
+
 static mui_obj_t *g_popup, *g_focus, *g_press, *g_hover;
 static bool g_layout_dirty, g_down, g_editing;
 static int16_t g_x, g_y, g_press_x, g_press_y;
 
-#if MUI_CFG_LONG_PRESS || MUI_CFG_SWIPE
+#if MUI_CFG_CLICK_UP
+static mui_obj_t *g_source;         /* where the event that is running started */
+static bool g_stopped;
+#endif
+#if GTARGET
 static mui_obj_t *g_gtarget;        /* the object under the finger, which may not take input */
 #endif
 #if MUI_CFG_LONG_PRESS
@@ -337,6 +344,51 @@ void mui_obj_set_callback(mui_obj_t *o, mui_event_cb_t cb, void *user)
     o->user = user;
 }
 
+#if MUI_CFG_TOUCH_THROUGH
+void mui_obj_set_touch(mui_obj_t *o, mui_touch_t touch)
+{
+    if (o) o->touch = (uint8_t)((o->touch & MUI_TOUCH_EMPTY) | (uint8_t)touch);
+}
+#endif
+
+#if MUI_CFG_CLICK_UP
+/* Calls the callbacks from o up. A click visits every one until a callback stops
+ * it, and any other event visits the nearest one. A callback may delete any of
+ * the objects, but their memory stays until the last leave(). */
+static void emit_up(mui_obj_t *o, mui_event_t ev)
+{
+    mui_obj_t *const source = g_source;
+    const bool stopped = g_stopped;
+    enter();
+    g_source = o;
+    g_stopped = false;
+    for (mui_obj_t *p = o; p && !g_stopped; p = p->parent) {
+        if (ev == MUI_EV_CLICKED && p != o && p->cls->closed) break;
+        if (!p->cb || !live(p)) continue;
+        p->cb(p, ev, p->user);
+        if (ev != MUI_EV_CLICKED) break;
+    }
+    g_source = source;
+    g_stopped = stopped;
+    leave();
+}
+
+void mui_emit(mui_obj_t *o, mui_event_t ev)
+{
+    if (live(o) && (o->cb || ev == MUI_EV_CLICKED)) emit_up(o, ev);
+}
+
+mui_obj_t *mui_event_source(void) { return live(g_source); }
+void mui_event_stop(void) { g_stopped = true; }
+#else
+void mui_emit(mui_obj_t *o, mui_event_t ev)
+{
+    if (!live(o) || !o->cb) return;
+    enter();
+    o->cb(o, ev, o->user);
+    leave();
+}
+
 #if MUI_CFG_LONG_PRESS || MUI_CFG_SWIPE || MUI_CFG_MULTITOUCH
 /* Sends a gesture event to the nearest object, from o up, that has a callback */
 static void emit_up(mui_obj_t *o, mui_event_t ev)
@@ -345,14 +397,7 @@ static void emit_up(mui_obj_t *o, mui_event_t ev)
         if (o->cb && live(o)) { mui_emit(o, ev); return; }
 }
 #endif
-
-void mui_emit(mui_obj_t *o, mui_event_t ev)
-{
-    if (!live(o) || !o->cb) return;
-    enter();
-    o->cb(o, ev, o->user);
-    leave();
-}
+#endif
 
 static void forget_in(mui_obj_t *o, const mui_obj_t *dead)
 {
@@ -372,7 +417,7 @@ static void mark_dead(mui_obj_t *o)
     if (o == g_focus) { g_focus = NULL; g_editing = false; }
     if (o == g_press) g_press = NULL;
     if (o == g_hover) g_hover = NULL;
-#if MUI_CFG_LONG_PRESS || MUI_CFG_SWIPE
+#if GTARGET
     if (o == g_gtarget) g_gtarget = NULL;
 #endif
 #if MUI_CFG_MULTITOUCH
@@ -587,6 +632,34 @@ static void focus_step(int dir)
 
 /* ------------------------------------------------------------------ input */
 
+#if MUI_CFG_TOUCH_THROUGH
+static bool blocks(const mui_obj_t *o)
+{
+    if (o->touch & MUI_TOUCH_BLOCK) return true;
+    return o->cb || o->cls->input || !(o->cls->through || (o->touch & MUI_TOUCH_EMPTY));
+}
+
+/* Finds the object for a touch. `solid` becomes true if the object, or one that
+ * it is in, keeps the touch from what is under it. If nothing under an object
+ * does, the touch belongs to the object after all. */
+static mui_obj_t *hit(mui_obj_t *o, int ox, int oy, int x, int y, bool *solid)
+{
+    if (o->flags & MUI_F_GONE) return NULL;
+    mui_rect_t r = mui_rect(ox + o->rect.x, oy + o->rect.y, o->rect.w, o->rect.h);
+    if (!mui_rect_has(r, x, y)) return NULL;
+    mui_obj_t *found = NULL;
+    for (mui_obj_t *ch = o->child; ch; ch = ch->next) {
+        if (ch->flags & MUI_F_OVERLAY) continue;
+        bool s = false;
+        mui_obj_t *h = hit(ch, r.x, r.y, x, y, &s);
+        if (h && (s || !*solid)) found = h;     /* later siblings are on top */
+        if (s) *solid = true;
+    }
+    if (*solid || (o->touch & MUI_TOUCH_PASS)) return found;
+    *solid = blocks(o);
+    return found ? found : o;
+}
+#else
 static mui_obj_t *hit(mui_obj_t *o, int ox, int oy, int x, int y)
 {
     if (o->flags & MUI_F_GONE) return NULL;
@@ -600,6 +673,7 @@ static mui_obj_t *hit(mui_obj_t *o, int ox, int oy, int x, int y)
     }
     return found;
 }
+#endif
 
 /* Offer an input to o, then to its ancestors; returns whoever took it */
 static mui_obj_t *bubble(mui_obj_t *o, const mui_input_t *in)
@@ -612,8 +686,13 @@ static mui_obj_t *bubble(mui_obj_t *o, const mui_input_t *in)
 
 static mui_obj_t *pick(int x, int y)
 {
-    if (g_popup) return hit(g_popup, 0, 0, x, y);
-    return hit(&g_screen, 0, 0, x, y);
+    mui_obj_t *top = g_popup ? g_popup : &g_screen;
+#if MUI_CFG_TOUCH_THROUGH
+    bool solid = false;
+    return hit(top, 0, 0, x, y, &solid);
+#else
+    return hit(top, 0, 0, x, y);
+#endif
 }
 
 #if MUI_CFG_MULTITOUCH
@@ -700,7 +779,7 @@ static void pointer(int16_t x, int16_t y, bool pressed)
             return;
         }
         g_hover = target;
-#if MUI_CFG_LONG_PRESS || MUI_CFG_SWIPE
+#if GTARGET
         g_gtarget = target;
 #endif
         g_press = live(bubble(target, &in));    /* the handler may have deleted it */
@@ -728,12 +807,17 @@ static void pointer(int16_t x, int16_t y, bool pressed)
             set_flag(g_press, MUI_F_PRESSED, false);
             g_press = taker;
         }
+#if MUI_CFG_SLIDE_OFF
+        /* The look follows the finger. A slider keeps the press, so it keeps the look. */
+        else if (g_press && g_press->cls->focus == MUI_FOCUS_CLICK)
+            set_flag(g_press, MUI_F_PRESSED, mui_rect_has(mui_obj_screen_rect(g_press), x, y));
+#endif
     } else if (!pressed && g_down) {
         g_down = false;
         mui_obj_t *o = g_press;
         g_press = NULL;
-#if MUI_CFG_LONG_PRESS || MUI_CFG_SWIPE
-#if MUI_CFG_SWIPE
+#if GTARGET
+#if MUI_CFG_SWIPE || MUI_CFG_CLICK_UP
         mui_obj_t *gt = g_gtarget;
 #endif
         g_gtarget = NULL;
@@ -747,12 +831,26 @@ static void pointer(int16_t x, int16_t y, bool pressed)
 #else
         bool was_long = false;
 #endif
+#if MUI_CFG_CLICK_UP
+        bool taken = was_long || !gt || mui_is_disabled(gt);
+#endif
         if (o) {
             in.type = MUI_IN_RELEASE;
             in.inside = !was_long && mui_rect_has(mui_obj_screen_rect(o), x, y);
             set_flag(o, MUI_F_PRESSED, false);
-            if (!mui_is_disabled(o) && o->cls->input) o->cls->input(o, &in);
+            bool used = !mui_is_disabled(o) && o->cls->input && o->cls->input(o, &in);
+#if MUI_CFG_CLICK_UP
+            taken = taken || used || o->cls->focus == MUI_FOCUS_CLICK;
+#else
+            (void)used;
+#endif
         }
+#if MUI_CFG_CLICK_UP
+        /* Nothing used the press, so a tap is a click on what is under the finger. */
+        int tx = x - g_press_x, ty = y - g_press_y;
+        if (!taken && (tx < 0 ? -tx : tx) + (ty < 0 ? -ty : ty) <= MUI_CFG_TOUCH_SLOP && !gt->cls->closed)
+            emit_up(gt, MUI_EV_CLICKED);
+#endif
 #if MUI_CFG_SWIPE
         if (!was_long) swipe_check(gt, x, y);
 #endif
@@ -787,7 +885,7 @@ void mui_input_pointer2(int16_t x, int16_t y, bool pressed)
 #if MUI_CFG_LONG_PRESS
             g_lp_armed = false;
 #endif
-#if MUI_CFG_LONG_PRESS || MUI_CFG_SWIPE
+#if GTARGET
             g_gtarget = NULL;            /* a pinch is no long press and no swipe */
 #endif
             g_pinch_d0 = 1;
@@ -810,6 +908,8 @@ void mui_input_pointer2(int16_t x, int16_t y, bool pressed)
     leave();
 }
 #endif
+
+bool mui_is_held(const mui_obj_t *o) { return o == g_press; }
 
 bool mui_hovering(const mui_obj_t *target)
 {

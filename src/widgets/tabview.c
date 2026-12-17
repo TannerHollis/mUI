@@ -57,7 +57,8 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
     if (in->type == MUI_IN_PRESS || in->type == MUI_IN_DRAG) return true;
     if (in->type == MUI_IN_RELEASE) {
         mui_rect_t r = mui_obj_screen_rect(o);
-        if (in->inside && t->count && in->y < r.y + bar_height()) select(o, (in->x - r.x) * t->count / r.w, true);
+        if (in->y >= r.y + bar_height()) return false;          /* a tap on the page */
+        if (in->inside && t->count) select(o, (in->x - r.x) * t->count / r.w, true);
         return true;
     }
     if (in->type == MUI_IN_KEY) {

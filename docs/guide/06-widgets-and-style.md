@@ -171,11 +171,11 @@ on by default.
 | Area | Features | Defines |
 | --- | --- | --- |
 | Shapes and styles | Anti-aliasing, borders, gradients, shadows, opacity, styles for each object, button depth, focus outline, panels that draw nothing | `MUI_CFG_AA`, `MUI_CFG_BORDER`, `MUI_CFG_GRADIENT`, `MUI_CFG_SHADOW`, `MUI_CFG_OPACITY`, `MUI_CFG_OBJ_STYLE`, `MUI_CFG_BUTTON_DEPTH`, `MUI_CFG_FOCUS_OUTLINE`, `MUI_CFG_PANEL_NONE` |
-| Animation | The animator, extra curves, color fades, flick scrolling | `MUI_CFG_ANIM`, `MUI_CFG_EASING_EXTRA`, `MUI_CFG_STATE_ANIM`, `MUI_CFG_KINETIC` |
+| Animation | The animator, extra curves, color fades, flick scrolling, the bounce at its ends | `MUI_CFG_ANIM`, `MUI_CFG_EASING_EXTRA`, `MUI_CFG_STATE_ANIM`, `MUI_CFG_KINETIC`, `MUI_CFG_BOUNCE` |
 | Layout | Flex container, wrapping, automatic size | `MUI_USE_FLEX`, `MUI_CFG_FLEX_WRAP`, `MUI_CFG_FLEX_AUTOSIZE` |
 | Text | Letter and line spacing, kerning, font cache | `MUI_CFG_TEXT_SPACING`, `MUI_CFG_FONT_KERNING`, `MUI_CFG_FONT_CACHE` |
 | Images | 32-bit, palette, transparent, and compressed images, whole-number scaling, nine-slice | `MUI_CFG_IMG_ARGB`, `MUI_CFG_IMG_PALETTE`, `MUI_CFG_IMG_ALPHA`, `MUI_CFG_IMG_RLE`, `MUI_CFG_IMG_SCALE`, `MUI_CFG_IMG_NINE` |
-| Input | Long press, swipe, pinch | `MUI_CFG_LONG_PRESS`, `MUI_CFG_SWIPE`, `MUI_CFG_MULTITOUCH` |
+| Input | Long press, swipe, pinch, touches that pass labels and images, clicks that reach the parents, the look of a button when the finger leaves it | `MUI_CFG_LONG_PRESS`, `MUI_CFG_SWIPE`, `MUI_CFG_MULTITOUCH`, `MUI_CFG_TOUCH_THROUGH`, `MUI_CFG_CLICK_UP`, `MUI_CFG_SLIDE_OFF` |
 | Widgets | Each widget | `MUI_USE_BUTTON`, `MUI_USE_SLIDER`, and so on |
 
 Set a define on the command line of the compiler, such as `-DMUI_CFG_SHADOW=0`, or put all of them in a header and name it in `MUI_CONFIG_FILE`. The linker also drops a

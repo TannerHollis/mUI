@@ -38,6 +38,9 @@ void mui_panel_set_box(mui_obj_t *o, bool on)
 {
     if (!mui_is_panel(o)) return;
     ((panel_t *)o)->no_box = !on;
+#if MUI_CFG_TOUCH_THROUGH
+    o->touch = (uint8_t)(on ? o->touch & ~MUI_TOUCH_EMPTY : o->touch | MUI_TOUCH_EMPTY);
+#endif
     mui_obj_invalidate(o);
 }
 bool mui_panel_box(const mui_obj_t *o)

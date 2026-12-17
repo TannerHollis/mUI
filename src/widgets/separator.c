@@ -8,7 +8,7 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
     if (r.w >= r.h) mui_draw_fill(c, mui_rect(r.x, r.y + r.h / 2, r.w, 1), mui_style()->control);
     else mui_draw_fill(c, mui_rect(r.x + r.w / 2, r.y, 1, r.h), mui_style()->control);
 }
-static const mui_class_t cls = { .draw = draw };
+static const mui_class_t cls = { .through = true, .draw = draw };
 
 bool mui_is_separator(const mui_obj_t *o) { return mui_obj_is(o, &cls); }
 

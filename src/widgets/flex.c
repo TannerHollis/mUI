@@ -122,7 +122,7 @@ static void layout(mui_obj_t *o)
     }
 }
 
-static const mui_class_t cls = { .layout = layout };
+static const mui_class_t cls = { .through = true, .layout = layout };
 
 static bool is_flex_class(const mui_obj_t *o) { return o->cls == &cls; }
 bool mui_is_flex(const mui_obj_t *o) { return mui_obj_is(o, &cls); }

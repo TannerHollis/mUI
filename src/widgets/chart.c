@@ -50,7 +50,7 @@ static void draw(mui_obj_t *o, mui_canvas_t *cv, mui_rect_t r)
 }
 
 static void destroy(mui_obj_t *o) { mui_free(((chart_t *)o)->data); }
-static const mui_class_t cls = { .draw = draw, .destroy = destroy };
+static const mui_class_t cls = { .through = true, .draw = draw, .destroy = destroy };
 
 bool mui_is_chart(const mui_obj_t *o) { return mui_obj_is(o, &cls); }
 

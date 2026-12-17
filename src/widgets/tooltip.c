@@ -48,6 +48,9 @@ mui_obj_t *mui_tooltip_create(mui_obj_t *target, const char *text, uint16_t dela
     if (!o) return NULL;
     tip_t *t = (tip_t *)o;
     t->target = target;
+#if MUI_CFG_TOUCH_THROUGH
+    if (!(target->touch & ~MUI_TOUCH_EMPTY)) mui_obj_set_touch(target, MUI_TOUCH_BLOCK);    /* so that it sees the pointer */
+#endif
     t->text = text;
     t->delay = delay_ms;
     o->flags |= MUI_F_OVERLAY | MUI_F_HIDDEN;

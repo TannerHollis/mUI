@@ -193,6 +193,45 @@
 #define MUI_CFG_KINETIC_DECAY_MS 300
 #endif
 
+/* Set to 1 so that the content of a scroll view and a list box can go past its
+ * ends and spring back. It needs `MUI_CFG_KINETIC`, and the content moves back
+ * only if you call `mui_tick()`. `MUI_CFG_BOUNCE_MS` is the time in which the
+ * distance falls by about two thirds. */
+#ifndef MUI_CFG_BOUNCE
+#define MUI_CFG_BOUNCE 1
+#endif
+#ifndef MUI_CFG_BOUNCE_MS
+#define MUI_CFG_BOUNCE_MS 80
+#endif
+#if MUI_CFG_BOUNCE && !MUI_CFG_KINETIC
+#undef MUI_CFG_BOUNCE
+#define MUI_CFG_BOUNCE 0
+#endif
+
+/* Touch. Each part has its own switch. */
+
+/* Set to 1 so that an object that only shows something, such as a label or an
+ * image, doesn't block a touch on what is under it. It also adds
+ * `mui_obj_set_touch()`. It costs one byte of RAM for each object, which usually
+ * fits in the padding of the structure. */
+#ifndef MUI_CFG_TOUCH_THROUGH
+#define MUI_CFG_TOUCH_THROUGH 1
+#endif
+
+/* Set to 1 so that a click also goes to the parents of the object that was
+ * clicked, and so that a tap on an object that takes no input is a click.
+ * It adds `mui_event_source()` and `mui_event_stop()`. */
+#ifndef MUI_CFG_CLICK_UP
+#define MUI_CFG_CLICK_UP 1
+#endif
+
+/* Set to 1 so that a button, check box, radio button, toggle, or combo box stops
+ * looking pressed while the finger is outside it. With 0, only the click is
+ * canceled. */
+#ifndef MUI_CFG_SLIDE_OFF
+#define MUI_CFG_SLIDE_OFF 1
+#endif
+
 /* Gestures. Each one is a separate switch. */
 
 /* Set to 1 to send `MUI_EV_LONG_PRESS` when a press stays in place for

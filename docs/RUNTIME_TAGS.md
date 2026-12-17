@@ -59,9 +59,10 @@ a log line: `radius="300"` is 255, and `radius="-1"` is 0. Every number is kept
 between -32768 and 32767 first, so `x="40000"` is 32767. A negative `w` or `h` makes
 an empty element. The `value` of a
 `slider` is also kept between `min` and `max`. The rows of kind **sends** list the events that a tag sends. The
-attribute `onclick`, `onchange`, or `onsubmit` runs only when its tag sends that
-event. A `goto` or `back` is a click handler, so it works on a tag that sends
-`click`.
+attribute `onchange` or `onsubmit` runs only when its tag sends that event.
+`onclick` works on every tag when `MUI_CFG_CLICK_UP` is on: it runs for a tap on
+the element and for a click on an element inside it. A `goto` or `back` is a click
+handler, so the same applies to it.
 
 **What a child inherits.** A style belongs to the element that has it and to
 every descendant that has none of its own. If a `panel` has `color`, `radius`,

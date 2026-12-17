@@ -77,6 +77,10 @@ static void on_ok(mui_obj_t *button, mui_event_t event, void *user)
 mui_obj_set_callback(ok, on_ok, &settings);
 ```
 
+A click also goes up the tree: each parent that has a callback receives it after the object itself. A callback on a panel can therefore handle every
+button inside it. `mui_event_source()` tells you which object the user clicked, and `mui_event_stop()` keeps the click from the parents above. The other
+events stay with their object.
+
 A setter doesn't send an event. When your code calls `mui_slider_set()`, the slider moves, and its callback stays silent. This way, two widgets can
 update each other without a loop.
 
@@ -84,13 +88,16 @@ update each other without a loop.
 
 You report input in raw form, and the library decides who gets it.
 
-**A press** goes to the object under the finger: the deepest one in the tree, and the top one if several overlap. If that object doesn't
+**A press** goes to the object under the finger: the deepest one in the tree, and the top one if several overlap. An object that only shows something,
+such as a label or an image, doesn't keep a press from a button that it covers. To change this for one object, call `mui_obj_set_touch()`. If the object doesn't
 handle a press, its parent gets a chance, and so on up to the screen. For this reason, a drag that starts on a label can still scroll the view around it.
 
 **A drag** stays with the object that took the press, even when the finger leaves it. A scroll view is the exception. It can take over a drag that
 started on a button inside it, and then the button isn't clicked.
 
-**A release** goes to the object that took the press. A button counts it as a click only if the finger is still over it.
+**A release** goes to the object that took the press. A button counts it as a click only if the finger is still over it, and it stops looking pressed while
+the finger is elsewhere. If nothing takes the press, a tap is a click on the object under the finger. A tap on a label in a panel therefore reaches the
+panel's callback.
 
 **A key** goes to the object that has the focus. If no object handles it, the arrow keys and `MUI_KEY_NEXT` and `MUI_KEY_PREV` move the
 focus. Report a rotary encoder with `mui_input_encoder()`, and it moves the focus too. A click of the encoder on a slider switches to

@@ -43,7 +43,8 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
     SPACING_OFF();
 }
 static void destroy(mui_obj_t *o) { mui_free(((label_t *)o)->owned); }
-static const mui_class_t cls = { .draw = draw, .destroy = destroy, .font_offset = offsetof(label_t, font) };
+static const mui_class_t cls = { .through = true, .draw = draw, .destroy = destroy,
+                                 .font_offset = offsetof(label_t, font) };
 
 bool mui_is_label(const mui_obj_t *o) { return mui_obj_is(o, &cls); }
 

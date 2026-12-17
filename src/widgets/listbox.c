@@ -14,16 +14,21 @@ typedef struct {
 #endif
 } list_t;
 
-static void scroll_to(mui_obj_t *o, int y)
+static void move(mui_obj_t *o, int16_t y)
 {
     list_t *l = (list_t *)o;
-    int max = l->count * mui_row_height() - (o->rect.h - 2);
-    int16_t v = mui_clamp16(y, 0, max > 0 ? max : 0);
-    if (v != l->scroll) {
-        l->scroll = v;
-        mui_obj_invalidate(o);
-    }
+    if (y == l->scroll) return;
+    l->scroll = y;
+    mui_obj_invalidate(o);
 }
+
+static int last_scroll(const mui_obj_t *o)
+{
+    int max = ((const list_t *)o)->count * mui_row_height() - (o->rect.h - 2);
+    return max > 0 ? max : 0;
+}
+
+static void scroll_to(mui_obj_t *o, int y) { move(o, mui_clamp16(y, 0, last_scroll(o))); }
 
 static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
 {
@@ -35,7 +40,7 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
     mui_rect_t saved = c->clip, inner = mui_rect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
     if (!mui_rect_intersect(&inner, saved)) return;
     c->clip = inner;
-    for (int i = l->scroll / h; i < l->count; i++) {
+    for (int i = l->scroll > 0 ? l->scroll / h : 0; i < l->count; i++) {    /* below 0 while it bounces */
         mui_rect_t row = mui_rect(r.x + 1, r.y + 1 + i * h - l->scroll, r.w - 2, h);
         if (row.y >= r.y + r.h) break;
         if (i == l->selected) mui_draw_fill(c, row, s->accent);
@@ -70,9 +75,10 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
     case MUI_IN_DRAG:
         l->dragged = mui_clamp16(l->dragged + (in->dy < 0 ? -in->dy : in->dy), 0, 1000);
 #if MUI_CFG_KINETIC
-        mui_kin_drag(&l->kin, in->dy);
-#endif
+        move(o, mui_kin_pull(&l->kin, l->scroll, last_scroll(o), o->rect.h, in->dy));
+#else
         scroll_to(o, l->scroll - in->dy);
+#endif
         return true;
     case MUI_IN_RELEASE:
 #if MUI_CFG_KINETIC
@@ -80,8 +86,8 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
 #endif
         if (in->inside && l->dragged < 4) {
             mui_rect_t r = mui_obj_screen_rect(o);
-            int index = (in->y - r.y - 1 + l->scroll) / mui_row_height();
-            if (index >= 0 && index < l->count) {
+            int y = in->y - r.y - 1 + l->scroll, index = y / mui_row_height();
+            if (y >= 0 && index < l->count) {
                 if (pick_item(o, index)) mui_emit(o, MUI_EV_CHANGED);
                 mui_emit(o, MUI_EV_CLICKED);
             }
@@ -107,11 +113,8 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
 static void tick(mui_obj_t *o, uint32_t ms)
 {
     list_t *l = (list_t *)o;
-    int d = mui_kin_step(&l->kin, ms);
-    if (!d) return;
-    int16_t before = l->scroll;
-    scroll_to(o, l->scroll - d);
-    if (l->scroll == before) mui_kin_stop(&l->kin); /* it hit an end */
+    if (!l->kin.flinging && !l->kin.over) return;
+    move(o, mui_kin_tick(&l->kin, l->scroll, last_scroll(o), o->rect.h, ms, mui_is_held(o)));
 }
 #endif
 static const mui_class_t cls = { .draw = draw, .input = input, .focus = MUI_FOCUS_ADJUST,

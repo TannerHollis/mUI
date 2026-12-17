@@ -55,7 +55,7 @@ static void layout(mui_obj_t *o)
         mui_obj_set_size(c, (int16_t)cw, (int16_t)ch);
     }
 }
-static const mui_class_t cls = { .layout = layout };
+static const mui_class_t cls = { .through = true, .layout = layout };
 
 bool mui_is_grid(const mui_obj_t *o) { return mui_obj_is(o, &cls); }
 

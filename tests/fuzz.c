@@ -97,7 +97,13 @@ static mui_obj_t *any(void)
     return NULL;
 }
 static mui_obj_t *note(mui_obj_t *o, int k) { if (o) n_created++; if (nobj > n_peak) n_peak = nobj; if (o && nobj < MAXO) { kinds[nobj] = k; objs[nobj++] = o; } return o; }
-static void cb(mui_obj_t *o, mui_event_t ev, void *u) { (void)o; (void)ev; (void)u; }
+/* Sometimes stops a click, and sometimes deletes the object where it started */
+static void cb(mui_obj_t *o, mui_event_t ev, void *u)
+{
+    (void)o; (void)ev; (void)u;
+    if (pick(8) == 0) mui_event_stop();
+    if (pick(16) == 0 && mui_event_source()) { mui_obj_delete(mui_event_source()); n_deleted++; }
+}
 
 static void step(void)
 {
@@ -131,7 +137,7 @@ static void step(void)
     case 16: if (o) mui_obj_set_pos(o, (int16_t)range(-300, 300), (int16_t)range(-300, 300)); break;
     case 17: if (o) mui_obj_set_size(o, (int16_t)range(-5, 400), (int16_t)range(-5, 300)); break;
     case 18: if (o) { mui_obj_delete(o); n_deleted++; } break;
-    case 19: if (o) { mui_obj_set_hidden(o, pick(2)); mui_obj_set_enabled(o, pick(2)); } break;
+    case 19: if (o) { mui_obj_set_hidden(o, pick(2)); mui_obj_set_enabled(o, pick(2)); mui_obj_set_touch(o, (mui_touch_t)pick(3)); } break;
     case 20: if (o) mui_obj_set_callback(o, cb, NULL); break;
     case 21: mui_input_pointer((int16_t)range(-20, W + 20), (int16_t)range(-20, H + 20), pick(2)); break;
     case 22: mui_input_wheel((int16_t)range(-20, W + 20), (int16_t)range(-20, H + 20), (int16_t)range(-30000, 30000)); break;

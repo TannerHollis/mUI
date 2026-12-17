@@ -57,6 +57,14 @@ foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
         file(STRINGS ${golden} golden_hash LIMIT_COUNT 1)
         target_compile_definitions(test_${fmt} PRIVATE GOLDEN_HASH=${golden_hash}u)
     endif()
+    if(FMT STREQUAL "RGB565")         # the same tests without the touch options
+        mui_add_library(mui_touch_off ${FMT})
+        target_compile_definitions(mui_touch_off PUBLIC MUI_CFG_TOUCH_THROUGH=0 MUI_CFG_CLICK_UP=0 MUI_CFG_SLIDE_OFF=0 MUI_CFG_BOUNCE=0)
+        add_executable(test_touch_off ${sources})
+        target_link_libraries(test_touch_off mui_touch_off)
+        target_compile_definitions(test_touch_off PRIVATE GOLDEN_HASH=${golden_hash}u)
+        add_test(NAME touch_off COMMAND test_touch_off)
+    endif()
 endforeach()
 
 # ---------------------------------------------------------------- extra tests
@@ -112,7 +120,7 @@ if(MUI_CLANG AND MUI_LLVM_SIZE)
     set(MUI_M0_LEAN_BUDGET 30000 CACHE STRING "Largest allowed flash use, in bytes, for the lean Cortex-M0 build")
     set(lean "")
     foreach(F AA BORDER GRADIENT SHADOW OPACITY OBJ_STYLE ANIM EASING_EXTRA STATE_ANIM KINETIC TEXT_SPACING
-              IMG_SCALE IMG_NINE LONG_PRESS SWIPE MULTITOUCH FLEX_WRAP FLEX_AUTOSIZE BUTTON_DEPTH PANEL_NONE)
+              IMG_SCALE IMG_NINE LONG_PRESS SWIPE MULTITOUCH BOUNCE TOUCH_THROUGH CLICK_UP SLIDE_OFF FLEX_WRAP FLEX_AUTOSIZE BUTTON_DEPTH PANEL_NONE)
         list(APPEND lean -DMUI_CFG_${F}=0)
     endforeach()
     list(APPEND lean -DMUI_USE_FLEX=0 -DMUI_USE_TEXTAREA=0 -DMUI_USE_ARC=0 -DMUI_USE_SPINNER=0 -DMUI_USE_ROLLER=0 -DMUI_USE_CHART=0
@@ -238,6 +246,8 @@ if(MUI_RT_TS)
             "-DENGINE_FILES=rt/ts/mui_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+        # The next two builds leave out the touch options, as they do other optional features.
+        set(touch_off "-DMUI_CFG_TOUCH_THROUGH=0$<SEMICOLON>-DMUI_CFG_CLICK_UP=0$<SEMICOLON>-DMUI_CFG_SLIDE_OFF=0")
         # The same firmware, loading its page with mui_rt_load_packed(). It measured
         # 46,114 B on 1f2c541. The loader
         # is the difference from size_ts_m0, and docs/COMPRESSED_DOCUMENTS.md says how big it is.
@@ -246,7 +256,7 @@ if(MUI_RT_TS)
             -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_packed_m0 -DFLASH_BUDGET=${MUI_TS_PACKED_FLASH_BUDGET}
             -DRAM_BUDGET=${MUI_TS_RAM_BUDGET} -DENGINE=TinyScript-packed
-            "-DENGINE_DEFS=-DMUI_CFG_PANEL_NONE=0$<SEMICOLON>-DMUI_RT_THEME=0"
+            "-DENGINE_DEFS=-DMUI_CFG_PANEL_NONE=0$<SEMICOLON>-DMUI_RT_THEME=0$<SEMICOLON>${touch_off}"
             "-DENGINE_FILES=rt/ts/mui_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main_packed.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
@@ -259,7 +269,7 @@ if(MUI_RT_TS)
             -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_lean_m0 -DFLASH_BUDGET=${MUI_TS_LEAN_FLASH_BUDGET}
             -DRAM_BUDGET=${MUI_TS_LEAN_RAM_BUDGET} -DENGINE=TinyScript-lean
-            "-DENGINE_DEFS=-DTS_METHODS=0$<SEMICOLON>-DTS_BIND=0$<SEMICOLON>-DTS_ON=0$<SEMICOLON>-DMUI_RT_TS_STORE=0$<SEMICOLON>-DMUI_RT_PROPS_EXTRA=0$<SEMICOLON>-DMUI_RT_PACKED=0$<SEMICOLON>-DMUI_RT_WATCH=0$<SEMICOLON>-DMUI_RT_THEME=0$<SEMICOLON>-DMUI_CFG_PANEL_NONE=0"
+            "-DENGINE_DEFS=-DTS_METHODS=0$<SEMICOLON>-DTS_BIND=0$<SEMICOLON>-DTS_ON=0$<SEMICOLON>-DMUI_RT_TS_STORE=0$<SEMICOLON>-DMUI_RT_PROPS_EXTRA=0$<SEMICOLON>-DMUI_RT_PACKED=0$<SEMICOLON>-DMUI_RT_WATCH=0$<SEMICOLON>-DMUI_RT_THEME=0$<SEMICOLON>-DMUI_CFG_PANEL_NONE=0$<SEMICOLON>${touch_off}"
             "-DENGINE_FILES=rt/ts/mui_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)

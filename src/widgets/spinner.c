@@ -23,7 +23,7 @@ static void tick(mui_obj_t *o, uint32_t ms)
     s->phase_ms = (uint16_t)((s->phase_ms + ms) % s->period);
     mui_obj_invalidate(o);
 }
-static const mui_class_t cls = { .draw = draw, .tick = tick };
+static const mui_class_t cls = { .through = true, .draw = draw, .tick = tick };
 
 bool mui_is_spinner(const mui_obj_t *o) { return mui_obj_is(o, &cls); }
 

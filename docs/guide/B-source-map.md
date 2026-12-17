@@ -44,7 +44,7 @@ The files in `src` make up the core.
 
 | File | Lines | What it does |
 | --- | ---: | --- |
-| `mui_obj.c` | 854 | The object tree, the styles, the drawing order, input, and focus |
+| `mui_obj.c` | 954 | The object tree, the styles, the drawing order, input, and focus |
 | `mui_image.c` | 870 | Baked images and fonts, text, and the font cache |
 | `mui_2d.c` | 275 | The pixel formats, fills, copies, blends, and the accelerator hooks |
 | `mui_draw.c` | 244 | Shapes: rounded boxes, borders, gradients, shadows, and lines |
@@ -53,9 +53,9 @@ The files in `src` make up the core.
 | `mui_asset.c` | 188 | Assets in memory, and reads from external storage |
 | `mui_anim.c` | 169 | The animator and its curves |
 | `mui_sys.c` | 66 | Memory, the clock, and errors |
-| `mui_kinetic.c` | 64 | Flick scrolling |
+| `mui_kinetic.c` | 125 | Flick scrolling, and the bounce at the ends |
 | `mui_internal.h` | | What these files share |
-| `widgets/*.c` | 2,896 | One file for each widget, named after it |
+| `widgets/*.c` | 2,933 | One file for each widget, named after it |
 
 ## The runtime
 

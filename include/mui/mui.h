@@ -541,6 +541,8 @@ typedef struct {
     void (*tick)(mui_obj_t *o, uint32_t ms);
     void (*destroy)(mui_obj_t *o);
     uint8_t focus;              /* One of MUI_FOCUS_*. */
+    bool through;               /* Only shows something. See `MUI_CFG_TOUCH_THROUGH`. */
+    bool closed;                /* Clicks on its children stay inside. */
     void (*forget)(mui_obj_t *o, const mui_obj_t *dead); /* Drops references to `dead`. */
     /* Optional. The offset of a `const mui_font_t *` member in your widget
      * structure, found with offsetof(). It lets `mui_obj_set_font()` set the
@@ -565,6 +567,9 @@ struct mui_obj {
     mui_rect_t rect;            /* Relative to the parent. */
     uint8_t flags;
     uint8_t row, col, row_span, col_span, align;        /* Grid placement. */
+#if MUI_CFG_TOUCH_THROUGH
+    uint8_t touch;              /* A `mui_touch_t`, and `MUI_TOUCH_EMPTY`. */
+#endif
 #if MUI_CFG_OBJ_STYLE
     const mui_style_t *style;
 #endif
@@ -648,6 +653,22 @@ void mui_obj_set_enabled(mui_obj_t *o, bool enabled);
 /* Sets the function that receives the object's events. The library passes
  * `user` back to it. NULL removes the callback. */
 void mui_obj_set_callback(mui_obj_t *o, mui_event_cb_t cb, void *user);
+#if MUI_CFG_TOUCH_THROUGH
+typedef enum {
+    MUI_TOUCH_AUTO,             /* The default: decided by the kind of object. */
+    MUI_TOUCH_BLOCK,            /* The object keeps a touch from what is under it. */
+    MUI_TOUCH_PASS              /* A touch ignores the object, but not its children. */
+} mui_touch_t;
+/* Set in `touch`, next to the mode, while an object draws nothing of its own. */
+#define MUI_TOUCH_EMPTY 0x80u
+
+/* Sets whether a touch on `o` can reach an object that it covers. With
+ * `MUI_TOUCH_AUTO`, a touch passes a label, an image, a progress bar, a separator,
+ * a spinner, a chart, a flex or grid container, and a panel without a box, unless
+ * the object has a callback. A touch that finds nothing else under such an object
+ * still belongs to it. */
+void mui_obj_set_touch(mui_obj_t *o, mui_touch_t touch);
+#endif
 /* Returns the object's rectangle in screen coordinates. */
 mui_rect_t mui_obj_screen_rect(const mui_obj_t *o);
 
@@ -660,8 +681,20 @@ void mui_invalidate_all(void);
 /* Asks the library to run every container's layout before the next refresh. */
 void mui_request_layout(void);
 
-/* Calls the callback of `o`. Widgets call this when something happens. */
+/* Calls the callback of `o`. Widgets call this when something happens. With
+ * `MUI_CFG_CLICK_UP`, `MUI_EV_CLICKED` then goes to each parent that has a
+ * callback. It stops at a dialog, which reports only its own choice. */
 void mui_emit(mui_obj_t *o, mui_event_t ev);
+
+#if MUI_CFG_CLICK_UP
+/* Returns the object where the current event started, such as the button inside
+ * the panel whose callback is running. Call it from an event callback. Returns
+ * NULL outside a callback, and after a callback deleted that object. */
+mui_obj_t *mui_event_source(void);
+/* Keeps the current click from going to the parents. Call it from an event
+ * callback. */
+void mui_event_stop(void);
+#endif
 
 /* Makes `o` a popup. A popup draws above everything and receives input first.
  * Pass NULL to close the current popup. */
@@ -1218,7 +1251,8 @@ bool mui_is_scrollview(const mui_obj_t *o);
 mui_obj_t *mui_scrollview_create(mui_obj_t *parent);
 /* Scrolls to an offset in pixels, limited to the size of the content. */
 void mui_scrollview_set_offset(mui_obj_t *o, int16_t x, int16_t y);
-/* Returns the offset. Either output pointer can be NULL. */
+/* Returns the offset. Either output pointer can be NULL. While the content
+ * bounces, y can be below 0 or past the last offset. */
 void mui_scrollview_offset(const mui_obj_t *o, int16_t *x, int16_t *y);
 #if MUI_USE_SCROLLBAR
 /* Connects a scrollbar, so that each one follows the other. */

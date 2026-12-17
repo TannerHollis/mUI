@@ -1209,6 +1209,356 @@ static void shoot(uint8_t *out, const mui_image_t *img, int x, int y, int scale,
 }
 #endif
 
+/* --------------------------------------------------------------------- touch */
+
+#if MUI_CFG_TOUCH_THROUGH || MUI_CFG_CLICK_UP || MUI_CFG_SLIDE_OFF
+static mui_obj_t *place(mui_obj_t *o, int16_t x, int16_t y, int16_t w, int16_t h)
+{
+    mui_obj_set_pos(o, x, y);
+    mui_obj_set_size(o, w, h);
+    return o;
+}
+#endif
+
+#if MUI_CFG_TOUCH_THROUGH
+static void test_touch_through(void)
+{
+    start(16, false, false, 256);
+    mui_obj_t *btn = place(mui_button_create(mui_screen(), "ok"), 10, 10, 60, 40);
+    mui_obj_set_callback(btn, on_gesture, NULL);
+
+    /* a label and an image over a button don't block it */
+    mui_obj_t *label = place(mui_label_create(mui_screen(), "badge"), 20, 15, 30, 20);
+    place(mui_image_create(mui_screen(), &image_mem), 20, 15, 30, 20);
+    gesture_reset();
+    tap(25, 20);
+    CHECK(ev_count[MUI_EV_CLICKED] == 1 && ev_last == btn);
+
+    /* they do when they are set to, or when they have a callback */
+    mui_obj_set_touch(label, MUI_TOUCH_BLOCK);
+    gesture_reset();
+    tap(25, 20);
+    CHECK(ev_count[MUI_EV_CLICKED] == 0);
+    mui_obj_set_touch(label, MUI_TOUCH_AUTO);
+    tap(25, 20);
+    CHECK(ev_count[MUI_EV_CLICKED] == 1);
+    mui_obj_set_callback(label, on_gesture, NULL);
+    tap(25, 20);
+    CHECK(ev_last == (MUI_CFG_CLICK_UP ? label : btn));
+    mui_obj_set_callback(label, NULL, NULL);
+
+    /* a panel blocks, one that draws nothing doesn't, and its children still work */
+    mui_obj_t *cover = place(mui_panel_create(mui_screen()), 0, 0, 100, 60);
+    gesture_reset();
+    tap(60, 40);
+    CHECK(ev_count[MUI_EV_CLICKED] == 0);
+#if MUI_CFG_PANEL_NONE
+    mui_panel_set_box(cover, false);
+    tap(60, 40);
+    CHECK(ev_count[MUI_EV_CLICKED] == 1 && ev_last == btn);
+    mui_panel_set_box(cover, true);
+    tap(60, 40);
+    CHECK(ev_count[MUI_EV_CLICKED] == 1);
+#endif
+    mui_obj_set_touch(cover, MUI_TOUCH_PASS);
+    mui_obj_t *inner = place(mui_button_create(cover, "in"), 50, 30, 30, 20);
+    mui_obj_set_callback(inner, on_gesture, NULL);
+    tap(15, 40);
+    CHECK(ev_last == btn);
+    tap(60, 40);
+    CHECK(ev_last == inner);
+
+    /* a widget that is set to pass takes no press, even over the bare screen */
+    mui_obj_set_touch(inner, MUI_TOUCH_PASS);
+    mui_obj_set_touch(btn, MUI_TOUCH_PASS);
+    gesture_reset();
+    tap(60, 40);
+    CHECK(ev_count[MUI_EV_CLICKED] == 0);
+    mui_obj_set_touch(NULL, MUI_TOUCH_PASS);
+    mui_deinit();
+
+    /* a tooltip still sees the pointer over an image that lies on a panel */
+    start(16, false, false, 256);
+    place(mui_panel_create(mui_screen()), 0, 0, 100, 60);
+    mui_obj_t *image = place(mui_image_create(mui_screen(), &image_mem), 10, 10, 30, 20);
+    mui_obj_t *tip = mui_tooltip_create(image, "help", 100);
+    mui_input_pointer(1, 1, false);
+    mui_input_pointer(15, 15, false);
+    mui_tick(200);
+    CHECK(!(tip->flags & MUI_F_HIDDEN));
+    mui_deinit();
+}
+#endif
+
+#if MUI_CFG_CLICK_UP
+static struct { mui_obj_t *obj, *source; } heard[8];
+static int nheard;
+static void on_up(mui_obj_t *o, mui_event_t ev, void *u)
+{
+    if (ev != MUI_EV_CLICKED) return;
+    if (nheard < 8) { heard[nheard].obj = o; heard[nheard].source = mui_event_source(); }
+    nheard++;
+    if (u == (void *)1) mui_event_stop();
+    if (u == (void *)2) mui_obj_delete(mui_event_source());
+    if (u == (void *)3) mui_obj_delete(o->parent);
+}
+
+static void test_click_up(void)
+{
+    start(16, false, false, 256);
+    mui_obj_t *card = place(mui_panel_create(mui_screen()), 10, 10, 120, 80);
+    mui_obj_t *row = place(mui_panel_create(card), 0, 0, 120, 40);
+    mui_obj_t *btn = place(mui_button_create(row, "ok"), 5, 5, 40, 30);
+    mui_obj_t *label = place(mui_label_create(row, "name"), 60, 5, 40, 20);
+    mui_obj_set_callback(card, on_up, NULL);
+    CHECK(mui_event_source() == NULL);
+
+    /* a parent hears the click and can tell which child it was */
+    nheard = 0;
+    tap(20, 20);
+    CHECK(nheard == 1 && heard[0].obj == card && heard[0].source == btn);
+
+    /* the child's own callback comes first, and each parent hears it once */
+    mui_obj_set_callback(btn, on_up, NULL);
+    mui_obj_set_callback(row, on_up, NULL);
+    nheard = 0;
+    tap(20, 20);
+    CHECK(nheard == 3 && heard[0].obj == btn && heard[1].obj == row && heard[2].obj == card);
+    CHECK(heard[1].source == btn && heard[2].source == btn);
+    CHECK(mui_event_source() == NULL);
+
+    /* any of them can stop it */
+    mui_obj_set_callback(row, on_up, (void *)1);
+    nheard = 0;
+    tap(20, 20);
+    CHECK(nheard == 2 && heard[1].obj == row);
+    mui_obj_set_callback(row, NULL, NULL);
+
+    /* a tap on something that takes no input is a click too, and a drag isn't */
+    nheard = 0;
+    tap(80, 20);
+    CHECK(nheard == 1 && heard[0].obj == card && heard[0].source == label);
+    tap(20, 70);                                        /* the card itself */
+    CHECK(nheard == 2 && heard[1].source == card);
+    mui_input_pointer(80, 60, true);
+    mui_input_pointer(80 + MUI_CFG_TOUCH_SLOP + 1, 60, true);
+    mui_input_pointer(80 + MUI_CFG_TOUCH_SLOP + 1, 60, false);
+    CHECK(nheard == 2);
+#if MUI_CFG_LONG_PRESS
+    mui_input_pointer(80, 60, true);
+    mui_tick(MUI_CFG_LONG_PRESS_MS + 1);
+    mui_input_pointer(80, 60, false);
+    CHECK(nheard == 2);
+#endif
+    mui_obj_set_enabled(btn, false);                    /* a disabled button swallows the tap */
+    tap(20, 20);
+    CHECK(nheard == 2);
+    mui_obj_set_enabled(btn, true);
+    mui_focus(btn);
+    mui_input_key(MUI_KEY_ENTER);                       /* a key click goes up as well */
+    CHECK(nheard == 4);
+
+    /* a change stays with its own object */
+    mui_obj_t *slider = place(mui_slider_create(card, 0, 100), 5, 50, 100, 20);
+    mui_obj_set_callback(card, on_gesture, NULL);
+    gesture_reset();
+    tap(100, 70);
+    CHECK(mui_slider_value(slider) > 50);
+    CHECK(ev_count[MUI_EV_CHANGED] == 0 && ev_count[MUI_EV_CLICKED] == 0);
+
+    /* callbacks may delete the source, or a parent that the click hasn't reached */
+    mui_obj_set_callback(card, on_up, NULL);
+    mui_obj_set_callback(btn, on_up, (void *)2);
+    nheard = 0;
+    tap(20, 20);
+    CHECK(nheard == 2 && heard[1].obj == card && heard[1].source == NULL);
+    btn = place(mui_button_create(row, "ok"), 5, 5, 40, 30);
+    mui_obj_set_callback(row, on_up, (void *)3);
+    nheard = 0;
+    tap(20, 20);
+    CHECK(nheard == 1 && !mui_obj_valid(card));
+    mui_deinit();
+
+    /* a scroll view and a tab page let a tap on their content through */
+    start(16, false, false, 256);
+    mui_obj_t *view = place(mui_scrollview_create(mui_screen()), 0, 0, 100, 60);
+    card = place(mui_panel_create(view), 0, 0, 100, 200);
+    mui_obj_set_callback(card, on_up, NULL);
+    nheard = 0;
+    tap(50, 30);
+    CHECK(nheard == 1);
+    mui_input_pointer(50, 50, true);                    /* a scroll doesn't click */
+    mui_input_pointer(50, 30, true);
+    mui_input_pointer(50, 50, true);
+    mui_input_pointer(50, 50, false);
+    CHECK(nheard == 1);
+    mui_obj_delete(view);
+    mui_obj_t *tabs = place(mui_tabview_create(mui_screen()), 0, 0, 120, 100);
+    mui_obj_set_callback(mui_tabview_add(tabs, "one"), on_up, NULL);
+    mui_tabview_add(tabs, "two");
+    mui_refresh();
+    nheard = 0;
+    tap(60, 80);
+    CHECK(nheard == 1);
+    tap(90, 3);
+    CHECK(nheard == 1 && mui_tabview_selected(tabs) == 1);
+    mui_obj_delete(tabs);
+
+    /* a dialog reports only its choice, once, and a tap on its text isn't one */
+    static const char *const answers[] = { "Yes", "No" };
+    mui_obj_set_callback(mui_screen(), on_up, NULL);
+    mui_obj_t *dialog = mui_dialog_create("Title", "Message", answers, 2);
+    mui_obj_set_callback(dialog, on_up, NULL);
+    mui_refresh();
+    mui_rect_t r = mui_obj_screen_rect(dialog), no = mui_obj_screen_rect(mui_focused());
+    nheard = 0;
+    tap((int16_t)(r.x + 12), (int16_t)(r.y + 12));      /* the title */
+    tap((int16_t)(r.x + 2), (int16_t)(r.y + 2));        /* the bare dialog */
+    CHECK(nheard == 0 && mui_obj_valid(dialog));
+    tap((int16_t)(no.x + 5), (int16_t)(no.y + 5));
+    CHECK(nheard == 2 && heard[0].obj == dialog && heard[1].obj == mui_screen());
+
+    /* the list of a combo box is the combo's own business */
+    static const char *const items[] = { "a", "b" };
+    mui_obj_t *combo = place(mui_combobox_create(mui_screen()), 0, 0, 100, 20);
+    mui_combobox_set_items(combo, items, 2);
+    nheard = 0;
+    tap(20, 10);
+    tap(20, 30);
+    CHECK(mui_combobox_selected(combo) >= 0 && nheard == 0);
+    mui_obj_set_callback(mui_screen(), NULL, NULL);
+    mui_deinit();
+}
+#endif
+
+#if MUI_CFG_SLIDE_OFF
+static void test_slide_off(void)
+{
+    start(16, false, false, 256);
+    mui_obj_t *btn = place(mui_button_create(mui_screen(), "ok"), 10, 10, 40, 30);
+    mui_obj_t *slider = place(mui_slider_create(mui_screen(), 0, 100), 10, 60, 100, 20);
+    mui_obj_set_callback(btn, on_gesture, NULL);
+
+    /* the look goes when the finger leaves and returns with it, and then it clicks */
+    gesture_reset();
+    mui_input_pointer(20, 20, true);
+    CHECK(btn->flags & MUI_F_PRESSED);
+    mui_input_pointer(100, 20, true);
+    CHECK(!(btn->flags & MUI_F_PRESSED));
+    mui_input_pointer(25, 20, true);
+    CHECK(btn->flags & MUI_F_PRESSED);
+    mui_input_pointer(25, 20, false);
+    CHECK(!(btn->flags & MUI_F_PRESSED) && ev_count[MUI_EV_CLICKED] == 1);
+
+    /* letting go outside doesn't click */
+    mui_input_pointer(20, 20, true);
+    mui_input_pointer(100, 20, true);
+    mui_input_pointer(100, 20, false);
+    CHECK(ev_count[MUI_EV_CLICKED] == 1);
+
+    /* a slider still has the finger, so it keeps the look */
+    mui_input_pointer(60, 70, true);
+    mui_input_pointer(60, 5, true);
+    CHECK(slider->flags & MUI_F_PRESSED);
+    mui_input_pointer(60, 5, false);
+    mui_deinit();
+}
+#endif
+
+#if MUI_CFG_BOUNCE
+static void test_bounce(void)
+{
+    start(16, false, false, 256);
+    mui_obj_t *view = mui_scrollview_create(mui_screen());
+    mui_obj_set_size(view, 100, 90);
+    mui_obj_t *tall = mui_panel_create(view);
+    mui_obj_set_size(tall, 100, 400);
+    mui_refresh();
+    mui_tick(16);
+
+    /* past the end, the content follows at half the speed, up to a third of the view */
+    mui_input_pointer(50, 10, true);
+    mui_input_pointer(50, 30, true);
+    CHECK(view_y(view) == -10);
+    for (int16_t y = 31; y <= 36; y++) mui_input_pointer(50, y, true);      /* slow steps add up */
+    CHECK(view_y(view) == -13);
+    mui_input_pointer(50, 119, true);
+    CHECK(view_y(view) == -30);
+
+    /* it stays while the finger holds it, and a layout doesn't snap it back */
+    run_ticks(30, 16);
+    mui_request_layout();
+    mui_refresh();
+    CHECK(view_y(view) == -30);
+
+    /* and then it springs back, without going past 0 */
+    mui_input_pointer(50, 119, false);
+    mui_tick(16);
+    int16_t y = view_y(view);
+    CHECK(y > -30 && y < 0);
+    mui_request_layout();
+    mui_refresh();
+    CHECK(view_y(view) == y);
+    for (int i = 0; i < 60; i++) {
+        mui_tick(16);
+        CHECK(view_y(view) >= y && view_y(view) <= 0);
+        y = view_y(view);
+    }
+    CHECK(y == 0);
+
+    /* a fling goes past the far end and comes back to it */
+    int16_t furthest = 0;
+    for (int n = 0; n < 4; n++) {
+        flick(50, 85, -10, 8, 16, 0);
+        for (int i = 0; i < 200; i++) {
+            mui_tick(16);
+            if (view_y(view) > furthest) furthest = view_y(view);
+        }
+    }
+    CHECK(furthest > 310 && furthest <= 340 && view_y(view) == 310);
+
+    /* setting an offset ends a bounce, and content that fits doesn't bounce */
+    flick(50, 85, -10, 8, 16, 0);
+    mui_scrollview_set_offset(view, 0, 310);
+    CHECK(view_y(view) == 310);
+    mui_obj_set_size(tall, 100, 50);
+    mui_refresh();
+    run_ticks(60, 16);
+    CHECK(view_y(view) == 0);
+    mui_input_pointer(50, 10, true);
+    mui_input_pointer(50, 60, true);
+    CHECK(view_y(view) == 0);
+    mui_input_pointer(50, 60, false);
+    mui_deinit();
+
+    /* a list box past its top draws, ignores a tap above the first row, and comes back */
+    static const char *const items[] = { "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l" };
+    start(16, false, false, 256);
+    mui_obj_t *list = mui_listbox_create(mui_screen());
+    mui_listbox_set_items(list, items, 12);
+    mui_obj_set_size(list, 100, 90);
+    mui_refresh();
+    mui_refresh();
+    mui_tick(16);
+    uint32_t rest = checksum(panel, sizeof panel);
+    mui_input_pointer(50, 5, true);
+    mui_input_pointer(50, 85, true);
+    mui_refresh();
+    CHECK(checksum(panel, sizeof panel) != rest);
+    mui_input_pointer(50, 85, false);
+    tap(50, 3);
+    CHECK(mui_listbox_selected(list) == -1);
+    mui_focus(NULL);
+    run_ticks(80, 16);
+    mui_input_pointer(155, 115, false);
+    run_ticks(80, 16);
+    mui_refresh();
+    CHECK(checksum(panel, sizeof panel) == rest);
+    mui_deinit();
+}
+#endif
+
+
 static void test_image_scale(void)
 {
 #if MUI_CFG_IMG_SCALE
@@ -1483,12 +1833,12 @@ static void test_button_depth(void)
 }
 
 #if MUI_CFG_PANEL_NONE && MUI_USE_PANEL
-/* A panel takes no clicks, and a gesture on it goes to its callback */
+/* A tap on a panel is a click if `MUI_CFG_CLICK_UP` is on, and a gesture on it goes to its callback */
 static void panel_input(mui_obj_t *p)
 {
     gesture_reset();
     tap(20, 20);
-    CHECK(ev_count[MUI_EV_CLICKED] == 0);
+    CHECK(ev_count[MUI_EV_CLICKED] == MUI_CFG_CLICK_UP);
 #if MUI_CFG_LONG_PRESS
     mui_input_pointer(20, 20, true);
     mui_tick(MUI_CFG_LONG_PRESS_MS);
@@ -1641,13 +1991,13 @@ static void test_arc(void)
     mui_input_key(MUI_KEY_LEFT);
     CHECK(mui_arc_value(a) == 45);
 
-    /* a read-only arc ignores input */
+    /* a read-only arc only shows a value, so a tap on it is at most a click */
     mui_arc_set_readonly(a, true);
     events = 0;
     mui_input_pointer(40, 20, true);
     mui_input_pointer(40, 20, false);
     mui_input_key(MUI_KEY_RIGHT);
-    CHECK(events == 0 && mui_arc_value(a) == 45);
+    CHECK(events == MUI_CFG_CLICK_UP && mui_arc_value(a) == 45);
 
     /* odd angles and bad calls are safe */
     mui_arc_set_angles(a, -45, 400);
@@ -1927,7 +2277,7 @@ static void test_tabview(void)
     /* only the selected page takes input */
     int bx = pr.x + 8, by = pr.y + 8;
     tap(bx, by);
-    CHECK(ev_count[MUI_EV_CLICKED] == 1);
+    CHECK(ev_count[MUI_EV_CLICKED] == 1 + MUI_CFG_CLICK_UP);    /* the button, and the tab view above it */
     gesture_reset();
     mui_obj_set_callback(tv, on_gesture, NULL);
     mui_refresh();
@@ -1940,7 +2290,7 @@ static void test_tabview(void)
     mui_refresh();
     CHECK(checksum(panel, sizeof panel) != first);
     tap(bx, by);
-    CHECK(ev_count[MUI_EV_CLICKED] == 1);                       /* the second page's button */
+    CHECK(ev_count[MUI_EV_CLICKED] == 1 + MUI_CFG_CLICK_UP);    /* the second page's button */
     gesture_reset();
     mui_obj_set_callback(tv, on_gesture, NULL);
 
@@ -2743,6 +3093,18 @@ int main(void)
     test_roller();
     test_chart();
     test_gestures();
+#if MUI_CFG_TOUCH_THROUGH
+    test_touch_through();
+#endif
+#if MUI_CFG_CLICK_UP
+    test_click_up();
+#endif
+#if MUI_CFG_SLIDE_OFF
+    test_slide_off();
+#endif
+#if MUI_CFG_BOUNCE
+    test_bounce();
+#endif
     test_image_scale();
     test_image_nine();
     test_text_spacing();

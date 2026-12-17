@@ -17,7 +17,7 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
     r.w = (int16_t)((int32_t)r.w * ((progress_t *)o)->percent / 100);
     mui_draw_round(c, r, s->radius, mui_widget_color(o, s->accent));
 }
-static const mui_class_t cls = { .draw = draw };
+static const mui_class_t cls = { .through = true, .draw = draw };
 
 bool mui_is_progress(const mui_obj_t *o) { return mui_obj_is(o, &cls); }
 

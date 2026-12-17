@@ -29,6 +29,9 @@ static void on_list(mui_obj_t *list, mui_event_t ev, void *user)
     combo_t *b = (combo_t *)user;
     if (ev != MUI_EV_CLICKED) return;
     int16_t pick = mui_listbox_selected(list);
+#if MUI_CFG_CLICK_UP
+    mui_event_stop();                           /* the popup is the combo's own business */
+#endif
     mui_popup_set(NULL);
     mui_focus(&b->o);
     if (pick != b->selected) {

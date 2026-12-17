@@ -35,14 +35,11 @@ static void sync_bar(mui_obj_t *o, int content_h)
 #endif
 }
 
-void mui_scrollview_set_offset(mui_obj_t *o, int16_t x, int16_t y)
+/* Moves the content. The caller limits y. */
+static void move(mui_obj_t *o, int16_t x, int16_t y, int w, int h)
 {
     view_t *v = (view_t *)o;
-    int w, h;
-    if (!mui_is_scrollview(o)) return;
-    content(o, &w, &h);
     x = mui_clamp16(x, 0, w > o->rect.w ? w - o->rect.w : 0);
-    y = mui_clamp16(y, 0, h > o->rect.h ? h - o->rect.h : 0);
     if (x != v->x || y != v->y) {
         /* move the children themselves, so drawing and hit tests need no offset */
         for (mui_obj_t *c = o->child; c; c = c->next) {
@@ -54,6 +51,14 @@ void mui_scrollview_set_offset(mui_obj_t *o, int16_t x, int16_t y)
         mui_obj_invalidate(o);
     }
     sync_bar(o, h);
+}
+
+void mui_scrollview_set_offset(mui_obj_t *o, int16_t x, int16_t y)
+{
+    int w, h;
+    if (!mui_is_scrollview(o)) return;
+    content(o, &w, &h);
+    move(o, x, mui_clamp16(y, 0, h > o->rect.h ? h - o->rect.h : 0), w, h);
 }
 
 void mui_scrollview_offset(const mui_obj_t *o, int16_t *x, int16_t *y)
@@ -73,21 +78,26 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
 #endif
         v->scrolling = false;
         return true;
-    case MUI_IN_DRAG:
+    case MUI_IN_DRAG: {
         /* small jitter must not steal a press from a child */
         if (in->travel >= 6) v->scrolling = true;
         if (!v->scrolling) return false;
 #if MUI_CFG_KINETIC
-        mui_kin_drag(&v->kin, in->dy);
-#endif
+        int w, h;
+        content(o, &w, &h);
+        move(o, (int16_t)(v->x - in->dx), mui_kin_pull(&v->kin, v->y, h - o->rect.h, o->rect.h, in->dy), w, h);
+#else
         mui_scrollview_set_offset(o, (int16_t)(v->x - in->dx), (int16_t)(v->y - in->dy));
+#endif
         return true;
+    }
     case MUI_IN_WHEEL:
         mui_scrollview_set_offset(o, v->x, (int16_t)(v->y - in->dy * 20));
         return true;
     case MUI_IN_RELEASE:
+        if (!v->scrolling) return false;        /* a tap on the content */
 #if MUI_CFG_KINETIC
-        if (v->scrolling) mui_kin_release(&v->kin);
+        mui_kin_release(&v->kin);
 #endif
         v->scrolling = false;
         return true;
@@ -99,14 +109,26 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
 static void tick(mui_obj_t *o, uint32_t ms)
 {
     view_t *v = (view_t *)o;
-    int d = mui_kin_step(&v->kin, ms);
-    if (!d) return;
-    int16_t before = v->y;
-    mui_scrollview_set_offset(o, v->x, (int16_t)(v->y - d));
-    if (v->y == before) mui_kin_stop(&v->kin);     /* it hit an end */
+    int w, h;
+    if (!v->kin.flinging && !v->kin.over) return;
+    content(o, &w, &h);
+    int16_t y = mui_kin_tick(&v->kin, v->y, h - o->rect.h, o->rect.h, ms, mui_is_held(o));
+    if (y != v->y) move(o, v->x, y, w, h);
 }
 #endif
-static void layout(mui_obj_t *o) { mui_scrollview_set_offset(o, ((view_t *)o)->x, ((view_t *)o)->y); }
+static void layout(mui_obj_t *o)
+{
+    view_t *v = (view_t *)o;
+#if MUI_CFG_BOUNCE
+    if (v->kin.over) {                          /* tick() brings it back */
+        int w, h;
+        content(o, &w, &h);
+        move(o, v->x, v->y, w, h);
+        return;
+    }
+#endif
+    mui_scrollview_set_offset(o, v->x, v->y);
+}
 static void forget(mui_obj_t *o, const mui_obj_t *dead)
 {
     if (((view_t *)o)->bar == dead) ((view_t *)o)->bar = NULL;
