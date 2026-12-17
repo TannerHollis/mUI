@@ -57,7 +57,7 @@ bool mui_bundle_write(const mui_bundle_item_t *items, size_t count, const uint32
     for (size_t i = 0; i < count; i++) {
         const mui_bundle_item_t *it = s[i].item;
         if (i && !order(&s[i - 1], &s[i])) {
-            snprintf(out->error, sizeof out->error, "`%.30s` and `%.30s` can't both be in the bundle: rename one",
+            snprintf(out->error, sizeof out->error, "`%.23s` and `%.23s` can't both be in the bundle: rename one",
                      s[i - 1].item->name, it->name);
             goto fail;
         }
