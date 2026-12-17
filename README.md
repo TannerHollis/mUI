@@ -106,5 +106,5 @@ To build mUI Studio, you also need Qt 6.5 or later. See [Build Studio](docs/guid
 
 ## License
 
-mUI is under the [MIT License](LICENSE). The code in `third_party/` and the
+mUI is under the [GNU General Public License v3.0](LICENSE). Copyright 2026 TannerHollis. The code in `third_party/`, the script engine in `rt/ts`, and the
 [fonts](resources/fonts/README.md) keep their own licenses.
