@@ -1,7 +1,7 @@
 # mUI Studio
 
-mUI Studio is the desktop editor for mUI screens. It runs on Windows and is written in C++ with
-Qt 6. You place elements on a canvas, set their properties, write scripts, and export the result
+mUI Studio is the desktop editor for mUI screens. It is written in C++ with
+Qt 6, and it has been built only on Windows so far. You place elements on a canvas, set their properties, write scripts, and export the result
 for your firmware.
 
 This chapter explains how Studio works inside and why it is built that way. Read it if you want
@@ -280,7 +280,7 @@ For the steps to create a project, see
 
 Studio doesn't convert fonts and images itself. It runs `mui_bake`, the same command-line tool
 that you can run by hand. The Studio build compiles it from `tools/mui_bake.c` and puts
-`mui_bake.exe` next to `mui-studio.exe`. To use another baker, set the environment variable
+it next to the program. To use another baker, set the environment variable
 `MUI_BAKE` to its path.
 
 Studio runs the baker in three places, for three purposes:
@@ -414,8 +414,8 @@ To choose between them, and for what each one costs on the device, see
 
 ## How Studio is built and tested
 
-Studio builds on Windows with Visual Studio 2022 and Qt 6.5 or later. The build script expects
-Qt 6.9 in `C:\Qt\6.9.0\msvc2022_64` unless you set `QT_DIR`. To build and test, run
+Studio needs Qt 6.5 or later. So far it has been built only on Windows, with Visual Studio 2022,
+and the only build script is for Windows. The script expects Qt 6.9 in `C:\Qt\6.9.0\msvc2022_64` unless you set `QT_DIR`. To build and test, run
 `studio\build.bat`. It does three things:
 
 1. It configures `studio/CMakeLists.txt` into `out\studio`, with Ninja.
@@ -431,7 +431,7 @@ The build makes the following targets:
 | Target | What it is |
 | --- | --- |
 | `studio_mui` | The library, the runtime, and the compiler and virtual machine of the typed language, for 32-bit color. |
-| `studio_bake` | The baker, written as `mui_bake.exe`. |
+| `studio_bake` | The baker, `mui_bake`. |
 | `studio_core` | Everything in `studio/src/core/` and `studio/src/render/`: the model, the exporters, and the renderer. No window. |
 | `mui-studio` | The program: `studio_core` and `studio/src/ui/`. |
 | `studio_export_c`, `studio_tsc` | Command-line tools that the tests use to export a project without the window. |
@@ -488,7 +488,7 @@ The following table lists the folders and files of `studio/` that this chapter n
 
 | Folder or file | What it holds |
 | --- | --- |
-| `studio/build.bat` | The build script: configure, build, and test. |
+| `studio/build.bat` | The build script for Windows: configure, build, and test. |
 | `studio/CMakeLists.txt` | The targets and the tests. |
 | `studio/src/core/Document.h`, `XmlIO.cpp` | The model of one screen, and reading and writing it. |
 | `studio/src/core/Commands.h` | The undo commands, and the `Edit` functions that push them. |

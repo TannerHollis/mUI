@@ -75,19 +75,21 @@ Draw the screen in mUI Studio, and add a script. The canvas draws with the real 
 
 ## Get started
 
-You need Windows, and Visual Studio with the C++ workload. In the folder of the repository, run the following commands in PowerShell:
+You need CMake 3.16 or later, Ninja, and a C and C++ compiler. On Windows, Visual Studio with the C++ workload has all three. On Linux, use GCC or Clang. In the folder of the repository, run the following commands. On Windows, run them in a Developer PowerShell for Visual Studio:
 
-```powershell
-scripts\configure_and_build.bat
+```sh
+cmake -S . -B out/build/release -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON
+cmake --build out/build/release
+ctest --test-dir out/build/release
 ```
 
-```powershell
-out\build\release\sim\mui_sim.exe
+```sh
+out/build/release/sim/mui_sim
 ```
 
-The first command builds everything except Studio and runs the tests. The second one shows the widgets in a window. Then follow the [guided tour](docs/guide/03-guided-tour.md).
+The first three commands build everything except Studio and run the tests. The last one shows the widgets in a window. The build is tested on Windows and Linux, and nobody has tried it on macOS yet. [Build the library](docs/guide/13-build-test-extend.md#build-the-library) has the details for each system. Then follow the [guided tour](docs/guide/03-guided-tour.md).
 
-To build mUI Studio, you also need Qt 6.5 or later. See [Build Studio](docs/guide/13-build-test-extend.md#build-studio).
+To build mUI Studio, you also need Qt 6.5 or later. Studio has been built only on Windows so far. See [Build Studio](docs/guide/13-build-test-extend.md#build-studio).
 
 ## Learn more
 

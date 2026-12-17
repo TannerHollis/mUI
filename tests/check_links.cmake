@@ -15,6 +15,7 @@
 #          by commas. Every .md file directly in a folder is checked.
 # For example:
 #   cmake -DROOT=. -DFILES=README.md,docs -P tests/check_links.cmake
+cmake_minimum_required(VERSION 3.16)
 get_filename_component(ROOT "${ROOT}" ABSOLUTE)
 string(REPLACE "," ";" entries "${FILES}")
 set(pages "")
@@ -65,7 +66,9 @@ function(anchors_of path out)
             continue()
         endif()
         string(REGEX REPLACE "^#+[ \t]*" "" title "${line}")
-        string(REGEX REPLACE "[ \t]*#*[ \t]*$" "" title "${title}")
+        # Older versions of CMake refuse a pattern that matches nothing.
+        string(STRIP "${title}" title)
+        string(REGEX REPLACE "[ \t]+#+$" "" title "${title}")
         string(TOLOWER "${title}" slug)
         string(REGEX REPLACE "[\t!\"#$%&'()*+,./:<=>?@^`{|}~]" "" slug "${slug}")
         string(REPLACE " " "-" slug "${slug}")

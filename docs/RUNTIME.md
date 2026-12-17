@@ -395,8 +395,8 @@ styles, rows, columns, a grid, timers, added and removed elements, native
 calls, and navigation. The simulator serves them. Build
 `mui_rt_demo`, and run it:
 
-```powershell
-cmake -S . -B out/build/demo
+```sh
+cmake -S . -B out/build/demo -G Ninja -DSDL_SHARED=OFF -DSDL_STATIC=ON
 cmake --build out/build/demo --target mui_rt_demo
 out/build/demo/sim/mui_rt_demo
 ```

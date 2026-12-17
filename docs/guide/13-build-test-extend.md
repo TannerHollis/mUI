@@ -11,24 +11,28 @@ This chapter is for work on mUI itself. It shows how to build each part, what th
 
 ## Build the library
 
-You need Windows, and Visual Studio with the C++ workload, which includes CMake and Ninja. To configure, build, and test, run the following command from the
-folder of the repository:
+You need CMake 3.16 or later, Ninja, and a C and C++ compiler. The following table shows where they come from on each system, and what has been tested.
 
-```powershell
-scripts\configure_and_build.bat
+| System | What you need | Tested |
+| --- | --- | --- |
+| Windows | Visual Studio with the C++ workload, which includes CMake and Ninja. Run the commands in a Developer PowerShell for Visual Studio. | Built, and all tests run, with MSVC |
+| Linux | GCC or Clang, CMake, and Ninja from your distribution. The simulator also needs the development files of X11 or Wayland. | Built on Ubuntu 24.04 in WSL, with GCC 13 and Clang 20. All tests run, except the size tests. |
+| macOS | The Xcode command line tools, CMake, and Ninja | Nobody has built it there yet |
+
+To configure, build, and test, run the following commands from the folder of the repository:
+
+```sh
+cmake -S . -B out/build/release -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON
+cmake --build out/build/release
+ctest --test-dir out/build/release
 ```
 
-The script builds the library, the runtime, `mui_bake`, the simulator, and the tests in `out\build\release`. It prints `BUILD_OK` when everything passes.
+The commands build the library, the runtime, `mui_bake`, the simulator, and the tests. If you don't need the simulator, add `-DMUI_BUILD_SIM=OFF` to the first
+command. Linux then doesn't need the files of X11 or Wayland.
 
-To use CMake directly, open a Developer PowerShell for Visual Studio, and run these commands:
+On Windows, `scripts\configure_and_build.bat` runs the same commands from any prompt. It finds Visual Studio itself, and prints `BUILD_OK` when everything passes.
 
-```powershell
-cmake -S . -B out/build/default
-cmake --build out/build/default
-ctest --test-dir out/build/default -C Debug
-```
-
-The default generator on Windows builds several configurations, so `ctest` needs `-C Debug`. With `-G Ninja`, leave `-C Debug` out.
+Without `-G Ninja`, CMake picks a generator for your system. Visual Studio's generator builds several configurations, so `ctest` then needs `-C Debug`.
 
 The following table lists the options that you can pass to CMake with `-D`.
 
@@ -43,7 +47,10 @@ The following table lists the options that you can pass to CMake with `-D`.
 
 ## Build Studio
 
-You need Visual Studio 2022 or later, and Qt 6.5 or later for MSVC 64-bit. Run the following command:
+You need Qt 6.5 or later. Studio has been built only on Windows so far. Its code and its CMake files aren't meant for a single system, but nobody has finished a build
+on Linux or macOS.
+
+On Windows, you need Visual Studio 2022 or later, and Qt for MSVC 64-bit. Run the following command:
 
 ```powershell
 studio\build.bat
@@ -80,8 +87,8 @@ value into `tests/golden/<format>.txt` for each format, and say why in the commi
 The size tests need `clang` and `llvm-size` for the core, and `arm-none-eabi-gcc` for the runtime. If a tool is missing, CMake leaves its tests out. To see the numbers,
 run the following command:
 
-```powershell
-ctest --test-dir out\build\release -R size -V
+```sh
+ctest --test-dir out/build/release -R size -V
 ```
 
 The lean core has a budget, `MUI_M0_LEAN_BUDGET`, and so do the firmwares with the runtime. A test fails when its build grows past the budget. The core with every feature on only

@@ -12,23 +12,25 @@ screen in Studio. You don't need a board.
 
 ## Before you start
 
-You need Windows, and Visual Studio with the C++ workload. Visual Studio includes the CMake and Ninja that the build uses. Studio also
-needs Qt 6.5 or later. If you don't have Qt, do the first three stops and skip the last one.
+You need CMake 3.16 or later, Ninja, and a C and C++ compiler. On Windows, Visual Studio with the C++ workload has all three. On Linux, use GCC or Clang.
+[Build the library](13-build-test-extend.md#build-the-library) has the details for each system. Studio also needs Qt 6.5 or later, and it has been built only on
+Windows so far. Without it, do the first three stops and skip the last one.
 
-To build everything except Studio, and to run the tests, run the following command in the folder of the repository:
+To build everything except Studio, and to run the tests, run the following commands in the folder of the repository. On Windows, run them in a Developer PowerShell
+for Visual Studio:
 
-```powershell
-scripts\configure_and_build.bat
+```sh
+cmake -S . -B out/build/release -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON
+cmake --build out/build/release
+ctest --test-dir out/build/release
 ```
-
-The script prints `BUILD_OK` when everything passes.
 
 ## Stop 1: See the widgets
 
 The simulator shows the library in a window. To start it, run the following command:
 
-```powershell
-out\build\release\sim\mui_sim.exe
+```sh
+out/build/release/sim/mui_sim
 ```
 
 ![The simulator, with a progress bar, buttons, a checkbox, a toggle, a slider, a text field, radio buttons, a combo box, a list, an image, and a scroll view.](images/03-simulator.png "The simulator")
@@ -71,8 +73,8 @@ static void on_slider(mui_obj_t *slider, mui_event_t event, void *user)
 The display is 240 by 135 pixels, with 16 bits for each pixel, and a band has 15 rows. The program prints each band instead of sending it. It then
 taps the middle of the slider and draws again. To run it, use this command:
 
-```powershell
-out\build\release\tests\guide_ch03_thermostat.exe
+```sh
+out/build/release/tests/guide_ch03_thermostat
 ```
 
 ### Worked example: what one tap costs
@@ -99,8 +101,8 @@ bytes, and a row of 160 pixels needs 320, so 22 rows fit.
 
 The runtime builds widgets from XML, and a script in the same file reacts to them. To start the demo, run the following command:
 
-```powershell
-out\build\release\sim\mui_rt_demo.exe
+```sh
+out/build/release/sim/mui_rt_demo
 ```
 
 ![The runtime demo on a dark screen, with a counter at 3, a slider, a progress bar, and two added items.](images/03-runtime-demo.png "The runtime demo after a few clicks")
@@ -123,7 +125,8 @@ func on_inc(who, ev) {
 
 ## Stop 4: A screen in Studio
 
-Studio edits the same kind of document with the mouse. To build it and open the sample project, run the following commands:
+Studio edits the same kind of document with the mouse. To build it on Windows and open the sample project, run the following commands. For other systems, see
+[Build Studio](13-build-test-extend.md#build-studio):
 
 ```powershell
 studio\build.bat

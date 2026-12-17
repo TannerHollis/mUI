@@ -34,13 +34,14 @@ The test `doc_links` checks every link in these pages.
 After you change a chapter, build the PDF again and commit it with the chapter. No test checks that the two match.
 
 You need Python 3.9 or later with the `pypdfium2` package, and Microsoft Edge or Google Chrome. If your Python doesn't have the package, run
-`py -m pip install pypdfium2`. From the top of the repository, run the following command:
+`python3 -m pip install pypdfium2`. From the top of the repository, run the following command:
 
-```powershell
-py docs\guide\build.py
+```sh
+python3 docs/guide/build.py
 ```
 
-If you have several versions of Python, name the one that has the package, such as `py -3.12`. The script writes `mUI-Guide.pdf`, and
+On Windows, use `py` in place of `python3`. If you have several versions of Python, name the one that has the package, such as `py -3.12`. The PDF has been made only on
+Windows. On Linux, only the HTML was tested, with `--html`, which needs no browser. The script writes `mUI-Guide.pdf`, and
 `mUI-Guide.html`, which Git ignores. It stops with an error if a link goes nowhere, a picture is missing, or a bookmark is wrong.
 
 The script reads the Markdown that the chapters use, with these rules:
@@ -49,7 +50,7 @@ The script reads the Markdown that the chapters use, with these rules:
 - A heading that starts with `### Worked example` puts its section in a box.
 - A notice is a quote that starts with one of `**Note:**`, `**Tip:**`, `**Important:**`, `**Try it:**`, `**Key idea:**`, `**Limitation:**`, or
   `**In this chapter:**`.
-- A code block names one of the languages `c`, `cpp`, `xml`, `powershell`, or `text`.
+- A code block names one of the languages `c`, `cpp`, `xml`, `sh`, `powershell`, or `text`. Use `sh` for commands that are the same on every system.
 - A link to a file outside this folder becomes text in the PDF, and the script adds the file's path.
 - A figure is on a line of its own, in the following form:
 

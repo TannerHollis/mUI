@@ -1,7 +1,9 @@
 """Build the mUI guide: the Markdown files in this folder become one HTML file and one PDF.
 
-    py docs/guide/build.py           # writes mUI-Guide.html and mUI-Guide.pdf
-    py docs/guide/build.py --html    # only the HTML
+    python3 docs/guide/build.py           # writes mUI-Guide.html and mUI-Guide.pdf
+    python3 docs/guide/build.py --html    # only the HTML
+
+On Windows, use py in place of python3.
 
 Needs Microsoft Edge or Google Chrome to print the PDF, and the pypdfium2 package to
 find the page numbers of the contents. README.md describes the Markdown that it reads.
@@ -51,7 +53,7 @@ TOKENS = {"c": C_TOKENS, "cpp": C_TOKENS, "xml": XML_TOKENS}
 
 
 def highlight(code: str, language: str, where: str) -> str:
-    if language in ("", "text", "powershell"):
+    if language in ("", "text", "powershell", "sh"):
         return html.escape(code)
     if language not in TOKENS:
         problem(where, f"no colors for the language {language!r}")
@@ -206,7 +208,7 @@ class Chapter:
         return "\n".join(out)
 
     def code(self, code: str, language: str) -> str:
-        kind = {"text": "diagram", "powershell": "shell"}.get(language, "source")
+        kind = {"text": "diagram", "powershell": "shell", "sh": "shell"}.get(language, "source")
         keep = " keep" if code.count("\n") < 18 else ""
         return (f'<div class="code {kind}{keep}"><pre><code>'
                 f"{highlight(code, language, self.path.name)}</code></pre></div>")
