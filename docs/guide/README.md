@@ -1,7 +1,7 @@
 # The mUI guide
 
 This folder holds the guide to how mUI works, from the core library to mUI Studio. Start with [About this guide](01-about-this-guide.md), which has
-reading paths, or pick a chapter.
+reading paths, or pick a chapter. [mUI-Guide.pdf](mUI-Guide.pdf) has the same text in one file, with a cover, bookmarks, and page numbers.
 
 | Part | Chapters |
 | --- | --- |
@@ -22,8 +22,40 @@ The following table lists what the folder holds.
 | `figures/` | Diagrams, as SVG |
 | `images/` | Pictures that the library drew |
 | `examples/` | Programs that the text explains. The build compiles and runs them as tests. |
+| `mUI-Guide.pdf` | The guide as one file |
+| `build.py` | The script that makes the PDF |
+| `order.txt` | The parts and chapters, in reading order |
+| `style.css`, `cover.html` | The look of the PDF |
 
 The test `doc_links` checks every link in these pages.
+
+## Build the PDF
+
+After you change a chapter, build the PDF again and commit it with the chapter. No test checks that the two match.
+
+You need Python 3.9 or later with the `pypdfium2` package, and Microsoft Edge or Google Chrome. If your Python doesn't have the package, run
+`py -m pip install pypdfium2`. From the top of the repository, run the following command:
+
+```powershell
+py docs\guide\build.py
+```
+
+If you have several versions of Python, name the one that has the package, such as `py -3.12`. The script writes `mUI-Guide.pdf`, and
+`mUI-Guide.html`, which Git ignores. It stops with an error if a link goes nowhere, a picture is missing, or a bookmark is wrong.
+
+The script reads the Markdown that the chapters use, with these rules:
+
+- The first line is `# Title`. The script numbers the `##` and `###` headings.
+- A heading that starts with `### Worked example` puts its section in a box.
+- A notice is a quote that starts with one of `**Note:**`, `**Tip:**`, `**Important:**`, `**Try it:**`, `**Key idea:**`, `**Limitation:**`, or
+  `**In this chapter:**`.
+- A code block names one of the languages `c`, `cpp`, `xml`, `powershell`, or `text`.
+- A link to a file outside this folder becomes text in the PDF, and the script adds the file's path.
+- A figure is on a line of its own, in the following form:
+
+  ```text
+  ![Alternative text](figures/name.svg "Caption")
+  ```
 
 ## Style
 

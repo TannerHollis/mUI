@@ -25,6 +25,9 @@ compile_commands.json
 *.bmp
 output.bmp
 
+# The page that docs/guide/build.py prints
+docs/guide/mUI-Guide.html
+
 # OS junk
 Thumbs.db
 Desktop.ini

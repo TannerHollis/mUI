@@ -93,7 +93,7 @@ To build mUI Studio, you also need Qt 6.5 or later. See [Build Studio](docs/guid
 
 | If you want to | Read |
 | --- | --- |
-| Understand how mUI works, from a touch to the pixels | [The guide](docs/guide/README.md) |
+| Understand how mUI works, from a touch to the pixels | [The guide](docs/guide/README.md), or its [PDF](docs/guide/mUI-Guide.pdf) |
 | Bring mUI up on your board | [Port mUI to your board](docs/guide/12-porting.md), and the [porting guide](docs/PORTING.md) |
 | Know what it costs in flash and RAM | [Sizes](docs/guide/06-widgets-and-style.md#sizes) |
 | Write screens as documents | [Runtime](docs/RUNTIME.md), [tags](docs/RUNTIME_TAGS.md), and [script examples](docs/RUNTIME_EXAMPLES.md) |
