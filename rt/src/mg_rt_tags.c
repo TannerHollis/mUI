@@ -21,10 +21,27 @@ static const char *text_attr(const mg_rt_attrs_t *a)
     return t ? t : "";
 }
 
+#if MG_RT_THEME
+/* An unknown name keeps the style: a document from a newer tool still loads */
+static void set_theme(const char *name)
+{
+    static const struct { char name[10]; void (*apply)(void); } themes[] = {
+        { "light", mg_style_light }, { "dark", mg_style_dark }, { "mono", mg_style_mono },
+        { "mui-light", mg_style_mui_light }, { "mui-dark", mg_style_mui_dark },
+    };
+    for (size_t i = 0; name && i < sizeof themes / sizeof themes[0]; i++)
+        if (!strcmp(themes[i].name, name)) themes[i].apply();
+}
+#endif
+
 /* the root: an invisible container the size of its parent */
 static mg_obj_t *create_mgui(mg_obj_t *parent, const mg_rt_attrs_t *a)
 {
+#if MG_RT_THEME
+    set_theme(mg_rt_attr(a, "theme"));
+#else
     (void)a;
+#endif
     mg_obj_t *o = mg_obj_new(parent, &mg_plain_class, sizeof(mg_obj_t));
     if (o) {
         mg_rect_t pr = mg_obj_screen_rect(parent);

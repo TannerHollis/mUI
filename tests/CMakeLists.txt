@@ -195,6 +195,13 @@ foreach(FMT MONO1 RGB565)
         target_compile_definitions(test_rt_sc_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
     add_test(NAME rt_sc_${fmt} COMMAND test_rt_sc_${fmt})
+    add_executable(test_rt_theme_${fmt} test_rt_theme.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_screen_write.c
+        ${PROJECT_SOURCE_DIR}/rt/tools/mg_bundle_write.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_rt_pack.c)
+    target_link_libraries(test_rt_theme_${fmt} mgui_rt_${fmt})
+    if(MSVC)
+        target_compile_definitions(test_rt_theme_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    endif()
+    add_test(NAME rt_theme_${fmt} COMMAND test_rt_theme_${fmt})
 endforeach()
 
 # A firmware with no XML parser: compiled screens alone.
@@ -239,7 +246,7 @@ if(MGUI_RT_TS)
             -DGCC=${MGUI_ARM_GCC} -DSIZE_TOOL=${MGUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_packed_m0 -DFLASH_BUDGET=${MGUI_TS_PACKED_FLASH_BUDGET}
             -DRAM_BUDGET=${MGUI_TS_RAM_BUDGET} -DENGINE=TinyScript-packed
-            "-DENGINE_DEFS=-DMG_CFG_PANEL_NONE=0"
+            "-DENGINE_DEFS=-DMG_CFG_PANEL_NONE=0$<SEMICOLON>-DMG_RT_THEME=0"
             "-DENGINE_FILES=rt/ts/mg_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main_packed.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
@@ -252,7 +259,7 @@ if(MGUI_RT_TS)
             -DGCC=${MGUI_ARM_GCC} -DSIZE_TOOL=${MGUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_lean_m0 -DFLASH_BUDGET=${MGUI_TS_LEAN_FLASH_BUDGET}
             -DRAM_BUDGET=${MGUI_TS_LEAN_RAM_BUDGET} -DENGINE=TinyScript-lean
-            "-DENGINE_DEFS=-DTS_METHODS=0$<SEMICOLON>-DTS_BIND=0$<SEMICOLON>-DTS_ON=0$<SEMICOLON>-DMG_RT_TS_STORE=0$<SEMICOLON>-DMG_RT_PROPS_EXTRA=0$<SEMICOLON>-DMG_RT_PACKED=0$<SEMICOLON>-DMG_RT_WATCH=0$<SEMICOLON>-DMG_CFG_PANEL_NONE=0"
+            "-DENGINE_DEFS=-DTS_METHODS=0$<SEMICOLON>-DTS_BIND=0$<SEMICOLON>-DTS_ON=0$<SEMICOLON>-DMG_RT_TS_STORE=0$<SEMICOLON>-DMG_RT_PROPS_EXTRA=0$<SEMICOLON>-DMG_RT_PACKED=0$<SEMICOLON>-DMG_RT_WATCH=0$<SEMICOLON>-DMG_RT_THEME=0$<SEMICOLON>-DMG_CFG_PANEL_NONE=0"
             "-DENGINE_FILES=rt/ts/mg_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)

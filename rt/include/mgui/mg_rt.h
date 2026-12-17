@@ -66,6 +66,9 @@ typedef struct mg_rt_doc mg_rt_doc_t;
 #ifndef MG_RT_SCRIPTS
 #define MG_RT_SCRIPTS 1             /* `<script>` elements and the script engine hook. */
 #endif
+#ifndef MG_RT_THEME
+#define MG_RT_THEME 1               /* `theme` on `<mgui>`, which sets the style of the display. */
+#endif
 #ifndef MG_RT_TIMERS
 #define MG_RT_TIMERS 1              /* Script timers. Needs `MG_RT_SCRIPTS`. */
 #endif

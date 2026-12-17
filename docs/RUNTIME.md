@@ -146,6 +146,17 @@ attribute on the element beats a class rule, a class rule beats a tag rule, and
 a later rule beats an earlier one. A rule that the parser can't read is skipped.
 Turn the feature off with `MG_RT_CLASSES`.
 
+### Themes
+
+`<mgui theme="mui-dark">` sets the style of the whole display when the document
+loads. The names are `light`, `dark`, `mono`, `mui-light`, and `mui-dark`, as in
+`mg_style_light()` and its siblings. A document with no `theme`, or with a name
+that the runtime doesn't know, keeps the current style. So a theme stays when
+you go to a page that doesn't name one. It works in XML, packed documents,
+compiled screens, and bundles.
+
+`MG_RT_THEME=0` leaves it out. The documents still load.
+
 ## Script a document
 
 A document can carry its own code, the way a web page carries JavaScript. Put

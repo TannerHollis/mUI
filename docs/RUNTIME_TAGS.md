@@ -269,6 +269,12 @@ parent. A percentage of `opacity` is a percentage of 255.
 |---|---|---|---|---|---|
 | `title` | attribute | text |  |  |  |
 
+### `mgui`
+
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `theme` | attribute | choice |  |  | One of `light,dark,mono,mui-light,mui-dark`. |
+
 ### `dialog`
 
 | Name | Kind | Type | Default | Range | Notes |

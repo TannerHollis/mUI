@@ -61,6 +61,7 @@ static const mg_rt_schema_row_t rows[] = {
 
     AX("tabview", "selected", NUMBER, NULL, "0", "0..255"), M("tabview", "selected", NUMBER),
     A("tab", "title", TEXT, NULL),
+    A("mgui", "theme", CHOICE, "light,dark,mono,mui-light,mui-dark"),
     A("dialog", "title", TEXT, NULL), A("dialog", "message", TEXT, NULL),
     AX("dialog", "buttons", TEXT, NULL, "OK", NULL), AX("dialog", "open", BOOL, NULL, "false", NULL),
     E("dialog", "onchoice"), MR("dialog", "choice", NUMBER),
@@ -74,7 +75,7 @@ static const mg_rt_schema_row_t rows[] = {
     R("border-color", COLOR), R("shadow", NUMBER),
     /* The element `script` holds the code of the document. */
     A("script", "type", CHOICE, "tinyscript"),
-    /* the tags with no attributes of their own: mgui, panel, separator, keyboard */
+    /* the tags with no attributes of their own: panel, separator, keyboard */
 };
 
 size_t mg_rt_schema_count(void) { return sizeof rows / sizeof rows[0]; }
