@@ -24,7 +24,7 @@
 #ifndef MG_SC_BC_H
 #define MG_SC_BC_H
 
-#define MG_SC_VERSION 5
+#define MG_SC_VERSION 6
 #define MG_SC_HEADER  40
 #define MG_SC_SCREEN  20
 #define MG_SC_FUNC    16
@@ -69,6 +69,7 @@ enum {
     OP_RETV,        /* the result stays on the stack */
     OP_PRINTI, OP_PRINTF, OP_PRINTS,
     OP_STRLEN,      /* array -> length */
+    OP_PARSEINT,    /* array -> the number that the text starts with */
     OP_STRCMP,      /* array array -> -1, 0, or 1 */
     OP_STRCPY,      /* array array -> */
     OP_STRCAT,       /* array array -> */

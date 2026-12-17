@@ -13,8 +13,8 @@ TinyScript still works as before.
 | Built | Not built yet |
 |---|---|
 | `int`, `float`, `bool`, `char`, `struct`, pointers | |
-| One-dimensional arrays: fixed, parameters with `len()`, and local arrays sized at run time | Arrays of arrays |
-| String literals, `strlen`, `strcmp`, `strcpy`, `strcat`, `format` | `parse_int` |
+| One-dimensional arrays: fixed, parameters with `len()`, and local arrays sized at run time. Arrays of arrays with two constant sizes | Arrays of arrays with three or more sizes, sized at run time, or in a struct |
+| String literals, `strlen`, `strcmp`, `strcpy`, `strcat`, `format`, `parse_int` | |
 | Functions, `if`, `switch`, `while`, `for`, `do`, `break`, `continue`, `return`, `?:` | |
 | `static`, `persist`, `const` | |
 | `board` functions, matched by name and signature when the image loads, and `mg_board_api`, which writes the C for them | |
@@ -240,6 +240,32 @@ A string is a `char` array that ends with a zero byte, as in C. A string
 literal is read-only. The library functions know the size of the destination,
 so they can't write past it: `strcpy`, `strcat`, and `format` cut the text and
 keep the final zero. The others are `strlen`, `strcmp`, and `parse_int`.
+
+`parse_int(s)` returns the number that `s` starts with. It skips spaces and
+tabs, reads a sign and digits, and stops at the first other character. It
+returns 0 if there are no digits, and the largest or smallest `int` if the
+number doesn't fit.
+
+### Arrays of arrays
+
+```c
+int grid[2][3] = { { 1, 2, 3 }, { 4 } };
+char names[3][8] = { "one", "two" };
+
+int sum(const int g[][3]) {
+    int s = 0;
+    for (int i = 0; i < len(g); i++)
+        for (int k = 0; k < len(g[i]); k++) s += g[i][k];
+    return s;
+}
+```
+
+Both sizes are constants. `len(grid)` returns the rows, and `len(grid[0])` the
+values in a row. A row, such as `names[1]`, is an array, so it works with the
+string functions. A parameter names the size of a row, and the rows must match.
+
+A row holds at most 65,535 bytes. `board` and `event` functions don't take
+arrays of arrays, and a struct field has one size at most.
 
 ### Arrays of variable length
 

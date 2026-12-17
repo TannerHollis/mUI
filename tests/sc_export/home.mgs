@@ -11,7 +11,11 @@ void rebind(void) { total_of += 1; }
 Cell cells[3];
 void got(const Cell *c, const int nums[], int k) { if (c != NULL) { print(c->tag); print(c->n); } print(len(nums)); print(nums[1] + k); log_cell(c); log_cells(cells); }
 void grow(Cell *c) { c->n += 1; (*c).v[1] = 1.5; }
+int board2[2][3] = { { 1, 2, 3 }, { 4, 5, 6 } };
+char tags[2][4] = { "12", "-9" };
+int corner(const int v[][3]) { return v[len(v) - 1][len(v[0]) - 1]; }
 void structs(void) {
+    print(corner(board2)); print(parse_int(tags[0]) + parse_int(tags[1])); print(parse_int(" 99999999999"));
   Cell one; strcpy(one.tag, "ab"); grow(&one); cells[2] = one; one.n = 50; int *p = &cells[2].n; *p += 4;
   print(cells[2].tag); print(cells[2].n); print(cells[2].v[1]); print(one.n); print(p != NULL); label *s = status; s->x = 1;
 }

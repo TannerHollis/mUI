@@ -124,6 +124,21 @@ static void format_number(char *out, unsigned kind, unsigned n, int32_t v)
 }
 
 /* The length of the string in an array, which is at most the array's length */
+/* The number that a text starts with, or 0. Too large a number stops at the largest. */
+static int32_t parse_int(const uint8_t *s, uint32_t cap)
+{
+    uint32_t i = 0, v = 0;
+    while (i < cap && (s[i] == ' ' || s[i] == '\t')) i++;
+    bool minus = i < cap && s[i] == '-';
+    if (i < cap && (s[i] == '-' || s[i] == '+')) i++;
+    uint32_t most = minus ? 0x80000000u : 0x7fffffffu;
+    for (; i < cap && s[i] >= '0' && s[i] <= '9'; i++) {
+        uint32_t digit = (uint32_t)(s[i] - '0');
+        v = v > (most - digit) / 10u ? most : v * 10u + digit;
+    }
+    return (int32_t)(minus ? 0u - v : v);
+}
+
 static uint32_t str_len(const uint8_t *p, uint32_t cap)
 {
     uint32_t n = 0;
@@ -377,6 +392,14 @@ enter:
             if (s[sp] < 0) { text[0] = '-'; number_text(text + 1, 0u - (uint32_t)s[sp]); }
             else number_text(text, (uint32_t)s[sp]);
             vm->hooks.print(text, vm->hooks.user);
+            break;
+        }
+        case OP_PARSEINT: {
+            NEED(2);
+            uint32_t cap = (uint32_t)s[sp - 1];
+            MEM(s[sp - 2], cap);
+            sp -= 2;
+            PUSH(parse_int(p, cap));
             break;
         }
         case OP_PRINTS: case OP_STRLEN: {

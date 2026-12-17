@@ -119,8 +119,36 @@ static void test_programs(void)
          "7 1 1 8 1 5 5 ");
     TRAPS("struct P { int a; int b; }; void main() { P *p; print(p->b); }", MG_SC_E_INDEX);
     TRAPS("void main() { int *p = NULL; *p = 1; }", MG_SC_E_INDEX);
+    RUNS("int g[2][3] = { { 1, 2, 3 }, { 4 } }; char names[3][4] = { \"ab\", \"cde\" };\n"
+         "int sum(const int v[][3]) { int s = 0; for (int i = 0; i < len(v); i++) for (int k = 0; k < len(v[i]); k++) s += v[i][k]; return s; }\n"
+         "void set(int v[][3]) { v[1][2] = 40; }\n"
+         "void main() { print(len(g)); print(len(g[0])); print(sum(g)); set(g); g[1][1]++; print(g[1][1]); print(sum(g));\n"
+         " print(names[1]); print(len(names[2])); strcpy(names[2], \"long text\"); print(names[2]);\n"
+         " int local[2][2] = { { 7, 8 } }; print(local[0][1] + local[1][1]); }",
+         "2 3 10 1 51 cde 4 lon 8 ");
+    TRAPS("int g[2][3]; void main() { int i = 2; print(g[i][0]); }", MG_SC_E_INDEX);
+    TRAPS("int g[2][3]; void main() { int i = 3; print(g[0][i]); }", MG_SC_E_INDEX);
+    RUNS("void main() { char t[24]; print(parse_int(\"42\")); print(parse_int(\"  -17 V\")); print(parse_int(\"+5.9\"));\n"
+         " print(parse_int(\"x1\")); print(parse_int(\"\")); print(parse_int(\"99999999999\")); print(parse_int(\"-2147483649\"));\n"
+         " format(t, \"%d\", -305); print(parse_int(t)); }",
+         "42 -17 5 0 0 2147483647 -2147483648 -305 ");
     /* what the compiler refuses about structs and pointers */
     static const char *const refused[] = {
+        "int g[2][3]; void f() { print(g); }",
+        "int g[2][3]; void f() { print(len(g[0][0])); }",
+        "int g[2][3]; void a(int v[]) {} void f() { a(g); }",
+        "int g[2][3]; void a(int v[][4]) {} void f() { a(g); }",
+        "int g[2][3]; void a(int v[][3]) {} void f() { a(g[0]); }",
+        "const int g[2][2] = { { 1 } }; void f() { g[0][0] = 2; }",
+        "int g[2][2] = { 1, 2 };",
+        "int g[2][2] = { { 1, 2, 3 } };",
+        "char n[2][3] = { \"abc\" };",
+        "int g[2][2][2];",
+        "void f(int n) { int g[n][2]; }",
+        "void f(int n) { int g[2][n]; }",
+        "char n[2][4]; void f() { strcpy(n, \"a\"); }",
+        "board void f(int g[][3]);",
+        "void f() { int x = parse_int(3); }",
         "int *g;", "struct P { int a; }; P *p;", "struct P { int *a; };", "struct P { P in; };",
         "int *f() { return NULL; }", "void f() { int x; int **p; }", "void f() { float x; int *p = &x; }",
         "void f() { const int k = 1; int *p = &k; }", "void f(const int *p) { *p = 1; }", "void f() { int x = 1; int *p = &x; p += 1; }",

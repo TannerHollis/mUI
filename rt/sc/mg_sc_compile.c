@@ -34,6 +34,7 @@ typedef struct {
     uint8_t tag;                /* of an element: an index in `tags`, 0 for any */
     uint8_t to;                 /* of a pointer: what it points at. `is_const` is about that. */
     uint8_t sdef;               /* of a struct, or a pointer to one: an index in `structs` */
+    int32_t cols;               /* of an array of arrays: the values in a row, else 0. `len` counts the rows. */
 } type_t;
 
 typedef struct { const tok_t *name; type_t t; uint32_t offset; } field_t;
@@ -45,7 +46,9 @@ typedef struct {
 } struct_t;
 
 /* What an expression left: a value, the address of a value, an array as address and length, or nothing */
-enum { V_VALUE, V_LVALUE, V_ARRAY, V_VOID, V_MEMBER };  /* `V_MEMBER`: an element is on the stack */
+/* `V_MEMBER`: an element is on the stack. `V_GRID`: an array of arrays, as address and rows. It is a kind of
+ * its own, so whatever takes a `V_ARRAY` refuses it. */
+enum { V_VALUE, V_LVALUE, V_ARRAY, V_VOID, V_MEMBER, V_GRID };
 typedef struct {
     type_t t;
     uint8_t kind;
@@ -432,7 +435,7 @@ static bool reserved(const tok_t *t)
 {
     static const char *const words[] = {
         "if", "else", "while", "for", "do", "break", "continue", "return", "static", "persist", "const", "board",
-        "event", "struct", "switch", "case", "default", "true", "false", "print", "len", "strlen", "strcmp",
+        "event", "struct", "switch", "case", "default", "true", "false", "print", "len", "parse_int", "strlen", "strcmp",
         "strcpy", "strcat", "after", "every", "cancel", "navigate", "back", "find", "NULL", "format", "bind",
     };
     for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
@@ -491,7 +494,7 @@ static bool type_here(comp_t *c)
 /* Reads a type, with its `*` */
 static type_t parse_type(comp_t *c)
 {
-    type_t t = { 0, false, false, -1, 0, 0, 0 };
+    type_t t = { 0, false, false, -1, 0, 0, 0, 0 };
     const tok_t *at = cur(c);
     bool keyword = eat(c, "struct");
     int s = struct_of(c, cur(c)), w = keyword ? -1 : type_word(cur(c));
@@ -607,7 +610,7 @@ static val_t value(uint8_t base)
 /* Turns an address into the value at it */
 static val_t load(comp_t *c, const tok_t *at, val_t v)
 {
-    if (v.kind == V_ARRAY) fail(c, at, "an array can't be used as a value");
+    if (v.kind == V_ARRAY || v.kind == V_GRID) fail(c, at, "an array can't be used as a value");
     if (v.kind == V_VOID) fail(c, at, "this has no value");
     if (v.kind == V_MEMBER) fail(c, at, "put the assignment to a member in parentheses");
     if (v.t.base == T_STRUCT) fail(c, at, "a struct isn't a value here: use one of its fields");
@@ -692,7 +695,7 @@ static val_t string_literal(comp_t *c, const tok_t *t)
     c->cur = back;
     address(c, false, addr);
     push(c, (int32_t)len);
-    val_t v = { { T_CHAR, true, true, (int32_t)len, 0, 0, 0 }, V_ARRAY, false, 0 };
+    val_t v = { { T_CHAR, true, true, (int32_t)len, 0, 0, 0, 0 }, V_ARRAY, false, 0 };
     return v;
 }
 
@@ -852,8 +855,14 @@ static val_t builtin(comp_t *c, const tok_t *name)
             op(c, v.t.base == T_FLOAT ? OP_PRINTF : OP_PRINTI);
         }
     } else if (tok_is(name, "len")) {
-        array_arg(c, "`len`", false);
+        const tok_t *of = cur(c);
+        val_t a = expression(c);
+        if (a.kind != V_ARRAY && a.kind != V_GRID) fail(c, of, "`len` needs an array");
         op(c, OP_LEN);
+        r = value(T_INT);
+    } else if (tok_is(name, "parse_int")) {
+        if (array_arg(c, "`parse_int`", false).t.base != T_CHAR) fail(c, at, "`parse_int` needs a char array");
+        op(c, OP_PARSEINT);
         r = value(T_INT);
     } else if (tok_is(name, "strlen")) {
         if (array_arg(c, "`strlen`", false).t.base != T_CHAR) fail(c, at, "`strlen` needs a char array");
@@ -885,8 +894,11 @@ static val_t call(comp_t *c, const tok_t *name)
         type_t p = f->params[n++];
         val_t v = expression(c);
         if (p.array) {
-            if (v.kind != V_ARRAY || v.t.base != p.base || (p.base == T_STRUCT && v.t.sdef != p.sdef))
+            if (v.kind != (p.cols ? V_GRID : V_ARRAY) || v.t.base != p.base || (p.base == T_STRUCT && v.t.sdef != p.sdef) ||
+                v.t.cols != p.cols) {
+                if (p.cols) fail(c, at, "expected an array of %s[%ld]", type_name(p.base), (long)p.cols);
                 fail(c, at, "expected an array of %s", type_name(p.base));
+            }
             if (v.t.is_const && !p.is_const) fail(c, at, "this array is read-only, and the parameter isn't `const`");
         } else {
             coerce_to(c, at, load(c, at, v), p);
@@ -922,7 +934,7 @@ static val_t variable(comp_t *c, const tok_t *name)
     if (c->constant && s->local) fail(c, name, "the first value of a static can't use a local variable");
     val_t v = { s->t, V_LVALUE, false, 0 };
     if (s->t.array) {
-        v.kind = V_ARRAY;
+        v.kind = s->t.cols ? V_GRID : V_ARRAY;
         if (s->ref) { op(c, OP_LDREF); u16(c, s->addr); }
         else { address(c, s->local, s->addr); push(c, s->t.len); }
     } else {
@@ -952,7 +964,7 @@ static val_t primary(comp_t *c)
     case TK_NAME:
         if (eat(c, "true") || eat(c, "false")) { push(c, tok_is(t, "true")); return value(T_BOOL); }
         if (eat(c, "NULL")) { push(c, MG_SC_NULL); return null_element(); }
-        if (tok_is(t, "print") || tok_is(t, "len") || tok_is(t, "strlen") || tok_is(t, "strcmp") || tok_is(t, "strcpy") ||
+        if (tok_is(t, "print") || tok_is(t, "len") || tok_is(t, "parse_int") || tok_is(t, "strlen") || tok_is(t, "strcmp") || tok_is(t, "strcpy") ||
             tok_is(t, "strcat") || tok_is(t, "after") || tok_is(t, "every") || tok_is(t, "cancel") ||
             tok_is(t, "navigate") || tok_is(t, "back") || tok_is(t, "find") || tok_is(t, "format")) {
             advance(c);
@@ -1015,7 +1027,7 @@ static val_t read_member(comp_t *c, const tok_t *at, uint8_t prop)
     op(c, OP_EGETS);
     address(c, false, addr);
     push(c, MG_SC_TEXT);
-    val_t v = { { T_CHAR, true, true, MG_SC_TEXT, 0, 0, 0 }, V_ARRAY, false, 0 };
+    val_t v = { { T_CHAR, true, true, MG_SC_TEXT, 0, 0, 0, 0 }, V_ARRAY, false, 0 };
     return v;
 }
 
@@ -1109,11 +1121,20 @@ static val_t postfix(comp_t *c)
     for (;;) {
         const tok_t *at = cur(c);
         if (eat(c, "[")) {
-            if (v.kind != V_ARRAY) fail(c, at, "only an array takes `[`");
+            if (v.kind != V_ARRAY && v.kind != V_GRID) fail(c, at, "only an array takes `[`");
             const tok_t *i = cur(c);
             val_t index = load(c, i, expression(c));
             if (!integral(index.t.base)) fail(c, i, "an index must be a number without a point");
             expect(c, "]");
+            if (v.kind == V_GRID) {             /* a row is an array: its address and the values in it */
+                op(c, OP_INDEXW);
+                u16(c, size_of(c, v.t) * (uint32_t)v.t.cols);
+                push(c, v.t.cols);
+                v.kind = V_ARRAY;
+                v.t.len = v.t.cols;
+                v.t.cols = 0;
+                continue;
+            }
             if (v.t.base == T_STRUCT) { op(c, OP_INDEXW); u16(c, c->structs[v.t.sdef].size); }
             else { op(c, OP_INDEX); u8(c, element_size(v.t.base)); }
             v.kind = V_LVALUE;
@@ -1123,7 +1144,7 @@ static val_t postfix(comp_t *c)
             v = step_by_one(c, at, v, at->s[0] == '-', true);
         } else if (is(c, ".") || is(c, "->")) {
             advance(c);
-            if (v.kind == V_ARRAY) fail(c, at, "an array has no members: index it first");
+            if (v.kind == V_ARRAY || v.kind == V_GRID) fail(c, at, "an array has no members: index it first");
             if (v.t.base == T_PTR && v.t.to == T_STRUCT) {
                 v = load(c, at, v);
                 v.t.base = T_STRUCT;
@@ -1393,7 +1414,7 @@ static val_t expression(comp_t *c)
 static void discard(comp_t *c)
 {
     val_t v = expression(c);
-    if (v.kind == V_ARRAY) { op(c, OP_DROP); op(c, OP_DROP); }
+    if (v.kind == V_ARRAY || v.kind == V_GRID) { op(c, OP_DROP); op(c, OP_DROP); }
     else if (v.kind != V_VOID) op(c, OP_DROP);
 }
 
@@ -1444,6 +1465,10 @@ static void add_sym(comp_t *c, const tok_t *name, type_t t, bool local, bool ref
         int n = (int)strlen(v->type);
         if (t.array && t.len > 0) snprintf(v->type + n, sizeof v->type - (size_t)n, "[%ld]", (long)t.len);
         else if (t.array) snprintf(v->type + n, sizeof v->type - (size_t)n, "[]");
+        if (t.cols) {
+            n = (int)strlen(v->type);
+            snprintf(v->type + n, sizeof v->type - (size_t)n, "[%ld]", (long)t.cols);
+        }
         if (c->f) copy_name(v->function, sizeof v->function, c->f->name);
     }
     GROW(c, c->sym, c->sym_cap, c->nsym + 1);
@@ -1468,6 +1493,53 @@ static int32_t dimension(comp_t *c, bool may_vary)
     if (!integral(v.t.base)) fail(c, t, "the size of an array must be a number without a point");
     expect(c, "]");
     return -2;
+}
+
+/* The `[n]` of an array of arrays, with `[` eaten */
+static int32_t row_length(comp_t *c, const type_t *t)
+{
+    const tok_t *n = cur(c);
+    if (n->kind != TK_INT || !tok_is(&c->tok[c->pos + 1], "]")) fail(c, n, "the size of a row must be a number");
+    if (!n->ival || n->ival > 65535u / size_of(c, *t)) fail(c, n, "a row holds at most 65535 bytes");
+    advance(c);
+    advance(c);
+    if (is(c, "[")) fail(c, cur(c), "an array has at most two sizes");
+    return (int32_t)n->ival;
+}
+
+/* `{ { 1, 2 }, { 3 } }`, or `{ "a", "bc" }` for rows of chars. The rows that it doesn't name stay zero. */
+static void grid_values(comp_t *c, type_t t, uint32_t addr, bool local)
+{
+    uint8_t base = t.base;
+    uint32_t step = element_size(base), row = step * (uint32_t)t.cols;
+    expect(c, "{");
+    for (int32_t i = 0; !is(c, "}"); i++) {
+        const tok_t *at = cur(c);
+        if (i >= t.len) fail(c, at, "the array holds only %d rows", t.len);
+        uint32_t start = addr + (uint32_t)i * row;
+        if (base == T_CHAR && at->kind == TK_STRING) {
+            address(c, local, start);
+            push(c, t.cols);
+            advance(c);
+            val_t s = string_literal(c, at);
+            if (s.t.len > t.cols) fail(c, at, "this text needs a row of %d", s.t.len);
+            op(c, OP_STRCPY);
+        } else {
+            expect(c, "{");
+            for (int32_t k = 0; !is(c, "}"); k++) {
+                at = cur(c);
+                if (k >= t.cols) fail(c, at, "a row holds only %d values", t.cols);
+                address(c, local, start + (uint32_t)k * step);
+                coerce(c, at, load(c, at, expression(c)), base);
+                op(c, step == 1 ? OP_ST1 : OP_ST4);
+                op(c, OP_DROP);
+                if (!eat(c, ",")) break;
+            }
+            expect(c, "}");
+        }
+        if (!eat(c, ",")) break;
+    }
+    expect(c, "}");
 }
 
 /* One declaration after its type and name, as a global, a static, or a local */
@@ -1496,7 +1568,12 @@ static void declare(comp_t *c, const tok_t *name, type_t t, bool is_static, bool
     if (eat(c, "[")) {
         t.array = true;
         t.len = dimension(c, !stored_global);
+        if (eat(c, "[")) {
+            if (t.len < 0) fail(c, name, "an array of arrays needs two constant sizes");
+            t.cols = row_length(c, &t);
+        }
         if (t.len == -2) {
+            if (is(c, "[")) fail(c, name, "an array of arrays needs two constant sizes");
             if (base == T_STRUCT) fail(c, name, "an array of structs needs a constant size");
             op(c, OP_ALLOCA);
             u8(c, element_size(base));
@@ -1518,8 +1595,9 @@ static void declare(comp_t *c, const tok_t *name, type_t t, bool is_static, bool
                 if (s->s[i] == '\\') i++;
         }
     }
-    if (t.array && (uint32_t)t.len > MAX_GLOBALS / size_of(c, t)) fail(c, name, "the variables are too large");
-    uint32_t bytes = size_of(c, t) * (t.array ? (uint32_t)t.len : 1u);
+    uint32_t item = size_of(c, t) * (t.cols ? (uint32_t)t.cols : 1u);    /* one value, or one row */
+    if (t.array && (uint32_t)t.len > MAX_GLOBALS / item) fail(c, name, "the variables are too large");
+    uint32_t bytes = item * (t.array ? (uint32_t)t.len : 1u);
     uint32_t addr;
     if (stored_global) {
         uint32_t align = align_of(c, t);
@@ -1538,7 +1616,11 @@ static void declare(comp_t *c, const tok_t *name, type_t t, bool is_static, bool
     }
     if (eat(c, "=")) {
         const tok_t *at = cur(c);
-        if (t.array && at->kind == TK_STRING) {
+        if (t.cols) {
+            if (base == T_STRUCT) fail(c, at, "an array of structs starts as zeros");
+            if (!stored_global) { address(c, true, addr); push(c, (int32_t)bytes); op(c, OP_ZERO); }
+            grid_values(c, t, addr, !stored_global);
+        } else if (t.array && at->kind == TK_STRING) {
             if (base != T_CHAR) fail(c, at, "only a char array takes a text");
             address(c, !stored_global, addr);
             push(c, t.len);
@@ -1596,6 +1678,7 @@ static void declare(comp_t *c, const tok_t *name, type_t t, bool is_static, bool
         }
         if (c->f) h = hash(hash(h, c->f->name->s, (size_t)c->f->name->len), ".", 1);
         h = hash(hash(h, name->s, (size_t)name->len), (const char *)kind, sizeof kind);
+        if (t.cols) h = hash(h, (const char *)&t.cols, sizeof t.cols);
         if (base == T_STRUCT) h = hash(h, (const char *)&c->structs[t.sdef].hash, 4);
         GROW(c, c->persist, c->persist_cap, c->npersist + 1);
         persist_t p = { h, addr, bytes };
@@ -1900,6 +1983,7 @@ static void parameters(comp_t *c, func_t *f, bool bind)
             if (t.base == T_ELEM || t.base == T_PTR) fail(c, name, "arrays of elements or pointers aren't supported");
             expect(c, "]");
             t.array = true;
+            if (eat(c, "[")) t.cols = row_length(c, &t);
         } else if (t.base == T_STRUCT) {
             fail(c, name, "pass a struct by pointer: `%.*s *%.*s`", c->structs[t.sdef].name->len,
                  c->structs[t.sdef].name->s, name->len, name->s);
@@ -1916,9 +2000,11 @@ static void parameters(comp_t *c, func_t *f, bool bind)
 
 static void no_elements(comp_t *c, const tok_t *name, const func_t *f)
 {
-    for (int i = 0; i < f->nparams; i++)
+    for (int i = 0; i < f->nparams; i++) {
         if (f->params[i].base == T_ELEM || (f->params[i].base == T_PTR && f->params[i].to != T_STRUCT))
             fail(c, name, "a `board` or `event` function takes values, arrays, and pointers to structs");
+        if (f->params[i].cols) fail(c, name, "a `board` or `event` function can't take an array of arrays");
+    }
 }
 
 /* Records the signature of every function, so that a call can come before its function */
@@ -2200,7 +2286,8 @@ static void compile(comp_t *c, const mg_sc_input_t *in)
             bool ok = f->ret == e->ret && f->nparams == e->nparams;
             for (int n = 0; ok && n < f->nparams; n++)
                 ok = f->params[n].base == e->params[n].base && f->params[n].array == e->params[n].array &&
-                     f->params[n].to == e->params[n].to && f->params[n].sdef == e->params[n].sdef;
+                     f->params[n].to == e->params[n].to && f->params[n].sdef == e->params[n].sdef &&
+                     f->params[n].cols == e->params[n].cols;
             if (!ok) report(c, f->name, "`%.*s` doesn't match the declaration of the event", f->name->len, f->name->s);
         }
     }
@@ -2236,6 +2323,7 @@ static size_t signature_text(const comp_t *c, const func_t *f, char *s, size_t s
                                   (unsigned long)c->structs[p->sdef].size);
         else s[n++] = letter[p->base];
         if (p->array) s[n++] = '[';
+        if (p->cols) s[n++] = '[';        /* C can't pass one */
     }
     s[n] = 0;
     return n;
@@ -2658,7 +2746,7 @@ static void function_symbols(comp_t *c, const func_t *list, size_t count, bool e
             char type[64];
             type_text(c, *t, type, sizeof type);
             bool star = t->base == T_ELEM || t->base == T_PTR;    /* `button *self` */
-            TYPE("%s%s%s%.*s%s", k ? ", " : "", type, star ? "" : " ", names[k]->len, names[k]->s, t->array ? "[]" : "");
+            TYPE("%s%s%s%.*s%s", k ? ", " : "", type, star ? "" : " ", names[k]->len, names[k]->s, t->array ? t->cols ? "[][]" : "[]" : "");
         }
         TYPE(")");
 #undef TYPE

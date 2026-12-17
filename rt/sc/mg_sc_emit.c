@@ -115,7 +115,7 @@ static int effect(const emit_t *e, const uint8_t *at)
     case OP_STREF: case OP_ZERO: case OP_PRINTS: return -2;
     case OP_INDEX: case OP_INDEXW: return -2;
     case OP_COPY: return -1;
-    case OP_ST1: case OP_ST4: case OP_LEN: case OP_DROP: case OP_JZ: case OP_JNZ: case OP_STRLEN: case OP_ESET:
+    case OP_ST1: case OP_ST4: case OP_LEN: case OP_DROP: case OP_JZ: case OP_JNZ: case OP_STRLEN: case OP_PARSEINT: case OP_ESET:
     case OP_ADD: case OP_SUB: case OP_MUL: case OP_DIV: case OP_MOD: case OP_AND: case OP_OR: case OP_XOR:
     case OP_SHL: case OP_SHR: case OP_EQ: case OP_NE: case OP_LT: case OP_LE: case OP_GT: case OP_GE:
     case OP_FADD: case OP_FSUB: case OP_FMUL: case OP_FDIV: case OP_FEQ: case OP_FNE: case OP_FLT: case OP_FLE:
@@ -255,6 +255,7 @@ static void instruction(emit_t *e, const segment_t *seg, uint32_t pc, int d)
     case OP_PRINTI: out(t, "    print_int_(s%d);\n", b); break;
     case OP_PRINTF: out(t, "    print_float_(real_(s%d));\n", b); break;
     case OP_PRINTS: out(t, "    print_string_(s%d, s%d);\n", a, b); break;
+    case OP_PARSEINT: out(t, "    s%d = parse_(s%d, s%d);\n", a, a, b); break;
     case OP_STRLEN: out(t, "    s%d = strlen_(s%d, s%d);\n", a, a, b); break;
     case OP_STRCMP: out(t, "    s%d = strcmp_(s%d, s%d, s%d, s%d);\n", d - 4, d - 4, d - 3, a, b); break;
     case OP_STRCPY: out(t, "    strcpy_(s%d, s%d, s%d, s%d);\n", d - 4, d - 3, a, b); break;
@@ -397,6 +398,16 @@ static const char *const prelude[] = {
     "static MGS_UNUSED uint32_t length_(const uint8_t *p, uint32_t cap)\n{\n"
     "    uint32_t n = 0;\n    while (n < cap && p[n]) n++;\n    return n;\n}\n"
     "static MGS_UNUSED int32_t strlen_(int32_t a, int32_t cap) { return (int32_t)length_(at_(a, (uint32_t)cap), (uint32_t)cap); }\n"
+    "static MGS_UNUSED int32_t parse_(int32_t a, int32_t cap)\n{\n"
+    "    const uint8_t *s = at_(a, (uint32_t)cap);\n"
+    "    uint32_t i = 0, v = 0, n = (uint32_t)cap, most, digit;\n    int minus;\n"
+    "    while (i < n && (s[i] == ' ' || s[i] == '\\t')) i++;\n"
+    "    minus = i < n && s[i] == '-';\n    if (i < n && (s[i] == '-' || s[i] == '+')) i++;\n"
+    "    most = minus ? 0x80000000u : 0x7fffffffu;\n"
+    "    for (; i < n && s[i] >= '0' && s[i] <= '9'; i++) {\n"
+    "        digit = (uint32_t)(s[i] - '0');\n"
+    "        v = v > (most - digit) / 10u ? most : v * 10u + digit;\n    }\n"
+    "    return (int32_t)(minus ? 0u - v : v);\n}\n"
     "static MGS_UNUSED int32_t strcmp_(int32_t a, int32_t ac, int32_t b, int32_t bc)\n{\n"
     "    const uint8_t *d = at_(a, (uint32_t)ac), *p = at_(b, (uint32_t)bc);\n"
     "    uint32_t m = length_(d, (uint32_t)ac), n = length_(p, (uint32_t)bc);\n"
@@ -640,7 +651,7 @@ static void program(emit_t *e)
     for (uint32_t i = 1; i < e->nfuncs; i++) {          /* the root's come first */
         const uint8_t *f = e->funcs + i * MG_SC_FUNC;
         const char *name = name_at(e, rd32(f)), *sig = name_at(e, rd32(f + 4));
-        if (name[0] == '@' || strchr(sig, 'p')) continue;     /* C can't pass a pointer to a number */
+        if (name[0] == '@' || strchr(sig, 'p') || strstr(sig, "[[")) continue;   /* C can't pass these */
         str(t, "    if (");
         if (f[15]) out(t, "g_screen == %u && ", (unsigned)f[15]);
         out(t, "!strcmp(name, \"%.200s\") && !strcmp(signature, \"", name);
