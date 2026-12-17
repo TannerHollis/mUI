@@ -179,6 +179,14 @@ or put a `row` or a `column` inside.
 | `arc` | `min`, `max`, `value`, `width`, `readonly` | `value` |
 | `textarea` | `capacity`, `text` | None. Read the text from C with `mui_textarea_text()`. |
 | `spinner` | `period`, in milliseconds | None |
+| `scrollbar` | `total`, `page`, `value`, `for` | `value` |
+| `tooltip` | `for`, `text`, `delay` in milliseconds | None |
+| `chart` | `values`, `colors`, `type` (`line` or `bar`), `points`, `min`, `max`, `grid` | None. Add values from C with `mui_chart_push()`. |
+
+`for` names the `id` of an element that has the same parent and comes before
+this one. A scroll bar takes a `scrollview` there, and the two then follow each
+other. In a chart, `,` separates values and `|` separates series, for example
+`values="1,2,3|4,5,6"`.
 
 Register the tag of each element that your documents use, such as
 `mui_rt_tag_listbox`. A firmware that doesn't register a tag doesn't link its

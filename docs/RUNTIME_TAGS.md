@@ -334,6 +334,37 @@ parent. A percentage of `opacity` is a percentage of 255.
 |---|---|---|---|---|---|
 | `period` | attribute | number | `1000` | `1..65535` |  |
 
+### `scrollbar`
+
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `for` | attribute | text |  |  |  |
+| `total` | attribute | number | `100` | `0..32767` |  |
+| `page` | attribute | number | `10` | `0..32767` |  |
+| `value` | attribute | number | `0` | `0..32767` |  |
+| `value` | member | number |  |  |  |
+| `change` | sends | | | | |
+
+### `tooltip`
+
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `for` | attribute | text |  |  |  |
+| `text` | attribute | text |  |  |  |
+| `delay` | attribute | number | `500` | `0..65535` |  |
+
+### `chart`
+
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `values` | attribute | text |  |  |  |
+| `colors` | attribute | text |  |  |  |
+| `type` | attribute | choice | `line` |  | One of `line,bar`. |
+| `points` | attribute | number |  | `2..1024` |  |
+| `min` | attribute | number | `0` | `-32768..32767` |  |
+| `max` | attribute | number | `100` | `-32768..32767` |  |
+| `grid` | attribute | number | `0` | `0..255` |  |
+
 ### `mui`
 
 | Name | Kind | Type | Default | Range | Notes |

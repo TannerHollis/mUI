@@ -154,7 +154,8 @@ static const mui_rt_tag_t *const all_tags[] = {
     &mui_rt_tag_textfield, &mui_rt_tag_row, &mui_rt_tag_column, &mui_rt_tag_grid,
     &mui_rt_tag_tabview, &mui_rt_tag_tab, &mui_rt_tag_keyboard, &mui_rt_tag_dialog,
     &mui_rt_tag_scrollview, &mui_rt_tag_listbox, &mui_rt_tag_combobox, &mui_rt_tag_roller, &mui_rt_tag_radio,
-    &mui_rt_tag_textarea, &mui_rt_tag_arc, &mui_rt_tag_spinner,
+    &mui_rt_tag_textarea, &mui_rt_tag_arc, &mui_rt_tag_spinner, &mui_rt_tag_scrollbar, &mui_rt_tag_tooltip,
+    &mui_rt_tag_chart,
 };
 
 static void start(void)
@@ -587,6 +588,38 @@ static void test_textarea(void)
 }
 #endif
 
+#if MUI_USE_SCROLLBAR && MUI_USE_SCROLLVIEW && MUI_USE_TOOLTIP && MUI_USE_CHART
+/* `for` joins elements, and a chart reads its series from text */
+static void test_attached(void)
+{
+    static const char xml[] = "<mui><scrollview id=\"v\" w=\"60\" h=\"40\"><label y=\"100\" text=\"low\"/></scrollview>"
+        "<scrollbar id=\"b\" for=\"v\" x=\"60\" w=\"6\" h=\"40\"/><tooltip for=\"v\" text=\"tip\"/>"
+        "<chart id=\"c\" values=\"1,2,3|40,-5\" colors=\"red|#00f\" min=\"-10\" type=\"bar\"/></mui>";
+    static const char *const wrong[] = { "<mui><tooltip for=\"none\" text=\"t\"/></mui>",
+        "<mui><label id=\"l\" text=\"x\"/><scrollbar for=\"l\"/></mui>" };
+    mui_rt_error_t err;
+    start();
+    for (int round = 0; round < 2; round++) {          /* a second load finds no tooltip left over */
+        mui_rt_doc_t *doc = mui_rt_load(mui_screen(), xml, sizeof xml - 1, &err);
+        CHECK(doc);
+        if (!doc) return;
+        mui_obj_t *view = mui_rt_find(doc, "v"), *bar = mui_rt_find(doc, "b"), *chart = mui_rt_find(doc, "c");
+        mui_refresh();
+        int16_t y = 0;
+        mui_scrollview_set_offset(view, 0, 20);             /* the bar follows the view */
+        mui_scrollview_offset(view, NULL, &y);
+        CHECK(y == 20 && mui_scrollbar_value(bar) == 20);
+        CHECK(mui_chart_value(chart, 0, 2) == 3 && mui_chart_value(chart, 1, 0) == 40 &&
+              mui_chart_value(chart, 1, 1) == -5 && mui_chart_value(chart, 1, 2) == 0);
+        mui_tick(1000);
+        mui_rt_unload(doc);
+        CHECK(!mui_screen()->child);
+    }
+    for (int i = 0; i < 2; i++) CHECK(!mui_rt_load(mui_screen(), wrong[i], strlen(wrong[i]), &err));
+    CHECK(!mui_screen()->child);
+}
+#endif
+
 /* Every member in the table works on its widget, so a tool can trust the table */
 static void test_schema(void)
 {
@@ -647,6 +680,9 @@ int main(void)
     test_widget_tags();
 #endif
     test_schema();
+#if MUI_USE_SCROLLBAR && MUI_USE_SCROLLVIEW && MUI_USE_TOOLTIP && MUI_USE_CHART
+    test_attached();
+#endif
 #if MUI_USE_TEXTAREA
     test_textarea();
 #endif

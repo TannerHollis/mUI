@@ -73,6 +73,14 @@ static const mui_rt_schema_row_t rows[] = {
     AX("arc", "value", NUMBER, NULL, "min", "min..max"), AX("arc", "width", NUMBER, NULL, "", "0..255"),
     AX("arc", "readonly", BOOL, NULL, "false", NULL), M("arc", "value", NUMBER),
     AX("spinner", "period", NUMBER, NULL, "1000", "1..65535"),
+    A("scrollbar", "for", TEXT, NULL), AX("scrollbar", "total", NUMBER, NULL, "100", "0..32767"),
+    AX("scrollbar", "page", NUMBER, NULL, "10", "0..32767"), AX("scrollbar", "value", NUMBER, NULL, "0", "0..32767"),
+    M("scrollbar", "value", NUMBER),
+    A("tooltip", "for", TEXT, NULL), A("tooltip", "text", TEXT, NULL),
+    AX("tooltip", "delay", NUMBER, NULL, "500", "0..65535"),
+    A("chart", "values", TEXT, NULL), A("chart", "colors", TEXT, NULL), AX("chart", "type", CHOICE, "line,bar", "line", NULL),
+    AX("chart", "points", NUMBER, NULL, "", "2..1024"), AX("chart", "min", NUMBER, NULL, "0", "-32768..32767"),
+    AX("chart", "max", NUMBER, NULL, "100", "-32768..32767"), AX("chart", "grid", NUMBER, NULL, "0", "0..255"),
     A("mui", "theme", CHOICE, "light,dark,mono,mui-light,mui-dark"),
     A("dialog", "title", TEXT, NULL), A("dialog", "message", TEXT, NULL),
     AX("dialog", "buttons", TEXT, NULL, "OK", NULL), AX("dialog", "open", BOOL, NULL, "false", NULL),
@@ -83,6 +91,7 @@ static const mui_rt_schema_row_t rows[] = {
     S("textfield", "change"), S("textfield", "submit"), S("tabview", "change"), S("dialog", "click"),
     S("listbox", "change"), S("listbox", "click"),
     S("combobox", "change"), S("roller", "change"), S("radio", "change"), S("textarea", "change"), S("arc", "change"),
+    S("scrollbar", "change"),
     /* The element `style` holds rules, as in `.danger { bg: red }`. A selector is a
      * tag name or `.class`, and the properties are the style attributes. */
     R("bg", COLOR), R("color", COLOR), R("radius", NUMBER), R("border", NUMBER),
@@ -104,7 +113,8 @@ int mui_rt_schema_has_tag(const char *name)
     static const char *const tags[] = {
         "mui", "panel", "label", "button", "checkbox", "toggle", "slider", "progress", "separator",
         "textfield", "image", "row", "column", "grid", "tabview", "tab", "keyboard", "dialog", "scrollview", "listbox", "combobox", "roller",
-        "radio", "textarea", "arc", "spinner", "style", "script",
+        "radio", "textarea", "arc", "spinner", "scrollbar",
+        "tooltip", "chart", "style", "script",
     };
     for (size_t i = 0; name && i < sizeof tags / sizeof tags[0]; i++)
         if (!strcmp(tags[i], name)) return 1;

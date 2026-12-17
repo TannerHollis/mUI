@@ -398,7 +398,8 @@ static bool same(const tok_t *a, const tok_t *b) { return a->len == b->len && !m
 static const char *const tags[] = { "element", "label", "button", "checkbox", "toggle", "slider", "progress", "textfield",
                                     "panel", "image", "row", "column", "grid", "separator", "tabview", "tab", "dialog", "keyboard",
                                     "scrollview", "listbox", "combobox",
-                                    "roller", "radio", "textarea", "arc", "spinner" };
+                                    "roller", "radio", "textarea", "arc", "spinner",
+                                    "scrollbar", "tooltip", "chart" };
 enum { TAGS = sizeof tags / sizeof tags[0] };
 static const char *const props[PR_COUNT] = MUI_SC_PROP_NAMES;
 
@@ -416,7 +417,8 @@ static bool has_member(uint8_t tag, uint8_t prop)
     const char *t = tags[tag];
     switch (prop) {
     case PR_CHECKED:  return !strcmp(t, "checkbox") || !strcmp(t, "toggle") || !strcmp(t, "radio");
-    case PR_VALUE:    return !strcmp(t, "slider") || !strcmp(t, "progress") || !strcmp(t, "arc");
+    case PR_VALUE:    return !strcmp(t, "slider") || !strcmp(t, "progress") || !strcmp(t, "arc") ||
+                             !strcmp(t, "scrollbar");
     case PR_SELECTED: return !strcmp(t, "tabview") || !strcmp(t, "listbox") || !strcmp(t, "combobox") ||
                              !strcmp(t, "roller");
     case PR_TEXT:     return !strcmp(t, "label") || !strcmp(t, "button") || !strcmp(t, "textfield");
