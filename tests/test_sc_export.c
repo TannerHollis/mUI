@@ -194,6 +194,8 @@ int main(void)
     CHECK(!strcmp(from_vm, logged));
     if (strcmp(from_vm, logged)) printf("VM: %s\nC:  %s\n", from_vm, logged);
     CHECK(strstr(logged, "144;") && strstr(logged, "note done;"));     /* it did run */
+    CHECK(strstr(logged, ";n=-7 005 -2147483648|-12.346 -12.35 3 2|okz 100%;ab123;0;"));
+    CHECK(strstr(logged, "<label id='r4' text='hi'/>"));
     CHECK(vm_saved == 12 && saved[0] == 12 && vm_saves == 2 && saves == 2);
     mg_sc_result_free(&r);
     mg_sc_elements_free(&elements);

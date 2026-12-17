@@ -84,6 +84,40 @@ static void float_text(char *out, float x)
 }
 #endif
 
+/* The text of one number for `OP_FMT`, in at most 23 bytes */
+static void format_number(char *out, unsigned kind, unsigned n, int32_t v)
+{
+    char *p = out;
+#if MG_SC_FLOAT
+    if (kind == FMT_FLOAT) { float_text(out, as_float(v)); return; }
+    if (kind == FMT_FIXED) {
+        float x = as_float(v);
+        if (n > 6) n = 6;
+        uint32_t scale = 1;
+        for (unsigned i = 0; i < n; i++) scale *= 10u;
+        if (x != x) { strcpy(out, "nan"); return; }
+        if (x < 0) { *p++ = '-'; x = -x; }
+        if (!(x < 4294967040.0f)) { strcpy(p, "big"); return; }
+        uint32_t whole = (uint32_t)x, part = (uint32_t)((x - (float)whole) * (float)scale + 0.5f);
+        if (part >= scale) { part -= scale; whole++; }
+        p = number_text(p, whole);
+        if (!n) return;
+        *p++ = '.';
+        for (scale /= 10u; scale; scale /= 10u) *p++ = (char)('0' + part / scale % 10u);
+        *p = 0;
+        return;
+    }
+#endif
+    if (kind == FMT_CHAR) { p[0] = (char)v; p[1] = 0; return; }
+    char digits[12];
+    uint32_t u = v < 0 ? 0u - (uint32_t)v : (uint32_t)v;
+    size_t len = (size_t)(number_text(digits, u) - digits), sign = v < 0;
+    if (n > 20) n = 20;
+    if (sign) *p++ = '-';
+    for (size_t i = len + sign; i < n; i++) *p++ = '0';         /* `%03d` */
+    memcpy(p, digits, len + 1);
+}
+
 /* The length of the string in an array, which is at most the array's length */
 static uint32_t str_len(const uint8_t *p, uint32_t cap)
 {
@@ -397,6 +431,21 @@ enter:
                 if (!vm->hooks.set || !vm->hooks.set(id, prop_name[PR_TEXT], 0, copy, vm->hooks.user))
                     TRAP(MG_SC_E_ELEMENT);
             }
+            break;
+        }
+        case OP_FMT: {
+            OPERAND(2); NEED(3);
+            uint32_t cap = (uint32_t)s[sp - 2];
+            MEM(s[sp - 3], cap);
+            char text[24];
+            format_number(text, code[pc - 2], code[pc - 1], s[sp - 1]);
+            sp -= 3;
+            if (!cap) break;
+            uint32_t start = str_len(p, cap), len = (uint32_t)strlen(text);
+            if (start >= cap) start = cap - 1;
+            if (len > cap - 1 - start) len = cap - 1 - start;
+            memcpy(p + start, text, len);
+            p[start + len] = 0;
             break;
         }
         case OP_SYS: {

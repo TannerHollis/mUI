@@ -417,7 +417,7 @@ static bool reserved(const tok_t *t)
     static const char *const words[] = {
         "if", "else", "while", "for", "do", "break", "continue", "return", "static", "persist", "const", "board",
         "event", "struct", "switch", "case", "default", "true", "false", "print", "len", "strlen", "strcmp",
-        "strcpy", "strcat", "after", "every", "cancel", "navigate", "back", "find", "NULL",
+        "strcpy", "strcat", "after", "every", "cancel", "navigate", "back", "find", "NULL", "format",
     };
     for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
         if (tok_is(t, words[i])) return true;
@@ -463,6 +463,7 @@ static func_t *find_func(comp_t *c, const tok_t *name)
 /* ---------------------------------------------------------------- expressions */
 
 static val_t expression(comp_t *c);
+static uint32_t take_frame(comp_t *c, const tok_t *at, uint32_t size);
 static val_t unary(comp_t *c);
 
 static val_t value(uint8_t base)
@@ -619,6 +620,61 @@ static val_t host_function(comp_t *c, const tok_t *name)
     return r;
 }
 
+/* A part of a format text that holds no `%`, as a string */
+static void text_part(comp_t *c, const tok_t *fmt, int from, int to)
+{
+    tok_t part = *fmt;
+    part.s = fmt->s + from - 1;         /* `string_literal()` drops one byte at each end */
+    part.len = to - from + 2;
+    string_literal(c, &part);
+}
+
+/* `"text %d", a)`: writes the string into the array whose address and length are
+ * in the frame at `slot`. The format is known here, so no parsing runs later. */
+static void format_text(comp_t *c, uint32_t slot)
+{
+    const tok_t *fmt = cur(c);
+    if (fmt->kind != TK_STRING) fail(c, fmt, "the format must be a text in quotes");
+    advance(c);
+#define DST() do { op(c, OP_LDREF); u16(c, slot); } while (0)
+    DST();
+    text_part(c, fmt, 1, 1);            /* empty */
+    op(c, OP_STRCPY);
+    int end = fmt->len - 1, from = 1;
+    for (int i = 1; i < end; i++) {
+        if (fmt->s[i] == '\\') { i++; continue; }
+        if (fmt->s[i] != '%') continue;
+        if (i > from) { DST(); text_part(c, fmt, from, i); op(c, OP_STRCAT); }
+        if (i + 1 < end && fmt->s[i + 1] == '%') { from = ++i; continue; }
+        int width = 0, decimals = -1;
+        bool zero = i + 1 < end && fmt->s[i + 1] == '0';
+        for (i++; i < end && is_digit(fmt->s[i]) && width < 100; i++) width = width * 10 + fmt->s[i] - '0';
+        if (i + 1 < end && fmt->s[i] == '.' && is_digit(fmt->s[i + 1])) { decimals = fmt->s[i + 1] - '0'; i += 2; }
+        char kind = i < end ? fmt->s[i] : 0;
+        from = i + 1;
+        bool right = (kind == 'd' && decimals < 0 && (!width || (zero && width <= 20))) ||
+                     (kind == 'f' && !width && decimals <= 6) || ((kind == 's' || kind == 'c') && !width && decimals < 0);
+        if (!right) fail(c, fmt, "a format holds `%%d`, `%%0Nd`, `%%f`, `%%.Nf`, `%%s`, `%%c`, and `%%%%`");
+        if (!eat(c, ",")) fail(c, cur(c), "the format needs a value for each `%%`");
+        DST();
+        const tok_t *at = cur(c);
+        if (kind == 's') {
+            string_arg(c, "`%s`");
+            op(c, OP_STRCAT);
+        } else {
+            val_t v = load(c, at, expression(c));
+            if (kind == 'f') coerce(c, at, v, T_FLOAT);
+            else coerce(c, at, v, T_INT);
+            op(c, OP_FMT);
+            u8(c, kind == 'd' ? FMT_INT : kind == 'c' ? FMT_CHAR : decimals < 0 ? FMT_FLOAT : FMT_FIXED);
+            u8(c, (unsigned)(kind == 'd' ? width : decimals < 0 ? 0 : decimals));
+        }
+    }
+    if (end > from) { DST(); text_part(c, fmt, from, end); op(c, OP_STRCAT); }
+#undef DST
+    if (is(c, ",")) fail(c, cur(c), "there are more values than `%%` in the format");
+}
+
 static val_t builtin(comp_t *c, const tok_t *name)
 {
     expect(c, "(");
@@ -627,7 +683,16 @@ static val_t builtin(comp_t *c, const tok_t *name)
     if (tok_is(name, "after") || tok_is(name, "every") || tok_is(name, "cancel") || tok_is(name, "navigate") ||
         tok_is(name, "back") || tok_is(name, "find"))
         return host_function(c, name);
-    if (tok_is(name, "print")) {
+    if (tok_is(name, "format")) {
+        if (!c->f) fail(c, name, "`format` belongs in a function");
+        uint32_t slot = take_frame(c, name, 8);
+        val_t dst = array_arg(c, "`format`", true);
+        if (dst.t.base != T_CHAR) fail(c, at, "`format` needs a char array");
+        op(c, OP_STREF);
+        u16(c, slot);
+        expect(c, ",");
+        format_text(c, slot);
+    } else if (tok_is(name, "print")) {
         val_t v = expression(c);
         if (v.kind == V_ARRAY) {
             if (v.t.base != T_CHAR) fail(c, at, "`print` takes one value or a string");
@@ -742,7 +807,7 @@ static val_t primary(comp_t *c)
         if (eat(c, "NULL")) { push(c, -1); return null_element(); }
         if (tok_is(t, "print") || tok_is(t, "len") || tok_is(t, "strlen") || tok_is(t, "strcmp") || tok_is(t, "strcpy") ||
             tok_is(t, "strcat") || tok_is(t, "after") || tok_is(t, "every") || tok_is(t, "cancel") ||
-            tok_is(t, "navigate") || tok_is(t, "back") || tok_is(t, "find")) {
+            tok_is(t, "navigate") || tok_is(t, "back") || tok_is(t, "find") || tok_is(t, "format")) {
             advance(c);
             return builtin(c, t);
         }
@@ -809,7 +874,7 @@ static val_t read_member(comp_t *c, const tok_t *at, uint8_t prop)
 
 static bool is_method(const tok_t *t)
 {
-    return tok_is(t, "remove") || tok_is(t, "clear") || tok_is(t, "append") || tok_is(t, "animate");
+    return tok_is(t, "remove") || tok_is(t, "clear") || tok_is(t, "append") || tok_is(t, "animate") || tok_is(t, "add");
 }
 
 /* `element->name(...)`, with the element on the stack */
@@ -820,6 +885,19 @@ static val_t method(comp_t *c, const tok_t *name)
         sys(c, MG_SC_SYS_REMOVE);
     } else if (tok_is(name, "clear")) {
         sys(c, MG_SC_SYS_CLEAR);
+    } else if (tok_is(name, "add")) {
+        /* `add(format, values...)`: fills a buffer of this place, and appends it */
+        if (c->globals > MAX_GLOBALS - MG_SC_ADD) fail(c, name, "the variables are too large");
+        uint32_t slot = take_frame(c, name, 8);
+        address(c, false, c->globals);
+        push(c, MG_SC_ADD);
+        c->globals += MG_SC_ADD;
+        op(c, OP_STREF);
+        u16(c, slot);
+        format_text(c, slot);
+        op(c, OP_LDREF);
+        u16(c, slot);
+        sys(c, MG_SC_SYS_APPEND);
     } else if (tok_is(name, "append")) {
         string_arg(c, "`append`");
         sys(c, MG_SC_SYS_APPEND);

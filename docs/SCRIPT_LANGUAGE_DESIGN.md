@@ -14,7 +14,7 @@ TinyScript still works as before.
 |---|---|
 | `int`, `float`, `bool`, `char` | `struct`, pointers, `switch` |
 | One-dimensional arrays: fixed, parameters with `len()`, and local arrays sized at run time | Arrays of arrays |
-| String literals, `strlen`, `strcmp`, `strcpy`, `strcat` | `format`, `parse_int`, `?:` between strings |
+| String literals, `strlen`, `strcmp`, `strcpy`, `strcat`, `format` | `parse_int`, `?:` between strings |
 | Functions, `if`, `while`, `for`, `do`, `break`, `continue`, `return`, `?:` | |
 | `static`, `persist`, `const` | |
 | `board` functions, matched by name and signature when the image loads, and `mg_board_api`, which writes the C for them | |
@@ -89,6 +89,32 @@ use a function of the root script.
 
 In the C export, these calls go to one function that you write,
 `mgs_system()`. The header lists what it receives.
+
+### Format text and add elements
+
+`format(dst, "...", values)` writes into the `char` array `dst`, and cuts the
+text to fit. The format is a literal, which the compiler checks against the
+values:
+
+| In the format | Value |
+|---|---|
+| `%d`, `%03d` | An `int`, with zeros in front up to the width. |
+| `%f`, `%.2f` | A `float`: up to 3 decimals, or the count that you give, up to 6. |
+| `%s` | A string. |
+| `%c` | A `char`. |
+| `%%` | A percent sign. |
+
+Don't use `dst` as one of its own values, because `format` empties it first.
+
+`e->add("...", values)` formats in the same way, and appends the result inside
+`e` as XML. This is how you add rows:
+
+```c
+list->add("<label id='row%d' text='%s'/>", count, name);
+```
+
+The text holds at most 255 bytes. If it doesn't fit, or a value breaks the XML,
+`add` returns `false`. Nothing escapes the values.
 
 ## The language
 

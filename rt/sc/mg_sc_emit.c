@@ -88,6 +88,7 @@ static unsigned operand_size(uint8_t op)
     case OP_ADDG: case OP_ADDL: case OP_LDREF: case OP_STREF: case OP_MARK: case OP_RESET:
     case OP_JMP: case OP_JZ: case OP_JNZ: case OP_CALL: return 2;
     case OP_BOARD: return 3;
+    case OP_FMT: return 2;
     case OP_STRINIT: return 10;
     default: return 0;
     }
@@ -118,7 +119,7 @@ static int effect(const emit_t *e, const uint8_t *at)
     case OP_SHL: case OP_SHR: case OP_EQ: case OP_NE: case OP_LT: case OP_LE: case OP_GT: case OP_GE:
     case OP_FADD: case OP_FSUB: case OP_FMUL: case OP_FDIV: case OP_FEQ: case OP_FNE: case OP_FLT: case OP_FLE:
     case OP_FGT: case OP_FGE: case OP_PRINTI: case OP_PRINTF: return -1;
-    case OP_STRCMP: case OP_ESETS: case OP_EGETS: return -3;
+    case OP_STRCMP: case OP_ESETS: case OP_EGETS: case OP_FMT: return -3;
     case OP_STRCPY: case OP_STRCAT: return -4;
     case OP_SYS:    return (sys_args[at[1]][0] != 'v' ? 1 : 0) - sys_cells(at[1]);
     case OP_CALL: {
@@ -247,6 +248,7 @@ static void instruction(emit_t *e, const segment_t *seg, uint32_t pc, int d)
     case OP_ESET:   out(t, "    s%d = eset_(s%d, %u, s%d);\n", a, a, u, b); break;
     case OP_EGETS:  out(t, "    egets_(s%d, s%d, s%d);\n", d - 3, a, b); break;
     case OP_ESETS:  out(t, "    esets_(s%d, s%d, s%d);\n", d - 3, a, b); break;
+    case OP_FMT:    out(t, "    format_(s%d, s%d, s%d, %u, %u);\n", d - 3, a, b, (unsigned)at[1], (unsigned)at[2]); break;
     case OP_SYS: {
         int n = sys_cells(u), first = d - n;
         str(t, "    {\n        int32_t c_[] = { 0");
@@ -412,6 +414,34 @@ static const char print_code[] =
     "    const uint8_t *p = at_(a, (uint32_t)cap);\n    uint32_t n = length_(p, (uint32_t)cap);\n    char t[96];\n"
     "    if (n >= sizeof t) n = sizeof t - 1;\n    memcpy(t, p, n);\n    t[n] = 0;\n    mgs_print(t);\n}\n\n";
 
+/* Only for a script that formats numbers: as `OP_FMT` in the VM */
+static const char format_code[] =
+    "static MGS_UNUSED char *number_(char *out, uint32_t v)\n{\n"
+    "    char d[10];\n    int n = 0;\n    do d[n++] = (char)('0' + v % 10u); while ((v /= 10u) != 0);\n"
+    "    while (n) *out++ = d[--n];\n    *out = 0;\n    return out;\n}\n"
+    "static MGS_UNUSED void float_(char *out, float x, int n)     /* -1: up to 3 decimals */\n{\n"
+    "    uint32_t scale = 1, whole, part;\n    int i, decimals = n < 0 ? 3 : n > 6 ? 6 : n;\n"
+    "    if (x != x) { strcpy(out, \"nan\"); return; }\n    if (x < 0) { *out++ = '-'; x = -x; }\n"
+    "    if (!(x < 4294967040.0f)) { strcpy(out, \"big\"); return; }\n"
+    "    for (i = 0; i < decimals; i++) scale *= 10u;\n"
+    "    whole = (uint32_t)x;\n    part = (uint32_t)((x - (float)whole) * (float)scale + 0.5f);\n"
+    "    if (part >= scale) { part -= scale; whole++; }\n    out = number_(out, whole);\n"
+    "    if (!decimals || (n < 0 && !part)) return;\n    *out++ = '.';\n"
+    "    for (scale /= 10u; scale && (n >= 0 || part % (scale * 10u)); scale /= 10u)\n"
+    "        *out++ = (char)('0' + part / scale % 10u);\n    *out = 0;\n}\n"
+    "static MGS_UNUSED void format_(int32_t a, int32_t cap_, int32_t v, int kind, int n)\n{\n"
+    "    uint8_t *d = at_(a, (uint32_t)cap_);\n    uint32_t cap = (uint32_t)cap_, start, len;\n"
+    "    char t[24], digits[12], *p = t;\n"
+    "    if (kind >= 2) float_(t, real_(v), kind == 2 ? -1 : n);\n"
+    "    else if (kind == 1) { t[0] = (char)v; t[1] = 0; }\n"
+    "    else {\n        int i, sign = v < 0;\n"
+    "        len = (uint32_t)(number_(digits, sign ? 0u - (uint32_t)v : (uint32_t)v) - digits);\n"
+    "        if (n > 20) n = 20;\n        if (sign) *p++ = '-';\n"
+    "        for (i = (int)len + sign; i < n; i++) *p++ = '0';\n        memcpy(p, digits, len + 1);\n    }\n"
+    "    if (!cap) return;\n    start = length_(d, cap);\n    len = (uint32_t)strlen(t);\n"
+    "    if (start >= cap) start = cap - 1;\n    if (len > cap - 1 - start) len = cap - 1 - start;\n"
+    "    memcpy(d + start, t, len);\n    d[start + len] = 0;\n}\n\n";
+
 /* Only for a script that asks its host for something: it does what `OP_SYS` does in the VM */
 static const char sys_code[] =
     "static MGS_UNUSED int32_t sys_(unsigned what, const int32_t *v)\n{\n"
@@ -500,7 +530,7 @@ static bool board_prototypes(const mg_sc_source_t *board, text_t *t)
 static void program(emit_t *e)
 {
     text_t *t = &e->c;
-    bool prints = false, elements = false, asks = false, loads = e->npersists != 0;
+    bool prints = false, elements = false, asks = false, formats = false, loads = e->npersists != 0;
     for (unsigned i = 0; i <= e->nscreens; i++) {
         segment_t seg = segment(e, i ? e->screens[(i - 1) * MG_SC_SCREEN] : 0);
         for (uint32_t pc = 0; pc < seg.size; pc += 1 + operand_size(seg.code[pc])) {
@@ -508,6 +538,7 @@ static void program(emit_t *e)
             if (op == OP_PRINTI || op == OP_PRINTF || op == OP_PRINTS) prints = true;
             if (op == OP_EGET || op == OP_ESET || op == OP_EGETS || op == OP_ESETS) elements = true;
             if (op == OP_SYS) asks = elements = true;
+            if (op == OP_FMT) formats = true;
         }
     }
     out(t, "#define MGS_GLOBALS %uu\n", (unsigned)((e->globals + 3u) & ~3u));
@@ -527,6 +558,7 @@ static void program(emit_t *e)
     str(t, "static char g_self[32];\n");
     if (elements) str(t, element_code);
     if (asks) str(t, sys_code);
+    if (formats) str(t, format_code);
     for (uint32_t i = 0; i < e->nfuncs; i++) { prototype(e, i); str(t, ";\n"); }
     str(t, "\n");
     for (uint32_t i = 0; i < e->nfuncs; i++) function(e, i);

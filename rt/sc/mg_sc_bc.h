@@ -76,6 +76,7 @@ enum {
     OP_EGETS,       /* element, address, capacity: copies the text there */
     OP_ESETS,       /* element, address, capacity: sets the text */
     OP_SYS,         /* u8 `mg_sc_sys_t`: the arguments of `MG_SC_SYS_ARGS` -> a result, if any */
+    OP_FMT,         /* u8 kind, u8 width or decimals: array, value -> appends the number to the string */
 };
 
 /* For each `mg_sc_sys_t`: the result, then the arguments. `v`, `b`, `i`, and `e`
@@ -83,6 +84,10 @@ enum {
  * length; `f` is a function name, as an offset in the names; `a` is the address
  * of the `MG_SC_ID` bytes that keep the `id` that `find` found. */
 #define MG_SC_SYS_ARGS { "iif", "iif", "bi", "bs", "b", "be", "be", "bes", "besii", "eas", "eei" }
+
+/* What `OP_FMT` appends. `FMT_FIXED` has a fixed count of decimals. */
+enum { FMT_INT, FMT_CHAR, FMT_FLOAT, FMT_FIXED };
+#define MG_SC_ADD 256       /* The most bytes of the XML that `add()` makes, with the final zero. */
 
 /* The properties of an element, in the order of the operand of `OP_EGET` */
 enum { PR_X, PR_Y, PR_W, PR_H, PR_HIDDEN, PR_ENABLED, PR_OPACITY, PR_CHECKED, PR_VALUE, PR_SELECTED, PR_TEXT, PR_COUNT };
