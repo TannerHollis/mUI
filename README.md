@@ -89,7 +89,7 @@ out/build/release/sim/mui_sim
 
 The first three commands build everything except Studio and run the tests. The last one shows the widgets in a window. The build is tested on Windows and Linux, and nobody has tried it on macOS yet. [Build the library](docs/guide/13-build-test-extend.md#build-the-library) has the details for each system. Then follow the [guided tour](docs/guide/03-guided-tour.md).
 
-To build mUI Studio, you also need Qt 6.5 or later. It builds and passes its tests on Windows and Linux, but nobody has opened its window on a Linux desktop yet. See [Build Studio](docs/guide/13-build-test-extend.md#build-studio).
+To build mUI Studio, you also need Qt 6.5 or later. It builds and passes its tests on Windows and Linux, and its window opens on Linux under WSL. Nobody has tried it on a native Linux desktop yet. See [Build Studio](docs/guide/13-build-test-extend.md#build-studio).
 
 ## Learn more
 

@@ -52,7 +52,7 @@ You need Qt 6.5 or later with its SVG module. The following table shows what els
 | System | What you need | Tested |
 | --- | --- | --- |
 | Windows | Visual Studio 2022 or later, and Qt for MSVC 64-bit | Built, all tests run, and the program used, with Qt 6.9 |
-| Linux | GCC, CMake, Ninja, and Qt. To open the window, you also need `libxcb-cursor0`. | Built, and all tests run without a window, on Ubuntu 24.04 in WSL, with GCC 13 and Qt 6.9. Nobody has opened the window on a Linux desktop yet. |
+| Linux | GCC, CMake, Ninja, and Qt. To open the window, you also need `libxcb-cursor0`. | Built, and all tests run without a window, on Ubuntu 24.04 in WSL, with GCC 13 and Qt 6.9. The window opens there, but nobody has used the program in it. A native Linux desktop is untried. |
 | macOS | | Nobody has built it there yet |
 
 Ubuntu 24.04 packages Qt 6.4, which is too old. The [Studio user guide](../../studio/docs/GUIDE.md#before-you-begin) lists the packages to install.

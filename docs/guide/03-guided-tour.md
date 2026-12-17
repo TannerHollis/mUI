@@ -135,7 +135,7 @@ studio\build.bat
 out\studio\mui-studio.exe --project studio\examples\thermostat.muiproj
 ```
 
-On Linux, run these commands instead. Nobody has opened the window on a Linux desktop yet, so you might be the first. [Build Studio](13-build-test-extend.md#build-studio)
+On Linux, run these commands instead. The window opens under WSL, but nobody has worked through these steps on Linux yet. [Build Studio](13-build-test-extend.md#build-studio)
 lists what you need:
 
 ```sh
