@@ -17,6 +17,8 @@
  *
  *   mui_display_flush_done(), mui_display_flush_failed(),
  *   mui_storage_read_done(),  mui_storage_read_failed()
+ *
+ * With `MUI_CFG_SCAN`, a second context can draw. `mui_scan_t` has its rules.
  */
 #ifndef MUI_H
 #define MUI_H
@@ -67,6 +69,9 @@ typedef enum {
     MUI_ERR_DISPLAY_FAILED,     /* The driver reported a failed display transfer. */
     MUI_ERR_STORAGE_TIMEOUT,    /* A storage read didn't finish in time. */
     MUI_ERR_STORAGE_FAILED      /* The driver reported a failed storage read. */
+#if MUI_CFG_SCAN
+    , MUI_ERR_NOT_LOCKED        /* An object changed without `mui_scan_lock()`. */
+#endif
 } mui_error_t;
 
 typedef void (*mui_error_cb_t)(mui_error_t error, void *user);
@@ -500,6 +505,58 @@ void mui_style_mono(void);
  * `mui_style_mono()`, and `mui_style_mui_dark()` is white on black. */
 void mui_style_mui_light(void);
 void mui_style_mui_dark(void);
+
+#if MUI_CFG_SCAN
+/* --------------------------------------------------------------- video output */
+
+/* For a display that has no memory and can't wait, such as VGA, DVI, or a bare
+ * RGB panel. Instead of a driver that receives pixels, you have video code that
+ * asks for lines. Use these functions in place of `mui_init()` and
+ * `mui_refresh()`.
+ *
+ * Two contexts take turns with the objects:
+ *
+ * - The application holds them between `mui_scan_lock()` and
+ *   `mui_scan_unlock()`. Make every other call to the library there.
+ * - The video code holds them between `mui_scan_begin()` and `mui_scan_end()`.
+ *   It can be an interrupt, or code on another core of a chip whose cores see
+ *   the same memory. Make these calls from one context at a time.
+ *
+ * Nothing waits in either direction. A frame therefore never shows half of a
+ * change. */
+typedef struct {
+    int16_t width, height;
+    /* Memory that drawing uses in place of the allocator. Only compressed and
+     * scaled images need it: one decoded row, plus one row at its scaled width.
+     * Leave it NULL if you have neither. */
+    void *work;
+    uint32_t work_size;
+} mui_scan_t;
+
+/* Starts the library for video output. The application holds the objects until
+ * its first `mui_scan_unlock()`, so you can build the screen. Stop the video code
+ * before you call this again, or call `mui_deinit()`. */
+bool mui_scan_init(const mui_scan_t *scan);
+
+/* Application: takes the objects. Returns false if a frame is being drawn. Try
+ * again later, such as in the next pass of the main loop. */
+bool mui_scan_lock(void);
+/* Application: finishes the layout, and gives the objects back. */
+void mui_scan_unlock(void);
+
+/* Video code: starts a frame. Returns false while the application holds the
+ * objects, and sometimes while it tries to take them. Then there is nothing to
+ * draw from, so send a plain color for this frame. Call it near the end of the
+ * vertical blanking, because the application can work only until then. */
+bool mui_scan_begin(void);
+/* Video code: draws `count` whole lines, from line `y`, one after the other into
+ * `pixels`. They take `count` times `MUI_STRIDE(width)` bytes. Align `pixels` to
+ * 4 bytes for speed. You can ask for lines in any order, twice, or not at all.
+ * Returns false, and draws nothing, outside a frame or the screen. */
+bool mui_scan_lines(int16_t y, int16_t count, void *pixels);
+/* Video code: ends the frame. Call it as soon as the last line is drawn. */
+void mui_scan_end(void);
+#endif
 
 /* --------------------------------------------------------------------- objects */
 

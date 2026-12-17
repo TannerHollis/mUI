@@ -126,6 +126,37 @@ static bool clip_to(const mui_surface_t *dst, mui_rect_t *r, int *sx, int *sy)
     return true;
 }
 
+#if MUI_CFG_SCAN && (MUI_BPP == 8 || MUI_BPP == 16 || MUI_BPP == 32)
+#define FAST_ROW 1
+#if defined(__GNUC__) || defined(__clang__)
+typedef uint32_t __attribute__((may_alias)) word_t;
+#else
+typedef uint32_t word_t;
+#endif
+
+/* Fills one row with whole words. That beats a copy of the row above, which a
+ * line at a time doesn't have, and which small C libraries do byte by byte. */
+static void fill_row(uint8_t *row, int x, int w, mui_color_t color)
+{
+    const int step = MUI_BPP / 8;
+    uint8_t one[4];
+    uint32_t v;
+    while (w > 0 && ((uintptr_t)(row + x * step) & 3u)) { px_write(row, x++, color); w--; }
+    for (int i = 0; i < 4 / step; i++) px_write(one, i, color);
+    memcpy(&v, one, sizeof v);
+    word_t *p = (word_t *)(void *)(row + x * step);
+    int words = w * step / 4;
+    x += words * 4 / step;
+    w -= words * 4 / step;
+    for (; words >= 8; words -= 8, p += 8) {
+        p[0] = v; p[1] = v; p[2] = v; p[3] = v;
+        p[4] = v; p[5] = v; p[6] = v; p[7] = v;
+    }
+    while (words-- > 0) *p++ = v;
+    while (w-- > 0) px_write(row, x++, color);
+}
+#endif
+
 void mui_2d_fill(const mui_surface_t *dst, mui_rect_t r, mui_color_t color, uint8_t alpha)
 {
     alpha = (uint8_t)SCALE(alpha);
@@ -135,6 +166,9 @@ void mui_2d_fill(const mui_surface_t *dst, mui_rect_t r, mui_color_t color, uint
     uint8_t *row = dst->pixels + (uint32_t)r.y * dst->stride;
     for (int y = 0; y < r.h; y++, row += dst->stride) {
         if (alpha == 255) {
+#ifdef FAST_ROW
+            if ((uintptr_t)row % (MUI_BPP / 8) == 0) { fill_row(row, r.x, r.w, color); continue; }
+#endif
             /* draw one pixel pattern, then copy rows for byte-wide formats */
 #if MUI_BPP >= 8
             if (y > 0) {

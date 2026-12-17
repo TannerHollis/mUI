@@ -15,6 +15,9 @@ static struct {
     uint8_t x_align, y_align;           /* in pixels, powers of two */
     bool owns_buffers;                  /* false in direct mode */
     bool frame_open;                    /* frame_done is still due */
+#if MUI_CFG_SCAN
+    bool scan;                          /* the video code asks for lines */
+#endif
 } d;
 
 static volatile bool g_flushing, g_flush_failed;
@@ -87,6 +90,10 @@ void mui_deinit(void)
 {
     mui_display_wait();
     mui_2d_sync();
+#if MUI_CFG_SCAN
+    mui_scan_deinit();
+    if (d.scan) mui_obj_delete(mui_screen());
+#endif
     if (d.buf[0]) mui_obj_delete(mui_screen());
 #if MUI_CFG_ANIM
     mui_anim_reset();
@@ -100,6 +107,18 @@ void mui_deinit(void)
     memset(&d, 0, sizeof d);
 }
 
+#if MUI_CFG_SCAN
+void mui_display_scan(int16_t w, int16_t h)
+{
+    d.drv.width = w;
+    d.drv.height = h;
+    d.scan = true;
+    mui_obj_set_size(mui_screen(), w, h);
+}
+
+void mui_display_forget_dirty(void) { d.ndirty = 0; }
+#endif
+
 /* ------------------------------------------------------------- invalidate */
 
 static mui_rect_t rect_union(mui_rect_t a, mui_rect_t b)
@@ -111,6 +130,9 @@ static mui_rect_t rect_union(mui_rect_t a, mui_rect_t b)
 
 void mui_invalidate(mui_rect_t r)
 {
+#if MUI_CFG_SCAN
+    if (mui_scan_unguarded()) mui_report(MUI_ERR_NOT_LOCKED);
+#endif
     if (!mui_rect_intersect(&r, mui_rect(0, 0, d.drv.width, d.drv.height))) return;
     /* Grow the area to the display's window alignment. In 1-bit and 4-bit
      * builds this also keeps windows on byte boundaries. */

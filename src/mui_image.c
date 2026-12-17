@@ -213,6 +213,54 @@ static void rle_read(rle_t *d, uint8_t *dst, uint32_t n)
     }
 }
 
+#if MUI_CFG_SCAN
+/* Where the decoder stopped in the images that were drawn last. Without it, each
+ * line would decode the image again from its top. */
+typedef struct {
+    rle_t d;                            /* its asset pointer isn't used */
+    const uint8_t *mem;
+    uint32_t addr, offset;
+    int row;
+    bool used;
+} rle_stop_t;
+static rle_stop_t g_rle[MUI_CFG_SCAN_RLE];
+static uint8_t g_rle_next;
+
+void mui_rle_forget(void) { memset(g_rle, 0, sizeof g_rle); }
+
+/* Finds the last stop at or above a row, and continues there. The caller puts the
+ * next stop in the same place, so an image that is on the screen twice has two. */
+static rle_stop_t *rle_resume(rle_t *d, uint32_t offset, int row)
+{
+    const mui_asset_t *a = d->a;
+    rle_stop_t *best = NULL;
+    for (int i = 0; i < MUI_CFG_SCAN_RLE; i++) {
+        rle_stop_t *s = &g_rle[i];
+        if (s->used && s->mem == a->mem && s->addr == a->addr && s->offset == offset && s->row <= row
+            && (!best || s->row > best->row)) best = s;
+    }
+    if (best) {
+        *d = best->d;
+        d->a = a;
+        return best;
+    }
+    best = &g_rle[g_rle_next];
+    g_rle_next = (uint8_t)((g_rle_next + 1) % MUI_CFG_SCAN_RLE);
+    best->used = true;
+    best->mem = a->mem;
+    best->addr = a->addr;
+    best->offset = offset;
+    best->row = 0;
+    return best;
+}
+
+static void rle_keep(rle_stop_t *s, const rle_t *d, int row)
+{
+    s->d = *d;
+    s->row = row;
+}
+#endif
+
 /* Draws a compressed image one row at a time. The decoded row needs a buffer. */
 static void blit_rle(mui_canvas_t *c, int x, int y, int w, int h, const mui_asset_t *a, uint32_t offset,
                      uint32_t size, uint32_t row_bytes, const job_t *j, int n)
@@ -231,11 +279,20 @@ static void blit_rle(mui_canvas_t *c, int x, int y, int w, int h, const mui_asse
     d.a = a;
     d.pos = offset;
     d.end = offset + size;
-    rle_read(&d, NULL, (uint32_t)((vis.y - y) / n) * row_bytes);      /* rows above the clip */
+    int skip = (vis.y - y) / n;         /* rows above the clip */
+#if MUI_CFG_SCAN
+    rle_stop_t *stop = mui_scan_drawing() ? rle_resume(&d, offset, skip) : NULL;
+    if (stop) skip -= stop->row;
+#endif
+    rle_read(&d, NULL, (uint32_t)skip * row_bytes);
 #if MUI_CFG_IMG_SCALE
     if (n > 1) {
         int sx_a = (vis.x - x) / n, count = (vis.x + vis.w - 1 - x) / n - sx_a + 1;
         for (int sy = (vis.y - y) / n; sy <= (vis.y + vis.h - 1 - y) / n; sy++) {
+#if MUI_CFG_SCAN
+            /* the next line can need this row again */
+            if (stop && sy == (vis.y + vis.h - 1 - y) / n) rle_keep(stop, &d, sy);
+#endif
             rle_read(&d, row, row_bytes);
             emit_scaled(c, j, wide, row, sx_a, count, n, x, y, sy, sx_a, vis);
         }
@@ -246,6 +303,9 @@ static void blit_rle(mui_canvas_t *c, int x, int y, int w, int h, const mui_asse
         rle_read(&d, row, row_bytes);
         apply(c, j, mui_rect(vis.x - c->ox, dy - c->oy, vis.w, 1), row, row_bytes, (int16_t)(vis.x - x));
     }
+#if MUI_CFG_SCAN
+    if (stop && n == 1) rle_keep(stop, &d, vis.y + vis.h - y);
+#endif
     mui_free(row);
 }
 #endif

@@ -124,6 +124,20 @@ bool mui_display_shared_bus(void);
 int16_t mui_display_width(void);
 int16_t mui_display_height(void);
 
+#if MUI_CFG_SCAN
+/* video output (mui_scan.c) */
+void mui_display_scan(int16_t w, int16_t h);
+void mui_display_forget_dirty(void);
+void mui_scan_deinit(void);
+bool mui_scan_unguarded(void);          /* the application doesn't hold the objects */
+bool mui_scan_drawing(void);
+void *mui_scan_alloc(size_t n);
+void mui_scan_free(void *p);
+#if MUI_CFG_IMG_RLE
+void mui_rle_forget(void);
+#endif
+#endif
+
 /* shared by widgets */
 char *mui_strdup(const char *s);
 void mui_draw_text_in(mui_canvas_t *c, mui_rect_t r, const mui_font_t *font, const char *text,

@@ -26,7 +26,11 @@ void mui_set_allocator(void *(*alloc)(size_t, void *), void (*release)(void *, v
 
 void *mui_malloc(size_t n)
 {
+#if MUI_CFG_SCAN
+    void *p = mui_scan_drawing() ? mui_scan_alloc(n) : g_alloc ? g_alloc(n, g_alloc_ctx) : NULL;
+#else
     void *p = g_alloc ? g_alloc(n, g_alloc_ctx) : NULL;
+#endif
     if (p) memset(p, 0, n);
     else mui_report(MUI_ERR_NO_MEMORY);
     return p;
@@ -34,6 +38,9 @@ void *mui_malloc(size_t n)
 
 void mui_free(void *p)
 {
+#if MUI_CFG_SCAN
+    if (p && mui_scan_drawing()) { mui_scan_free(p); return; }
+#endif
     if (p && g_release) g_release(p, g_alloc_ctx);
 }
 

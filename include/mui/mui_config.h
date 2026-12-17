@@ -287,6 +287,24 @@
 #define MUI_CFG_FLEX_AUTOSIZE 1
 #endif
 
+/* Video output. */
+
+/* Set to 1 for `mui_scan_lines()`, which draws whole lines at the moment that
+ * your video code needs them, so that the product needs no framebuffer. Use it
+ * for a signal that can't wait, such as VGA, DVI, or a bare RGB panel. It also
+ * makes one-line fills faster, which costs some flash. */
+#ifndef MUI_CFG_SCAN
+#define MUI_CFG_SCAN 0
+#endif
+/* How many run-length compressed images can share a line before the lines get
+ * slow. The library remembers where it stopped in each one, which takes about 80
+ * bytes of RAM for each image. */
+#ifndef MUI_CFG_SCAN_RLE
+#define MUI_CFG_SCAN_RLE 2
+#endif
+/* `MUI_CFG_SCAN_BARRIER()` is a full memory barrier. GCC and Clang need no
+ * setting. For another compiler, define it as the intrinsic, such as `__DMB()`. */
+
 /* Text. */
 
 /* Set to 1 for letter spacing and line spacing: the `letter_spacing` and
