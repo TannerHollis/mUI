@@ -421,7 +421,7 @@ up until the next tick. Read `mui_rt_page()` after the tick to see what shows.
 
 A bundle runs scripts in the typed script language, which [The script
 language](08-script-language.md) describes. A host tool compiles all the scripts of a project
-together and splits the bytecode by screen. Each part is a bundle entry of the kind
+together and splits the bytecode by screen with `mui_sc_part()`. Each part is a bundle entry of the kind
 `MUI_BUNDLE_SCRIPT`:
 
 - **`main`** holds what stays in use: the global script, the names, and the tables. It also holds a
