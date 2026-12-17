@@ -72,6 +72,24 @@ int main(void)
     CHECK(mui_rt_remove_obj(dialog));
     free(ask);
 
+    /* a copy can go into the screen itself, named by an `id` on `<mui>`, and can move there */
+    static const char page_text[] = "<mui id=\"screen\"/>", card_text[] = "<mui><panel x=\"10\" y=\"20\" w=\"40\" h=\"30\"/></mui>";
+    uint8_t *card;
+    uint32_t card_size;
+    CHECK(mui_bundle_compile_screen(card_text, sizeof card_text - 1, &card, &card_size, why));
+    const mui_rt_template_t cards[] = { { "Card", card, card_size } };
+    mui_rt_set_templates(cards, 1);
+    mui_rt_doc_t *page = load_text(mui_screen(), page_text, sizeof page_text - 1, &err);
+    mui_obj_t *whole = page ? mui_rt_find(page, "screen") : NULL;     /* the `<mui>` element */
+    CHECK(whole && whole->parent == mui_rt_root(page));
+    mui_obj_t *c = whole ? mui_rt_add(whole, "Card") : NULL;
+    CHECK(c && c->rect.x == 10 && c->rect.y == 20);
+    CHECK(c && mui_rt_prop_set_num(c, "x", 50) && mui_rt_prop_set_num(c, "y", 60));
+    mui_refresh();
+    CHECK(c && c->rect.x == 50 && c->rect.y == 60);
+    mui_rt_unload(page);
+    free(card);
+
     mui_rt_unload(doc);
     mui_refresh();
     free(row);
