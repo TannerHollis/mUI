@@ -16,7 +16,7 @@ If you want to change something, start in the file that the following table name
 | How a pixel format stores and blends pixels | `src/mui_2d.c` |
 | A build option or its default | `include/mui/mui_config.h` |
 | The format of a font or an image | `tools/mui_bake.c`, `src/mui_image.c`, and [Asset formats](../ASSETS.md) |
-| A tag or an attribute | `rt/src/mui_rt_tags.c` and `rt/src/mui_rt_schema.c` |
+| A tag or an attribute | `rt/src/mui_rt_tags.c` or `rt/src/mui_rt_widgets.c`, and `rt/src/mui_rt_schema.c` |
 | A property that scripts read or write | `rt/src/mui_rt_props.c` |
 | The typed script language | `rt/sc/mui_sc_compile.c`, and `rt/sc/mui_sc_vm.c` if it needs a new instruction |
 | What the C export writes | `studio/src/core/StaticExporter.cpp` |
@@ -64,21 +64,22 @@ The following table lists the files of the runtime, in `rt`.
 
 | File | Lines | What it does |
 | --- | ---: | --- |
-| `src/mui_rt.c` | 1,233 | Builds widgets from XML or from a compiled screen, applies styles, and owns the memory of a document |
-| `src/mui_rt_tags.c` | 326 | One object for each tag |
+| `src/mui_rt.c` | 1,241 | Builds widgets from XML or from a compiled screen, applies styles, and owns the memory of a document |
+| `src/mui_rt_tags.c` | 326 | One object for each tag, except those in `mui_rt_widgets.c` |
 | `src/mui_xml.c` | 306 | The streaming XML parser |
 | `src/mui_rt_packed.c` | 156 | Loads a packed document |
 | `src/mui_rt_nav.c` | 151 | Pages: named documents that replace each other |
 | `src/mui_rt_bundle.c` | 140 | Reads a bundle |
 | `src/mui_rt_props.c` | 123 | Reads and writes properties by name, for the script engines |
 | `src/mui_rt_script.c` | 97 | Timers, C functions for scripts, and the log |
-| `src/mui_rt_schema.c` | 97 | The table of tags and attributes |
+| `src/mui_rt_schema.c` | 100 | The table of tags and attributes |
 | `src/mui_rt_lang.c` | 76 | The table of the script language |
+| `src/mui_rt_widgets.c` | 55 | The `scrollview` and `listbox` tags, in a separate file so that a firmware without them stays small |
 | `ts/tinyscript.c`, `ts/mui_rt_ts.c` | 2,586 | The TinyScript interpreter, and its connection to the runtime |
-| `sc/mui_sc_compile.c` | 2,818 | The compiler of the typed language, from source to bytecode |
-| `sc/mui_sc_vm.c` | 834 | The virtual machine that runs the bytecode on the device |
-| `sc/mui_sc_emit.c` | 771 | Writes the bytecode as C |
-| `sc/mui_rt_sc.c` | 286 | Connects the virtual machine to the runtime |
+| `sc/mui_sc_compile.c` | 2,827 | The compiler of the typed language, from source to bytecode |
+| `sc/mui_sc_vm.c` | 838 | The virtual machine that runs the bytecode on the device |
+| `sc/mui_sc_emit.c` | 775 | Writes the bytecode as C |
+| `sc/mui_rt_sc.c` | 302 | Connects the virtual machine to the runtime |
 | `sc/mui_sc_xml.c` | 58 | Lists the elements of a screen for the compiler |
 
 Only `mui_sc_vm.c` and `mui_rt_sc.c` of the typed language go into a firmware. The compiler runs on your PC.

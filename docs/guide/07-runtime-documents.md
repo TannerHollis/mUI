@@ -21,7 +21,7 @@ them build on documents.
 The runtime lives in the `rt/` folder of the repository, apart from the core:
 
 - `rt/include/mui/mui_rt.h` is the public header. Add `rt/include` to your include path.
-- `rt/src/` holds the loader (`mui_rt.c`), the tags (`mui_rt_tags.c`), the XML parser (`mui_xml.c`),
+- `rt/src/` holds the loader (`mui_rt.c`), the tags (`mui_rt_tags.c` and `mui_rt_widgets.c`), the XML parser (`mui_xml.c`),
   pages (`mui_rt_nav.c`), and the services that script engines share (`mui_rt_script.c`).
 - `rt/ts/` and `rt/sc/` hold the two script engines, which
   [The script language](08-script-language.md) describes.

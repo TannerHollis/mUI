@@ -181,7 +181,7 @@ To make a widget part of mUI, do the following:
 6. If the lean build doesn't need the widget, add its switch to the lean list in the same file.
 7. Run the tests with `MUI_BUILD_MATRIX` on.
 
-To make the widget available in documents, add a tag in `rt/src/mui_rt_tags.c` and its row in `rt/src/mui_rt_schema.c`. The toolbox of Studio and the groups of its
+To make the widget available in documents, add a tag in `rt/src/mui_rt_widgets.c` and its row in `rt/src/mui_rt_schema.c`. The toolbox of Studio and the groups of its
 **Properties** panel are in `studio/src/core/Schema.cpp`.
 
 ## Rules for changes
