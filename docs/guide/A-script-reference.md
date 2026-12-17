@@ -264,6 +264,19 @@ The following table lists the built-in functions. Their names are reserved.
 | `navigate("name")` | `bool` | Asks for another screen. `false` if the request is refused. |
 | `back()` | `bool` | Asks for the previous screen. `false` if there is none. |
 | `find("id")` | `element *` | The element of the screen that shows now, or `NULL`. The `id` holds at most 31 bytes. |
+| `asset("name")` | `int` | The handle of a data asset, or 0 if there is none. The name is a string literal. |
+| `asset_size(h)` | `int` | The size in bytes, or -1 for a bad handle. |
+| `asset_read(h, offset, to)` | `int` | Fills a variable, a struct, or an array from the asset. Returns the number of whole values or structs that it read. |
+| `asset_text(h, offset, text)` | `int` | Fills a `char` array and ends it with a zero. Returns the number of bytes. |
+| `asset_u8`, `asset_i8`, `asset_u16`, `asset_i16`, `asset_i32` `(h, offset)` | `int` | The number at an offset, or 0 if it isn't all inside the asset. |
+
+An asset call never stops a script. Past the end, at a negative offset, or with a bad handle,
+`asset_read()` returns 0 and leaves the rest of its target as it was. Numbers are little-endian. A
+struct takes the bytes as they are: each field starts on a multiple of its size, which is 1 byte
+for `char` and `bool`, and 4 bytes for `int` and `float`. A read waits for the data, also from
+external storage, so read large files in parts. To leave the calls out of the engine, define
+`MUI_SC_ASSETS=0`. TinyScript has no asset calls. For the C side, see
+[Data assets](../RUNTIME.md#data-assets).
 
 The format of `format` and of the `add` method is a string literal, which the compiler checks
 against the values. The following table lists what it holds:

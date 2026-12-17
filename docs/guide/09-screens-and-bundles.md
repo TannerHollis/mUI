@@ -204,15 +204,15 @@ external storage. The header is `rt/include/mui/mui_bundle.h`, the reader is
 The following figure shows a bundle in one file and the same bundle split into one file for each
 section.
 
-![A bundle is a header, a table, and four sections, and a split bundle has one file for each](figures/09-bundle-layout.svg "The layout of a bundle, in one file and split")
+![A bundle is a header, a table, and five sections, and a split bundle has one file for each](figures/09-bundle-layout.svg "The layout of a bundle, in one file and split")
 
 The following table lists the parts. All numbers are little-endian.
 
 | Part | Contents |
 |---|---|
-| Header, 32 bytes | The magic `MUB1`, the version 2, the section count, the entry count, a CRC-32, the file size, and the offset of each of the four sections |
+| Header, 36 bytes | The magic `MUB1`, the version 3, the section count, the entry count, a CRC-32, the file size, and the offset of each of the five sections |
 | Table, 16 bytes for each entry | The hash of the name, the offset in its section, the size, the kind, the section, and the screen number |
-| Sections | Screens, scripts, fonts, and images, in this order |
+| Sections | Screens, scripts, fonts, images, and data, in this order. The CRC-32 of each data asset follows its bytes. |
 
 An entry has one of six kinds: `MUI_BUNDLE_XML` (a screen as XML text, plain or packed),
 `MUI_BUNDLE_SCREEN` (a compiled screen), `MUI_BUNDLE_SCRIPT`, `MUI_BUNDLE_FONT`, `MUI_BUNDLE_IMAGE`,
@@ -225,7 +225,8 @@ Keep the following properties in mind:
 - **The table takes no RAM.** The reader keeps no copy. It reads one 16-byte entry at a time.
 - **The CRC covers the table, not the data.** It covers the header after the CRC field and all
   entries. A compiled screen and a packed document have a check of their own, and
-  `mui_asset_verify()` checks a font or an image. A screen that is plain XML text has no check.
+  `mui_asset_verify()` checks a font or an image. `mui_rt_asset_verify()` checks a data asset against
+  the CRC-32 that follows it. A screen that is plain XML text has no check.
 - **Two names can't share a hash and a kind.** `mui_bundle_write()` refuses them and asks you to
   rename one.
 
@@ -304,8 +305,8 @@ example, the table and the screens go in internal flash, and the fonts and image
 flash.
 
 A split bundle has no single file to open, so you write the descriptor yourself. The following
-descriptor is the `bin/ui_bundle.c` that Studio wrote for the split bundle of its test project,
-with comments added. Every part is in an external memory named `qspi`.
+descriptor is adapted from the `bin/ui_bundle.c` that Studio wrote for the split bundle of its test
+project, with comments added. Every part is in an external memory named `qspi`.
 
 ```c
 const mui_bundle_t mui_ui = {
@@ -315,6 +316,7 @@ const mui_bundle_t mui_ui = {
         MUI_ASSET_EXT(0),                   /* scripts: this project has none */
         MUI_ASSET_EXT(0x90004000u),         /* fonts */
         MUI_ASSET_EXT(0x90009000u),         /* images */
+        MUI_ASSET_EXT(0),                   /* data: this project has none */
     },
 };
 ```
@@ -419,8 +421,15 @@ up until the next tick. Read `mui_rt_page()` after the tick to see what shows.
 
 A bundle runs scripts in the typed script language, which [The script
 language](08-script-language.md) describes. A host tool compiles all the scripts of a project
-into one image of bytecode. The image is one bundle entry with the name `main` and the kind
-`MUI_BUNDLE_SCRIPT`.
+together and splits the bytecode by screen. Each part is a bundle entry of the kind
+`MUI_BUNDLE_SCRIPT`:
+
+- **`main`** holds what stays in use: the global script, the names, and the tables. It also holds a
+  CRC-32 of each screen's part, so the engine refuses a part from another build.
+- **`@` and a screen's number**, such as `@1`, holds the code of one screen.
+
+The engine loads a screen's part when the screen shows. It uses a part in memory where it is, and
+copies a part in external storage into one buffer, sized for the largest screen.
 
 A project has two levels of script:
 
@@ -432,7 +441,7 @@ A project has two levels of script:
 Each screen that has a script gets a number from 1 to 255 when the scripts compile. The table
 entry of the screen stores that number, and `mui_bundle_screen()` reads it. When a page shows, the
 engine calls `mui_sc_enter()` with the number, which makes that screen's functions and variables
-the current ones. In the test project, `main` is 1, `second` is 2, and `plain`, which has no
+the current ones, and loads the screen's part. In the test project, `main` is 1, `second` is 2, and `plain`, which has no
 script of its own, is 0.
 
 The following table says how long each variable lives and who sees it.

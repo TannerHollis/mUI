@@ -135,6 +135,15 @@ scripts behave the same, with two differences. There is no step limit, so a loop
 is not stopped. A script that calls `append()` or `add()` doesn't export, because those need the
 XML parser, and Studio tells you to use the bundle.
 
+Every function and text of `muis_scripts.c` carries `MUIS_CODE(n)` or `MUIS_DATA(n)`, where `n` is
+the number of the screen, and 0 is the global script. Both are empty unless you define them before
+the file. To place each screen's script in its own linker section with GCC, define them as follows:
+
+```c
+#define MUIS_CODE(screen) __attribute__((section(".muis_code." #screen), noinline))
+#define MUIS_DATA(screen) __attribute__((section(".muis_data." #screen)))
+```
+
 A project with scripts in both languages doesn't export. Studio asks you to change the others to
 type `muis`.
 

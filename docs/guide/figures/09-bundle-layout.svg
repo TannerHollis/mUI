@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="660" height="340" viewBox="0 0 660 340" font-family="Segoe UI, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="300" viewBox="0 0 660 300" font-family="Segoe UI, sans-serif">
   <title>The layout of a bundle</title>
-  <desc>A bundle in one file is a 32-byte header, a table of 16-byte entries, and four sections: screens, scripts, fonts, and images. A split bundle writes the header and table as one file and each section as its own file.</desc>
+  <desc>A bundle in one file is a 36-byte header, a table of 16-byte entries, and five sections: screens, scripts, fonts, images, and data. A split bundle writes the header and table as one file and each section as its own file.</desc>
   <defs>
     <marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
       <path d="M0,0 L8,4 L0,8 z" fill="#5f6368"/>
@@ -8,68 +8,52 @@
   </defs>
 
   <text x="20" y="24" font-size="12.5" font-weight="600" fill="#202124">One file: ui.bin</text>
-  <text x="640" y="24" font-size="10.3" fill="#5f6368" text-anchor="end">Offsets from the fixture in studio/tests/muis: 2,361 bytes in all</text>
+  <rect x="20" y="36" width="70" height="64" rx="6" fill="#f1f3f4" stroke="#5f6368"/>
+  <text x="55" y="62" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Header</text>
+  <text x="55" y="80" font-size="10.3" fill="#5f6368" text-anchor="middle">36 bytes</text>
+  <rect x="90" y="36" width="100" height="64" rx="6" fill="#f1f3f4" stroke="#5f6368"/>
+  <text x="140" y="62" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Table</text>
+  <text x="140" y="80" font-size="10.3" fill="#5f6368" text-anchor="middle">16 bytes an entry</text>
+  <rect x="190" y="36" width="110" height="64" rx="6" fill="#e6f4ea" stroke="#188038"/>
+  <text x="245" y="62" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Screens</text>
+  <text x="245" y="80" font-size="10.3" fill="#5f6368" text-anchor="middle">Compiled or XML</text>
+  <rect x="300" y="36" width="100" height="64" rx="6" fill="#e8f0fe" stroke="#1a73e8"/>
+  <text x="350" y="62" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Scripts</text>
+  <text x="350" y="80" font-size="10.3" fill="#5f6368" text-anchor="middle">&quot;main&quot;, &quot;@1&quot;, ...</text>
+  <rect x="400" y="36" width="80" height="64" rx="6" fill="#fef7e0" stroke="#f9ab00"/>
+  <text x="440" y="62" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Fonts</text>
+  <text x="440" y="80" font-size="10.3" fill="#5f6368" text-anchor="middle">Baked fonts</text>
+  <rect x="480" y="36" width="80" height="64" rx="6" fill="#fce8e6" stroke="#d93025"/>
+  <text x="520" y="62" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Images</text>
+  <text x="520" y="80" font-size="10.3" fill="#5f6368" text-anchor="middle">Baked images</text>
+  <rect x="560" y="36" width="80" height="64" rx="6" fill="#f3e8fd" stroke="#9334e6"/>
+  <text x="600" y="62" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Data</text>
+  <text x="600" y="80" font-size="10.3" fill="#5f6368" text-anchor="middle">Files and CRCs</text>
+  <path d="M140,36 C140,8 245,8 245,34" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
 
-  <!-- one file strip -->
-  <rect x="20" y="36" width="80" height="64" rx="6" fill="#f1f3f4" stroke="#5f6368"/>
-  <text x="60" y="62" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Header</text>
-  <text x="60" y="80" font-size="10.3" fill="#5f6368" text-anchor="middle">32 bytes</text>
+  <text x="20" y="124" font-size="10.3" fill="#5f6368">An entry holds the hash of a name, a kind, a section, an offset in that section, and a size.</text>
+  <text x="20" y="139" font-size="10.3" fill="#5f6368">The header gives the offset of each section, and a CRC that covers the header after it and the table.</text>
 
-  <rect x="100" y="36" width="110" height="64" rx="6" fill="#f1f3f4" stroke="#5f6368"/>
-  <text x="155" y="62" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Table</text>
-  <text x="155" y="80" font-size="10.3" fill="#5f6368" text-anchor="middle">16 bytes for each entry</text>
+  <text x="20" y="176" font-size="12.5" font-weight="600" fill="#202124">Split: one file for each section</text>
+  <rect x="20" y="188" width="110" height="64" rx="6" fill="#f1f3f4" stroke="#5f6368"/>
+  <text x="75" y="214" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">ui_table.bin</text>
+  <text x="75" y="232" font-size="10.3" fill="#5f6368" text-anchor="middle">Header and table</text>
+  <rect x="140" y="188" width="94" height="64" rx="6" fill="#e6f4ea" stroke="#188038"/>
+  <text x="187" y="214" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">ui_screens.bin</text>
+  <text x="187" y="232" font-size="10.3" fill="#5f6368" text-anchor="middle">Any memory</text>
+  <rect x="242" y="188" width="94" height="64" rx="6" fill="#e8f0fe" stroke="#1a73e8"/>
+  <text x="289" y="214" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">ui_scripts.bin</text>
+  <text x="289" y="232" font-size="10.3" fill="#5f6368" text-anchor="middle">Any memory</text>
+  <rect x="344" y="188" width="94" height="64" rx="6" fill="#fef7e0" stroke="#f9ab00"/>
+  <text x="391" y="214" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">ui_fonts.bin</text>
+  <text x="391" y="232" font-size="10.3" fill="#5f6368" text-anchor="middle">Any memory</text>
+  <rect x="446" y="188" width="94" height="64" rx="6" fill="#fce8e6" stroke="#d93025"/>
+  <text x="493" y="214" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">ui_images.bin</text>
+  <text x="493" y="232" font-size="10.3" fill="#5f6368" text-anchor="middle">Any memory</text>
+  <rect x="548" y="188" width="92" height="64" rx="6" fill="#f3e8fd" stroke="#9334e6"/>
+  <text x="594" y="214" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">ui_data.bin</text>
+  <text x="594" y="232" font-size="10.3" fill="#5f6368" text-anchor="middle">Any memory</text>
 
-  <rect x="210" y="36" width="130" height="64" rx="6" fill="#e6f4ea" stroke="#188038"/>
-  <text x="275" y="62" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Screens</text>
-  <text x="275" y="80" font-size="10.3" fill="#5f6368" text-anchor="middle">Compiled screens or XML</text>
-
-  <rect x="340" y="36" width="100" height="64" rx="6" fill="#e8f0fe" stroke="#1a73e8"/>
-  <text x="390" y="62" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Scripts</text>
-  <text x="390" y="80" font-size="10.3" fill="#5f6368" text-anchor="middle">Bytecode, "main"</text>
-
-  <rect x="440" y="36" width="100" height="64" rx="6" fill="#fef7e0" stroke="#f9ab00"/>
-  <text x="490" y="62" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Fonts</text>
-  <text x="490" y="80" font-size="10.3" fill="#5f6368" text-anchor="middle">Baked fonts</text>
-
-  <rect x="540" y="36" width="100" height="64" rx="6" fill="#fce8e6" stroke="#d93025"/>
-  <text x="590" y="62" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Images</text>
-  <text x="590" y="80" font-size="10.3" fill="#5f6368" text-anchor="middle">Baked images</text>
-
-  <text x="20" y="116" font-size="10.3" fill="#5f6368">0</text>
-  <text x="100" y="116" font-size="10.3" fill="#5f6368">32</text>
-  <text x="210" y="116" font-size="10.3" fill="#5f6368">96</text>
-  <text x="340" y="116" font-size="10.3" fill="#5f6368">1,476</text>
-  <text x="440" y="116" font-size="10.3" fill="#5f6368">empty here</text>
-  <text x="540" y="116" font-size="10.3" fill="#5f6368">empty here</text>
-
-  <!-- lookup arrow -->
-  <path d="M155,36 C155,8 275,8 275,34" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
-
-  <text x="20" y="150" font-size="10.3" fill="#5f6368">An entry holds the hash of a name, a kind, a section, an offset in that section, and a size.</text>
-  <text x="20" y="165" font-size="10.3" fill="#5f6368">The header gives the offset of each section, and a CRC that covers the header after it and the table.</text>
-
-  <text x="20" y="204" font-size="12.5" font-weight="600" fill="#202124">Split: one file for each section</text>
-
-  <rect x="20" y="216" width="150" height="64" rx="6" fill="#f1f3f4" stroke="#5f6368"/>
-  <text x="95" y="242" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">ui_table.bin</text>
-  <text x="95" y="260" font-size="10.3" fill="#5f6368" text-anchor="middle">Header and table</text>
-
-  <rect x="190" y="216" width="100" height="64" rx="6" fill="#e6f4ea" stroke="#188038"/>
-  <text x="240" y="242" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">ui_screens.bin</text>
-  <text x="240" y="260" font-size="10.3" fill="#5f6368" text-anchor="middle">Any memory</text>
-
-  <rect x="306" y="216" width="100" height="64" rx="6" fill="#e8f0fe" stroke="#1a73e8"/>
-  <text x="356" y="242" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">ui_scripts.bin</text>
-  <text x="356" y="260" font-size="10.3" fill="#5f6368" text-anchor="middle">Any memory</text>
-
-  <rect x="422" y="216" width="100" height="64" rx="6" fill="#fef7e0" stroke="#f9ab00"/>
-  <text x="472" y="242" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">ui_fonts.bin</text>
-  <text x="472" y="260" font-size="10.3" fill="#5f6368" text-anchor="middle">Any memory</text>
-
-  <rect x="538" y="216" width="102" height="64" rx="6" fill="#fce8e6" stroke="#d93025"/>
-  <text x="589" y="242" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">ui_images.bin</text>
-  <text x="589" y="260" font-size="10.3" fill="#5f6368" text-anchor="middle">Any memory</text>
-
-  <text x="20" y="304" font-size="10.3" fill="#5f6368">The header of a split table gives no section offsets. The mui_bundle_t descriptor in ui_bundle.c</text>
-  <text x="20" y="319" font-size="10.3" fill="#5f6368">says where each file is, in memory (MUI_ASSET_MEM) or in external storage (MUI_ASSET_EXT).</text>
+  <text x="20" y="272" font-size="10.3" fill="#5f6368">The header of a split table gives no section offsets. The mui_bundle_t descriptor in ui_bundle.c</text>
+  <text x="20" y="287" font-size="10.3" fill="#5f6368">says where each file is, in memory (MUI_ASSET_MEM) or in external storage (MUI_ASSET_EXT).</text>
 </svg>
