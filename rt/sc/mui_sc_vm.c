@@ -153,6 +153,25 @@ static const char *const sys_args[MUI_SC_SYS_COUNT] = MUI_SC_SYS_ARGS;
 #define EL_FOUND 0x40000000     /* plus the address of the `id` that `find` kept */
 #define EL_SELF  0x20000000     /* `vm->self_id` */
 
+/* "#12" for a copy, and "#12.title" for a part of it */
+static const char *copy_id(mui_sc_vm_t *vm, int32_t element)
+{
+    char *out = vm->copy_id[vm->copy_next ^= 1], digits[5];
+    unsigned number = ((uint32_t)element >> 16) & 0xFFFu, name = (uint32_t)element & 0xFFFFu;
+    size_t n = 0;
+    int d = 0;
+    do digits[d++] = (char)('0' + number % 10); while ((number /= 10) != 0);
+    out[n++] = '#';
+    while (d) out[n++] = digits[--d];
+    if (name != MUI_SC_WHOLE) {
+        const char *part = name_at(vm, name);
+        out[n++] = '.';
+        while (*part && n < MUI_SC_ID - 1) out[n++] = *part++;
+    }
+    out[n] = 0;
+    return out;
+}
+
 static const char *id_of(mui_sc_vm_t *vm, int32_t element)
 {
     if (element == MUI_SC_NULL) return "";
@@ -161,6 +180,7 @@ static const char *id_of(mui_sc_vm_t *vm, int32_t element)
         const uint8_t *p = at(vm, (uint32_t)(element - EL_FOUND), MUI_SC_ID);
         return p && memchr(p, 0, MUI_SC_ID) ? (const char *)p : "";
     }
+    if (element >= 0 && (element & MUI_SC_COPY)) return copy_id(vm, element);
     return name_at(vm, (uint32_t)element);
 }
 
@@ -582,6 +602,38 @@ enter:
                 result = result ? s[sp] : MUI_SC_NULL;
             }
             if (args[0] != 'v') PUSH(result);
+            break;
+        }
+        case OP_NEW: {
+            OPERAND(2);
+            const uint32_t name = U16;
+            NEED(1);
+            const char *texts[4] = { id_of(vm, s[sp - 1]), name_at(vm, name), "", "" };
+            const int32_t numbers[2] = { 0, 0 };
+            int32_t result = 0;
+            if (s[sp - 1] == MUI_SC_NULL || !vm->hooks.sys || !vm->hooks.sys(MUI_SC_SYS_ADD, numbers, texts, &result, vm->hooks.user))
+                TRAP(MUI_SC_E_ELEMENT);
+            s[sp - 1] = result > 0 && result < 0x1000 ? MUI_SC_COPY | (result << 16) | MUI_SC_WHOLE : MUI_SC_NULL;
+            break;
+        }
+        case OP_PART: {
+            OPERAND(2);
+            const uint32_t name = U16;
+            NEED(1);
+            if (s[sp - 1] < 0 || (s[sp - 1] & (MUI_SC_COPY | EL_FOUND | EL_SELF)) != MUI_SC_COPY) TRAP(MUI_SC_E_ELEMENT);
+            s[sp - 1] = (s[sp - 1] & ~0xFFFF) | (int32_t)name;
+            break;
+        }
+        case OP_HERE: {
+            OPERAND(2);
+            const uint32_t name = U16;
+            const char *texts[4] = { "", "", "", "" };
+            const int32_t numbers[2] = { 0, 0 };
+            int32_t result = 0;
+            if (!vm->hooks.sys || !vm->hooks.sys(MUI_SC_SYS_COPY, numbers, texts, &result, vm->hooks.user) ||
+                result <= 0 || result >= 0x1000)
+                TRAP(MUI_SC_E_ELEMENT);
+            PUSH(MUI_SC_COPY | (result << 16) | (int32_t)name);
             break;
         }
         default:

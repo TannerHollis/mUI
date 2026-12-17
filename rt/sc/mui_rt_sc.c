@@ -1,5 +1,6 @@
 /* Joins the script VM to the runtime: handlers, elements, and screens. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "mui/mui_rt_sc.h"
@@ -48,11 +49,16 @@ static bool run(const char *name, const mui_obj_t *obj)
     return status == MUI_SC_OK;
 }
 
+static mui_obj_t *g_target;          /* the object of the handler that runs */
+
 static void dispatch(mui_obj_t *obj, mui_event_t event, const char *name, void *user)
 {
     (void)event;
     (void)user;
+    mui_obj_t *const before = g_target;     /* a handler's writes can raise another event */
+    g_target = obj;
     run(name, obj);
+    g_target = before;
 }
 
 static mui_obj_t *element(const char *id)
@@ -84,6 +90,13 @@ static bool set(const char *id, const char *property, int32_t number, const char
     if (text ? type == MUI_RT_PROP_STR && !strcmp(old, text) : type == MUI_RT_PROP_NUM && n == number) return true;
     g_dirty = true;
     return text ? mui_rt_prop_set_str(o, property, text) : mui_rt_prop_set_num(o, property, number);
+}
+
+/* The number in a copy's `id`, "#12", or 0 */
+static int32_t copy_number(const mui_obj_t *copy)
+{
+    const char *id = copy ? mui_rt_id(copy) : NULL;
+    return id && id[0] == '#' ? (int32_t)strtol(id + 1, NULL, 10) : 0;
 }
 
 static bool sys(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result, void *user)
@@ -119,6 +132,9 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
 #endif
         return true;
     }
+    case MUI_SC_SYS_COPY:
+        *result = copy_number(mui_rt_copy_of(g_target));
+        return true;
     case MUI_SC_SYS_STOP:
 #if MUI_CFG_CLICK_UP
         mui_event_stop();
@@ -140,11 +156,9 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
         }
         *result = 1;
         return true;
-    case MUI_SC_SYS_APPEND: {
-        mui_rt_error_t error;
-        *result = mui_rt_append_to(o, texts[1], strlen(texts[1]), &error);
+    case MUI_SC_SYS_ADD:
+        *result = copy_number(mui_rt_add(o, texts[1]));
         return true;
-    }
 #if MUI_CFG_ANIM
     case MUI_SC_SYS_ANIMATE:
         if (numbers[1] < 0 || numbers[1] > 65535) return false;

@@ -105,6 +105,7 @@ typedef struct {
     size_t *breaks, nbreaks, break_cap, *conts, nconts, cont_cap;
     int loops, switches;        /* what `continue` and `break` may leave */
     uint32_t *element_names;    /* where each element's `id` is in `names` */
+    uint32_t *template_names;   /* for each template: where its name is, and then its parts' */
     struct_t *structs;
     size_t nstruct, struct_cap;
     int32_t *cases;             /* the values of the open `switch` statements */
@@ -117,6 +118,7 @@ typedef struct {
 
 static uint8_t screen_of(const comp_t *c, const tok_t *t)
 {
+    if (t->unit >= 0 && (size_t)t->unit < c->in->unit_count && c->in->units[t->unit].template_name) return 0;
     int n = t->unit < 0 || (size_t)t->unit >= c->in->unit_count ? 0 : c->in->units[t->unit].screen;
     return n > 0 && n < 256 ? (uint8_t)n : 0;
 }
@@ -488,12 +490,67 @@ static int struct_of(const comp_t *c, const tok_t *t)
     return -1;
 }
 
+static bool named(const tok_t *t, const char *name)
+{
+    return t->kind == TK_NAME && strlen(name) == (size_t)t->len && !memcmp(name, t->s, (size_t)t->len);
+}
+
+/* The template with this name, or -1 */
+static int template_of(const comp_t *c, const tok_t *t)
+{
+    for (size_t i = 0; i < c->in->template_count && i < 255; i++)
+        if (named(t, c->in->templates[i].name)) return (int)i;
+    return -1;
+}
+
+/* The template whose script `t` is in, or -1 */
+static int template_around(const comp_t *c, const tok_t *t)
+{
+    const char *name = t->unit >= 0 && (size_t)t->unit < c->in->unit_count ? c->in->units[t->unit].template_name : NULL;
+    for (size_t i = 0; name && i < c->in->template_count; i++)
+        if (!strcmp(c->in->templates[i].name, name)) return (int)i;
+    return -1;
+}
+
+/* The part of template `tm` that `t` names, with where its name is, or -1 */
+static int part_of(const comp_t *c, int tm, const tok_t *t, uint32_t *at)
+{
+    const mui_sc_template_t *m = &c->in->templates[tm];
+    size_t first = 0;
+    for (int i = 0; i < tm; i++) first += 1 + c->in->templates[i].part_count;
+    for (size_t i = 0; i < m->part_count; i++)
+        if (named(t, m->parts[i].id)) {
+            if (at) *at = c->template_names[first + 1 + i];
+            return (int)i;
+        }
+    return -1;
+}
+
+static uint32_t template_name(const comp_t *c, int tm)
+{
+    size_t first = 0;
+    for (int i = 0; i < tm; i++) first += 1 + c->in->templates[i].part_count;
+    return c->template_names[first];
+}
+
+static val_t value(uint8_t base);
+
+/* A copy of template `tm`, as a value */
+static val_t copy_value(const comp_t *c, int tm)
+{
+    const char *tag = c->in->templates[tm].tag;
+    val_t v = value(T_ELEM);
+    v.t.tag = tag_of(tag, strlen(tag));
+    v.t.sdef = (uint8_t)(tm + 1);
+    return v;
+}
+
 /* Whether a type starts at the current token: `int`, a struct, or `button *` */
 static bool type_here(comp_t *c)
 {
     const tok_t *t = cur(c);
     if (type_word(t) >= 0 || is(c, "struct") || struct_of(c, t) >= 0) return true;
-    return t->kind == TK_NAME && tag_of(t->s, (size_t)t->len) < TAGS && tok_is(&c->tok[c->pos + 1], "*") &&
+    return t->kind == TK_NAME && (tag_of(t->s, (size_t)t->len) < TAGS || template_of(c, t) >= 0) && tok_is(&c->tok[c->pos + 1], "*") &&
            c->tok[c->pos + 2].kind == TK_NAME;
 }
 
@@ -506,6 +563,11 @@ static type_t parse_type(comp_t *c)
     int s = struct_of(c, cur(c)), w = keyword ? -1 : type_word(cur(c));
     if (s >= 0) { t.base = T_STRUCT; t.sdef = (uint8_t)s; advance(c); }
     else if (w >= 0) { t.base = (uint8_t)w; advance(c); }
+    else if (!keyword && template_of(c, cur(c)) >= 0 && tok_is(&c->tok[c->pos + 1], "*")) {
+        t = copy_value(c, template_of(c, cur(c))).t;
+        advance(c);
+        advance(c);
+    }
     else if (!keyword && cur(c)->kind == TK_NAME && tag_of(cur(c)->s, (size_t)cur(c)->len) < TAGS &&
              tok_is(&c->tok[c->pos + 1], "*")) {
         t.base = T_ELEM;
@@ -639,6 +701,7 @@ static void coerce_to(comp_t *c, const tok_t *at, val_t v, type_t to)
     bool null = v.t.base == T_ELEM && v.literal;
     if (to.base == T_ELEM) {
         if (v.t.base != T_ELEM) fail(c, at, "expected an element");
+        if (to.sdef && v.t.sdef != to.sdef && !null) fail(c, at, "expected a `%s`", c->in->templates[to.sdef - 1].name);
         if (to.tag && v.t.tag != to.tag && !null) fail(c, at, "expected a `%s`: cast the element", tags[to.tag]);
     } else if (to.base == T_PTR) {
         if (null) return;
@@ -1028,6 +1091,20 @@ static val_t variable(comp_t *c, const tok_t *name)
         v.t.tag = tag_of(e->tag, strlen(e->tag));
         return v;
     }
+    int tm = s && s->local ? -1 : template_around(c, name);       /* a part wins over a global */
+    if (tm >= 0) {                      /* in a template's script: the copy, or a part of it */
+        uint32_t where = MUI_SC_WHOLE;
+        int part = part_of(c, tm, name, &where);
+        if (part >= 0 || template_of(c, name) == tm) {
+            if (c->constant) fail(c, name, "the first value of a static can't use an element");
+            op(c, OP_HERE);
+            u16(c, where);
+            if (part < 0) return copy_value(c, tm);
+            val_t v = value(T_ELEM);
+            v.t.tag = tag_of(c->in->templates[tm].parts[part].tag, strlen(c->in->templates[tm].parts[part].tag));
+            return v;
+        }
+    }
     if (!s) fail(c, name, "`%.*s` isn't declared", name->len, name->s);
     if (c->constant && s->local) fail(c, name, "the first value of a static can't use a local variable");
     val_t v = { s->t, V_LVALUE, false, 0 };
@@ -1132,7 +1209,7 @@ static val_t read_member(comp_t *c, const tok_t *at, uint8_t prop)
 
 static bool is_method(const tok_t *t)
 {
-    return tok_is(t, "remove") || tok_is(t, "clear") || tok_is(t, "append") || tok_is(t, "animate") || tok_is(t, "add");
+    return tok_is(t, "remove") || tok_is(t, "clear") || tok_is(t, "animate") || tok_is(t, "add");
 }
 
 /* `element->name(...)`, with the element on the stack */
@@ -1144,21 +1221,13 @@ static val_t method(comp_t *c, const tok_t *name)
     } else if (tok_is(name, "clear")) {
         sys(c, MUI_SC_SYS_CLEAR);
     } else if (tok_is(name, "add")) {
-        /* `add(format, values...)`: fills a buffer of this place, and appends it */
-        if (c->globals > MAX_GLOBALS - MUI_SC_ADD) fail(c, name, "the variables are too large");
-        uint32_t slot = take_frame(c, name, 8);
-        address(c, false, c->globals);
-        push(c, MUI_SC_ADD);
-        c->globals += MUI_SC_ADD;
-        op(c, OP_STREF);
-        u16(c, slot);
-        format_text(c, slot);
-        op(c, OP_LDREF);
-        u16(c, slot);
-        sys(c, MUI_SC_SYS_APPEND);
-    } else if (tok_is(name, "append")) {
-        string_arg(c, "`append`");
-        sys(c, MUI_SC_SYS_APPEND);
+        const tok_t *which = advance(c);
+        int tm = template_of(c, which);
+        if (tm < 0) fail(c, which, "there is no template `%.*s`", which->len, which->s);
+        op(c, OP_NEW);
+        u16(c, template_name(c, tm));
+        expect(c, ")");
+        return copy_value(c, tm);
     } else {
         string_arg(c, "`animate`");
         expect(c, ",");
@@ -1177,6 +1246,22 @@ static val_t member(comp_t *c, const tok_t *at, val_t element)
     uint8_t tag = element.t.tag;
     load(c, at, element);
     const tok_t *name = cur(c);
+    int tm = element.t.sdef - 1;
+    if (tm >= 0 && !(is_method(name) && tok_is(&c->tok[c->pos + 1], "("))) {
+        uint32_t where = 0;
+        int part = part_of(c, tm, name, &where), known = 0;
+        while (known < PR_COUNT && !tok_is(name, props[known])) known++;
+        if (part >= 0 && known == PR_COUNT) {
+            advance(c);
+            op(c, OP_PART);
+            u16(c, where);
+            val_t v = value(T_ELEM);
+            v.t.tag = tag_of(c->in->templates[tm].parts[part].tag, strlen(c->in->templates[tm].parts[part].tag));
+            return v;
+        }
+        if (known == PR_COUNT)
+            fail(c, name, "`%s` has no part or member `%.*s`", c->in->templates[tm].name, name->len, name->s);
+    }
     if (name->kind == TK_NAME && is_method(name) && tok_is(&c->tok[c->pos + 1], "(")) {
         advance(c);
         return method(c, name);
@@ -1652,6 +1737,7 @@ static void declare(comp_t *c, const tok_t *name, type_t t, bool is_static, bool
         fail(c, name, "a pointer or an element lives only in a local variable or a parameter");
     if (reference && is(c, "[")) fail(c, name, "arrays of pointers or elements aren't supported");
     if (base == T_VOID) fail(c, name, "a variable can't be void");
+    if (global && template_around(c, name) >= 0) fail(c, name, "a template's script holds only functions");
     sym_t *other = global ? find_sym(c, name) : NULL;
     if (other && other->screen == c->screen) fail(c, name, "`%.*s` is declared twice", name->len, name->s);
     if (other) warn(c, name, "`%.*s` hides the root script's `%.*s`", name->len, name->s, name->len, name->s);
@@ -2351,6 +2437,15 @@ static void compile(comp_t *c, const mui_sc_input_t *in)
     if (!c->element_names) longjmp(c->fatal, 1);
     for (size_t i = 0; i < in->element_count; i++)
         c->element_names[i] = name_add(c, in->elements[i].id, strlen(in->elements[i].id));
+    size_t names = 0;
+    for (size_t i = 0; i < in->template_count; i++) names += 1 + in->templates[i].part_count;
+    c->template_names = (uint32_t *)calloc(names ? names : 1, sizeof *c->template_names);
+    if (!c->template_names) longjmp(c->fatal, 1);
+    for (size_t i = 0, at = 0; i < in->template_count; i++) {
+        const mui_sc_template_t *m = &in->templates[i];
+        c->template_names[at++] = name_add(c, m->name, strlen(m->name));
+        for (size_t k = 0; k < m->part_count; k++) c->template_names[at++] = name_add(c, m->parts[k].id, strlen(m->parts[k].id));
+    }
     prescan(c);
     while (cur(c)->kind != TK_EOF) {
         jmp_buf here;
@@ -2574,6 +2669,7 @@ static void release(comp_t *c)
     free(c->fn);
     free(c->ev);
     free(c->element_names);
+    free(c->template_names);
     free(c->persist);
     free(c->code.p);
     free(c->init.p);

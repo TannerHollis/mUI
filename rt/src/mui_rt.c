@@ -452,6 +452,19 @@ struct mui_rt_load {
 };
 
 #if MUI_RT_IDS
+/* Writes "#12" for copy 12, and returns its length */
+static size_t copy_name(char *out, unsigned copy)
+{
+    char digits[5];
+    size_t n = 0;
+    int d = 0;
+    do digits[d++] = (char)('0' + copy % 10); while ((copy /= 10) != 0);
+    out[n++] = '#';
+    while (d) out[n++] = digits[--d];
+    out[n] = 0;
+    return n;
+}
+
 /* Names `obj`: `id` in a screen, `#<copy>.id` in a template's copy, and
  * `#<copy>` for a copy itself, which has an empty `id` */
 static bool add_id(mui_rt_doc_t *doc, mui_obj_t *obj, uint16_t copy, const char *id)
@@ -459,11 +472,7 @@ static bool add_id(mui_rt_doc_t *doc, mui_obj_t *obj, uint16_t copy, const char 
     char number[8];
     size_t n = 0, len = strlen(id);
     if (copy) {
-        char digits[5];
-        int d = 0;
-        for (unsigned v = copy; v; v /= 10) digits[d++] = (char)('0' + v % 10);
-        number[n++] = '#';
-        while (d) number[n++] = digits[--d];
+        n = copy_name(number, copy);
         if (len) number[n++] = '.';
     }
     id_blk_t *e = (id_blk_t *)mui_malloc(sizeof *e + n + len);
@@ -1183,7 +1192,12 @@ mui_obj_t *mui_rt_add(mui_obj_t *parent, const char *name)
     L->doc = doc;
     L->base = parent;
     L->fragment = true;
-    if (!++g_copies) g_copies = 1;
+    /* scripts keep a copy's number in 12 bits, so numbers come round again */
+    char number[8];
+    do {
+        g_copies = g_copies >= 4095 ? 1 : (uint16_t)(g_copies + 1);
+        copy_name(number, g_copies);
+    } while (mui_rt_find_any(number));
     L->copy = g_copies;
     mui_obj_t *before = last_child(parent);
 

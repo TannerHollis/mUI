@@ -24,7 +24,7 @@
 #ifndef MUI_SC_BC_H
 #define MUI_SC_BC_H
 
-#define MUI_SC_VERSION 7
+#define MUI_SC_VERSION 8
 #define MUI_SC_HEADER 40
 #define MUI_SC_SCREEN 20
 #define MUI_SC_FUNC   16
@@ -85,13 +85,16 @@ enum {
                      * `AS_GET`: handle, offset -> value; `size` is the width, plus 8 if signed.
                      * `AS_READ`: handle, offset, to, count -> count; `size` is that of an element.
                      * `AS_TEXT`: handle, offset, to, capacity -> bytes */
+    OP_NEW,         /* u16 name of a template: parent element -> the new copy, or NULL */
+    OP_PART,        /* u16 name: a copy -> its element with this `id` */
+    OP_HERE,        /* u16 name: that element of the copy where the event started, or `MUI_SC_WHOLE` for the copy */
 };
 
 /* For each `mui_sc_sys_t`: the result, then the arguments. `v`, `b`, `i`, and `e`
  * are as in a function signature. An argument `s` is a string, address and
  * length; `f` is a function name, as an offset in the names; `a` is the address
  * of the `MUI_SC_ID` bytes that keep the `id` that `find` found. */
-#define MUI_SC_SYS_ARGS { "iif", "iif", "bi", "bs", "b", "be", "be", "bes", "besii", "eas", "eei", "ea", "v" }
+#define MUI_SC_SYS_ARGS { "iif", "iif", "bi", "bs", "b", "be", "be", "ief", "besii", "eas", "eei", "ea", "v", "i" }
 
 enum { AS_FIND, AS_SIZE, AS_GET, AS_READ, AS_TEXT };
 
@@ -99,9 +102,13 @@ enum { AS_FIND, AS_SIZE, AS_GET, AS_READ, AS_TEXT };
  * offset of a field is added to it. */
 #define MUI_SC_NULL INT32_MIN
 
+/* A copy of a template, or a part of one, is an element with this bit, the
+ * copy's number from bit 16, and the part's name in the low 16 bits */
+#define MUI_SC_COPY  0x10000000
+#define MUI_SC_WHOLE 0xFFFF     /* in place of a name: the copy itself */
+
 /* What `OP_FMT` appends. `FMT_FIXED` has a fixed count of decimals. */
 enum { FMT_INT, FMT_CHAR, FMT_FLOAT, FMT_FIXED };
-#define MUI_SC_ADD 256      /* The most bytes of the markup that `add()` makes, with the final zero. */
 
 /* The properties of an element, in the order of the operand of `OP_EGET` */
 enum { PR_X, PR_Y, PR_W, PR_H, PR_HIDDEN, PR_ENABLED, PR_OPACITY, PR_CHECKED, PR_VALUE, PR_SELECTED, PR_TEXT, PR_COUNT };

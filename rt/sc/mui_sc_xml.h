@@ -23,6 +23,12 @@ typedef struct {
  * thread. */
 bool mui_sc_elements_from_xml(const char *text, size_t len, int screen, mui_sc_elements_t *elements);
 
+/* Reads the markup of a template: adds its elements that have an `id` to
+ * `parts`, as above, and writes the tag of its one element to `tag`. Returns
+ * false if the markup is wrong, if it doesn't hold exactly one element, or if
+ * memory runs out. Use the three as a `mui_sc_template_t`. */
+bool mui_sc_template_from_xml(const char *text, size_t len, char tag[32], mui_sc_elements_t *parts);
+
 /* Frees the list and its strings. Call it from the thread that owns the list. */
 void mui_sc_elements_free(mui_sc_elements_t *elements);
 

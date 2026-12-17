@@ -355,8 +355,9 @@ set(SC_C ${CMAKE_CURRENT_BINARY_DIR}/sc_export)
 set(SC_IN ${CMAKE_CURRENT_SOURCE_DIR}/sc_export)
 add_custom_command(OUTPUT ${SC_C}/muis_scripts.c ${SC_C}/muis_scripts.h
     COMMAND ${CMAKE_COMMAND} -E make_directory ${SC_C}
-    COMMAND mui_sc_export ${SC_C} ${SC_IN}/board.muis ${SC_IN}/global.muis ${SC_IN}/home.muis ${SC_IN}/home.screen
-    DEPENDS mui_sc_export ${SC_IN}/board.muis ${SC_IN}/global.muis ${SC_IN}/home.muis ${SC_IN}/home.screen)
+    COMMAND mui_sc_export ${SC_C} ${SC_IN}/board.muis ${SC_IN}/global.muis ${SC_IN}/home.muis ${SC_IN}/home.screen Row=${SC_IN}/row.screen,${SC_IN}/row.muis
+    DEPENDS mui_sc_export ${SC_IN}/board.muis ${SC_IN}/global.muis ${SC_IN}/home.muis ${SC_IN}/home.screen
+            ${SC_IN}/row.screen ${SC_IN}/row.muis)
 add_custom_command(OUTPUT ${SC_C}/board_api.c ${SC_C}/board_api.h
     COMMAND ${CMAKE_COMMAND} -E make_directory ${SC_C}
     COMMAND mui_board_api ${SC_IN}/board.muis ${SC_C}

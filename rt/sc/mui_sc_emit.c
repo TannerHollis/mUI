@@ -88,6 +88,7 @@ static unsigned operand_size(uint8_t op)
     case OP_PUSH8: case OP_INDEX: case OP_ALLOCA: case OP_EGET: case OP_ESET: case OP_SYS: return 1;
     case OP_ADDG: case OP_ADDL: case OP_LDREF: case OP_STREF: case OP_MARK: case OP_RESET:
     case OP_JMP: case OP_JZ: case OP_JNZ: case OP_CALL: return 2;
+    case OP_NEW: case OP_PART: case OP_HERE: return 2;
     case OP_BOARD: case OP_ASSET: return 3;
     case OP_FMT: case OP_COPY: case OP_INDEXW: return 2;
     case OP_STRINIT: return 10;
@@ -111,7 +112,7 @@ static bool returns(const emit_t *e, unsigned func) { return name_at(e, rd32(e->
 static int effect(const emit_t *e, const uint8_t *at)
 {
     switch (*at) {
-    case OP_PUSH8: case OP_PUSH32: case OP_ADDG: case OP_ADDG32: case OP_ADDL: case OP_DUP: case OP_ALLOCA: return 1;
+    case OP_PUSH8: case OP_PUSH32: case OP_ADDG: case OP_ADDG32: case OP_ADDL: case OP_DUP: case OP_ALLOCA: case OP_HERE: return 1;
     case OP_LDREF: return 2;
     case OP_STREF: case OP_ZERO: case OP_PRINTS: return -2;
     case OP_INDEX: case OP_INDEXW: return -2;
@@ -285,6 +286,15 @@ static void instruction(emit_t *e, const segment_t *seg, uint32_t pc, int d)
         out(t, "sys_(%uu, c_ + 1);\n    }\n", u);
         break;
     }
+    case OP_NEW:
+        out(t, "    s%d = made_(muis_add_%s(id_(s%d)));\n", b, name_at(e, u), b);
+        break;
+    case OP_PART:
+        out(t, "    s%d = part_(s%d, %uu);\n", b, b, u);
+        break;
+    case OP_HERE:
+        out(t, "    s%d = part_(made_(muis_event_copy()), %uu);\n", d, u);
+        break;
     default:        t->failed = true; break;
     }
 }
@@ -533,9 +543,23 @@ static const char asset_code[] =
 static const char element_code[] =
     "static const char *const g_property[] = { \"x\", \"y\", \"w\", \"h\", \"hidden\", \"enabled\", \"opacity\", \"checked\",\n"
     "                                          \"value\", \"selected\", \"text\" };\n"
+    "static MUIS_UNUSED int32_t made_(int n)\n{\n"
+    "    return n > 0 && n < 0x1000 ? 0x1000FFFF + (n << 16) : INT32_MIN;\n}\n"
+    "static MUIS_UNUSED int32_t part_(int32_t e, unsigned name)\n{\n"
+    "    if (e < 0 || (e & 0x70000000) != 0x10000000) trap_(MUIS_E_ELEMENT);\n"
+    "    return (e & ~0xFFFF) | (int32_t)name;\n}\n"
+    "static MUIS_UNUSED const char *copy_id_(int32_t e)\n{\n"
+    "    static char ids[2][32];\n    static int next;\n    char *out = ids[next ^= 1], digits[5];\n"
+    "    unsigned number = ((uint32_t)e >> 16) & 0xFFFu, name = (uint32_t)e & 0xFFFFu;\n    int n = 0, d = 0;\n"
+    "    do digits[d++] = (char)('0' + number % 10); while ((number /= 10) != 0);\n"
+    "    out[n++] = '#';\n    while (d) out[n++] = digits[--d];\n"
+    "    if (name != 0xFFFFu) {\n        const char *part = (const char *)g_names + name;\n        out[n++] = '.';\n"
+    "        while (*part && n < 31) out[n++] = *part++;\n    }\n"
+    "    out[n] = 0;\n    return out;\n}\n"
     "static MUIS_UNUSED const char *id_(int32_t off)\n{\n"
     "    if (off == 0x20000000) return g_self;\n"
     "    if (off >= 0x40000000) return (const char *)at_(off - 0x40000000, 32);\n"
+    "    if (off >= 0x10000000 && off < 0x20000000) return copy_id_(off);\n"
     "    if ((uint32_t)off >= sizeof g_names) trap_(MUIS_E_ELEMENT);\n    return (const char *)g_names + off;\n}\n"
     "static MUIS_UNUSED int32_t eget_(int32_t e, int p)\n{\n"
     "    int32_t n = 0;\n    const char *text = NULL;\n"
@@ -611,6 +635,7 @@ static void program(emit_t *e)
             uint8_t op = seg.code[pc];
             if (op == OP_PRINTI || op == OP_PRINTF || op == OP_PRINTS) prints = true;
             if (op == OP_EGET || op == OP_ESET || op == OP_EGETS || op == OP_ESETS) elements = true;
+            if (op == OP_NEW || op == OP_PART || op == OP_HERE) elements = true;
             if (op == OP_SYS) asks = elements = true;
             if (op == OP_FMT) formats = true;
             if (op == OP_ASSET) assets = true;
@@ -737,12 +762,21 @@ static void program(emit_t *e)
 }
 
 /* What the firmware writes for this program */
-static bool header(emit_t *e, const mui_sc_source_t *board, text_t *h)
+static bool header(emit_t *e, const mui_sc_input_t *in, text_t *h)
 {
+    const mui_sc_source_t *board = in->board;
     str(h, header_top);
+    if (in->template_count) {
+        str(h, "/* You write these, or Studio does. Each adds a copy of a template to the element\n"
+               " * `parent_id`, and returns its number, 1 to 4095, or 0. The copy's `id` is \"#<number>\"\n"
+               " * and a part's is \"#<number>.<part>\". `muis_event_copy()` returns the number of the copy\n"
+               " * where the event that runs started, or 0. */\n");
+        for (size_t i = 0; i < in->template_count; i++) out(h, "int muis_add_%s(const char *parent_id);\n", in->templates[i].name);
+        str(h, "int muis_event_copy(void);\n\n");
+    }
     static const char *const sys_name[MUI_SC_SYS_COUNT] = { "AFTER", "EVERY", "CANCEL", "NAVIGATE", "BACK", "REMOVE",
-                                                            "CLEAR", "APPEND", "ANIMATE", "FIND", "IS", "SOURCE",
-                                                            "STOP" };
+                                                            "CLEAR", "ADD", "ANIMATE", "FIND", "IS", "SOURCE",
+                                                            "STOP", "COPY" };
     str(h, "/* What `muis_system()` is asked, as `mui_sc_sys_t` says. */\nenum {");
     for (int i = 0; i < MUI_SC_SYS_COUNT; i++) out(h, " MUIS_SYS_%s,", sys_name[i]);
     str(h, " };\n#define MUIS_SYS_ARGS {");
@@ -794,7 +828,7 @@ bool mui_sc_emit_c(const mui_sc_input_t *input, mui_sc_c_t *files)
 
     program(&e);
     text_t h = { 0 };
-    bool ok = header(&e, input->board, &h) && !e.c.failed;
+    bool ok = header(&e, input, &h) && !e.c.failed;
     if (ok) {
         files->header = h.p;
         files->source = e.c.p;

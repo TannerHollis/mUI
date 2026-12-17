@@ -61,6 +61,11 @@ static const char taps_script[] =
     "void on_quiet(void) { print(\"quiet\"); event_stop(); }\n"
     "void on_box(void) { label *from = (label *)event_source(); if (from == NULL) print(\"-\"); else print(from->text); }\n";
 
+/* a template: its handler reaches the parts of the copy that was tapped */
+static const char row[] = "<mui><column w=\"60\" h=\"20\"><label id=\"title\">-</label>"
+    "<button id=\"del\" onclick=\"row_del\">x</button></column></mui>";
+static const char row_script[] = "void row_del(button *self) { print(title.text); Row.remove(); }\n";
+
 static const char root[] = "int peek() { return asset_u16(asset(\"cal\"), 0); }\n"
     "int clicks = 0;\nvoid seen(void) { clicks += 1; beep(clicks); }\n";
 static const char home_script[] =
@@ -72,15 +77,10 @@ static const char more_script[] =\
     "void tick(void) { ticks += 1; if (ticks == 3) { print(cancel(timer)); status.text = \"ticked\"; } }\n"
     "void later(void) { print(\"later\"); }\n"
     "void on_wait(void) { ticks = 0; timer = every(10, tick); after(5, later); }\n"
-    "void on_row(button *self) { print(self.text); self->remove(); print(find(\"row\") == NULL); }\n"
     "void on_grow(void) {\n"
-    "  print(find(\"row\") == NULL);\n"
-    "  print(list->append(\"<button id='row' onclick='on_row'>R</button>\"));\n"
-    "  print(find(\"row\") != NULL);\n"
-    "  find(\"row\").text = \"Row\";\n"
-    "  print((label *)find(\"row\") != NULL);\n"
-    "  print((slider *)find(\"row\") == NULL);\n"
-    "  print(list->append(\"<nonsense\"));\n"
+    "  Row *r = list.add(Row);\n"
+    "  print(r != NULL); r.title.text = \"Row\"; print(r.title.text);\n  r->remove();\n"
+    "  Row *kept = list.add(Row); r = list.add(Row); r = kept; print(r != NULL);\n  r.title.text = \"Kept\"; print(kept.title.text);\n"
     "  list->animate(\"x\", 4, 0);\n"
     "}\n"
     "void on_go(void) { print(back()); print(navigate(\"other\")); }\n";
@@ -154,11 +154,15 @@ static void play(const mui_bundle_t *bundle)
 
     logged[0] = 0;
     click("grow");
-    CHECK(!strcmp(logged, "1;1;1;1;1;0;") || (printf("%s\n", logged), 0));
+    CHECK(!strcmp(logged, "1;Row;1;Kept;") || (printf("%s\n", logged), 0));
+    mui_obj_t *list = mui_rt_find(mui_rt_page(), "list");
+    mui_obj_t *first = list ? list->child : NULL, *del = mui_rt_part(first, "del");
+    CHECK(first && first->next && del && del->cb);
     logged[0] = 0;
-    click("row");                                           /* an element that a script added */
-    CHECK(!strcmp(logged, "Row;1;") || (printf("%s\n", logged), 0));
-    CHECK(!mui_rt_find(mui_rt_page(), "row"));
+    if (del && del->cb) del->cb(del, MUI_EV_CLICKED, del->user);      /* the copy's own button */
+    mui_rt_tick(1);
+    CHECK(!strcmp(logged, "Kept;") || (printf("%s\n", logged), 0));
+    CHECK(list && list->child && !list->child->next);          /* one of two is left */
 
     logged[0] = 0;
     click("wait");
@@ -236,13 +240,18 @@ int main(void)
         { "other", other_script, sizeof other_script - 1, 1, 2, "other" },
         { "more", more_script, sizeof more_script - 1, 1, 1, "home" },
         { "taps", taps_script, sizeof taps_script - 1, 1, 3, "taps" },
+        { "Row", row_script, sizeof row_script - 1, 1, 0, NULL, "Row" },
     };
     static const char decl[] = "board void beep(int times);";
     static const uint8_t cal[] = { 0x34, 0x12 };
     const mui_sc_source_t board = { "board", decl, sizeof decl - 1, 1, 0, NULL };
     mui_sc_input_t in = { 0 };
     in.units = units;
-    in.unit_count = 5;
+    in.unit_count = 6;
+    static const mui_sc_element_t parts[] = { { "title", "label", 0 }, { "del", "button", 0 } };
+    static const mui_sc_template_t templates[] = { { "Row", "column", parts, 2 } };
+    in.templates = templates;
+    in.template_count = 1;
     in.board = &board;
     in.elements = elements;
     in.element_count = sizeof elements / sizeof elements[0];
@@ -258,6 +267,9 @@ int main(void)
     CHECK(mui_bundle_compile_screen(other, sizeof other - 1, &screens[1], &sizes[1], why));
     CHECK(mui_bundle_compile_screen(taps, sizeof taps - 1, &screens[2], &sizes[2], why));
 
+    uint8_t *row_screen;
+    uint32_t row_size;
+    CHECK(mui_bundle_compile_screen(row, sizeof row - 1, &row_screen, &row_size, why));
     mui_bundle_item_t items[] = {
         { "home", MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, screens[0], sizes[0], 1 },
         { "other", MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, screens[1], sizes[1], 2 },
@@ -266,6 +278,7 @@ int main(void)
         { "cal", MUI_BUNDLE_DATA, MUI_SECTION_DATA, cal, sizeof cal, 0 },
         { "@1", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS }, { "@2", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS },
         { "@3", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS },
+        { "Row", MUI_BUNDLE_TEMPLATE, MUI_SECTION_SCREENS, row_screen, row_size, 0 },
     };
     /* the image in parts: "main" is the first, and each screen's is its own entry */
     for (unsigned i = 0; i < 4; i++) {
@@ -280,11 +293,12 @@ int main(void)
     uint32_t len;
     CHECK(!mui_sc_part(r.image, r.size, 9, &none, &len));
     mui_bundle_image_t img;
-    CHECK(mui_bundle_write(items, 8, NULL, &img) && img.file_size <= sizeof flash);
+    CHECK(mui_bundle_write(items, 9, NULL, &img) && img.file_size <= sizeof flash);
     mui_sc_result_free(&r);
     if (!img.file || img.file_size > sizeof flash) return 1;
     memcpy(flash, img.file, img.file_size);
     for (int i = 0; i < 3; i++) free(screens[i]);
+    free(row_screen);
 
     static mui_bundle_t memory_bundle, external_bundle;
     static uint32_t mapped[4096];                           /* aligned, as flash is */

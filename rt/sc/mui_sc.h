@@ -40,6 +40,10 @@ typedef struct {
     /* Optional, for a script of a screen: the screen's name. It's part of the
      * key of a `persist` variable, so that screens can change their order. */
     const char *screen_name;
+    /* For the script of a template: the template's name. Leave `screen` 0. It
+     * holds functions only, and a part's name in it means that part of the copy
+     * where the event started. */
+    const char *template_name;
 } mui_sc_source_t;
 
 /* An element with an `id` in a screen. The scripts of that screen can use the
@@ -50,6 +54,14 @@ typedef struct {
     const char *tag;            /* Such as "label". It decides the members. An unknown tag has all of them. */
     int screen;                 /* 1 to 255. */
 } mui_sc_element_t;
+
+/* A template, which `element.add(Name)` copies. */
+typedef struct {
+    const char *name;
+    const char *tag;                    /* of its one element */
+    const mui_sc_element_t *parts;      /* The elements with an `id` in it. `screen` isn't used. */
+    size_t part_count;
+} mui_sc_template_t;
 
 /* Set every field that you don't use to 0. Later versions add fields. */
 typedef struct {
@@ -63,6 +75,8 @@ typedef struct {
      * NULL accepts every name. */
     const char *const *assets;
     size_t asset_count;
+    const mui_sc_template_t *templates;
+    size_t template_count;
 } mui_sc_input_t;
 
 #define MUI_SC_UNIT_BOARD (-1)
@@ -206,13 +220,14 @@ typedef enum {
     MUI_SC_SYS_BACK,        /* Result: 1 if there is a screen to go back to. */
     MUI_SC_SYS_REMOVE,      /* texts: id. Result: 1 if it's removed. */
     MUI_SC_SYS_CLEAR,       /* texts: id. Removes its children. */
-    MUI_SC_SYS_APPEND,      /* texts: id, markup. Result: 1 if it's added. */
+    MUI_SC_SYS_ADD,         /* texts: id, template name. Result: the copy's number, or 0. */
     MUI_SC_SYS_ANIMATE,     /* texts: id, property; numbers: target, ms. */
     MUI_SC_SYS_FIND,        /* texts: id. Result: 1 if there is such an element. */
     MUI_SC_SYS_IS,          /* texts: id; numbers: property index. Result: 1 if the element has it. */
     MUI_SC_SYS_SOURCE,      /* texts: a buffer of `MUI_SC_ID` bytes. Cast it to `char *`, write the `id` of the
                              * element where the event started, and set the result to 1. */
     MUI_SC_SYS_STOP,        /* Keeps the current click from going to the parents. */
+    MUI_SC_SYS_COPY,        /* Result: the number of the copy where the event started, or 0. */
     MUI_SC_SYS_COUNT
 } mui_sc_sys_t;
 
@@ -276,6 +291,8 @@ struct mui_sc_vm {
     uint8_t depth;
     uint8_t screen;             /* The screen that `mui_sc_enter()` chose, or 0. */
     char self_id[MUI_SC_ID];    /* The `id` of `mui_sc_element()` for one that the image doesn't name. */
+    char copy_id[2][MUI_SC_ID]; /* The `id` of a copy or its part, while a call uses it. */
+    uint8_t copy_next;
     mui_sc_status_t status;
     uint32_t runs;              /* Counts the functions that C started, so a host sees that one ran. */
     uint32_t fault_at;          /* The code offset of the last trap. */

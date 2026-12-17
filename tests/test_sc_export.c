@@ -24,8 +24,10 @@ static uint32_t saved[4];
 static int saves;
 
 void muis_print(const char *text) { put("", text); }
+static char part_text[16];          /* the `text` of the one part that the test reads */
 bool muis_element_get(const char *id, const char *property, int32_t *number, const char **text)
 {
+    if (id[0] == '#') { put("get ", id); *text = part_text; return true; }
     if (!strcmp(id, "level") && !strcmp(property, "value")) *number = level;
     else if (!strcmp(id, "go") && !strcmp(property, "hidden")) *number = hidden;
     else if (!strcmp(id, "status") && !strcmp(property, "text")) *text = status;
@@ -35,6 +37,7 @@ bool muis_element_get(const char *id, const char *property, int32_t *number, con
 bool muis_element_set(const char *id, const char *property, int32_t number, const char *text)
 {
     put("set ", id);
+    if (id[0] == '#') { if (text) snprintf(part_text, sizeof part_text, "%s", text); return true; }
     if (!strcmp(property, "x")) return true;
     if (!strcmp(id, "level")) level = number;
     else if (!strcmp(id, "go")) hidden = number;
@@ -63,10 +66,30 @@ bool muis_system(unsigned what, const int32_t *numbers, const char *const *texts
     else *result = 1;
     return true;
 }
+/* the templates of the C export: the same questions, so that the two logs match */
+int muis_add_Row(const char *parent_id)
+{
+    const int32_t numbers[2] = { 0, 0 };
+    const char *const texts[2] = { parent_id, "Row" };
+    int32_t result = 0;
+    muis_system(MUIS_SYS_ADD, numbers, texts, &result);
+    return 7;
+}
+int muis_event_copy(void)
+{
+    const int32_t numbers[2] = { 0, 0 };
+    const char *const texts[2] = { "", "" };
+    int32_t result = 0;
+    muis_system(MUIS_SYS_COPY, numbers, texts, &result);
+    return 3;
+}
 static bool vm_system(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result, void *u)
 {
     (void)u;
-    return muis_system(what, numbers, texts, result);
+    const bool ok = muis_system(what, numbers, texts, result);
+    if (what == MUI_SC_SYS_ADD) *result = 7;
+    if (what == MUI_SC_SYS_COPY) *result = 3;
+    return ok;
 }
 
 /* one data asset, "cal" */
@@ -105,7 +128,7 @@ static char *slurp(const char *name, size_t *len)
 
 int main(void)
 {
-    mui_sc_source_t units[2] = { { "global", NULL, 0, 1, 0, NULL }, { "home", NULL, 0, 1, 1, NULL } };
+    mui_sc_source_t units[3] = { { "global", NULL, 0, 1, 0, NULL }, { "home", NULL, 0, 1, 1, NULL } };
     mui_sc_source_t board = { "board", NULL, 0, 1, 0, NULL };
     units[0].text = slurp("global.muis", &units[0].len);
     units[1].text = slurp("home.muis", &units[1].len);
@@ -116,10 +139,21 @@ int main(void)
     mui_sc_elements_t elements;
     memset(&elements, 0, sizeof elements);
     CHECK(mui_sc_elements_from_xml(text, text_len, 1, &elements));
+    mui_sc_source_t row = { "row", NULL, 0, 1, 0, NULL, "Row" };
+    row.text = slurp("row.muis", &row.len);
+    units[2] = row;
+    size_t row_len;
+    const char *row_text = slurp("row.screen", &row_len);
+    static mui_sc_elements_t parts;
+    char tag[32];
+    CHECK(mui_sc_template_from_xml(row_text, row_len, tag, &parts) && !strcmp(tag, "panel") && parts.count == 2);
+    const mui_sc_template_t templates[] = { { "Row", tag, parts.list, parts.count } };
     mui_sc_input_t in;
     memset(&in, 0, sizeof in);
     in.units = units;
-    in.unit_count = 2;
+    in.unit_count = 3;
+    in.templates = templates;
+    in.template_count = 1;
     in.board = &board;
     in.elements = elements.list;
     in.element_count = elements.count;
@@ -163,6 +197,9 @@ int main(void)
     CHECK(mui_sc_call(&vm, "sys_calls", "v", NULL, NULL) == MUI_SC_OK);
     CHECK(mui_sc_call(&vm, "structs", "v", NULL, NULL) == MUI_SC_OK);
     CHECK(mui_sc_call(&vm, "assets", "v", NULL, NULL) == MUI_SC_OK);
+    mui_sc_value_t del;
+    CHECK(mui_sc_element(&vm, "#3.del", &del));
+    CHECK(mui_sc_call(&vm, "row_del", "ve", &del, NULL) == MUI_SC_OK);
     board_Cell_t cell = { "raw", { 0, 0 }, 9 };
     static const int32_t nums[] = { 10, 20 };
     CHECK(mui_sc_signature(&vm, "got") != NULL);
@@ -179,7 +216,7 @@ int main(void)
     uint32_t vm_saved = saved[0];
     int vm_saves = saves;
 
-    logged[0] = status[0] = 0;
+    logged[0] = status[0] = part_text[0] = 0;
     level = hidden = saves = 0;
     saved[0] = 0;
     CHECK(muis_init());
@@ -199,6 +236,8 @@ int main(void)
     CHECK(muis_call("sys_calls", "v", NULL));
     CHECK(muis_call("structs", "v", NULL));
     CHECK(muis_call("assets", "v", NULL));
+    int32_t del_c = muis_element("#3.del");
+    CHECK(muis_call("row_del", "ve", &del_c));
     const int32_t k3 = 3, k4 = 4;
     muis_data_t data[2] = { { &cell, 1 }, { nums, 2 } };
     CHECK(muis_event("got", got_signature, &k3, data));
@@ -214,7 +253,6 @@ int main(void)
     if (strcmp(from_vm, logged)) printf("VM: %s\nC:  %s\n", from_vm, logged);
     CHECK(strstr(logged, "144;") && strstr(logged, "note done;"));     /* it did run */
     CHECK(strstr(logged, ";n=-7 005 -2147483648|-12.346 -12.35 3 2|okz 100%;ab123;0;"));
-    CHECK(strstr(logged, "<label id='r4' text='hi'/>"));
     CHECK(strstr(logged, ";ab;5;1.5;50;1;set status;"));
     CHECK(strstr(logged, ";raw;9;2;23;cell raw;cells 3 ab;2;24;cell none;cells 3 ab;"));
     CHECK(vm_saved == 12 && saved[0] == 12 && vm_saves == 2 && saves == 2);

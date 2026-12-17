@@ -1,4 +1,4 @@
-/* `mui_sc_export outdir board.muis global.muis [screen.muis name.screen]...` writes
+/* `mui_sc_export outdir board.muis global.muis [screen.muis name.screen]... [Name=file.screen[,script.muis]]...` writes
  * `muis_scripts.h` and `muis_scripts.c`. The screens are numbered from 1. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,18 +35,25 @@ static bool write_text(const char *dir, const char *name, const char *text)
 
 int main(int argc, char **argv)
 {
-    if (argc < 4 || (argc - 4) % 2 || (argc - 4) / 2 > SCREENS) {
-        fprintf(stderr, "usage: mui_sc_export outdir board.muis global.muis [screen.muis name.screen]...\n");
+    /* the templates come last: `Name=file.screen`, with `,script.muis` for one that has a script */
+    int templates = 0;
+    while (argc - templates > 4 && strchr(argv[argc - templates - 1], '=')) templates++;
+    if (argc - templates < 4 || (argc - templates - 4) % 2 || (argc - templates - 4) / 2 > SCREENS || templates > SCREENS) {
+        fprintf(stderr, "usage: mui_sc_export outdir board.muis global.muis [screen.muis name.screen]... "
+                        "[Name=file.screen[,script.muis]]...\n");
         return 2;
     }
-    static mui_sc_source_t units[1 + SCREENS];
-    static const char *paths[1 + SCREENS];
+    static mui_sc_source_t units[1 + 2 * SCREENS];
+    static const char *paths[1 + 2 * SCREENS];
+    static mui_sc_template_t list[SCREENS];
+    static mui_sc_elements_t parts[SCREENS];
+    static char tags[SCREENS][32];
     mui_sc_elements_t elements;
     memset(&elements, 0, sizeof elements);
     mui_sc_source_t board = { "board", NULL, 0, 1, 0, NULL };
     board.text = read_file(argv[2], &board.len);
 
-    int n = 1 + (argc - 4) / 2;
+    int n = 1 + (argc - templates - 4) / 2;
     for (int i = 0; i < n; i++) {
         paths[i] = i ? argv[4 + 2 * (i - 1)] : argv[3];
         units[i].name = units[i].screen_name = paths[i];
@@ -64,10 +71,37 @@ int main(int argc, char **argv)
         free(text);
     }
 
+    int count = n;
+    for (int t = 0; t < templates; t++) {
+        char *name = argv[argc - templates + t], *file = strchr(name, '='), *script;
+        *file++ = 0;
+        script = strchr(file, ',');
+        if (script) *script++ = 0;
+        size_t len;
+        char *text = read_file(file, &len);
+        if (!mui_sc_template_from_xml(text, len, tags[t], &parts[t])) {
+            fprintf(stderr, "%s:%d: %s\n", file, parts[t].line, parts[t].error);
+            return 1;
+        }
+        free(text);
+        list[t].name = name;
+        list[t].tag = tags[t];
+        list[t].parts = parts[t].list;
+        list[t].part_count = parts[t].count;
+        if (!script) continue;
+        paths[count] = script;
+        units[count].name = units[count].template_name = name;
+        units[count].text = read_file(script, &units[count].len);
+        units[count].first_line = 1;
+        count++;
+    }
+
     mui_sc_input_t in;
     memset(&in, 0, sizeof in);
     in.units = units;
-    in.unit_count = (size_t)n;
+    in.unit_count = (size_t)count;
+    in.templates = list;
+    in.template_count = (size_t)templates;
     in.board = &board;
     in.elements = elements.list;
     in.element_count = elements.count;
@@ -85,7 +119,8 @@ int main(int argc, char **argv)
     }
     mui_sc_c_free(&files);
     mui_sc_elements_free(&elements);
-    for (int i = 0; i < n; i++) free((char *)units[i].text);
+    for (int i = 0; i < count; i++) free((char *)units[i].text);
+    for (int t = 0; t < templates; t++) mui_sc_elements_free(&parts[t]);
     free((char *)board.text);
     return status;
 }
