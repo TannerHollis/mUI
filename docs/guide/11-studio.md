@@ -240,16 +240,21 @@ because the container places it. It gets the properties that the layout reads in
 
 ## Projects
 
-A project is one file with the extension `.muiproj`, next to its screens. The class is `Project`
+A project is one file with the extension `.muiproj`, and it holds every screen. The class is `Project`
 in `studio/src/core/Project.h`. The file is XML, and Studio reads it with the same reader as a
-screen. The following file is the thermostat example, `studio/examples/thermostat.muiproj`:
+screen. The following file is the thermostat example, `studio/examples/thermostat.muiproj`, with
+the body of its screen left out:
 
 ```xml
 <muiproj name="Thermostat" output="build">
   <display width="320" height="240" format="rgb565"/>
   <memory name="flash" kind="mapped" base="0x08040000" size="65536" align="16"/>
   <memory name="qspi" kind="external" base="0x90000000" size="8388608" align="4096"/>
-  <screen src="demo.xml"/>
+  <screen name="demo">
+    <mui>
+      ...
+    </mui>
+  </screen>
   <resource name="ui_font" kind="font" src="../../resources/fonts/Ubuntu-Regular.ttf" memory="flash" size="14" bpp="4" ranges="ascii,latin1" kerning="true"/>
   <resource name="logo" kind="image" src="../../resources/test_image.png" memory="qspi" type="native"/>
   <resource name="logo_mask" kind="image" src="../../resources/test_image.png" memory="qspi" type="a8" rle="true"/>
@@ -263,13 +268,15 @@ The following table says what each element of the file means.
 | `muiproj` | The name of the project, and the output folder (`build` by default), relative to the file. |
 | `display` | The width, the height, and the color format: `rgb565`, `rgb888`, `argb8888`, `gray8`, `gray4`, or `mono1`. Optional: `swap-bytes` for RGB565 with swapped bytes, and `style` for the style of the screens. |
 | `memory` | One memory of the device that holds data: a name, a kind (`mapped` if the CPU reads it as memory, `external` if a storage hook reads it), a base address, a size in bytes, and an alignment. |
-| `screen` | One screen, as a path relative to the project file. It can hold `guide` elements, which are your guides on the canvas. |
+| `screen` | One screen, known by its name. It holds the `mui` element of the screen, and the `guide` elements, which are your guides on the canvas. |
 | `resource` | One font or image: a name, the source file, the memory that holds it, and the settings for the baker. |
 | `documents` | Present if the build stores the screens as runtime documents: the memory, and whether to pack them. |
 | `bundle` | The layout of the bundle: one file or split, and the memories. |
 | `scripts` | The file names of the global script and the board declarations. |
 
-Paths in the file are relative to the file. The names of memories and resources must be C
+Paths in the file are relative to the file. An older project names a file for each screen, as in
+`<screen src="demo.xml"/>`. Studio still opens it, and saves it in the new form. The screen files
+stay on disk. The names of memories and resources must be C
 identifiers. A change to the project is also an undo step: `Project::edit()` records the whole
 state of the project before and after the change, and undo puts the old state back.
 

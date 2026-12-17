@@ -136,7 +136,7 @@ The following table lists the commands of the **Project** menu that have a short
 | Build the bundle | **Project > Build Bundle** | Shift+F7 |
 | Export C code | **Project > Export C Code** | F8 |
 
-The other commands of the menu have no shortcut: **Add New Screen**, **Add Existing Screen**,
+The other commands of the menu have no shortcut: **Add New Screen**,
 **Add Resource**, **Test Board Events**, **Global Script**, and **Project Properties**.
 
 ## Properties panel and Project Explorer
