@@ -338,6 +338,16 @@ if(MSVC)
 endif()
 add_test(NAME sc COMMAND test_sc)
 
+# The screen compiler, a host tool: check that it compiles an example.
+add_executable(mui_screen ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen_write.c
+    ${PROJECT_SOURCE_DIR}/rt/src/mui_xml.c)
+target_include_directories(mui_screen PRIVATE ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/rt/include)
+if(MSVC)
+    target_compile_definitions(mui_screen PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+add_test(NAME screen_tool COMMAND mui_screen ${PROJECT_SOURCE_DIR}/examples/runtime/home.xml
+    ${CMAKE_CURRENT_BINARY_DIR}/home_screen.h home_screen)
+
 # The C that joins a firmware to its board file: generate it, build it, and use it.
 add_executable(mui_board_api ${PROJECT_SOURCE_DIR}/rt/tools/mui_board_api.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c)
 target_include_directories(mui_board_api PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
