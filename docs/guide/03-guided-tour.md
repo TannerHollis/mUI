@@ -13,8 +13,8 @@ screen in Studio. You don't need a board.
 ## Before you start
 
 You need CMake 3.16 or later, Ninja, and a C and C++ compiler. On Windows, Visual Studio with the C++ workload has all three. On Linux, use GCC or Clang.
-[Build the library](13-build-test-extend.md#build-the-library) has the details for each system. Studio also needs Qt 6.5 or later, and it has been built only on
-Windows so far. Without it, do the first three stops and skip the last one.
+[Build the library](13-build-test-extend.md#build-the-library) has the details for each system. Studio also needs Qt 6.5 or later.
+If you don't have Qt, do the first three stops and skip the last one.
 
 To build everything except Studio, and to run the tests, run the following commands in the folder of the repository. On Windows, run them in a Developer PowerShell
 for Visual Studio:
@@ -125,8 +125,7 @@ func on_inc(who, ev) {
 
 ## Stop 4: A screen in Studio
 
-Studio edits the same kind of document with the mouse. To build it on Windows and open the sample project, run the following commands. For other systems, see
-[Build Studio](13-build-test-extend.md#build-studio):
+Studio edits the same kind of document with the mouse. To build it and open the sample project on Windows, run the following commands:
 
 ```powershell
 studio\build.bat
@@ -134,6 +133,17 @@ studio\build.bat
 
 ```powershell
 out\studio\mui-studio.exe --project studio\examples\thermostat.muiproj
+```
+
+On Linux, run these commands instead. Nobody has opened the window on a Linux desktop yet, so you might be the first. [Build Studio](13-build-test-extend.md#build-studio)
+lists what you need:
+
+```sh
+sh studio/build.sh
+```
+
+```sh
+out/studio/mui-studio --project studio/examples/thermostat.muiproj
 ```
 
 ![mUI Studio with the toolbox on the left, the thermostat screen on the canvas, and the properties of the Apply button on the right.](../../studio/docs/images/window-light.png "The thermostat project in Studio")

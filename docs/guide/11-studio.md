@@ -1,7 +1,7 @@
 # mUI Studio
 
 mUI Studio is the desktop editor for mUI screens. It is written in C++ with
-Qt 6, and it has been built only on Windows so far. You place elements on a canvas, set their properties, write scripts, and export the result
+Qt 6, for Windows and Linux. You place elements on a canvas, set their properties, write scripts, and export the result
 for your firmware.
 
 This chapter explains how Studio works inside and why it is built that way. Read it if you want
@@ -42,7 +42,7 @@ Each part of the window is one class in `studio/src/ui/`. The following table li
 
 | Part | Class | What it does |
 | --- | --- | --- |
-| Title bar and menus | `TitleBar.cpp` | Studio draws its own title bar on Windows, with the menus in it. |
+| Title bar and menus | `TitleBar.cpp` | On Windows, Studio draws its own title bar, with the menus in it. On other systems, the window has the title bar of the system. |
 | **Toolbox** | `Toolbox` | Lists the tags from the schema. You drag one onto the canvas. |
 | **Project Explorer** | `ProjectExplorer` | Lists the root script, the screens with their scripts, and the resources. |
 | Tab strip and canvas | `MainWindow`, `DesignCanvas` | One tab for each open screen. The canvas shows the screen that the tab selects. |
@@ -414,13 +414,13 @@ To choose between them, and for what each one costs on the device, see
 
 ## How Studio is built and tested
 
-Studio needs Qt 6.5 or later. So far it has been built only on Windows, with Visual Studio 2022,
-and the only build script is for Windows. The script expects Qt 6.9 in `C:\Qt\6.9.0\msvc2022_64` unless you set `QT_DIR`. To build and test, run
-`studio\build.bat`. It does three things:
+Studio needs Qt 6.5 or later. To build and test it, run `studio\build.bat` on Windows, or
+`studio/build.sh` on Linux. [Build Studio](13-build-test-extend.md#build-studio) says what each one
+needs, and what has been tested. Both scripts do three things:
 
-1. It configures `studio/CMakeLists.txt` into `out\studio`, with Ninja.
-2. It builds everything.
-3. It runs the tests with `ctest`, and prints `STUDIO_OK` if all of them pass.
+1. They configure `studio/CMakeLists.txt` into `out/studio`, with Ninja.
+2. They build everything.
+3. They run the tests with `ctest`, and print `STUDIO_OK` if all of them pass.
 
 `studio/CMakeLists.txt` doesn't depend on the other CMake projects of the repository. It
 compiles the library and the runtime itself, so Studio always draws with the sources next to
@@ -488,7 +488,7 @@ The following table lists the folders and files of `studio/` that this chapter n
 
 | Folder or file | What it holds |
 | --- | --- |
-| `studio/build.bat` | The build script for Windows: configure, build, and test. |
+| `studio/build.bat`, `studio/build.sh` | The build scripts for Windows and Linux: configure, build, and test. |
 | `studio/CMakeLists.txt` | The targets and the tests. |
 | `studio/src/core/Document.h`, `XmlIO.cpp` | The model of one screen, and reading and writing it. |
 | `studio/src/core/Commands.h` | The undo commands, and the `Edit` functions that push them. |

@@ -47,10 +47,17 @@ The following table lists the options that you can pass to CMake with `-D`.
 
 ## Build Studio
 
-You need Qt 6.5 or later. Studio has been built only on Windows so far. Its code and its CMake files aren't meant for a single system, but nobody has finished a build
-on Linux or macOS.
+You need Qt 6.5 or later with its SVG module. The following table shows what else you need, and what has been tested.
 
-On Windows, you need Visual Studio 2022 or later, and Qt for MSVC 64-bit. Run the following command:
+| System | What you need | Tested |
+| --- | --- | --- |
+| Windows | Visual Studio 2022 or later, and Qt for MSVC 64-bit | Built, all tests run, and the program used, with Qt 6.9 |
+| Linux | GCC, CMake, Ninja, and Qt. To open the window, you also need `libxcb-cursor0`. | Built, and all tests run without a window, on Ubuntu 24.04 in WSL, with GCC 13 and Qt 6.9. Nobody has opened the window on a Linux desktop yet. |
+| macOS | | Nobody has built it there yet |
+
+Ubuntu 24.04 packages Qt 6.4, which is too old. The [Studio user guide](../../studio/docs/GUIDE.md#before-you-begin) lists the packages to install.
+
+On Windows, run the following command:
 
 ```powershell
 studio\build.bat
@@ -58,6 +65,14 @@ studio\build.bat
 
 The script builds into `out\studio`, runs the tests of Studio, and prints `STUDIO_OK`. If Qt isn't in `C:\Qt\6.9.0\msvc2022_64`, set `QT_DIR` first. The program is
 `out\studio\mui-studio.exe`.
+
+On Linux, run the following command:
+
+```sh
+sh studio/build.sh
+```
+
+This script does the same, and it looks for Qt in `~/Qt/6.9.0/gcc_64` unless you set `QT_DIR`. The program is `out/studio/mui-studio`.
 
 ## What the tests check
 

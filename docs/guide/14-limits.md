@@ -21,7 +21,7 @@ The following table lists the limits that matter most.
 | There is no driver for VGA, DVI, or RGB panels. | The library draws the lines that your video code asks for. A small chip can be too slow for a full page. |
 | Text has no shaping. | Languages that join letters or run from right to left don't display correctly. |
 | One display, and one caller. | A product with two displays can't use two instances. |
-| Studio has been built only on Windows. | The library, the tools, and the tests build on Windows and Linux. Nobody has tried macOS. [Build the library](13-build-test-extend.md#build-the-library) lists what was tested. |
+| Not every system has been tried. | Everything builds and passes its tests on Windows and Linux. Nobody has opened Studio's window on a Linux desktop, or built anything on macOS. [Build, test, and extend](13-build-test-extend.md) lists what was tested. |
 
 ## What the core can't do
 
