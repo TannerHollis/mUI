@@ -61,6 +61,8 @@ static const mui_rt_schema_row_t rows[] = {
 
     AX("tabview", "selected", NUMBER, NULL, "0", "0..255"), M("tabview", "selected", NUMBER),
     A("tab", "title", TEXT, NULL),
+    A("listbox", "items", TEXT, NULL), AX("listbox", "selected", NUMBER, NULL, "-1", "-1..31"),
+    M("listbox", "selected", NUMBER),
     A("mui", "theme", CHOICE, "light,dark,mono,mui-light,mui-dark"),
     A("dialog", "title", TEXT, NULL), A("dialog", "message", TEXT, NULL),
     AX("dialog", "buttons", TEXT, NULL, "OK", NULL), AX("dialog", "open", BOOL, NULL, "false", NULL),
@@ -69,13 +71,14 @@ static const mui_rt_schema_row_t rows[] = {
      * they work only on a tag that sends `click`. A closed dialog is a hidden label and sends nothing. */
     S("button", "click"), S("checkbox", "change"), S("toggle", "change"), S("slider", "change"),
     S("textfield", "change"), S("textfield", "submit"), S("tabview", "change"), S("dialog", "click"),
+    S("listbox", "change"), S("listbox", "click"),
     /* The element `style` holds rules, as in `.danger { bg: red }`. A selector is a
      * tag name or `.class`, and the properties are the style attributes. */
     R("bg", COLOR), R("color", COLOR), R("radius", NUMBER), R("border", NUMBER),
     R("border-color", COLOR), R("shadow", NUMBER),
     /* The element `script` holds the code of the document. */
     A("script", "type", CHOICE, "tinyscript"),
-    /* the tags with no attributes of their own: panel, separator, keyboard */
+    /* the tags with no attributes of their own: panel, separator, keyboard, scrollview */
 };
 
 size_t mui_rt_schema_count(void) { return sizeof rows / sizeof rows[0]; }
@@ -89,7 +92,7 @@ int mui_rt_schema_has_tag(const char *name)
 {
     static const char *const tags[] = {
         "mui", "panel", "label", "button", "checkbox", "toggle", "slider", "progress", "separator",
-        "textfield", "image", "row", "column", "grid", "tabview", "tab", "keyboard", "dialog", "style", "script",
+        "textfield", "image", "row", "column", "grid", "tabview", "tab", "keyboard", "dialog", "scrollview", "listbox", "style", "script",
     };
     for (size_t i = 0; name && i < sizeof tags / sizeof tags[0]; i++)
         if (!strcmp(tags[i], name)) return 1;

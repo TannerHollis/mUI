@@ -396,7 +396,8 @@ static bool same(const tok_t *a, const tok_t *b) { return a->len == b->len && !m
 
 /* The tags, and the members that only some of them have */
 static const char *const tags[] = { "element", "label", "button", "checkbox", "toggle", "slider", "progress", "textfield",
-                                    "panel", "image", "row", "column", "grid", "separator", "tabview", "tab", "dialog", "keyboard" };
+                                    "panel", "image", "row", "column", "grid", "separator", "tabview", "tab", "dialog", "keyboard",
+                                    "scrollview", "listbox" };
 enum { TAGS = sizeof tags / sizeof tags[0] };
 static const char *const props[PR_COUNT] = MUI_SC_PROP_NAMES;
 
@@ -415,7 +416,7 @@ static bool has_member(uint8_t tag, uint8_t prop)
     switch (prop) {
     case PR_CHECKED:  return !strcmp(t, "checkbox") || !strcmp(t, "toggle");
     case PR_VALUE:    return !strcmp(t, "slider") || !strcmp(t, "progress");
-    case PR_SELECTED: return !strcmp(t, "tabview");
+    case PR_SELECTED: return !strcmp(t, "tabview") || !strcmp(t, "listbox");
     case PR_TEXT:     return !strcmp(t, "label") || !strcmp(t, "button") || !strcmp(t, "textfield");
     default:          return true;
     }

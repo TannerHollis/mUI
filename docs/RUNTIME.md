@@ -160,6 +160,18 @@ touch reach what is under them, unless they have a handler. From C,
 `mui_obj_set_touch()` overrides that for one element. See
 `MUI_CFG_TOUCH_THROUGH`.
 
+### Lists and scroll views
+
+`<listbox items="One|Two|Three" selected="0" onchange="picked"/>` shows rows
+that the user scrolls and picks. `|` separates the items, up to
+`MUI_RT_ITEMS_MAX`. A script reads and writes `selected`, where -1 means none.
+
+`<scrollview>` holds elements that the user drags. Place them with `x` and `y`,
+or put a `row` or a `column` inside.
+
+Register `mui_rt_tag_listbox` and `mui_rt_tag_scrollview` to use them. A
+firmware that doesn't register a tag doesn't link its widget.
+
 ### Themes
 
 `<mui theme="mui-dark">` sets the style of the whole display when the document

@@ -270,6 +270,16 @@ parent. A percentage of `opacity` is a percentage of 255.
 |---|---|---|---|---|---|
 | `title` | attribute | text |  |  |  |
 
+### `listbox`
+
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `items` | attribute | text |  |  |  |
+| `selected` | attribute | number | `-1` | `-1..31` |  |
+| `selected` | member | number |  |  |  |
+| `change` | sends | | | | |
+| `click` | sends | | | | |
+
 ### `mui`
 
 | Name | Kind | Type | Default | Range | Notes |

@@ -119,6 +119,42 @@ int main(void)
         free(screen);
     }
 
+#if MUI_USE_LISTBOX && MUI_USE_SCROLLVIEW
+    static const mui_rt_tag_t *const more[] = { &mui_rt_tag_mui, &mui_rt_tag_label, &mui_rt_tag_scrollview,
+        &mui_rt_tag_listbox };
+    mui_rt_register(more, 4);
+    static const char widgets[] = "<mui><listbox id=\"list\" w=\"60\" h=\"40\" items=\"One|Two|Three\" selected=\"1\"/>"
+        "<listbox id=\"none\"/><scrollview id=\"view\" y=\"40\" w=\"60\" h=\"20\"><label id=\"in\" y=\"30\" text=\"low\"/>"
+        "</scrollview></mui>";
+    uint8_t *image = NULL;
+    uint32_t image_size = 0;
+    char problem[96];
+    CHECK(mui_bundle_compile_screen(widgets, sizeof widgets - 1, &image, &image_size, problem));
+    if (!image) return 1;
+    mui_asset_t asset = MUI_ASSET_MEM(image);
+    mui_rt_error_t failed;
+    for (int how = 0; how < 1 + MUI_RT_XML; how++) {
+        mui_rt_doc_t *doc = NULL;
+#if MUI_RT_XML
+        if (how) doc = mui_rt_load(mui_screen(), widgets, sizeof widgets - 1, &failed);
+#endif
+        if (!how) doc = mui_rt_load_screen(mui_screen(), &asset, image_size, &failed);
+        CHECK(doc);
+        if (!doc) continue;
+        mui_obj_t *list = mui_rt_find(doc, "list"), *none = mui_rt_find(doc, "none");
+        mui_obj_t *view = mui_rt_find(doc, "view"), *in = mui_rt_find(doc, "in");
+        int32_t n = 0;
+        const char *t;
+        CHECK(list && mui_is_listbox(list) && view && mui_is_scrollview(view) && in && in->parent == view);
+        CHECK(list && mui_rt_prop_get(list, "selected", &n, &t) == MUI_RT_PROP_NUM && n == 1);
+        CHECK(list && mui_rt_prop_set_num(list, "selected", 2) && mui_listbox_selected(list) == 2);
+        CHECK(none && mui_listbox_selected(none) == -1);
+        mui_refresh();                              /* the list draws the copies that the document holds */
+        mui_rt_unload(doc);
+    }
+    free(image);
+#endif
+
     printf(failures ? "rt_theme: %d failures\n" : "rt_theme: all passed\n", failures);
     return failures != 0;
 }

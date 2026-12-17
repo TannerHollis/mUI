@@ -153,6 +153,7 @@ static const mui_rt_tag_t *const all_tags[] = {
     &mui_rt_tag_toggle, &mui_rt_tag_slider, &mui_rt_tag_progress, &mui_rt_tag_separator,
     &mui_rt_tag_textfield, &mui_rt_tag_row, &mui_rt_tag_column, &mui_rt_tag_grid,
     &mui_rt_tag_tabview, &mui_rt_tag_tab, &mui_rt_tag_keyboard, &mui_rt_tag_dialog,
+    &mui_rt_tag_scrollview, &mui_rt_tag_listbox,
 };
 
 static void start(void)
