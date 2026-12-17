@@ -12,17 +12,17 @@ TinyScript still works as before.
 
 | Built | Not built yet |
 |---|---|
-| `int`, `float`, `bool`, `char` | `struct`, pointers, `switch` |
+| `int`, `float`, `bool`, `char` | `struct`, pointers |
 | One-dimensional arrays: fixed, parameters with `len()`, and local arrays sized at run time | Arrays of arrays |
-| String literals, `strlen`, `strcmp`, `strcpy`, `strcat`, `format` | `parse_int`, `?:` between strings |
-| Functions, `if`, `while`, `for`, `do`, `break`, `continue`, `return`, `?:` | |
+| String literals, `strlen`, `strcmp`, `strcpy`, `strcat`, `format` | `parse_int` |
+| Functions, `if`, `switch`, `while`, `for`, `do`, `break`, `continue`, `return`, `?:` | |
 | `static`, `persist`, `const` | |
 | `board` functions, matched by name and signature when the image loads, and `mg_board_api`, which writes the C for them | |
 | `print()`, and a check of functions against `event` declarations | |
 | All errors of a source, with line, column, and length, and `mg_sc_symbols()` for editor completion | |
 | The C export, `mg_sc_emit_c()`, which translates the bytecode, so it behaves as the VM does but has no step limit | |
-| Element members by `id`, and handlers that take the element | `bind` |
-| Timers, navigation, `find()`, element casts, `NULL`, and the element methods | |
+| Element members by `id`, and handlers that take the element | |
+| Timers, navigation, `find()`, element casts, `NULL`, the element methods, and `bind` | |
 
 The VM, linked alone for a Cortex-M0+ (GCC 13, `-Os`, `newlib-nano`), adds
 about 11.7 KB of flash with `float`, soft-float code included, and about
@@ -115,6 +115,24 @@ list->add("<label id='row%d' text='%s'/>", count, name);
 
 The text holds at most 255 bytes. If it doesn't fit, or a value breaks the XML,
 `add` returns `false`. Nothing escapes the values.
+
+### Keep a member up to date with `bind`
+
+Write `bind` outside every function, in the script of a screen:
+
+```c
+bind meter->value = level->value / 2 + offset;
+bind status->text = online ? "Online" : "Offline";
+```
+
+While the screen is shown, the runtime runs its bindings after a script runs and
+when the user changes an element that a binding read. A binding writes only when
+its value changes, so your own write to the member stays until then. If your C
+code changes an element, call `mg_rt_changed()`. Bindings that feed each other
+get 4 rounds in one tick.
+
+The design doesn't track which values each binding reads. It runs all of them,
+so keep the expressions cheap. In the C export, call `mgs_bind()`.
 
 ## The language
 

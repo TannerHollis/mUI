@@ -167,6 +167,12 @@ int main(void)
     CHECK(mg_sc_enter(&vm, 1) == MG_SC_OK);
     CHECK(mg_sc_call(&vm, "bump", "vic", args, NULL) == MG_SC_OK);      /* the screen's variables started again */
     CHECK(mg_sc_call(&vm, "sys_calls", "v", NULL, NULL) == MG_SC_OK);
+    /* the first run writes, the second has nothing new for the number, and a new value writes again */
+    CHECK(mg_sc_bindings(&vm) == MG_SC_OK && level == 6 && !strcmp(status, "bound"));
+    level = 0;
+    CHECK(mg_sc_bindings(&vm) == MG_SC_OK && level == 0);
+    CHECK(mg_sc_call(&vm, "rebind", "v", NULL, NULL) == MG_SC_OK);
+    CHECK(mg_sc_bindings(&vm) == MG_SC_OK && level == 9);
     memcpy(from_vm, logged, sizeof logged);
     uint32_t vm_saved = saved[0];
     int vm_saves = saves;
@@ -189,6 +195,10 @@ int main(void)
     CHECK(mgs_enter(1));
     CHECK(mgs_call("bump", "vic", plain));
     CHECK(mgs_call("sys_calls", "v", NULL));
+    CHECK(mgs_bind() && level == 6 && !strcmp(status, "bound"));
+    level = 0;
+    CHECK(mgs_bind() && level == 0);
+    CHECK(mgs_call("rebind", "v", NULL) && mgs_bind() && level == 9);
     CHECK(!mgs_call("bump", "vi", plain) && !mgs_call("absent", "v", NULL));
 
     CHECK(!strcmp(from_vm, logged));

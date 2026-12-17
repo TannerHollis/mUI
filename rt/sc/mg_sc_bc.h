@@ -17,7 +17,8 @@
  * A function's code offset is in the code of its screen, or in the root code.
  *
  * Function 0 sets the initial values of what stays for as long as the VM. A
- * function named "@enter" sets the other variables of its screen. Elements and other things
+ * function named "@enter" sets the other variables of its screen, and one named
+ * "@bind" runs its `bind` statements. Elements and other things
  * that a screen holds are never offsets or XML in the code, so the screen format
  * can change without changing the bytecode. */
 #ifndef MG_SC_BC_H

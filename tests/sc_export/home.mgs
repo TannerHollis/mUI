@@ -4,6 +4,10 @@ void on_go(button *self) { self->hidden = !self.hidden; status.text = "go"; leve
   char copy[8]; strcpy(copy, status.text); print(copy); print(level.value); print(self.hidden); }
 void main(void) { total += 1; print(total); }
 void later(void) { print("later"); }
+int total_of = 2;
+bind level->value = total_of * 3;
+bind status->text = "bound";
+void rebind(void) { total_of += 1; }
 void sys_calls(void) {
   char f[64]; char small[6]; float x = -12.346; float y = 2.0;
   format(f, "n=%d %03d %d|%f %.2f %.0f %f|%s%c 100%%", -7, 5, -2147483647 - 1, x, x, 2.5, y, "ok", 'z'); print(f);

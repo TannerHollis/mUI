@@ -54,7 +54,7 @@ static const char *name_at(const emit_t *e, uint32_t off) { return off < e->name
 
 static void bytes(text_t *t, const char *name, const uint8_t *p, uint32_t n)
 {
-    out(t, "static const uint8_t %s[%u] = {", name, (unsigned)(n ? n : 1));
+    out(t, "static MGS_UNUSED const uint8_t %s[%u] = {", name, (unsigned)(n ? n : 1));
     for (uint32_t i = 0; i < n; i++) out(t, "%s%u,", i % 24 ? "" : "\n    ", (unsigned)p[i]);
     str(t, n ? "\n};\n" : " 0 };\n");
 }
@@ -508,6 +508,9 @@ static const char header_top[] =
     " * argument is `mgs_element(id)`. It returns false if no function has this name\n"
     " * and signature, or if it stops early. */\n"
     "bool mgs_init(void);\nbool mgs_enter(unsigned screen);\n"
+    "/* Runs the `bind` statements of the screen. Call it after `mgs_enter()` and\n"
+    " * `mgs_call()`, and when the user changes an element. */\n"
+    "bool mgs_bind(void);\n"
     "bool mgs_call(const char *name, const char *signature, const int32_t *args);\n"
     "int32_t mgs_element(const char *id);\n\n";
 
@@ -555,7 +558,7 @@ static void program(emit_t *e)
         bytes(t, name, e->image + rd32(p + 4) + rd32(p + 8), rd32(p + 12));
     }
     if (prints) str(t, print_code);
-    str(t, "static char g_self[32];\n");
+    str(t, "static MGS_UNUSED char g_self[32];\n");
     if (elements) str(t, element_code);
     if (asks) str(t, sys_code);
     if (formats) str(t, format_code);
@@ -592,6 +595,14 @@ static void program(emit_t *e)
     for (uint32_t i = 1; i < e->nfuncs; i++) {
         const uint8_t *f = e->funcs + i * MG_SC_FUNC;
         if (!strcmp(name_at(e, rd32(f)), "@enter")) out(t, "    if (screen == %u) f%u();\n", (unsigned)f[15], (unsigned)i);
+    }
+    str(t, "    save_();\n    g_running = 0;\n    return true;\n}\n\n");
+
+    str(t, "bool mgs_bind(void)\n{\n    if (g_running) return false;\n    mgs_fault = MGS_OK;\n    g_running = 1;\n"
+           "    if (setjmp(g_trap)) { g_running = 0; g_depth = 0; g_top = MGS_GLOBALS; save_(); return false; }\n");
+    for (uint32_t i = 1; i < e->nfuncs; i++) {
+        const uint8_t *f = e->funcs + i * MG_SC_FUNC;
+        if (!strcmp(name_at(e, rd32(f)), "@bind")) out(t, "    if (g_screen == %u) f%u();\n", (unsigned)f[15], (unsigned)i);
     }
     str(t, "    save_();\n    g_running = 0;\n    return true;\n}\n\n");
 

@@ -104,6 +104,11 @@ static void test_programs(void)
          "3.25 6 1 4.25 ");
     RUNS("int fact(int n) { if (n < 2) return 1; return n * fact(n - 1); } void main() { print(fact(6)); }", "720 ");
     RUNS("void main() { later(3); } void later(int n) { print(n); }", "3 ");
+    RUNS("void f(int n) { switch (n) { case 1: print(1); break; case 'a': case -2: print(2); case 3: print(3); break;\n"
+         " default: print(9); case 4: print(4); } }\n"
+         "void main() { f(1); f(97); f(-2); f(3); f(8); f(4); }", "1 2 3 2 3 3 9 4 4 ");
+    RUNS("void main() { for (int i = 0; i < 5; i++) { switch (i) { case 1: continue; case 3: break; default: print(i); }\n"
+         " if (i == 3) break; } switch (7) { case 1: print(1); } print(\"end\"); }", "0 2 end ");
     RUNS("void main() { int s = 0; for (int i = 0; i < 10; i++) { if (i == 3) continue; if (i == 7) break; s += i; } print(s);\n"
          " int i = 0; while (i < 3) i++; print(i); do i--; while (i > 0); print(i); }", "18 3 0 ");
     RUNS("void main() { print(0 || 2); print(1 && 0); print(!5); print(3 > 2 ? 10 : 20); int x = 0; if (x != 0 && 1 / x) print(9); }",

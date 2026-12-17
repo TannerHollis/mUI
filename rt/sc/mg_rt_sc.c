@@ -13,6 +13,10 @@ static mg_sc_vm_t g_vm;
 static bool g_on;
 static const mg_bundle_t *g_bundle;
 static mg_asset_t g_image;
+static bool g_dirty, g_binding;
+static uint32_t g_runs;            /* `g_vm.runs` when the bindings last ran */
+
+#define BIND_PASSES 4               /* Rounds of bindings in one tick, for one that reads what another writes. */
 
 static void report(const char *what, mg_sc_status_t status)
 {
@@ -58,6 +62,9 @@ static bool get(const char *id, const char *property, int32_t *number, const cha
 {
     (void)user;
     mg_obj_t *o = element(id);
+#if MG_RT_WATCH
+    if (o && g_binding) mg_rt_watch(o);         /* a change of it runs the bindings again */
+#endif
     mg_rt_prop_t type = o ? mg_rt_prop_get(o, property, number, text) : MG_RT_PROP_NONE;
     return type == (strcmp(property, "text") ? MG_RT_PROP_NUM : MG_RT_PROP_STR);
 }
@@ -67,6 +74,12 @@ static bool set(const char *id, const char *property, int32_t number, const char
     (void)user;
     mg_obj_t *o = element(id);
     if (!o) return false;
+    int32_t n = 0;
+    const char *old = NULL;
+    mg_rt_prop_t type = mg_rt_prop_get(o, property, &n, &old);
+    /* a write that changes nothing redraws nothing, and ends a chain of bindings */
+    if (text ? type == MG_RT_PROP_STR && !strcmp(old, text) : type == MG_RT_PROP_NUM && n == number) return true;
+    g_dirty = true;
     return text ? mg_rt_prop_set_str(o, property, text) : mg_rt_prop_set_num(o, property, number);
 }
 
@@ -167,7 +180,32 @@ static void engine_reset(void *user)
     mg_sc_enter(&g_vm, 0);
 }
 
-static const mg_rt_script_engine_t k_engine = { engine_run, engine_unload, engine_call, engine_reset, NULL };
+static void engine_tick(void *user, uint32_t ms)
+{
+    (void)user;
+    (void)ms;
+    if (g_vm.runs != g_runs) g_dirty = true;    /* a handler, a timer, or an event of the firmware ran */
+    for (int pass = 0; g_dirty && pass < BIND_PASSES; pass++) {
+        g_dirty = false;
+        g_binding = true;
+        g_vm.fault_line = 0;
+        mg_sc_status_t status = mg_sc_bindings(&g_vm);
+        g_binding = false;
+        if (status != MG_SC_OK) report("bind", status);
+    }
+    g_dirty = false;
+    g_runs = g_vm.runs;
+}
+
+#if MG_RT_WATCH
+static void touch(mg_obj_t *o)
+{
+    (void)o;
+    g_dirty = true;
+}
+#endif
+
+static const mg_rt_script_engine_t k_engine = { engine_run, engine_unload, engine_call, engine_reset, engine_tick };
 
 static void shown(const char *name)
 {
@@ -224,6 +262,10 @@ mg_sc_status_t mg_rt_sc_start(const mg_bundle_t *bundle, const mg_rt_sc_config_t
     mg_rt_set_script_engine(&k_engine, NULL);
     mg_rt_set_dispatch(dispatch, NULL);
     mg_rt_nav_set_shown(shown);
+#if MG_RT_WATCH
+    mg_rt_set_watch(touch);
+#endif
+    g_dirty = true;
     return MG_SC_OK;
 }
 
@@ -233,6 +275,9 @@ void mg_rt_sc_stop(void)
     g_on = false;
     mg_rt_set_script_engine(NULL, NULL);
     mg_rt_set_dispatch(NULL, NULL);
+#if MG_RT_WATCH
+    mg_rt_set_watch(NULL);
+#endif
     mg_rt_nav_set_shown(NULL);
 }
 

@@ -66,7 +66,7 @@ typedef struct {
     uint8_t screen;             /* of the script being compiled */
     /* For each screen: what sets its texts, what sets its variables, its functions,
      * and its texts. The root's functions are in `code`, and its texts in `pool[0]`. */
-    buf_t texts[256], enter[256], seg[256], pool[256];
+    buf_t texts[256], enter[256], seg[256], pool[256], binds[256];
     bool present[256];          /* the screen has code */
     size_t diag_cap;
     jmp_buf *jmp;               /* where the current error goes */
@@ -88,8 +88,10 @@ typedef struct {
     bool constant;              /* in the initializer of a static: no locals */
     int nesting;
     size_t *breaks, nbreaks, break_cap, *conts, nconts, cont_cap;
-    int loops;
+    int loops, switches;        /* what `continue` and `break` may leave */
     uint32_t *element_names;    /* where each element's `id` is in `names` */
+    int32_t *cases;             /* the values of the open `switch` statements */
+    size_t ncase, case_cap;
     mg_sc_symbols_t *symbols;   /* to fill, or NULL */
     size_t symbol_cap;
 } comp_t;
@@ -417,7 +419,7 @@ static bool reserved(const tok_t *t)
     static const char *const words[] = {
         "if", "else", "while", "for", "do", "break", "continue", "return", "static", "persist", "const", "board",
         "event", "struct", "switch", "case", "default", "true", "false", "print", "len", "strlen", "strcmp",
-        "strcpy", "strcat", "after", "every", "cancel", "navigate", "back", "find", "NULL", "format",
+        "strcpy", "strcat", "after", "every", "cancel", "navigate", "back", "find", "NULL", "format", "bind",
     };
     for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
         if (tok_is(t, words[i])) return true;
@@ -1105,11 +1107,21 @@ static val_t ternary(comp_t *c)
     if (!eat(c, "?")) return v;
     condition(c, at, v);
     size_t other = jump(c, OP_JZ);
-    val_t a = load(c, at, expression(c));
+    val_t a = expression(c);
+    if (a.kind != V_ARRAY) a = load(c, at, a);
     size_t done = jump(c, OP_JMP);
     patch(c, other, c->cur->n);
     expect(c, ":");
-    val_t b = load(c, at, ternary(c));
+    val_t b = ternary(c);
+    if (a.kind == V_ARRAY || b.kind == V_ARRAY) {      /* two texts: an address and a length either way */
+        if (a.kind != V_ARRAY || b.kind != V_ARRAY || a.t.base != T_CHAR || b.t.base != T_CHAR)
+            fail(c, at, "both sides of `?:` must have the same type");
+        patch(c, done, c->cur->n);
+        a.t.is_const = a.t.is_const || b.t.is_const;
+        a.t.len = -1;
+        return a;
+    }
+    b = load(c, at, b);
     if (a.t.base != b.t.base && !(integral(a.t.base) && integral(b.t.base)))
         fail(c, at, "both sides of `?:` must have the same type");
     patch(c, done, c->cur->n);
@@ -1413,7 +1425,7 @@ static void guarded(comp_t *c)
     jmp_buf here, *back = c->jmp;
     size_t from = c->pos;
     buf_t *buf = c->cur;
-    int nesting = c->nesting, loops = c->loops;
+    int nesting = c->nesting, loops = c->loops, switches = c->switches;
     c->jmp = &here;
     if (!setjmp(here)) {
         statement(c);
@@ -1421,6 +1433,7 @@ static void guarded(comp_t *c)
         c->cur = buf;
         c->nesting = nesting;
         c->loops = loops;
+        c->switches = switches;
         recover(c, from);
     }
     c->jmp = back;
@@ -1450,6 +1463,70 @@ static void loop_close(comp_t *c, size_t first_break, size_t first_cont, size_t 
 {
     while (c->nconts > first_cont) patch(c, c->conts[--c->nconts], cont_to);
     while (c->nbreaks > first_break) patch(c, c->breaks[--c->nbreaks], c->cur->n);
+}
+
+/* `switch`: each `case` is a test in line, which the body before it jumps over.
+ * A test that fails jumps to the next one, and after the last to `default`. */
+static void switch_statement(comp_t *c, const tok_t *t)
+{
+    size_t nsym = c->nsym;
+    uint32_t frame = c->frame, slot = take_frame(c, t, 4);
+    expect(c, "(");
+    address(c, true, slot);
+    const tok_t *at = cur(c);
+    val_t v = load(c, at, expression(c));
+    if (!integral(v.t.base)) fail(c, at, "`switch` needs an int, a char, or a bool");
+    op(c, OP_ST4);
+    op(c, OP_DROP);
+    expect(c, ")");
+    expect(c, "{");
+    size_t next = jump(c, OP_JMP), fallback = 0, first_break = c->nbreaks, first_case = c->ncase;
+    bool labelled = false, has_default = false;
+    c->switches++;
+    while (!is(c, "}") && cur(c)->kind != TK_EOF) {
+        at = cur(c);
+        if (eat(c, "case")) {
+            bool minus = eat(c, "-");
+            const tok_t *n = cur(c);
+            if (n->kind != TK_INT && n->kind != TK_CHARLIT) fail(c, n, "`case` needs a number or a character");
+            advance(c);
+            int32_t k = (int32_t)(minus ? 0u - n->ival : n->ival);
+            for (size_t i = first_case; i < c->ncase; i++)
+                if (c->cases[i] == k) report(c, n, "this `case` is there twice");
+            GROW(c, c->cases, c->case_cap, c->ncase + 1);
+            c->cases[c->ncase++] = k;
+            expect(c, ":");
+            size_t over = jump(c, OP_JMP);
+            patch(c, next, c->cur->n);
+            address(c, true, slot);
+            op(c, OP_LD4);
+            push(c, k);
+            op(c, OP_EQ);
+            next = jump(c, OP_JZ);
+            patch(c, over, c->cur->n);
+            labelled = true;
+        } else if (eat(c, "default")) {
+            if (has_default) fail(c, at, "a `switch` has one `default`");
+            expect(c, ":");
+            has_default = labelled = true;
+            fallback = c->cur->n;
+        } else {
+            if (!labelled) fail(c, at, "a `switch` starts with `case` or `default`");
+            /* a later `case` would jump past the declaration */
+            if (starts_declaration(c)) fail(c, at, "put braces around a `case` that declares a variable");
+            guarded(c);
+        }
+    }
+    expect(c, "}");
+    size_t done = jump(c, OP_JMP);
+    patch(c, next, c->cur->n);
+    if (has_default) jump_to(c, OP_JMP, fallback);
+    patch(c, done, c->cur->n);
+    while (c->nbreaks > first_break) patch(c, c->breaks[--c->nbreaks], c->cur->n);
+    c->switches--;
+    c->ncase = first_case;
+    c->nsym = nsym;
+    c->frame = frame;
 }
 
 static void paren_condition(comp_t *c)
@@ -1541,7 +1618,8 @@ static void statement(comp_t *c)
         c->frame = frame;
     } else if (is(c, "break") || is(c, "continue")) {
         advance(c);
-        if (!c->loops) fail(c, t, "`%.*s` belongs in a loop", t->len, t->s);
+        if (!c->loops && (!c->switches || tok_is(t, "continue")))
+            fail(c, t, tok_is(t, "break") ? "`break` belongs in a loop or a `switch`" : "`continue` belongs in a loop");
         size_t at = jump(c, OP_JMP);
         if (tok_is(t, "break")) {
             GROW(c, c->breaks, c->break_cap, c->nbreaks + 1);
@@ -1562,7 +1640,9 @@ static void statement(comp_t *c)
             op(c, OP_RETV);
         }
         expect(c, ";");
-    } else if (is(c, "switch") || is(c, "struct")) {
+    } else if (eat(c, "switch")) {
+        switch_statement(c, t);
+    } else if (is(c, "struct")) {
         fail(c, t, "`%.*s` isn't supported yet", t->len, t->s);
     } else if (starts_declaration(c)) {
         local_declaration(c);
@@ -1664,10 +1744,98 @@ static void prescan(comp_t *c)
     c->pos = 0;
 }
 
+/* `bind element->member = expression;`: code of the screen's "@bind", which
+ * writes the member when the value changes */
+static void binding(comp_t *c)
+{
+    const tok_t *name = cur(c);
+    if (!c->screen) fail(c, name, "`bind` belongs in the script of a screen");
+    expect_name(c);
+    buf_t *back = c->cur;
+    c->cur = &c->binds[c->screen];
+    c->present[c->screen] = true;
+    size_t mark = c->cur->n;
+    jmp_buf here, *outer = c->jmp;
+    c->jmp = &here;
+    if (setjmp(here)) {                 /* drop the half of a binding */
+        c->binds[c->screen].n = mark;
+        c->cur = back;
+        c->jmp = outer;
+        longjmp(*outer, 1);
+    }
+    op(c, OP_LINE);
+    u16(c, name->line > 65535 ? 65535u : (unsigned)name->line);
+    val_t element = variable(c, name);
+    if (element.t.base != T_ELEM) fail(c, name, "`bind` needs a member of an element");
+    int32_t id = 0;                     /* `variable()` pushed it: take it back, to push it where it's used */
+    c->cur->n = mark + 3;
+    for (size_t i = 0; i < c->in->element_count; i++) {
+        const mg_sc_element_t *e = &c->in->elements[i];
+        if (e->screen == c->screen && strlen(e->id) == (size_t)name->len && !memcmp(e->id, name->s, (size_t)name->len))
+            id = (int32_t)c->element_names[i];
+    }
+    if (!eat(c, "->") && !eat(c, ".")) fail(c, cur(c), "`bind` needs a member of an element");
+    const tok_t *member_name = cur(c);
+    uint8_t prop = 0;
+    while (prop < PR_COUNT && !tok_is(member_name, props[prop])) prop++;
+    if (member_name->kind != TK_NAME || prop == PR_COUNT || !has_member(element.t.tag, prop))
+        fail(c, member_name, "a `%s` has no member `%.*s`", element.t.tag < TAGS ? tags[element.t.tag] : "element",
+             member_name->len, member_name->s);
+    advance(c);
+    expect(c, "=");
+    const tok_t *at = cur(c);
+    if (prop == PR_TEXT) {              /* the host writes a text only when it differs */
+        push(c, id);
+        string_arg(c, "`text`");
+        op(c, OP_ESETS);
+    } else {
+        /* the last value, and whether there is one; both are zero when the screen loads */
+        c->globals = (c->globals + 3u) & ~3u;
+        if (c->globals > MAX_GLOBALS - 12u) fail(c, name, "the variables are too large");
+        uint32_t now = c->globals, last = now + 4, primed = now + 8;
+        c->globals += 12;
+        c->cur = &c->enter[c->screen];
+        address(c, false, now);
+        push(c, 12);
+        op(c, OP_ZERO);
+        c->cur = &c->binds[c->screen];
+#define LOAD(a)    do { address(c, false, a); op(c, OP_LD4); } while (0)
+#define STORE(a)   do { op(c, OP_ST4); op(c, OP_DROP); } while (0)
+        address(c, false, now);
+        coerce(c, at, load(c, at, expression(c)), bool_member(prop) ? T_BOOL : T_INT);
+        STORE(now);
+        LOAD(primed);
+        size_t first = jump(c, OP_JZ);
+        LOAD(now);
+        LOAD(last);
+        op(c, OP_NE);
+        size_t same_value = jump(c, OP_JZ);
+        patch(c, first, c->cur->n);
+        push(c, id);
+        LOAD(now);
+        op(c, OP_ESET);
+        u8(c, prop);
+        op(c, OP_DROP);
+        address(c, false, primed);
+        push(c, 1);
+        STORE(primed);
+        address(c, false, last);
+        LOAD(now);
+        STORE(last);
+        patch(c, same_value, c->cur->n);
+#undef LOAD
+#undef STORE
+    }
+    expect(c, ";");
+    c->cur = back;
+    c->jmp = outer;
+}
+
 static void top_level(comp_t *c)
 {
     c->screen = screen_of(c, cur(c));
     bool board = false, event = false, is_static = false, is_persist = false, is_const = false;
+    if (eat(c, "bind")) { binding(c); return; }
     for (;;) {
         if (eat(c, "board")) board = true;
         else if (eat(c, "event")) event = true;
@@ -1769,7 +1937,8 @@ static void compile(comp_t *c, const mg_sc_input_t *in)
         } else {
             c->cur = &c->code;
             c->constant = false;
-            c->nesting = c->loops = 0;
+            c->nesting = c->loops = c->switches = 0;
+            c->ncase = 0;
             c->nbreaks = c->nconts = 0;
             if (c->f) {                 /* drop its locals */
                 while (c->nsym && c->sym[c->nsym - 1].local) c->nsym--;
@@ -1839,31 +2008,37 @@ static void write_image(comp_t *c)
         else nf++;
     }
     /* each screen: the code of `mg_sc_enter()`, then its functions */
-    uint32_t before[256] = { 0 }, code_size[256];
+    uint32_t before[256] = { 0 }, code_size[256], bind_at[256], nbind = 0;
     buf_t *chunk = c->enter;
     for (int n = 1; n < 256; n++) {
         if (!c->present[n]) continue;
         ns++;
         buf_t first = { 0 };
         c->cur = &first;
+        if (c->binds[n].n) nbind++;
         append(c, &first, &c->texts[n]);
         append(c, &first, &chunk[n]);
         op(c, OP_RET);
         before[n] = (uint32_t)first.n;
         append(c, &first, &c->seg[n]);
+        if (c->binds[n].n) {
+            bind_at[n] = (uint32_t)first.n;
+            append(c, &first, &c->binds[n]);
+            op(c, OP_RET);
+        }
         code_size[n] = (uint32_t)first.n;
         append(c, &first, &c->pool[n]);
         free(chunk[n].p);
         chunk[n] = first;
     }
-    if (nf + ns > 65535u || c->npersist > 65535u) return;
+    if (nf + ns + nbind > 65535u || c->npersist > 65535u) return;
     c->cur = &c->code;
     uint32_t init_at = (uint32_t)c->code.n;
     append(c, &c->code, &c->init);
     op(c, OP_RET);                                      /* ends function 0 */
 
-    uint32_t first_enter = nf;
-    nf += ns;
+    uint32_t first_enter = nf, first_bind = nf + ns;
+    nf += ns + nbind;
     uint8_t *funcs = (uint8_t *)calloc(nf, MG_SC_FUNC), *boards = (uint8_t *)calloc(nb ? nb : 1, MG_SC_BOARD);
     if (!funcs || !boards) { free(funcs); free(boards); return; }
     le32(funcs, name_add(c, "@init", 5));
@@ -1886,6 +2061,14 @@ static void write_image(comp_t *c)
         le32(p, name_add(c, "@enter", 6));
         le32(p + 4, name_add(c, "v", 1));
         p[15] = (uint8_t)n;                             /* it starts at 0 */
+    }
+    for (int n = 1; n < 256; n++) {
+        if (!c->binds[n].n) continue;
+        uint8_t *p = funcs + first_bind++ * MG_SC_FUNC;
+        le32(p, name_add(c, "@bind", 5));
+        le32(p + 4, name_add(c, "v", 1));
+        le32(p + 8, bind_at[n]);
+        p[15] = (uint8_t)n;
     }
 
     size_t tables = (size_t)nf * MG_SC_FUNC + (size_t)nb * MG_SC_BOARD + c->npersist * MG_SC_PERSIST +
@@ -1954,11 +2137,13 @@ static void release(comp_t *c)
     free(c->names.p);
     free(c->breaks);
     free(c->conts);
+    free(c->cases);
     for (int i = 0; i < 256; i++) {
         free(c->texts[i].p);
         free(c->enter[i].p);
         free(c->seg[i].p);
         free(c->pool[i].p);
+        free(c->binds[i].p);
     }
     free(c);
 }

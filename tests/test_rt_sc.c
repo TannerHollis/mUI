@@ -45,7 +45,9 @@ static const char home[] =
     "<button id=\"wait\" onclick=\"on_wait\">Wait</button><button id=\"grow\" onclick=\"on_grow\">Grow</button>"
     "<button id=\"next\" goto=\"other\">Next</button><button id=\"bad\" onclick=\"nothing\">Bad</button>"
     "<script type=\"mgs\">// compiled into the bundle</script></mgui>";
-static const char other[] = "<mgui><label id=\"total\">-</label><button id=\"back\" back=\"\">Back</button></mgui>";
+static const char other[] = "<mgui><label id=\"total\">-</label><button id=\"back\" back=\"\">Back</button>"
+    "<slider id=\"level\"/><label id=\"echo\">-</label><progress id=\"meter\"/>"
+    "<button id=\"more\" onclick=\"on_more\">+</button></mgui>";
 
 static const char root[] = "int clicks = 0;\nvoid seen(void) { clicks += 1; beep(clicks); }\n";
 static const char home_script[] =
@@ -69,7 +71,12 @@ static const char more_script[] =\
     "  list->animate(\"x\", 4, 0);\n"
     "}\n"
     "void on_go(void) { print(back()); print(navigate(\"other\")); }\n";
-static const char other_script[] = "void on_back(void) { beep(100); }\n";
+static const char other_script[] =
+    "int count = 1;\n"
+    "bind echo->text = level->value > 50 ? \"high\" : \"low\";\n"
+    "bind meter->value = level->value / 2 + count;\n"
+    "void on_more(void) { count += 1; }\n"
+    "void on_back(void) { beep(100); }\n";
 
 static void click(const char *id)
 {
@@ -137,6 +144,22 @@ static void play(const mg_bundle_t *bundle)
     CHECK(mg_rt_page() && mg_rt_find(mg_rt_page(), "total"));
     CHECK(strstr(logged, ";1;") && !strstr(logged, "no such"));
 
+    int32_t n = 0;
+    const char *s;
+    mg_obj_t *level = mg_rt_find(mg_rt_page(), "level"), *meter = mg_rt_find(mg_rt_page(), "meter");
+    CHECK(level && meter);
+    mg_rt_tick(1);
+    mg_rt_prop_get(meter, "value", &n, &s);
+    CHECK(!strcmp(text("echo"), "low") && n == 1);
+    mg_rt_prop_set_num(level, "value", 80);
+    mg_rt_changed(level);                                  /* as the runtime says when the user drags it */
+    mg_rt_tick(1);
+    mg_rt_prop_get(meter, "value", &n, &s);
+    CHECK(!strcmp(text("echo"), "high") && n == 41);
+    click("more");
+    mg_rt_prop_get(meter, "value", &n, &s);
+    CHECK(n == 42);
+
     mg_rt_unload(mg_rt_page());
     mg_rt_sc_stop();
     CHECK(!mg_rt_sc_vm());
@@ -147,13 +170,15 @@ int main(void)
     mg_display_t d = { 0 };
     d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
     CHECK(mg_init(&d));
-    static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mgui, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_column };
-    mg_rt_register(tags, 4);
+    static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mgui, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_column,
+        &mg_rt_tag_slider, &mg_rt_tag_progress };
+    mg_rt_register(tags, 6);
     mg_rt_set_log(log_line);
 
     static const mg_sc_element_t elements[] = {
         { "status", "label", 1 }, { "ok", "button", 1 }, { "next", "button", 1 }, { "bad", "button", 1 },
         { "total", "label", 2 }, { "back", "button", 2 },
+        { "level", "slider", 2 }, { "echo", "label", 2 }, { "meter", "progress", 2 }, { "more", "button", 2 },
         { "list", "column", 1 }, { "go", "button", 1 }, { "wait", "button", 1 }, { "grow", "button", 1 },
     };
     const mg_sc_source_t units[] = {

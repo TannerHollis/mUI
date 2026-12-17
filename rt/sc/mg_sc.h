@@ -250,6 +250,7 @@ struct mg_sc_vm {
     uint8_t screen;             /* The screen that `mg_sc_enter()` chose, or 0. */
     char self_id[MG_SC_ID];     /* The `id` of `mg_sc_element()` for one that the image doesn't name. */
     mg_sc_status_t status;
+    uint32_t runs;              /* Counts the functions that C started, so a host sees that one ran. */
     uint32_t fault_at;          /* The code offset of the last trap. */
     uint16_t fault_line;        /* The source line of the last trap, or 0. */
 };
@@ -273,6 +274,12 @@ mg_sc_status_t mg_sc_init(mg_sc_vm_t *vm, const uint8_t *image, size_t size, voi
  * `mg_sc_call()` finds. Call it each time the screen loads. 0 leaves every
  * screen. */
 mg_sc_status_t mg_sc_enter(mg_sc_vm_t *vm, unsigned screen);
+
+/* Runs the `bind` statements of the current screen. Each one writes its member
+ * only when the value of its expression differs from the last one. Call it when
+ * something that they read may have changed: after `mg_sc_enter()`, after calls,
+ * and when the user changes an element. Call it from the main context. */
+mg_sc_status_t mg_sc_bindings(mg_sc_vm_t *vm);
 
 /* Runs a function by name, as to raise an event. If the root script and the
  * current screen both have it, both run, the root's first, and the result is

@@ -518,6 +518,7 @@ static mg_sc_status_t start(mg_sc_vm_t *vm, unsigned func)
     uint32_t top = vm->top;
     vm->fault_line = 0;
     vm->running = true;
+    vm->runs++;
     mg_sc_status_t status = run(vm, func);
     vm->running = false;
     if (status != MG_SC_OK) {       /* drop what the trapped call left */
@@ -561,6 +562,20 @@ mg_sc_status_t mg_sc_enter(mg_sc_vm_t *vm, unsigned screen)
     for (unsigned i = 1; vm->screen_code && i < vm->nfuncs && status == MG_SC_OK; i++) {
         const uint8_t *f = vm->funcs + i * MG_SC_FUNC;
         if (f[15] != vm->screen || strcmp(name_at(vm, rd32(f)), "@enter")) continue;
+        vm->sp = 0;
+        status = start(vm, i);
+        persist_save(vm);
+    }
+    return status;
+}
+
+mg_sc_status_t mg_sc_bindings(mg_sc_vm_t *vm)
+{
+    mg_sc_status_t status = MG_SC_OK;
+    if (vm->running) return MG_SC_E_BUSY;
+    for (unsigned i = 1; vm->screen_code && i < vm->nfuncs && status == MG_SC_OK; i++) {
+        const uint8_t *f = vm->funcs + i * MG_SC_FUNC;
+        if (f[15] != vm->screen || strcmp(name_at(vm, rd32(f)), "@bind")) continue;
         vm->sp = 0;
         status = start(vm, i);
         persist_save(vm);
