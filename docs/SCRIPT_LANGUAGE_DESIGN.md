@@ -148,7 +148,24 @@ is no `[]` on a pointer. A `NULL` pointer traps when you use it.
 
 An element can be kept in a local variable too: `label *s = status;`.
 
-`board` and `event` functions don't take structs or pointers yet.
+### Structs across the board interface
+
+A `board` or `event` function takes `const Reading *r`, `Reading *out`,
+`const Reading rows[]`, and `Reading out[]`. Declare the struct in the board
+file. A pointer to a number isn't allowed there.
+
+`mg_board_api` writes `board_Reading_t` for each struct, with a line that stops
+your build if your compiler's sizes or offsets differ from the VM's. A `board`
+function gets `NULL` if the script passes `NULL`.
+
+The layout is part of the function's signature. If it changes, `mg_sc_init()`
+returns `MG_SC_E_BOARD` until you rebuild the firmware. The image doesn't list
+events, so an outdated `board_raise_<name>()` returns `false` when you call it.
+
+The data of an event is copied into the VM's memory for the call. It must fit
+beside the variables, and changes that the script makes to it are lost. Events
+also take arrays of numbers. Without the generated header, call `mg_sc_event()`.
+In the C export, call `mgs_event()`.
 
 ## The language
 

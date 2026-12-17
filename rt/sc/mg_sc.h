@@ -125,8 +125,9 @@ typedef struct {
  * you write, `board_<name>()`, and the ones that raise events,
  * `board_raise_<name>()`. The source holds the table for `mg_sc_init()`, so that
  * no signature is written by hand. Returns false if the declarations are wrong.
- * Call `mg_sc_board_api_free()` in both cases. An event with an array parameter
- * isn't supported. */
+ * Call `mg_sc_board_api_free()` in both cases. A struct of the board file is
+ * `board_<Name>_t` in the header, which fails to compile if your compiler lays it
+ * out in another way than the VM does. */
 bool mg_sc_board_api(const mg_sc_source_t *board, mg_sc_board_api_t *out);
 void mg_sc_board_api_free(mg_sc_board_api_t *out);
 
@@ -175,10 +176,11 @@ typedef struct mg_sc_vm mg_sc_vm_t;
 
 /* A function in C that a script calls. `args` holds one value for each scalar
  * parameter, and two for each array parameter; read an array with
- * `mg_sc_array()`. Return 0 from a `void` function. */
+ * `mg_sc_array()`. A pointer to a struct takes one value; read it with
+ * `mg_sc_pointer()`. Return 0 from a `void` function. */
 typedef struct {
     const char *name;
-    const char *signature;      /* The result, then the parameters: `v`, `i`, `f`, `c`, `b`, `e` for an element; an array adds `[`. For example "vi[c[". */
+    const char *signature;      /* The result, then the parameters: `v`, `i`, `f`, `c`, `b`, `e` for an element; an array adds `[`. A struct is `{`, 8 hex digits of its layout, 4 of its size, and `}`: a pointer to it, or with `[` an array. For example "vi[c[". */
     mg_sc_value_t (*fn)(mg_sc_vm_t *vm, const mg_sc_value_t *args, void *user);
 } mg_sc_board_t;
 
@@ -275,6 +277,20 @@ mg_sc_status_t mg_sc_init(mg_sc_vm_t *vm, const uint8_t *image, size_t size, voi
  * screen. */
 mg_sc_status_t mg_sc_enter(mg_sc_vm_t *vm, unsigned screen);
 
+/* What the firmware passes for one array or struct pointer parameter. */
+typedef struct {
+    const void *data;       /* NULL passes `NULL` for a pointer, and no elements for an array. */
+    size_t count;           /* The elements of an array. A pointer ignores it. */
+} mg_sc_data_t;
+
+/* As `mg_sc_call()`, for a function that also takes arrays or struct pointers.
+ * `args` holds one value for each other parameter, and `data` one entry for each
+ * array or pointer, both in the order of the parameters. The VM copies the data
+ * into its memory for the call, so the script's changes to it are lost.
+ * `MG_SC_E_STACK` means that the copy doesn't fit. */
+mg_sc_status_t mg_sc_event(mg_sc_vm_t *vm, const char *name, const char *signature, const mg_sc_value_t *args,
+                           const mg_sc_data_t *data, mg_sc_value_t *result);
+
 /* Runs the `bind` statements of the current screen. Each one writes its member
  * only when the value of its expression differs from the last one. Call it when
  * something that they read may have changed: after `mg_sc_enter()`, after calls,
@@ -306,6 +322,11 @@ bool mg_sc_element(mg_sc_vm_t *vm, const char *id, mg_sc_value_t *value);
  * values. Returns the elements and their count, or NULL if they aren't inside
  * the VM's memory. The pointer is valid only during the call. */
 void *mg_sc_array(mg_sc_vm_t *vm, const mg_sc_value_t *args, size_t element_size, size_t *count);
+
+/* Reads a struct pointer argument of a `board` function. Returns NULL if the
+ * script passed `NULL`, or if `size` bytes there aren't inside the VM's memory.
+ * The pointer is valid only during the call. */
+void *mg_sc_pointer(mg_sc_vm_t *vm, const mg_sc_value_t *arg, size_t size);
 
 const char *mg_sc_status_text(mg_sc_status_t status);
 

@@ -313,7 +313,11 @@ add_custom_command(OUTPUT ${SC_C}/mgs_scripts.c ${SC_C}/mgs_scripts.h
     COMMAND ${CMAKE_COMMAND} -E make_directory ${SC_C}
     COMMAND mg_sc_export ${SC_C} ${SC_IN}/board.mgs ${SC_IN}/global.mgs ${SC_IN}/home.mgs ${SC_IN}/home.xml
     DEPENDS mg_sc_export ${SC_IN}/board.mgs ${SC_IN}/global.mgs ${SC_IN}/home.mgs ${SC_IN}/home.xml)
-add_executable(test_sc_export test_sc_export.c ${SC_C}/mgs_scripts.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_vm.c
+add_custom_command(OUTPUT ${SC_C}/board_api.c ${SC_C}/board_api.h
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${SC_C}
+    COMMAND mg_board_api ${SC_IN}/board.mgs ${SC_C}
+    DEPENDS mg_board_api ${SC_IN}/board.mgs)
+add_executable(test_sc_export test_sc_export.c ${SC_C}/mgs_scripts.c ${SC_C}/board_api.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_vm.c
     ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_xml.c ${PROJECT_SOURCE_DIR}/rt/src/mg_xml.c)
 target_include_directories(test_sc_export PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc ${PROJECT_SOURCE_DIR}/rt/include ${SC_C})
 target_compile_definitions(test_sc_export PRIVATE SOURCE_DIR="${SC_IN}")

@@ -5,6 +5,7 @@
 #include "mg_sc.h"
 #include "mg_sc_xml.h"
 #include "mgs_scripts.h"
+#include "board_api.h"     /* the VM's glue, generated: both headers in one file */
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
@@ -49,34 +50,8 @@ void board_read_all(int32_t *out, size_t out_len) { for (size_t i = 0; i < out_l
 float board_scale(float value, bool twice, char unit) { return twice && unit == 'x' ? value * 2 : value; }
 void board_note(const char *text, size_t text_len) { (void)text_len; put("note ", text); }
 
-/* the same functions for the VM */
-static mg_sc_value_t vm_read_all(mg_sc_vm_t *vm, const mg_sc_value_t *a, void *u)
-{
-    (void)u;
-    size_t n;
-    int32_t *p = (int32_t *)mg_sc_array(vm, a, sizeof *p, &n);
-    board_read_all(p, n);
-    mg_sc_value_t r = { 0 };
-    return r;
-}
-static mg_sc_value_t vm_scale(mg_sc_vm_t *vm, const mg_sc_value_t *a, void *u)
-{
-    (void)vm; (void)u;
-    mg_sc_value_t r;
-    r.f = board_scale(a[0].f, a[1].i != 0, (char)a[2].i);
-    return r;
-}
-static mg_sc_value_t vm_note(mg_sc_vm_t *vm, const mg_sc_value_t *a, void *u)
-{
-    (void)u;
-    size_t n;
-    const char *text = (const char *)mg_sc_array(vm, a, 1, &n);
-    board_note(text, n);
-    mg_sc_value_t r = { 0 };
-    return r;
-}
-static const mg_sc_board_t b1 = { "read_all", "vi[", vm_read_all }, b2 = { "scale", "ffbc", vm_scale }, b3 = { "note", "vc[", vm_note };
-static const mg_sc_board_t *const boards[] = { &b1, &b2, &b3 };
+void board_log_cell(const board_Cell_t *c) { put("cell ", c ? c->tag : "none"); }
+void board_log_cells(const board_Cell_t *all, size_t n) { char t[32]; snprintf(t, sizeof t, "%u %s", (unsigned)n, all[2].tag); put("cells ", t); }
 
 bool mgs_system(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result)
 {
@@ -149,9 +124,10 @@ int main(void)
     hooks.sys = vm_system;
 
     /* the same steps, twice: the VM's log, then the C's */
+    static char got_signature[64];
     static char from_vm[sizeof logged];
     mg_sc_vm_t vm;
-    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, boards, 3, &hooks) == MG_SC_OK);
+    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, board_api_table, BOARD_API_COUNT, &hooks) == MG_SC_OK);
     CHECK(mg_sc_call(&vm, "main", "v", NULL, NULL) == MG_SC_OK);
     CHECK(mg_sc_enter(&vm, 1) == MG_SC_OK);
     CHECK(mg_sc_call(&vm, "main", "v", NULL, NULL) == MG_SC_OK);        /* the root's, then the screen's */
@@ -169,6 +145,12 @@ int main(void)
     CHECK(mg_sc_call(&vm, "bump", "vic", args, NULL) == MG_SC_OK);      /* the screen's variables started again */
     CHECK(mg_sc_call(&vm, "sys_calls", "v", NULL, NULL) == MG_SC_OK);
     CHECK(mg_sc_call(&vm, "structs", "v", NULL, NULL) == MG_SC_OK);
+    board_Cell_t cell = { "raw", { 0, 0 }, 9 };
+    static const int32_t nums[] = { 10, 20 };
+    CHECK(mg_sc_signature(&vm, "got") != NULL);
+    snprintf(got_signature, sizeof got_signature, "%s", mg_sc_signature(&vm, "got"));
+    CHECK(board_raise_got(&vm, &cell, nums, 2, 3));
+    CHECK(board_raise_got(&vm, NULL, nums, 2, 4));
     /* the first run writes, the second has nothing new for the number, and a new value writes again */
     CHECK(mg_sc_bindings(&vm) == MG_SC_OK && level == 6 && !strcmp(status, "bound"));
     level = 0;
@@ -198,6 +180,11 @@ int main(void)
     CHECK(mgs_call("bump", "vic", plain));
     CHECK(mgs_call("sys_calls", "v", NULL));
     CHECK(mgs_call("structs", "v", NULL));
+    const int32_t k3 = 3, k4 = 4;
+    mgs_data_t data[2] = { { &cell, 1 }, { nums, 2 } };
+    CHECK(mgs_event("got", got_signature, &k3, data));
+    data[0].data = NULL;
+    CHECK(mgs_event("got", got_signature, &k4, data));
     CHECK(mgs_bind() && level == 6 && !strcmp(status, "bound"));
     level = 0;
     CHECK(mgs_bind() && level == 0);
@@ -210,6 +197,7 @@ int main(void)
     CHECK(strstr(logged, ";n=-7 005 -2147483648|-12.346 -12.35 3 2|okz 100%;ab123;0;"));
     CHECK(strstr(logged, "<label id='r4' text='hi'/>"));
     CHECK(strstr(logged, ";ab;5;1.5;50;1;set status;"));
+    CHECK(strstr(logged, ";raw;9;2;23;cell raw;cells 3 ab;2;24;cell none;cells 3 ab;"));
     CHECK(vm_saved == 12 && saved[0] == 12 && vm_saves == 2 && saves == 2);
     mg_sc_result_free(&r);
     mg_sc_elements_free(&elements);

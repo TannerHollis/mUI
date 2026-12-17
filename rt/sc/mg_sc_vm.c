@@ -50,6 +50,11 @@ void *mg_sc_array(mg_sc_vm_t *vm, const mg_sc_value_t *args, size_t element_size
     return p;
 }
 
+void *mg_sc_pointer(mg_sc_vm_t *vm, const mg_sc_value_t *arg, size_t size)
+{
+    return size && size <= vm->mem_size ? at(vm, (uint32_t)arg->i, (uint32_t)size) : NULL;
+}
+
 /* Writes `v` in decimal, and returns the end */
 static char *number_text(char *out, uint32_t v)
 {
@@ -599,8 +604,62 @@ mg_sc_status_t mg_sc_bindings(mg_sc_vm_t *vm)
     return status;
 }
 
-mg_sc_status_t mg_sc_call(mg_sc_vm_t *vm, const char *name, const char *signature,
-                          const mg_sc_value_t *args, mg_sc_value_t *result)
+/* The next parameter of a signature: its letter, or '{' for a struct, the bytes
+ * of one value, and whether the firmware passes it as data. Returns NULL if the
+ * signature is wrong. */
+static const char *parameter(const char *p, char *letter, uint32_t *size, bool *array)
+{
+    *letter = *p;
+    *size = *p == 'c' || *p == 'b' ? 1 : 4;
+    if (*p == '{') {
+        *size = 0;
+        for (int i = 1; i <= 12; i++) {
+            char h = p[i];
+            if (!((h >= '0' && h <= '9') || (h >= 'a' && h <= 'f'))) return NULL;
+            if (i > 8) *size = *size * 16u + (uint32_t)(h <= '9' ? h - '0' : h - 'a' + 10);
+        }
+        if (p[13] != '}' || !*size) return NULL;
+        p += 13;
+    } else if (!strchr("ifbce", *p)) {
+        return NULL;            /* a pointer to a number can't come from C */
+    }
+    p++;
+    *array = *p == '[';
+    return *array ? p + 1 : p;
+}
+
+/* Puts the arguments on the stack, and copies the data above the frames */
+static mg_sc_status_t arguments(mg_sc_vm_t *vm, const char *signature, const mg_sc_value_t *args, const mg_sc_data_t *data)
+{
+    vm->sp = 0;
+    for (const char *p = signature + 1; *p;) {
+        char letter;
+        uint32_t size;
+        bool array;
+        p = parameter(p, &letter, &size, &array);
+        if (!p || vm->sp + 2u > MG_SC_STACK) return MG_SC_E_NAME;
+        if (!array && letter != '{') {
+            if (!args) return MG_SC_E_NAME;
+            vm->stack[vm->sp++] = (args++)->i;
+            continue;
+        }
+        if (!data) return MG_SC_E_NAME;
+        const mg_sc_data_t *d = data++;
+        size_t count = !d->data ? 0 : array ? d->count : 1;
+        uint32_t room = vm->mem_size - vm->top;
+        if (count > room / size) return MG_SC_E_STACK;
+        uint32_t bytes = ((uint32_t)count * size + 3u) & ~3u;
+        if (bytes > room) return MG_SC_E_STACK;
+        if (count) memcpy(vm->mem + vm->top, d->data, count * size);
+        vm->stack[vm->sp++] = !array && !d->data ? MG_SC_NULL : (int32_t)vm->top;
+        if (array) vm->stack[vm->sp++] = (int32_t)count;
+        vm->top += bytes;
+    }
+    return MG_SC_OK;
+}
+
+mg_sc_status_t mg_sc_event(mg_sc_vm_t *vm, const char *name, const char *signature, const mg_sc_value_t *args,
+                           const mg_sc_data_t *data, mg_sc_value_t *result)
 {
     mg_sc_status_t found = MG_SC_E_NAME;
     if (vm->running) return MG_SC_E_BUSY;
@@ -609,17 +668,27 @@ mg_sc_status_t mg_sc_call(mg_sc_vm_t *vm, const char *name, const char *signatur
     for (unsigned i = 1; i < vm->nfuncs; i++) {
         const uint8_t *f = vm->funcs + i * MG_SC_FUNC;
         if ((f[15] && (f[15] != vm->screen || !vm->screen_code)) || strcmp(name_at(vm, rd32(f)), name)) continue;
-        if (strcmp(name_at(vm, rd32(f + 4)), signature) || strpbrk(signature, "[p")) return MG_SC_E_NAME;
-        if (f[14] != strlen(signature) - 1 || f[14] > MG_SC_STACK || (f[14] && !args)) return MG_SC_E_NAME;
+        if (strcmp(name_at(vm, rd32(f + 4)), signature)) return MG_SC_E_NAME;
+        uint32_t top = vm->top;
+        mg_sc_status_t status = arguments(vm, signature, args, data);     /* each function gets its own copy */
+        if (status == MG_SC_OK && vm->sp != f[14]) status = MG_SC_E_NAME;
+        if (status == MG_SC_OK) {
+            status = start(vm, i);
+            if (status == MG_SC_OK && result) result->i = signature[0] != 'v' && vm->sp ? vm->stack[vm->sp - 1] : 0;
+            persist_save(vm);
+        }
+        vm->top = top;
         vm->sp = 0;
-        for (unsigned n = 0; n < f[14]; n++) vm->stack[vm->sp++] = args[n].i;
-        mg_sc_status_t status = start(vm, i);
-        if (status == MG_SC_OK && result) result->i = signature[0] != 'v' && vm->sp ? vm->stack[vm->sp - 1] : 0;
-        persist_save(vm);
         if (status != MG_SC_OK) return status;
         found = MG_SC_OK;
     }
     return found;
+}
+
+mg_sc_status_t mg_sc_call(mg_sc_vm_t *vm, const char *name, const char *signature,
+                          const mg_sc_value_t *args, mg_sc_value_t *result)
+{
+    return mg_sc_event(vm, name, signature, args, NULL, result);
 }
 
 const char *mg_sc_signature(const mg_sc_vm_t *vm, const char *name)

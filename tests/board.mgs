@@ -5,6 +5,13 @@ board void  serial_number(char out[]);
 board float scale(float value, bool twice, char unit);
 board void  reset();
 
+struct Point { int x; int y; };
+struct Reading { char tag[5]; bool ok; Point at; float level[2]; char unit; };
+board int   total(const Reading rows[]);
+board void  fill(Reading *out);
+
 event void  temperature_changed(float celsius);
 event void  key_pressed(int code, char symbol, bool held);
 event void  tick(void);
+event void  measured(const Reading *one, int count);
+event void  batch(const Reading rows[], const char note[]);

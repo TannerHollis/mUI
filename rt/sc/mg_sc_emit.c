@@ -222,7 +222,19 @@ static void instruction(emit_t *e, const segment_t *seg, uint32_t pc, int d)
         out(t, "board_%.200s(", name);
         for (const char *p = sig + 1; *p; p++) {
             if (p != sig + 1) str(t, ", ");
-            if (p[1] == '[') {
+            if (*p == '{') {            /* a struct: its size is the last 4 hex digits */
+                unsigned size = 0;
+                sscanf(p + 9, "%4x", &size);
+                p += 13;
+                if (p[1] == '[') {
+                    out(t, "array_(s%d, s%d, %uu), (size_t)s%d", cell, cell + 1, size, cell + 1);
+                    cell += 2;
+                    p++;
+                } else {
+                    out(t, "pointer_(s%d, %uu)", cell, size);
+                    cell++;
+                }
+            } else if (p[1] == '[') {
                 const char *type = *p == 'i' ? "int32_t" : *p == 'f' ? "float" : *p == 'b' ? "bool" : "char";
                 out(t, "(%s *)array_(s%d, s%d, sizeof(%s)), (size_t)s%d", type, cell, cell + 1, type, cell + 1);
                 cell += 2;
@@ -367,6 +379,7 @@ static const char *const prelude[] = {
     "    memset(g_memory.b + addr, 0, bytes);\n    g_top += bytes;\n    return (int32_t)addr;\n}\n"
     "static MGS_UNUSED void zero_(int32_t a, int32_t n) { memset(at_(a, (uint32_t)n), 0, (uint32_t)n); }\n"
     "static MGS_UNUSED void copy_(uint32_t a, const uint8_t *from, uint32_t n) { memcpy(at_((int32_t)a, n), from, n); }\n"
+    "static MGS_UNUSED void *pointer_(int32_t a, uint32_t size) { return a == INT32_MIN ? NULL : (void *)at_(a, size); }\n"
     "static MGS_UNUSED void *array_(int32_t a, int32_t n, size_t size)\n{\n"
     "    if ((uint32_t)n > sizeof g_memory.b / size) trap_(MGS_E_INDEX);\n"
     "    return at_(a, (uint32_t)(n * size));\n}\n",
@@ -515,7 +528,11 @@ static const char header_top[] =
     " * `mgs_call()`, and when the user changes an element. */\n"
     "bool mgs_bind(void);\n"
     "bool mgs_call(const char *name, const char *signature, const int32_t *args);\n"
-    "int32_t mgs_element(const char *id);\n\n";
+    "int32_t mgs_element(const char *id);\n\n"
+    "/* For a function that takes arrays or struct pointers. `args` holds one value\n"
+    " * for each other parameter, and `data` one entry for each of those. */\n"
+    "typedef struct { const void *data; size_t count; } mgs_data_t;\n"
+    "bool mgs_event(const char *name, const char *signature, const int32_t *args, const mgs_data_t *data);\n\n";
 
 /* The `board_` prototypes, which are those of `board_api.h`, so that one
  * implementation serves both */
@@ -609,21 +626,55 @@ static void program(emit_t *e)
     }
     str(t, "    save_();\n    g_running = 0;\n    return true;\n}\n\n");
 
-    str(t, "bool mgs_call(const char *name, const char *signature, const int32_t *args)\n{\n"
+    str(t, "static int32_t place_(const void *data, size_t count, uint32_t size)\n{\n"
+           "    uint32_t addr = g_top, bytes;\n"
+           "    if (count > (sizeof g_memory.b - g_top) / size) trap_(MGS_E_STACK);\n"
+           "    bytes = ((uint32_t)count * size + 3u) & ~3u;\n"
+           "    if (bytes > sizeof g_memory.b - g_top) trap_(MGS_E_STACK);\n"
+           "    if (count) memcpy(g_memory.b + addr, data, count * size);\n    g_top += bytes;\n"
+           "    return (int32_t)addr;\n}\n\n"
+           "bool mgs_event(const char *name, const char *signature, const int32_t *args, const mgs_data_t *data)\n{\n"
            "    volatile bool found = false;\n    if (g_running) return false;\n    mgs_fault = MGS_OK;\n    g_running = 1;\n"
-           "    (void)name;\n    (void)signature;\n    (void)args;\n"
+           "    (void)name;\n    (void)signature;\n    (void)args;\n    (void)data;\n    (void)place_;\n"
            "    if (setjmp(g_trap)) { g_running = 0; g_depth = 0; g_top = MGS_GLOBALS; save_(); return false; }\n");
     for (uint32_t i = 1; i < e->nfuncs; i++) {          /* the root's come first */
         const uint8_t *f = e->funcs + i * MG_SC_FUNC;
         const char *name = name_at(e, rd32(f)), *sig = name_at(e, rd32(f + 4));
-        if (name[0] == '@' || strpbrk(sig, "[p")) continue;
+        if (name[0] == '@' || strchr(sig, 'p')) continue;     /* C can't pass a pointer to a number */
         str(t, "    if (");
         if (f[15]) out(t, "g_screen == %u && ", (unsigned)f[15]);
-        out(t, "!strcmp(name, \"%.200s\") && !strcmp(signature, \"%.40s\")) {\n        f%u(", name, sig, (unsigned)i);
-        for (int n = 0; n < f[14]; n++) out(t, "%sargs[%d]", n ? ", " : "", n);
-        str(t, ");\n        found = true;\n    }\n");
+        out(t, "!strcmp(name, \"%.200s\") && !strcmp(signature, \"", name);
+        str(t, sig);
+        str(t, "\")) {\n");
+        /* the data goes above the frames for this one call */
+        int cells = 0, values = 0, blocks = 0;
+        for (const char *p = sig + 1; *p; p++) {
+            unsigned size = *p == 'c' || *p == 'b' ? 1u : 4u;
+            bool is_struct = *p == '{';
+            if (is_struct) { sscanf(p + 9, "%4x", &size); p += 13; }
+            bool array = p[1] == '[';
+            if (array) p++;
+            if (array) {
+                out(t, "        int32_t a%d = place_(data[%d].data, data[%d].data ? data[%d].count : 0, %uu);\n",
+                    cells, blocks, blocks, blocks, size);
+                out(t, "        int32_t a%d = (int32_t)(data[%d].data ? data[%d].count : 0);\n", cells + 1, blocks, blocks);
+                cells += 2;
+                blocks++;
+            } else if (is_struct) {
+                out(t, "        int32_t a%d = data[%d].data ? place_(data[%d].data, 1, %uu) : INT32_MIN;\n",
+                    cells++, blocks, blocks, size);
+                blocks++;
+            } else {
+                out(t, "        int32_t a%d = args[%d];\n", cells++, values++);
+            }
+        }
+        out(t, "        f%u(", (unsigned)i);
+        for (int n = 0; n < f[14]; n++) out(t, "%sa%d", n ? ", " : "", n);
+        str(t, ");\n        g_top = MGS_GLOBALS;\n        found = true;\n    }\n");
     }
     str(t, "    save_();\n    g_running = 0;\n    return found;\n}\n\n"
+           "bool mgs_call(const char *name, const char *signature, const int32_t *args)\n{\n"
+           "    if (strpbrk(signature, \"[{\")) return false;\n    return mgs_event(name, signature, args, NULL);\n}\n\n"
            "int32_t mgs_element(const char *id)\n{\n"
            "    for (size_t off = 0; off < sizeof g_names; off += strlen((const char *)g_names + off) + 1)\n"
            "        if (!strcmp((const char *)g_names + off, id)) return (int32_t)off;\n"

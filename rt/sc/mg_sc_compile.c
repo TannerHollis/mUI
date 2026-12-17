@@ -1917,8 +1917,8 @@ static void parameters(comp_t *c, func_t *f, bool bind)
 static void no_elements(comp_t *c, const tok_t *name, const func_t *f)
 {
     for (int i = 0; i < f->nparams; i++)
-        if (f->params[i].base >= T_ELEM)
-            fail(c, name, "a `board` or `event` function can't take an element, a struct, or a pointer yet");
+        if (f->params[i].base == T_ELEM || (f->params[i].base == T_PTR && f->params[i].to != T_STRUCT))
+            fail(c, name, "a `board` or `event` function takes values, arrays, and pointers to structs");
 }
 
 /* Records the signature of every function, so that a call can come before its function */
@@ -2199,7 +2199,8 @@ static void compile(comp_t *c, const mg_sc_input_t *in)
             if (!same(f->name, e->name)) continue;
             bool ok = f->ret == e->ret && f->nparams == e->nparams;
             for (int n = 0; ok && n < f->nparams; n++)
-                ok = f->params[n].base == e->params[n].base && f->params[n].array == e->params[n].array;
+                ok = f->params[n].base == e->params[n].base && f->params[n].array == e->params[n].array &&
+                     f->params[n].to == e->params[n].to && f->params[n].sdef == e->params[n].sdef;
             if (!ok) report(c, f->name, "`%.*s` doesn't match the declaration of the event", f->name->len, f->name->s);
         }
     }
@@ -2220,17 +2221,33 @@ static uint32_t crc32(const uint8_t *p, size_t n)
     return ~crc;
 }
 
-/* The signature of a function, as `"vi[c["`, in the names */
-static uint32_t signature(comp_t *c, const func_t *f)
+static bool takes_struct(const type_t *p) { return p->base == T_STRUCT || (p->base == T_PTR && p->to == T_STRUCT); }
+
+/* The signature of a function, as `"vi[c["`. A struct carries its layout and size. */
+static size_t signature_text(const comp_t *c, const func_t *f, char *s, size_t size)
 {
     static const char letter[] = "vifbcepp";
-    char s[2 + MG_SC_PARAMS * 2];
     size_t n = 0;
     s[n++] = letter[f->ret];
     for (int i = 0; i < f->nparams; i++) {
-        s[n++] = letter[f->params[i].base];
-        if (f->params[i].array) s[n++] = '[';
+        const type_t *p = &f->params[i];
+        if (takes_struct(p))
+            n += (size_t)snprintf(s + n, size - n, "{%08lx%04lx}", (unsigned long)c->structs[p->sdef].hash,
+                                  (unsigned long)c->structs[p->sdef].size);
+        else s[n++] = letter[p->base];
+        if (p->array) s[n++] = '[';
     }
+    s[n] = 0;
+    return n;
+}
+
+#define SIGNATURE (2 + MG_SC_PARAMS * 16)
+
+/* The signature in the names */
+static uint32_t signature(comp_t *c, const func_t *f)
+{
+    char s[SIGNATURE];
+    size_t n = signature_text(c, f, s, sizeof s);
     return name_add(c, s, n);
 }
 
@@ -2419,8 +2436,18 @@ static void parameter_names(const func_t *f, const tok_t **names)
         }
 }
 
-/* `int32_t a, const char *b, size_t b_len` */
-static void c_parameters(comp_t *c, buf_t *b, const func_t *f, const char *first)
+/* The C type of one value: a number, or a struct of the board file */
+static void c_value(const comp_t *c, const type_t *p, char *out, size_t size)
+{
+    uint8_t base = p->base == T_PTR ? p->to : p->base;
+    if (base == T_STRUCT)
+        snprintf(out, size, "board_%.*s_t", c->structs[p->sdef].name->len, c->structs[p->sdef].name->s);
+    else snprintf(out, size, "%s", c_type(base));
+}
+
+/* `int32_t a, const char *b, size_t b_len, const board_R_t *r`. `read_only`
+ * adds `const` to each pointer, as for an event's data. */
+static void c_parameters(comp_t *c, buf_t *b, const func_t *f, const char *first, bool read_only)
 {
     const tok_t *names[MG_SC_PARAMS];
     parameter_names(f, names);
@@ -2428,13 +2455,38 @@ static void c_parameters(comp_t *c, buf_t *b, const func_t *f, const char *first
     const char *comma = *first ? ", " : "";
     for (int i = 0; i < f->nparams; i++, comma = ", ") {
         const type_t *p = &f->params[i];
-        if (p->array)
-            print(c, b, "%s%s%s *%.*s, size_t %.*s_len", comma, p->is_const ? "const " : "", c_type(p->base),
-                  names[i]->len, names[i]->s, names[i]->len, names[i]->s);
-        else
-            print(c, b, "%s%s %.*s", comma, c_type(p->base), names[i]->len, names[i]->s);
+        char type[96];
+        c_value(c, p, type, sizeof type);
+        bool pointer = p->array || p->base == T_PTR;
+        print(c, b, "%s%s%s %s%.*s", comma, pointer && (p->is_const || read_only) ? "const " : "", type, pointer ? "*" : "",
+              names[i]->len, names[i]->s);
+        if (p->array) print(c, b, ", size_t %.*s_len", names[i]->len, names[i]->s);
     }
     print(c, b, "%s)", *first || f->nparams ? "" : "void");
+}
+
+/* The structs of the board file, each checked against the VM's layout */
+static void c_structs(comp_t *c, buf_t *b)
+{
+    for (size_t i = 0; i < c->nstruct; i++) {
+        const struct_t *s = &c->structs[i];
+        int n = s->name->len;
+        const char *name = s->name->s;
+        print(c, b, "#ifndef BOARD_TYPE_%.*s\n#define BOARD_TYPE_%.*s\ntypedef struct {\n", n, name, n, name);
+        for (unsigned k = 0; k < s->n; k++) {
+            char type[96];
+            c_value(c, &s->field[k].t, type, sizeof type);
+            print(c, b, "    %s %.*s", type, s->field[k].name->len, s->field[k].name->s);
+            if (s->field[k].t.array) print(c, b, "[%ld]", (long)s->field[k].t.len);
+            print(c, b, ";\n");
+        }
+        print(c, b, "} board_%.*s_t;\n/* an error here means that this compiler lays the struct out in another way */\n", n, name);
+        print(c, b, "typedef char board_%.*s_layout_[sizeof(board_%.*s_t) == %lu", n, name, n, name, (unsigned long)s->size);
+        for (unsigned k = 0; k < s->n; k++)
+            print(c, b, "\n    && offsetof(board_%.*s_t, %.*s) == %lu", n, name, s->field[k].name->len, s->field[k].name->s,
+                  (unsigned long)s->field[k].offset);
+        print(c, b, " ? 1 : -1];\n#endif\n\n");
+    }
 }
 
 /* The function that the VM calls, which calls yours */
@@ -2443,26 +2495,31 @@ static void c_glue(comp_t *c, buf_t *b, const func_t *f)
     print(c, b, "static mg_sc_value_t call_%.*s(mg_sc_vm_t *vm, const mg_sc_value_t *a, void *user)\n{\n"
                 "    (void)vm;\n    (void)a;\n    (void)user;\n    mg_sc_value_t r = { 0 };\n",
           f->name->len, f->name->s);
-    for (int i = 0, cell = 0; i < f->nparams; cell += f->params[i].array ? 2 : 1, i++)
-        if (f->params[i].array) {
-            const char *type = c_type(f->params[i].base);
+    for (int i = 0, cell = 0; i < f->nparams; cell += f->params[i].array ? 2 : 1, i++) {
+        const type_t *p = &f->params[i];
+        char type[96];
+        c_value(c, p, type, sizeof type);
+        if (p->array)
             print(c, b, "    size_t n%d;\n    %s *p%d = (%s *)mg_sc_array(vm, a + %d, sizeof *p%d, &n%d);\n",
                   i, type, i, type, cell, i, i);
-        }
+        else if (p->base == T_PTR)
+            print(c, b, "    %s *p%d = (%s *)mg_sc_pointer(vm, a + %d, sizeof *p%d);\n", type, i, type, cell, i);
+    }
     print(c, b, "    %sboard_%.*s(", f->ret == T_VOID ? "" : f->ret == T_FLOAT ? "r.f = " : "r.i = ", f->name->len, f->name->s);
     for (int i = 0, cell = 0; i < f->nparams; cell += f->params[i].array ? 2 : 1, i++) {
         const char *comma = i ? ", " : "";
         if (f->params[i].array) print(c, b, "%sp%d, n%d", comma, i, i);
+        else if (f->params[i].base == T_PTR) print(c, b, "%sp%d", comma, i);
         else if (f->params[i].base == T_FLOAT) print(c, b, "%sa[%d].f", comma, cell);
         else if (f->params[i].base == T_BOOL) print(c, b, "%sa[%d].i != 0", comma, cell);
         else if (f->params[i].base == T_CHAR) print(c, b, "%s(char)a[%d].i", comma, cell);
         else print(c, b, "%sa[%d].i", comma, cell);
     }
+    char sig[SIGNATURE];
+    signature_text(c, f, sig, sizeof sig);
     print(c, b, ");\n    return r;\n}\nstatic const mg_sc_board_t entry_%.*s = { \"%.*s\", \"",
           f->name->len, f->name->s, f->name->len, f->name->s);
-    static const char letter[] = "vifbc";
-    print(c, b, "%c", letter[f->ret]);
-    for (int i = 0; i < f->nparams; i++) print(c, b, "%c%s", letter[f->params[i].base], f->params[i].array ? "[" : "");
+    put(c, b, sig, strlen(sig));
     print(c, b, "\", call_%.*s };\n\n", f->name->len, f->name->s);
 }
 
@@ -2470,23 +2527,31 @@ static void c_raise(comp_t *c, buf_t *h, buf_t *s, const func_t *f)
 {
     const tok_t *names[MG_SC_PARAMS];
     parameter_names(f, names);
+    int values = 0, blocks = 0;
     for (int i = 0; i < f->nparams; i++)
-        if (f->params[i].array) fail(c, f->name, "an event with an array parameter isn't supported yet");
+        if (f->params[i].array || f->params[i].base == T_PTR) blocks++;
+        else values++;
     print(c, h, "bool board_raise_%.*s", f->name->len, f->name->s);
-    c_parameters(c, h, f, "mg_sc_vm_t *vm");
+    c_parameters(c, h, f, "mg_sc_vm_t *vm", true);
     print(c, h, ";\n");
     print(c, s, "bool board_raise_%.*s", f->name->len, f->name->s);
-    c_parameters(c, s, f, "mg_sc_vm_t *vm");
+    c_parameters(c, s, f, "mg_sc_vm_t *vm", true);
     print(c, s, "\n{\n");
-    if (f->nparams) {
-        print(c, s, "    mg_sc_value_t a[%d];\n", f->nparams);
-        for (int i = 0; i < f->nparams; i++)
-            print(c, s, "    a[%d].%c = %.*s;\n", i, f->params[i].base == T_FLOAT ? 'f' : 'i', names[i]->len, names[i]->s);
+    if (values) print(c, s, "    mg_sc_value_t a[%d];\n", values);
+    if (blocks) print(c, s, "    mg_sc_data_t d[%d];\n", blocks);
+    for (int i = 0, v = 0, k = 0; i < f->nparams; i++) {
+        int n = names[i]->len;
+        const char *name = names[i]->s;
+        if (f->params[i].array) print(c, s, "    d[%d].data = %.*s;\n    d[%d].count = %.*s_len;\n", k, n, name, k, n, name), k++;
+        else if (f->params[i].base == T_PTR) print(c, s, "    d[%d].data = %.*s;\n    d[%d].count = 1;\n", k, n, name, k), k++;
+        else print(c, s, "    a[%d].%c = %.*s;\n", v++, f->params[i].base == T_FLOAT ? 'f' : 'i', n, name);
     }
-    static const char letter[] = "vifbc";
-    print(c, s, "    return mg_sc_call(vm, \"%.*s\", \"v", f->name->len, f->name->s);
-    for (int i = 0; i < f->nparams; i++) print(c, s, "%c", letter[f->params[i].base]);
-    print(c, s, "\", %s, NULL) == MG_SC_OK;\n}\n\n", f->nparams ? "a" : "NULL");
+    char sig[SIGNATURE];
+    signature_text(c, f, sig, sizeof sig);
+    sig[0] = 'v';
+    print(c, s, "    return mg_sc_event(vm, \"%.*s\", \"", f->name->len, f->name->s);
+    put(c, s, sig, strlen(sig));
+    print(c, s, "\", %s, %s, NULL) == MG_SC_OK;\n}\n\n", values ? "a" : "NULL", blocks ? "d" : "NULL");
 }
 
 static void long_name(comp_t *c, const tok_t *name)
@@ -2498,6 +2563,7 @@ static void write_api(comp_t *c, buf_t *h, buf_t *s)
 {
     print(c, h, "/* Made from the board file. Don't edit it. */\n#ifndef BOARD_API_H\n#define BOARD_API_H\n\n"
                 "#include \"mg_sc.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n/* You write these. */\n");
+    c_structs(c, h);
     print(c, s, "/* Made from the board file. Don't edit it. */\n#include \"board_api.h\"\n\n");
     size_t count = 0;
     for (size_t i = 0; i < c->nfn; i++) {
@@ -2508,7 +2574,7 @@ static void write_api(comp_t *c, buf_t *h, buf_t *s)
         parameter_names(f, names);
         for (int n = 0; n < f->nparams; n++) long_name(c, names[n]);
         print(c, h, "%s board_%.*s", c_type(f->ret), f->name->len, f->name->s);
-        c_parameters(c, h, f, "");
+        c_parameters(c, h, f, "", false);
         print(c, h, ";\n");
         c_glue(c, s, f);
         count++;
