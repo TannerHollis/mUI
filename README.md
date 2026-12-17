@@ -104,7 +104,9 @@ Things to know before you start:
 - **A pointer from outside can be checked.** `mg_obj_valid()` tells you whether a
   pointer is an object that is still in the tree, without reading through it.
 - **Styles are presets that you can edit.** Call `mg_style_light()`,
-  `mg_style_dark()`, or `mg_style_mono()`, and give any object its own style. A
+  `mg_style_dark()`, `mg_style_mono()`, or a preset in the colors of the mgui
+  icon, `mg_style_mui_light()` or `mg_style_mui_dark()`. Give any object
+  its own style. A
   1-bit build starts with the mono style.
 
 ### Runtime
@@ -178,8 +180,8 @@ Every other widget has a `MG_USE_*` define too. The
 
 | Build | Flash | Static RAM | Toolchain | Measured at |
 |---|---|---|---|---|
-| Core, every feature on | 49,160 bytes | 962 bytes | clang 22, Cortex-M0, `-Os` | Commit `60670a6`, 2026-12-15 |
-| Core, optional features off | 28,170 bytes | 516 bytes | clang 22, Cortex-M0, `-Os` | Commit `60670a6`, 2026-12-15 |
+| Core, every feature on | 49,400 bytes | 962 bytes | clang 22, Cortex-M0, `-Os` | Commit `3e4e1fa`, 2026-12-17 |
+| Core, optional features off | 28,402 bytes | 516 bytes | clang 22, Cortex-M0, `-Os` | Commit `3e4e1fa`, 2026-12-17 |
 | Runtime, two tags, and the script engine, every language feature on | 45,098 bytes | 5,072 bytes | GCC 13, Cortex-M0+, `-Os` | Commit `5d3b201` |
 | Runtime, two tags, and the script engine, optional language features off | 41,698 bytes | 4,788 bytes | GCC 13, Cortex-M0+, `-Os` | Commit `5d3b201` |
 
