@@ -1,6 +1,6 @@
 # Fonts
 
-The MIT license of this repository doesn't cover these fonts. Each keeps its
+The GPL-3.0 license of this repository doesn't cover these fonts. Each keeps its
 own license.
 
 | File | Copyright | License |
