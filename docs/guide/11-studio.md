@@ -81,10 +81,10 @@ Each time the document changes, the renderer does the following:
 
 1. It writes the tree as XML text. In this copy, the `id` of each element is `u` followed by the
    element's internal number, so that the renderer can find each element again.
-2. It calls `mg_rt_load()`, the same function that a device calls, on the library's screen.
-3. It calls `mg_refresh()`, which draws one frame into a framebuffer that Studio owns.
-4. It asks the library for the screen rectangle of each element, with `mg_rt_find()` and
-   `mg_obj_screen_rect()`.
+2. It calls `mui_rt_load()`, the same function that a device calls, on the library's screen.
+3. It calls `mui_refresh()`, which draws one frame into a framebuffer that Studio owns.
+4. It asks the library for the screen rectangle of each element, with `mui_rt_find()` and
+   `mui_obj_screen_rect()`.
 5. It unloads the document.
 
 The canvas paints the frame, and it uses the rectangles for everything else: the selection
@@ -98,13 +98,13 @@ by itself. If a row places a child at x 37, the canvas knows because the library
 
 The canvas is the same code as the device, with these differences that you need to know:
 
-- **Color depth.** `studio_mui` is built for 32-bit color (`MG_CFG_FORMAT=MG_FMT_ARGB8888`). For
+- **Color depth.** `studio_mui` is built for 32-bit color (`MUI_CFG_FORMAT=MUI_FMT_ARGB8888`). For
   another display format, `Quantizer` (`studio/src/render/Quantizer.cpp`) reduces the finished
   frame to the colors of that format. A device blends in its own format, so a blended pixel can
   differ by one step. The status bar shows **preview** when this applies. The Studio tests
   compare the two for RGB565 and for 1-bit displays. For the details, see
   [Canvas and device differences](../../studio/EXPORT.md#canvas-and-device-differences).
-- **Dialogs.** The renderer calls `mg_rt_set_preview(true)`, so every dialog is drawn open. On a
+- **Dialogs.** The renderer calls `mui_rt_set_preview(true)`, so every dialog is drawn open. On a
   device, a dialog is closed until something opens it.
 - **Scripts.** The renderer sets no script engine, so the scripts of a screen don't run on the
   canvas. You see the screen as the document describes it. To see what a script does, use the
@@ -205,8 +205,8 @@ This example follows one edit through the code. The thermostat screen is open, a
 The schema decides what the toolbox offers and which rows the **Properties** panel shows. It
 has two halves, and the split matters.
 
-**The runtime's half** is a table in `rt/src/mg_rt_schema.c`, declared in
-`rt/include/mui/mg_rt_schema.h`. It is part of the runtime's sources, and it lists, for each
+**The runtime's half** is a table in `rt/src/mui_rt_schema.c`, declared in
+`rt/include/mui/mui_rt_schema.h`. It is part of the runtime's sources, and it lists, for each
 tag, the attributes with their types, defaults, and ranges, the members that a script can
 read or write, the events that the tag sends, and the properties that a style rule can set.
 
@@ -278,9 +278,9 @@ For the steps to create a project, see
 
 ## How fonts and images are baked
 
-Studio doesn't convert fonts and images itself. It runs `mg_bake`, the same command-line tool
-that you can run by hand. The Studio build compiles it from `tools/mg_bake.c` and puts
-`mg_bake.exe` next to `mui-studio.exe`. To use another baker, set the environment variable
+Studio doesn't convert fonts and images itself. It runs `mui_bake`, the same command-line tool
+that you can run by hand. The Studio build compiles it from `tools/mui_bake.c` and puts
+`mui_bake.exe` next to `mui-studio.exe`. To use another baker, set the environment variable
 `MUI_BAKE` to its path.
 
 Studio runs the baker in three places, for three purposes:
@@ -334,16 +334,16 @@ problems.
 ![The script editor at the bottom of the window, with the script of the thermostat screen](../../studio/docs/images/script-editor.png "The script editor with the script of the thermostat screen")
 
 The editor serves both script languages. The `type` attribute of the `<script>` element decides
-which one: `tinyscript`, or `mgs` for the typed language. The global script and the board
-declarations (`global.mgs` and `board.mgs`) are always in the typed language.
+which one: `tinyscript`, or `muis` for the typed language. The global script and the board
+declarations (`global.muis` and `board.muis`) are always in the typed language.
 
 The following table shows where each kind of help gets its knowledge.
 
 | Help | TinyScript | Typed language |
 | --- | --- | --- |
-| Colors (`ScriptSyntax.cpp`) | The keywords, functions, methods, and event constants of the runtime's table, `mg_rt_lang.h`. | Lists of words in `ScriptSyntax.cpp` itself. |
-| Completion and call hints (`ScriptIntel.cpp`) | The same runtime table, and the members of each tag from `mg_rt_schema.h`. | The names that the compiler reports for your scripts, the members of each tag, and lists of the language's own words. |
-| Problems (`ScriptCheck.cpp`) | The transpiler of the C export (`TsToC.cpp`). | The compiler of the typed language, `rt/sc/mg_sc_compile.c`. |
+| Colors (`ScriptSyntax.cpp`) | The keywords, functions, methods, and event constants of the runtime's table, `mui_rt_lang.h`. | Lists of words in `ScriptSyntax.cpp` itself. |
+| Completion and call hints (`ScriptIntel.cpp`) | The same runtime table, and the members of each tag from `mui_rt_schema.h`. | The names that the compiler reports for your scripts, the members of each tag, and lists of the language's own words. |
+| Problems (`ScriptCheck.cpp`) | The transpiler of the C export (`TsToC.cpp`). | The compiler of the typed language, `rt/sc/mui_sc_compile.c`. |
 
 Studio keeps as few lists of its own as it can. For TinyScript, a function that the runtime
 learns shows up in the editor without a change to Studio. For the typed language, the check and
@@ -367,7 +367,7 @@ sensor value. **Project > Test Board Events** lets you raise such an event on th
 The class behind it is `EventTester` (`studio/src/core/EventTester.h`). It does the following:
 
 1. It compiles the scripts of the project with the compiler in `rt/sc`.
-2. It starts the virtual machine `rt/sc/mg_sc_vm.c`, the same one that a device runs, on a copy
+2. It starts the virtual machine `rt/sc/mui_sc_vm.c`, the same one that a device runs, on a copy
    of the screen.
 3. When you click **Raise Event**, it passes your values to the handler in the script.
 4. The script reads and writes elements through hooks, and the tester applies each write to its
@@ -396,7 +396,7 @@ The theme is code in `studio/src/ui/Theme.cpp` and `ThemeManager.cpp`. It never 
 project, and two people can work on one project with different themes.
 
 The screen style is one of the library's style presets. The renderer calls the matching
-function, such as `mg_style_mui_light()`, before it draws, and the C export calls the same
+function, such as `mui_style_mui_light()`, before it draws, and the C export calls the same
 function in `ui_init()`. For what a style is, see
 [Widgets and style](06-widgets-and-style.md).
 
@@ -431,7 +431,7 @@ The build makes the following targets:
 | Target | What it is |
 | --- | --- |
 | `studio_mui` | The library, the runtime, and the compiler and virtual machine of the typed language, for 32-bit color. |
-| `studio_bake` | The baker, written as `mg_bake.exe`. |
+| `studio_bake` | The baker, written as `mui_bake.exe`. |
 | `studio_core` | Everything in `studio/src/core/` and `studio/src/render/`: the model, the exporters, and the renderer. No window. |
 | `mui-studio` | The program: `studio_core` and `studio/src/ui/`. |
 | `studio_export_c`, `studio_tsc` | Command-line tools that the tests use to export a project without the window. |
@@ -462,13 +462,16 @@ the library itself, see [Build, test, and extend](13-build-test-extend.md).
 
 ## Files saved under the old name
 
-mUI was called mgui before. Studio still opens files from that time:
+mUI was called mgui before, and the typed script language was called mgs. Studio still opens files
+from that time:
 
 - A project file with the extension `.mguiproj` opens as a project. The **Open** dialog lists
   both extensions.
 - A screen whose root element is `<mgui>`, and a project file whose root element is
   `<mguiproj>`, are read as `<mui>` and `<muiproj>`. The same applies to text that you paste
   from the clipboard.
+- A script of type `mgs` is read as type `muis`. A project that names `global.mgs` and `board.mgs`
+  keeps those files.
 - The first time that the renamed Studio starts, it copies its settings, such as the recent
   projects and the window layout, from the old name.
 
@@ -476,9 +479,8 @@ Studio writes the new names only. When you save, the root element becomes `<mui>
 `<muiproj>`. Studio keeps the file name, so a project that you opened as `.mguiproj` is saved
 with that extension.
 
-> **Limitation:** Studio doesn't read the old first line of a screen, `<?mgui-studio ... ?>`.
-> A screen from that time that you open on its own gets the default size, 320 by 240 in
-> RGB565. In a project, this doesn't matter, because the project sets the size.
+> **Limitation:** The C names changed too, from `mg_` to `mui_`, and there are no aliases. Studio never
+> overwrites your `ui_port.c`, so change the names in it yourself, and export the rest again.
 
 ## Where the code is
 
@@ -503,13 +505,13 @@ The following table lists the folders and files of `studio/` that this chapter n
 | `studio/src/core/BundleBuilder.cpp` | **Build Bundle**. |
 | `studio/src/render/` | `Renderer`, which draws a document with the real library, and `Quantizer`, which reduces the colors. |
 | `studio/src/ui/` | The window: `MainWindow`, `DesignCanvas`, and one class for each panel and dialog. |
-| `studio/templates/` | `mgs.c` and `mgs.h`, the support layer that the C export copies next to its code. |
+| `studio/templates/` | `muis.c` and `muis.h`, the support layer that the C export copies next to its code. |
 | `studio/tools/` | The command-line exporters for the tests, and the program that makes the icon. |
 | `studio/tests/` | The tests and their fixture projects. |
 | `studio/docs/GUIDE.md` | The user guide, with the steps for every task. |
-| `rt/src/mg_rt_schema.c` | The runtime's half of the schema. |
+| `rt/src/mui_rt_schema.c` | The runtime's half of the schema. |
 | `rt/sc/` | The compiler and virtual machine of the typed script language. |
-| `tools/mg_bake.c` | The baker for fonts and images. |
+| `tools/mui_bake.c` | The baker for fonts and images. |
 
 ## What to remember
 

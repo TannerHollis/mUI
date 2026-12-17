@@ -14,7 +14,7 @@ file(GLOB MUI_SOURCES ${ROOT}/src/*.c ${ROOT}/src/widgets/*.c)
 
 add_library(mui STATIC ${MUI_SOURCES})
 target_include_directories(mui PUBLIC ${ROOT}/include)
-target_compile_definitions(mui PUBLIC MG_CFG_FORMAT=MG_FMT_RGB565 MG_CFG_STDLIB_ALLOC=0)
+target_compile_definitions(mui PUBLIC MUI_CFG_FORMAT=MUI_FMT_RGB565 MUI_CFG_STDLIB_ALLOC=0)
 target_compile_options(mui PRIVATE -std=c99 -Os -Wall -Wextra -Werror -Wconversion -Wshadow)
 
 add_executable(firmware main.c)

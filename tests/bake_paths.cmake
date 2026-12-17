@@ -1,7 +1,7 @@
-# Checks that mg_bake reads and writes files in a folder whose name has a
-# space, and that "mg_bake pack" accepts quoted paths in its manifest.
+# Checks that mui_bake reads and writes files in a folder whose name has a
+# space, and that "mui_bake pack" accepts quoted paths in its manifest.
 #
-#   cmake -DBAKE=<mg_bake> -DFONT=<file.ttf> -DPNG=<file.png> -DWORK=<folder>
+#   cmake -DBAKE=<mui_bake> -DFONT=<file.ttf> -DPNG=<file.png> -DWORK=<folder>
 #         -P tests/bake_paths.cmake
 #
 # The script fails when a bake fails, when the packed header misses an asset,
@@ -22,7 +22,7 @@ function(run)
     execute_process(COMMAND "${BAKE}" ${ARGN} WORKING_DIRECTORY "${WORK}"
         RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(NOT rc EQUAL 0)
-        message(FATAL_ERROR "bake_paths: mg_bake ${ARGN} failed: ${err}")
+        message(FATAL_ERROR "bake_paths: mui_bake ${ARGN} failed: ${err}")
     endif()
 endfunction()
 
@@ -62,7 +62,7 @@ run(pack assets.txt "${DIR}/assets.bin" "${DIR}/assets.h")
 
 file(READ "${DIR}/assets.h" header)
 foreach(name FONT_A IMAGE_A IMAGE_B)
-    if(NOT header MATCHES "#define MG_ASSET_${name}_ADDR")
+    if(NOT header MATCHES "#define MUI_ASSET_${name}_ADDR")
         message(FATAL_ERROR "bake_paths: assets.h has no entry for ${name}:\n${header}")
     endif()
 endforeach()

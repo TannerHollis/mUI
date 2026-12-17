@@ -15,8 +15,8 @@
  * transfer. They are interrupt-safe, and you can also call them from the main
  * context:
  *
- *   mg_display_flush_done(), mg_display_flush_failed(),
- *   mg_storage_read_done(),  mg_storage_read_failed()
+ *   mui_display_flush_done(), mui_display_flush_failed(),
+ *   mui_storage_read_done(),  mui_storage_read_failed()
  */
 #ifndef MUI_H
 #define MUI_H
@@ -25,7 +25,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "mg_config.h"
+#include "mui_config.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,65 +34,65 @@ extern "C" {
 /* ---------------------------------------------------------------- basic types */
 
 /* A color as 0x00RRGGBB. The library converts it to the build's pixel format. */
-typedef uint32_t mg_color_t;
-#define MG_RGB(r, g, b) (((uint32_t)(r) << 16) | ((uint32_t)(g) << 8) | (uint32_t)(b))
+typedef uint32_t mui_color_t;
+#define MUI_RGB(r, g, b) (((uint32_t)(r) << 16) | ((uint32_t)(g) << 8) | (uint32_t)(b))
 
-typedef struct { int16_t x, y, w, h; } mg_rect_t;
+typedef struct { int16_t x, y, w, h; } mui_rect_t;
 
-#if MG_CFG_FORMAT == MG_FMT_MONO1
-#define MG_BPP 1
-#elif MG_CFG_FORMAT == MG_FMT_GRAY4
-#define MG_BPP 4
-#elif MG_CFG_FORMAT == MG_FMT_GRAY8
-#define MG_BPP 8
-#elif MG_CFG_FORMAT == MG_FMT_RGB565
-#define MG_BPP 16
-#elif MG_CFG_FORMAT == MG_FMT_RGB888
-#define MG_BPP 24
-#elif MG_CFG_FORMAT == MG_FMT_ARGB8888
-#define MG_BPP 32
+#if MUI_CFG_FORMAT == MUI_FMT_MONO1
+#define MUI_BPP 1
+#elif MUI_CFG_FORMAT == MUI_FMT_GRAY4
+#define MUI_BPP 4
+#elif MUI_CFG_FORMAT == MUI_FMT_GRAY8
+#define MUI_BPP 8
+#elif MUI_CFG_FORMAT == MUI_FMT_RGB565
+#define MUI_BPP 16
+#elif MUI_CFG_FORMAT == MUI_FMT_RGB888
+#define MUI_BPP 24
+#elif MUI_CFG_FORMAT == MUI_FMT_ARGB8888
+#define MUI_BPP 32
 #else
-#error "Unknown MG_CFG_FORMAT"
+#error "Unknown MUI_CFG_FORMAT"
 #endif
 
 /* Number of bytes in one row of `w` pixels. */
-#define MG_STRIDE(w) ((((uint32_t)(w) * MG_BPP) + 7u) / 8u)
+#define MUI_STRIDE(w) ((((uint32_t)(w) * MUI_BPP) + 7u) / 8u)
 
 /* ------------------------------------------------------------ system services */
 
 /* Errors that the library reports through the error handler. */
 typedef enum {
-    MG_ERR_NO_MEMORY,           /* An allocation failed. */
-    MG_ERR_DISPLAY_TIMEOUT,     /* A display transfer didn't finish in time. */
-    MG_ERR_DISPLAY_FAILED,      /* The driver reported a failed display transfer. */
-    MG_ERR_STORAGE_TIMEOUT,     /* A storage read didn't finish in time. */
-    MG_ERR_STORAGE_FAILED       /* The driver reported a failed storage read. */
-} mg_error_t;
+    MUI_ERR_NO_MEMORY,          /* An allocation failed. */
+    MUI_ERR_DISPLAY_TIMEOUT,    /* A display transfer didn't finish in time. */
+    MUI_ERR_DISPLAY_FAILED,     /* The driver reported a failed display transfer. */
+    MUI_ERR_STORAGE_TIMEOUT,    /* A storage read didn't finish in time. */
+    MUI_ERR_STORAGE_FAILED      /* The driver reported a failed storage read. */
+} mui_error_t;
 
-typedef void (*mg_error_cb_t)(mg_error_t error, void *user);
+typedef void (*mui_error_cb_t)(mui_error_t error, void *user);
 
 /* Sets the function that the library calls to report an error. The handler
  * runs in the context that called into the library, never in an interrupt.
  * After a display or storage error the library carries on. It doesn't redraw
- * the lost band, so call `mg_invalidate_all()` if you want to retry. Pass NULL
+ * the lost band, so call `mui_invalidate_all()` if you want to retry. Pass NULL
  * to remove the handler. */
-void mg_set_error_handler(mg_error_cb_t handler, void *user);
+void mui_set_error_handler(mui_error_cb_t handler, void *user);
 
 /* Sets the millisecond counter that the library uses for timeouts. The counter
- * can wrap around. Call this before `mg_init()` if any driver sets
+ * can wrap around. Call this before `mui_init()` if any driver sets
  * `timeout_ms`. */
-void mg_set_clock(uint32_t (*now_ms)(void));
+void mui_set_clock(uint32_t (*now_ms)(void));
 
-/* Sets the allocator. Call this before `mg_init()`, and don't change it while
+/* Sets the allocator. Call this before `mui_init()`, and don't change it while
  * the library holds memory. By default the library uses `malloc` and `free`,
- * unless you build with `MG_CFG_STDLIB_ALLOC=0`. */
-void mg_set_allocator(void *(*alloc)(size_t, void *), void (*release)(void *, void *), void *ctx);
+ * unless you build with `MUI_CFG_STDLIB_ALLOC=0`. */
+void mui_set_allocator(void *(*alloc)(size_t, void *), void (*release)(void *, void *), void *ctx);
 
-/* Allocates zeroed memory. Returns NULL and reports `MG_ERR_NO_MEMORY` when
+/* Allocates zeroed memory. Returns NULL and reports `MUI_ERR_NO_MEMORY` when
  * the allocation fails. */
-void *mg_malloc(size_t n);
-/* Frees memory from `mg_malloc()`. NULL does nothing. */
-void mg_free(void *p);
+void *mui_malloc(size_t n);
+/* Frees memory from `mui_malloc()`. NULL does nothing. */
+void mui_free(void *p);
 
 /* ---------------------------------------------------- 2D operations and hooks */
 
@@ -100,7 +100,7 @@ typedef struct {
     uint8_t *pixels;            /* Pixels in the build's format. */
     uint32_t stride;            /* Bytes from one row to the next. */
     int16_t w, h;
-} mg_surface_t;
+} mui_surface_t;
 
 /* Hooks for a 2D accelerator, such as DMA2D or a blitter.
  *
@@ -117,40 +117,40 @@ typedef struct {
  * A hook never sees an operation that covers fewer than `min_pixels` pixels.
  * Small operations cost more to start in hardware than to run on the CPU. */
 typedef struct {
-    bool (*fill)(void *ctx, const mg_surface_t *dst, const mg_rect_t *r, mg_color_t color, uint8_t alpha);
+    bool (*fill)(void *ctx, const mui_surface_t *dst, const mui_rect_t *r, mui_color_t color, uint8_t alpha);
     /* Copies pixels that are already in the build's format. `src` points at
      * the first row, and `src_x` is the first pixel within that row. */
-    bool (*copy)(void *ctx, const mg_surface_t *dst, const mg_rect_t *r,
+    bool (*copy)(void *ctx, const mui_surface_t *dst, const mui_rect_t *r,
                  const uint8_t *src, uint32_t src_stride, int16_t src_x);
     /* Paints `color` through a 1-, 2-, 4-, or 8-bit coverage mask, as used for
      * text and icons. */
-    bool (*blend_mask)(void *ctx, const mg_surface_t *dst, const mg_rect_t *r,
+    bool (*blend_mask)(void *ctx, const mui_surface_t *dst, const mui_rect_t *r,
                        const uint8_t *src, uint32_t src_stride, int16_t src_x,
-                       uint8_t mask_bpp, mg_color_t color);
+                       uint8_t mask_bpp, mui_color_t color);
     /* Blends ARGB8888 pixels (bytes B, G, R, A) over `dst`. */
-    bool (*blend_argb)(void *ctx, const mg_surface_t *dst, const mg_rect_t *r,
+    bool (*blend_argb)(void *ctx, const mui_surface_t *dst, const mui_rect_t *r,
                        const uint8_t *src, uint32_t src_stride, int16_t src_x);
     void (*wait)(void *ctx);
     void *ctx;
     uint16_t min_pixels;        /* 0 sends every operation to the hooks. */
-} mg_gfx_ops_t;
+} mui_gfx_ops_t;
 
 /* Installs the hooks. Pass NULL to use software only. */
-void mg_set_gfx_ops(const mg_gfx_ops_t *ops);
+void mui_set_gfx_ops(const mui_gfx_ops_t *ops);
 
 /* The functions below also work on your own buffers. Each one clips to `dst`.
  *
- * `mg_2d_copy()` is safe when the source and destination overlap in one
+ * `mui_2d_copy()` is safe when the source and destination overlap in one
  * buffer, in every pixel format. A hook that can't handle overlap returns
  * false. */
-void mg_2d_fill(const mg_surface_t *dst, mg_rect_t r, mg_color_t color, uint8_t alpha);
-void mg_2d_copy(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, uint32_t src_stride, int16_t src_x);
-void mg_2d_blend_mask(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, uint32_t src_stride,
-                      int16_t src_x, uint8_t mask_bpp, mg_color_t color);
-void mg_2d_blend_argb(const mg_surface_t *dst, mg_rect_t r, const uint8_t *src, uint32_t src_stride, int16_t src_x);
+void mui_2d_fill(const mui_surface_t *dst, mui_rect_t r, mui_color_t color, uint8_t alpha);
+void mui_2d_copy(const mui_surface_t *dst, mui_rect_t r, const uint8_t *src, uint32_t src_stride, int16_t src_x);
+void mui_2d_blend_mask(const mui_surface_t *dst, mui_rect_t r, const uint8_t *src, uint32_t src_stride,
+                       int16_t src_x, uint8_t mask_bpp, mui_color_t color);
+void mui_2d_blend_argb(const mui_surface_t *dst, mui_rect_t r, const uint8_t *src, uint32_t src_stride, int16_t src_x);
 
 /* Waits until the accelerator finishes. The library calls this for you. */
-void mg_2d_sync(void);
+void mui_2d_sync(void);
 
 /* ------------------------------------------------- storage (asset streaming) */
 
@@ -158,85 +158,85 @@ void mg_2d_sync(void);
  * flash or an SD card. */
 typedef struct {
     /* Starts reading `len` bytes at `addr` into `dst` and returns at once.
-     * Call `mg_storage_read_done()` when the read completes, usually from the
+     * Call `mui_storage_read_done()` when the read completes, usually from the
      * DMA interrupt. It's also fine to call it from inside `read_async`. */
     void (*read_async)(void *ctx, uint32_t addr, void *dst, uint32_t len);
     /* Optional. The library calls this while it waits, so you can sleep. */
     void (*idle)(void *ctx);
     /* Optional. The library calls this after a timeout, so you can cancel the
      * transfer. After `abort` returns, the transfer must not call
-     * `mg_storage_read_done()` any more. */
+     * `mui_storage_read_done()` any more. */
     void (*abort)(void *ctx);
     void *ctx;
-    uint32_t timeout_ms;        /* 0 waits forever. Needs `mg_set_clock()`. */
-} mg_storage_t;
+    uint32_t timeout_ms;        /* 0 waits forever. Needs `mui_set_clock()`. */
+} mui_storage_t;
 
 /* Allocates the streaming buffer and installs the driver. The library splits
  * `buf_size` into two halves, so it can read one half while it draws from the
  * other. Returns false if the parameters are invalid or memory runs out. */
-bool mg_storage_init(const mg_storage_t *drv, uint32_t buf_size);
+bool mui_storage_init(const mui_storage_t *drv, uint32_t buf_size);
 
 /* Tells the library that the current read finished. Interrupt-safe. */
-void mg_storage_read_done(void);
+void mui_storage_read_done(void);
 
 /* Tells the library that the current read failed. The library fills the
- * destination with zeros and reports `MG_ERR_STORAGE_FAILED`. Interrupt-safe. */
-void mg_storage_read_failed(void);
+ * destination with zeros and reports `MUI_ERR_STORAGE_FAILED`. Interrupt-safe. */
+void mui_storage_read_failed(void);
 
 /* An asset is either in memory that the CPU can address (`mem`), or in
  * storage (`addr`). */
 typedef struct {
     const uint8_t *mem;
     uint32_t addr;
-} mg_asset_t;
+} mui_asset_t;
 
-#define MG_ASSET_MEM(p)  { (p), 0u }
-#define MG_ASSET_EXT(a)  { NULL, (a) }
+#define MUI_ASSET_MEM(p) { (p), 0u }
+#define MUI_ASSET_EXT(a) { NULL, (a) }
 
-/* Image types that `mg_bake` produces. */
-#define MG_IMG_NATIVE   0       /* Pixels in the build's format. */
-#define MG_IMG_A1       1       /* Coverage masks, tinted when drawn. */
-#define MG_IMG_A2       2
-#define MG_IMG_A4       4
-#define MG_IMG_A8       8
-#define MG_IMG_ARGB     32      /* 32-bit ARGB. */
-#define MG_IMG_NATIVE_A 33      /* Native pixels plus an 8-bit alpha plane. */
-#define MG_IMG_P1       0x41    /* Indexed colors with a palette. */
-#define MG_IMG_P2       0x42
-#define MG_IMG_P4       0x44
-#define MG_IMG_P8       0x48
+/* Image types that `mui_bake` produces. */
+#define MUI_IMG_NATIVE  0       /* Pixels in the build's format. */
+#define MUI_IMG_A1      1       /* Coverage masks, tinted when drawn. */
+#define MUI_IMG_A2      2
+#define MUI_IMG_A4      4
+#define MUI_IMG_A8      8
+#define MUI_IMG_ARGB    32      /* 32-bit ARGB. */
+#define MUI_IMG_NATIVE_A 33     /* Native pixels plus an 8-bit alpha plane. */
+#define MUI_IMG_P1      0x41    /* Indexed colors with a palette. */
+#define MUI_IMG_P2      0x42
+#define MUI_IMG_P4      0x44
+#define MUI_IMG_P8      0x48
 
 /* Checks an asset's size and CRC-32. The library already checks the header of
  * every asset that it draws, which catches a wrong pixel format, a wrong RGB565
  * byte order, and a wrong kind of asset. This function reads the whole asset,
  * so it also catches truncation and flipped bits. Call it once at start-up, or
- * after you update the flash. Call it after `mg_storage_init()` if the asset is
+ * after you update the flash. Call it after `mui_storage_init()` if the asset is
  * in external storage. Returns true if the asset is intact. */
-bool mg_asset_verify(const mg_asset_t *asset);
+bool mui_asset_verify(const mui_asset_t *asset);
 
 /* Reads `len` bytes at `offset` into `dst`, waiting for external storage. This
  * blocks, so call it from the main loop and not from an interrupt. */
-void mg_asset_read(const mg_asset_t *a, uint32_t offset, void *dst, uint32_t len);
+void mui_asset_read(const mui_asset_t *a, uint32_t offset, void *dst, uint32_t len);
 
 /* -------------------------------------------------------------------- display */
 
 typedef struct {
     int16_t width, height;
-    uint16_t band_lines;        /* Buffer size is MG_STRIDE(width) * band_lines. */
+    uint16_t band_lines;        /* Buffer size is MUI_STRIDE(width) * band_lines. */
     bool double_buffer;         /* Draws the next band while one is being sent. */
     bool shared_bus;            /* The display and storage use the same bus. */
     /* Starts sending one band and returns at once. `pixels` stays valid until
-     * you call `mg_display_flush_done()`, usually from the DMA interrupt. Rows
-     * are `MG_STRIDE(area->w)` bytes apart. */
-    void (*flush)(void *ctx, const mg_rect_t *area, const uint8_t *pixels, uint32_t len);
+     * you call `mui_display_flush_done()`, usually from the DMA interrupt. Rows
+     * are `MUI_STRIDE(area->w)` bytes apart. */
+    void (*flush)(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len);
     /* Optional. The library calls this while it waits, so you can sleep. */
     void (*idle)(void *ctx);
     /* Optional. The library calls this after a timeout, so you can cancel the
      * transfer. After `abort` returns, the transfer must not call
-     * `mg_display_flush_done()` any more. */
+     * `mui_display_flush_done()` any more. */
     void (*abort)(void *ctx);
     void *ctx;
-    uint32_t timeout_ms;        /* 0 waits forever. Needs `mg_set_clock()`. */
+    uint32_t timeout_ms;        /* 0 waits forever. Needs `mui_set_clock()`. */
 
     /* Some controllers accept only windows that start and end on a multiple of
      * a number of pixels, for example 8 rows on an SSD1306. The library grows
@@ -253,155 +253,155 @@ typedef struct {
     void (*frame_done)(void *ctx);
 
     /* Optional. Direct mode: if this isn't NULL, it points to a framebuffer of
-     * `MG_STRIDE(width) * height` bytes. The library draws into it and never
+     * `MUI_STRIDE(width) * height` bytes. The library draws into it and never
      * calls `flush`. `band_lines`, `double_buffer`, and `flush` are ignored,
      * and `frame_done` tells you that a frame is complete. */
     uint8_t *framebuffer;
-} mg_display_t;
+} mui_display_t;
 
 /* Initializes the library and sizes the screen object. Returns false if the
  * parameters are invalid, a timeout is set without a clock, or memory runs
  * out. */
-bool mg_init(const mg_display_t *display);
+bool mui_init(const mui_display_t *display);
 
 /* Deletes all objects and frees every buffer. */
-void mg_deinit(void);
+void mui_deinit(void);
 
 /* Tells the library that the current band reached the display. Interrupt-safe. */
-void mg_display_flush_done(void);
+void mui_display_flush_done(void);
 
 /* Tells the library that the current band failed. The library reports
- * `MG_ERR_DISPLAY_FAILED`. Interrupt-safe. */
-void mg_display_flush_failed(void);
+ * `MUI_ERR_DISPLAY_FAILED`. Interrupt-safe. */
+void mui_display_flush_failed(void);
 
 /* Draws at most one band and returns true while work remains. The function
  * doesn't wait for the display unless it needs the buffer back, so you can call
  * it from a main loop. */
-bool mg_refresh_step(void);
+bool mui_refresh_step(void);
 
 /* Draws everything that changed and waits for the last transfer. */
-void mg_refresh(void);
+void mui_refresh(void);
 
 /* --------------------------------------------------------------------- canvas */
 
 typedef struct {
-    mg_surface_t surf;
+    mui_surface_t surf;
     int16_t ox, oy;             /* Screen position of pixel (0, 0) in `surf`. */
-    mg_rect_t clip;             /* In screen coordinates. */
-} mg_canvas_t;
+    mui_rect_t clip;            /* In screen coordinates. */
+} mui_canvas_t;
 
-typedef struct { mg_asset_t asset; } mg_font_t;
-typedef struct { mg_asset_t asset; } mg_image_t;
+typedef struct { mui_asset_t asset; } mui_font_t;
+typedef struct { mui_asset_t asset; } mui_image_t;
 
-#define MG_FONT_MEM(p)   { MG_ASSET_MEM(p) }
-#define MG_FONT_EXT(a)   { MG_ASSET_EXT(a) }
-#define MG_IMAGE_MEM(p)  { MG_ASSET_MEM(p) }
-#define MG_IMAGE_EXT(a)  { MG_ASSET_EXT(a) }
+#define MUI_FONT_MEM(p)  { MUI_ASSET_MEM(p) }
+#define MUI_FONT_EXT(a)  { MUI_ASSET_EXT(a) }
+#define MUI_IMAGE_MEM(p) { MUI_ASSET_MEM(p) }
+#define MUI_IMAGE_EXT(a) { MUI_ASSET_EXT(a) }
 
 /* The drawing functions take screen coordinates and clip to the canvas. */
-void mg_draw_fill(mg_canvas_t *c, mg_rect_t r, mg_color_t color);
-void mg_draw_frame(mg_canvas_t *c, mg_rect_t r, mg_color_t color);
-void mg_draw_round(mg_canvas_t *c, mg_rect_t r, int16_t radius, mg_color_t color);
-void mg_draw_line(mg_canvas_t *c, int16_t x0, int16_t y0, int16_t x1, int16_t y1, mg_color_t color);
+void mui_draw_fill(mui_canvas_t *c, mui_rect_t r, mui_color_t color);
+void mui_draw_frame(mui_canvas_t *c, mui_rect_t r, mui_color_t color);
+void mui_draw_round(mui_canvas_t *c, mui_rect_t r, int16_t radius, mui_color_t color);
+void mui_draw_line(mui_canvas_t *c, int16_t x0, int16_t y0, int16_t x1, int16_t y1, mui_color_t color);
 
 /* Corner radii in pixels. A radius that is too big for the shape is reduced. */
-typedef struct { uint8_t tl, tr, br, bl; } mg_corners_t;
-#define MG_CORNERS(r) { (r), (r), (r), (r) }
+typedef struct { uint8_t tl, tr, br, bl; } mui_corners_t;
+#define MUI_CORNERS(r) { (r), (r), (r), (r) }
 
 /* Fills a rectangle with a separate radius for each corner. */
-void mg_draw_corners(mg_canvas_t *c, mg_rect_t r, mg_corners_t radii, mg_color_t color);
+void mui_draw_corners(mui_canvas_t *c, mui_rect_t r, mui_corners_t radii, mui_color_t color);
 
-#if MG_CFG_BORDER
+#if MUI_CFG_BORDER
 /* Draws the inside edge of a rounded rectangle, `width` pixels wide. */
-void mg_draw_border(mg_canvas_t *c, mg_rect_t r, mg_corners_t radii, uint8_t width, mg_color_t color);
+void mui_draw_border(mui_canvas_t *c, mui_rect_t r, mui_corners_t radii, uint8_t width, mui_color_t color);
 #endif
 
-#if MG_CFG_GRADIENT
+#if MUI_CFG_GRADIENT
 /* Fills a rounded rectangle with a vertical gradient from `top` to `bottom`. */
-void mg_draw_gradient(mg_canvas_t *c, mg_rect_t r, mg_corners_t radii, mg_color_t top, mg_color_t bottom);
+void mui_draw_gradient(mui_canvas_t *c, mui_rect_t r, mui_corners_t radii, mui_color_t top, mui_color_t bottom);
 #endif
 
-#if MG_CFG_SHADOW
+#if MUI_CFG_SHADOW
 /* Draws a soft shadow for a rounded rectangle of the given radius. The shadow
  * is offset by (dx, dy) and spreads `blur` pixels beyond that. `alpha` is its
  * strongest value. Draw it before the shape that casts it. Objects clip their
  * drawing to their parent, so a shadow shows only inside the parent. */
-void mg_draw_shadow(mg_canvas_t *c, mg_rect_t r, uint8_t radius, uint8_t blur, int8_t dx, int8_t dy,
-                    mg_color_t color, uint8_t alpha);
+void mui_draw_shadow(mui_canvas_t *c, mui_rect_t r, uint8_t radius, uint8_t blur, int8_t dx, int8_t dy,
+                     mui_color_t color, uint8_t alpha);
 #endif
 
-#if MG_CFG_OPACITY
+#if MUI_CFG_OPACITY
 /* Sets the alpha that every later drawing operation uses, from 0 (invisible)
  * to 255 (opaque), and returns the previous value. Restore the old value when
- * you are done. Objects with `mg_obj_set_opacity()` do this for you. */
-uint8_t mg_set_draw_alpha(uint8_t alpha);
+ * you are done. Objects with `mui_obj_set_opacity()` do this for you. */
+uint8_t mui_set_draw_alpha(uint8_t alpha);
 #endif
 
 /* Draws a solid arrow head in a box. `dir` is 0 for up, 1 for right, 2 for
  * down, and 3 for left. */
-void mg_draw_arrow(mg_canvas_t *c, mg_rect_t r, int dir, mg_color_t color);
+void mui_draw_arrow(mui_canvas_t *c, mui_rect_t r, int dir, mui_color_t color);
 
-#if MG_USE_ARC || MG_USE_SPINNER
+#if MUI_USE_ARC || MUI_USE_SPINNER
 /* Draws a ring segment inside `r`, which should be square. It runs `sweep`
  * degrees clockwise from `start`, and it is `width` pixels thick. Angles are in
- * degrees, with 0 at the right. `MG_CFG_AA` smooths the edges. */
-void mg_draw_arc(mg_canvas_t *c, mg_rect_t r, int16_t start, int16_t sweep, uint8_t width, mg_color_t color);
+ * degrees, with 0 at the right. `MUI_CFG_AA` smooths the edges. */
+void mui_draw_arc(mui_canvas_t *c, mui_rect_t r, int16_t start, int16_t sweep, uint8_t width, mui_color_t color);
 #endif
 /* Draws an image with its top-left corner at (x, y). `tint` is the color of a
  * mask image, and other image types ignore it. */
-void mg_draw_image(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, mg_color_t tint);
+void mui_draw_image(mui_canvas_t *c, int16_t x, int16_t y, const mui_image_t *img, mui_color_t tint);
 
-#if MG_CFG_IMG_SCALE
+#if MUI_CFG_IMG_SCALE
 /* Draws an image with every pixel repeated `scale` times in each direction.
  * A scale of 0 or 1 draws it at its own size. Each source row of an image in
  * external storage must fit in the stream buffer. */
-void mg_draw_image_scaled(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, mg_color_t tint, uint8_t scale);
+void mui_draw_image_scaled(mui_canvas_t *c, int16_t x, int16_t y, const mui_image_t *img, mui_color_t tint, uint8_t scale);
 #endif
 
-#if MG_CFG_IMG_NINE
+#if MUI_CFG_IMG_NINE
 /* The sizes of the four fixed borders of a nine-slice image, in pixels. */
-typedef struct { uint8_t left, top, right, bottom; } mg_insets_t;
+typedef struct { uint8_t left, top, right, bottom; } mui_insets_t;
 
 /* Draws the part `src` of an image with its top-left corner at (x, y). */
-void mg_draw_image_part(mg_canvas_t *c, int16_t x, int16_t y, const mg_image_t *img, mg_rect_t src, mg_color_t tint);
+void mui_draw_image_part(mui_canvas_t *c, int16_t x, int16_t y, const mui_image_t *img, mui_rect_t src, mui_color_t tint);
 
 /* Repeats an image across an area, starting at the area's top-left corner. */
-void mg_draw_image_tiled(mg_canvas_t *c, mg_rect_t area, const mg_image_t *img, mg_color_t tint);
+void mui_draw_image_tiled(mui_canvas_t *c, mui_rect_t area, const mui_image_t *img, mui_color_t tint);
 
 /* Fills `r` with an image that has fixed borders. The four corners keep their
  * size, the edges repeat along the sides, and the middle repeats to fill the
  * rest. Make the middle of the image a pattern that repeats without a seam,
  * such as a flat color, because nothing stretches. */
-void mg_draw_image_nine(mg_canvas_t *c, mg_rect_t r, const mg_image_t *img, mg_insets_t insets, mg_color_t tint);
+void mui_draw_image_nine(mui_canvas_t *c, mui_rect_t r, const mui_image_t *img, mui_insets_t insets, mui_color_t tint);
 #endif
 
 /* Draws UTF-8 text with its top-left corner at (x, y) and returns the width. */
-int16_t mg_draw_text(mg_canvas_t *c, int16_t x, int16_t y, const mg_font_t *font,
-                     const char *text, mg_color_t color);
+int16_t mui_draw_text(mui_canvas_t *c, int16_t x, int16_t y, const mui_font_t *font,
+                      const char *text, mui_color_t color);
 /* Returns the width of UTF-8 text in pixels. */
-int16_t mg_text_width(const mg_font_t *font, const char *text);
+int16_t mui_text_width(const mui_font_t *font, const char *text);
 
-#if MG_CFG_TEXT_SPACING
+#if MUI_CFG_TEXT_SPACING
 /* Extra pixels after every character, and between lines. Both can be negative.
  * The text functions use the values that are set when you call them, so a
  * widget's `draw` function sets them before it measures or draws text, and
  * puts the old values back afterward. */
-typedef struct { int8_t letter, line; } mg_text_spacing_t;
+typedef struct { int8_t letter, line; } mui_text_spacing_t;
 
 /* Sets the spacing and returns the previous spacing. */
-mg_text_spacing_t mg_set_text_spacing(mg_text_spacing_t spacing);
+mui_text_spacing_t mui_set_text_spacing(mui_text_spacing_t spacing);
 #endif
 
 /* Returns the width of the first `bytes` bytes of a string. */
-int16_t mg_text_width_n(const mg_font_t *font, const char *text, size_t bytes);
+int16_t mui_text_width_n(const mui_font_t *font, const char *text, size_t bytes);
 
-/* Draws the first `bytes` bytes of a string, like `mg_draw_text()`. */
-int16_t mg_draw_text_n(mg_canvas_t *c, int16_t x, int16_t y, const mg_font_t *font,
-                       const char *text, size_t bytes, mg_color_t color);
+/* Draws the first `bytes` bytes of a string, like `mui_draw_text()`. */
+int16_t mui_draw_text_n(mui_canvas_t *c, int16_t x, int16_t y, const mui_font_t *font,
+                        const char *text, size_t bytes, mui_color_t color);
 
 /* Returns the distance between the tops of two lines of text: the font's
  * height plus the line spacing. */
-int16_t mg_font_line_pitch(const mg_font_t *font);
+int16_t mui_font_line_pitch(const mui_font_t *font);
 
 /* Finds the line that starts at `text` when text wraps at `width` pixels. It
  * breaks at a newline, at the last space that fits, or inside a word that is
@@ -409,297 +409,297 @@ int16_t mg_font_line_pitch(const mg_font_t *font);
  * characters, and `*next` is where the next line starts, after a newline or
  * the spaces at the break. At the end of the text, `*next` points to the
  * terminator. Either pointer may be NULL. */
-int16_t mg_text_line(const mg_font_t *font, const char *text, int16_t width, const char **end, const char **next);
+int16_t mui_text_line(const mui_font_t *font, const char *text, int16_t width, const char **end, const char **next);
 
-typedef enum { MG_TEXT_LEFT, MG_TEXT_CENTER, MG_TEXT_RIGHT } mg_text_align_t;
+typedef enum { MUI_TEXT_LEFT, MUI_TEXT_CENTER, MUI_TEXT_RIGHT } mui_text_align_t;
 
 typedef enum {
-    MG_WRAP_NONE,               /* One line. The box clips the text. */
-    MG_WRAP_ELLIPSIS,           /* One line. Text that doesn't fit ends in "...". */
-    MG_WRAP_WORDS               /* Several lines. Breaks at spaces and at '\n'. */
-} mg_wrap_t;
+    MUI_WRAP_NONE,              /* One line. The box clips the text. */
+    MUI_WRAP_ELLIPSIS,          /* One line. Text that doesn't fit ends in "...". */
+    MUI_WRAP_WORDS              /* Several lines. Breaks at spaces and at '\n'. */
+} mui_wrap_t;
 
 /* Draws text inside `box` and returns the height that it used. A NULL `font`
  * means the style's font. In the one-line modes the text is centered
- * vertically, and in `MG_WRAP_WORDS` it starts at the top of the box. */
-int16_t mg_draw_text_box(mg_canvas_t *c, mg_rect_t box, const mg_font_t *font, const char *text,
-                         mg_color_t color, mg_text_align_t align, mg_wrap_t wrap);
+ * vertically, and in `MUI_WRAP_WORDS` it starts at the top of the box. */
+int16_t mui_draw_text_box(mui_canvas_t *c, mui_rect_t box, const mui_font_t *font, const char *text,
+                          mui_color_t color, mui_text_align_t align, mui_wrap_t wrap);
 
-/* Returns the height that `mg_draw_text_box()` needs to show `text` in
- * `MG_WRAP_WORDS` mode at the given width. */
-int16_t mg_text_box_height(const mg_font_t *font, const char *text, int16_t width);
+/* Returns the height that `mui_draw_text_box()` needs to show `text` in
+ * `MUI_WRAP_WORDS` mode at the given width. */
+int16_t mui_text_box_height(const mui_font_t *font, const char *text, int16_t width);
 /* Returns the line height of a font in pixels, or 0 if the font is invalid. */
-int16_t mg_font_height(const mg_font_t *font);
+int16_t mui_font_height(const mui_font_t *font);
 /* Reads the size of an image. Returns false if the image is invalid. */
-bool mg_image_size(const mg_image_t *img, int16_t *w, int16_t *h);
+bool mui_image_size(const mui_image_t *img, int16_t *w, int16_t *h);
 
-#if MG_CFG_FONT_CACHE
-/* Gives the font cache a RAM buffer. Call this after `mg_init()`, because
- * `mg_deinit()` releases the cache. The cache stores the descriptor and bitmap
+#if MUI_CFG_FONT_CACHE
+/* Gives the font cache a RAM buffer. Call this after `mui_init()`, because
+ * `mui_deinit()` releases the cache. The cache stores the descriptor and bitmap
  * of every glyph that the library draws from an external font. When the buffer
  * is full, the library clears it and starts again, so a buffer that holds your
  * most used glyphs, typically 1 to 4 KB, removes almost every font read.
  *
- * The buffer must stay valid until `mg_deinit()` or `mg_font_cache_init(NULL, 0)`.
+ * The buffer must stay valid until `mui_deinit()` or `mui_font_cache_init(NULL, 0)`.
  * Returns false if the buffer is too small to hold a single glyph. */
-bool mg_font_cache_init(void *buffer, uint32_t size);
+bool mui_font_cache_init(void *buffer, uint32_t size);
 
 /* Forgets every cached item. Call this if the font data in storage changed. */
-void mg_font_cache_flush(void);
+void mui_font_cache_flush(void);
 #endif
 
 /* ---------------------------------------------------------------------- style */
 
 typedef struct {
-    mg_color_t background, surface, control, accent, accent_hover, text, disabled;
+    mui_color_t background, surface, control, accent, accent_hover, text, disabled;
     uint8_t radius;
     bool outline;               /* Two-color styles: draws bars as an outline with a fill inside. */
-    const mg_font_t *font;      /* The default font. */
+    const mui_font_t *font;     /* The default font. */
     /* Shape options. Zero means off, so the presets need no change. */
-    uint8_t corners;            /* Rounded corners: a mask of `MG_CORNER_*`. 0 means all four. */
-    uint8_t border;             /* The border width in pixels. Needs `MG_CFG_BORDER`. */
-    mg_color_t border_color;
+    uint8_t corners;            /* Rounded corners: a mask of `MUI_CORNER_*`. 0 means all four. */
+    uint8_t border;             /* The border width in pixels. Needs `MUI_CFG_BORDER`. */
+    mui_color_t border_color;
     uint8_t padding;            /* The space inside the object, in pixels. */
-    bool gradient;              /* Fills from the object color to `gradient_to`. Needs `MG_CFG_GRADIENT`. */
-    mg_color_t gradient_to;
-    uint8_t shadow;             /* The blur radius in pixels. Needs `MG_CFG_SHADOW`. */
+    bool gradient;              /* Fills from the object color to `gradient_to`. Needs `MUI_CFG_GRADIENT`. */
+    mui_color_t gradient_to;
+    uint8_t shadow;             /* The blur radius in pixels. Needs `MUI_CFG_SHADOW`. */
     int8_t shadow_dx, shadow_dy;
     uint8_t shadow_alpha;
-    mg_color_t shadow_color;
-#if MG_CFG_TEXT_SPACING
-    int8_t letter_spacing, line_spacing;    /* Extra pixels for text. Needs `MG_CFG_TEXT_SPACING`. */
+    mui_color_t shadow_color;
+#if MUI_CFG_TEXT_SPACING
+    int8_t letter_spacing, line_spacing;    /* Extra pixels for text. Needs `MUI_CFG_TEXT_SPACING`. */
 #endif
-} mg_style_t;
+} mui_style_t;
 
-#define MG_CORNER_TL 1
-#define MG_CORNER_TR 2
-#define MG_CORNER_BR 4
-#define MG_CORNER_BL 8
+#define MUI_CORNER_TL 1
+#define MUI_CORNER_TR 2
+#define MUI_CORNER_BR 4
+#define MUI_CORNER_BL 8
 
-/* Returns the global style. Edit it in place, then call `mg_invalidate_all()`.
- * The default style is `mg_style_mono()` in a 1-bit build, and
- * `mg_style_light()` in every other build. */
-mg_style_t *mg_style(void);
+/* Returns the global style. Edit it in place, then call `mui_invalidate_all()`.
+ * The default style is `mui_style_mono()` in a 1-bit build, and
+ * `mui_style_light()` in every other build. */
+mui_style_t *mui_style(void);
 
 /* Replace the colors and shape settings with a preset and redraw the screen.
- * The presets keep the font. `mg_style_mono()` uses only black and white, so it
+ * The presets keep the font. `mui_style_mono()` uses only black and white, so it
  * stays readable on a 1-bit display. */
-void mg_style_light(void);
-void mg_style_dark(void);
-void mg_style_mono(void);
+void mui_style_light(void);
+void mui_style_dark(void);
+void mui_style_mono(void);
 
 /* Replace the colors and shape settings with a preset in the colors of the
  * mUI icon, and redraw the screen. The presets keep the font.
- * `mg_style_mui_light()` is dark text on cream, and `mg_style_mui_dark()`
+ * `mui_style_mui_light()` is dark text on cream, and `mui_style_mui_dark()`
  * is cream text on a dark blue-gray. Both use blue for the accent, and magenta for an
  * object that is hovered, focused, or pressed.
  *
  * On a grayscale display the blue and the magenta are the same gray, so a
  * grayscale build uses a gray that stands apart from the accent in place of
- * the magenta. A 1-bit build has no colors: `mg_style_mui_light()` is
- * `mg_style_mono()`, and `mg_style_mui_dark()` is white on black. */
-void mg_style_mui_light(void);
-void mg_style_mui_dark(void);
+ * the magenta. A 1-bit build has no colors: `mui_style_mui_light()` is
+ * `mui_style_mono()`, and `mui_style_mui_dark()` is white on black. */
+void mui_style_mui_light(void);
+void mui_style_mui_dark(void);
 
 /* --------------------------------------------------------------------- objects */
 
-typedef struct mg_obj mg_obj_t;
+typedef struct mui_obj mui_obj_t;
 
 typedef enum {
-    MG_EV_CLICKED,
-    MG_EV_CHANGED,              /* A value, check state, or selection changed. */
-    MG_EV_SUBMIT,               /* The user pressed Enter in a text field. */
-    MG_EV_LONG_PRESS,           /* A press stayed in place. See `MG_CFG_LONG_PRESS`. */
-    MG_EV_SWIPE,                /* A quick drag ended. Read it with `mg_gesture()`. */
-    MG_EV_PINCH,                /* Two fingers moved. Read it with `mg_pinch()`. */
-    MG_EV_PINCH_END             /* One of the two fingers lifted. */
-} mg_event_t;
+    MUI_EV_CLICKED,
+    MUI_EV_CHANGED,             /* A value, check state, or selection changed. */
+    MUI_EV_SUBMIT,              /* The user pressed Enter in a text field. */
+    MUI_EV_LONG_PRESS,          /* A press stayed in place. See `MUI_CFG_LONG_PRESS`. */
+    MUI_EV_SWIPE,               /* A quick drag ended. Read it with `mui_gesture()`. */
+    MUI_EV_PINCH,               /* Two fingers moved. Read it with `mui_pinch()`. */
+    MUI_EV_PINCH_END            /* One of the two fingers lifted. */
+} mui_event_t;
 
 /* An event callback may delete any object, including the one it runs for. */
-typedef void (*mg_event_cb_t)(mg_obj_t *obj, mg_event_t ev, void *user);
+typedef void (*mui_event_cb_t)(mui_obj_t *obj, mui_event_t ev, void *user);
 
 /* Input messages that the library delivers to widget classes. */
-typedef enum { MG_IN_PRESS, MG_IN_DRAG, MG_IN_RELEASE, MG_IN_WHEEL, MG_IN_KEY } mg_in_type_t;
+typedef enum { MUI_IN_PRESS, MUI_IN_DRAG, MUI_IN_RELEASE, MUI_IN_WHEEL, MUI_IN_KEY } mui_in_type_t;
 typedef struct {
-    mg_in_type_t type;
+    mui_in_type_t type;
     int16_t x, y;               /* Screen coordinates. */
     int16_t dx, dy;             /* The drag distance, or the wheel in `dy`. */
     uint32_t key;
     bool inside;                /* The release happened over the object. */
     int16_t travel;             /* A drag's distance from the press point. */
-} mg_input_t;
+} mui_input_t;
 
-#define MG_FOCUS_NONE   0
-#define MG_FOCUS_CLICK  1       /* Reacts to Enter. */
-#define MG_FOCUS_ADJUST 2       /* Enter lets an encoder change the value. */
+#define MUI_FOCUS_NONE  0
+#define MUI_FOCUS_CLICK 1       /* Reacts to Enter. */
+#define MUI_FOCUS_ADJUST 2      /* Enter lets an encoder change the value. */
 
 /* Fill in this structure to make your own widget. */
 typedef struct {
-    void (*draw)(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r);
-    bool (*input)(mg_obj_t *o, const mg_input_t *in);   /* Returns true if handled. */
-    void (*layout)(mg_obj_t *o);
-    void (*tick)(mg_obj_t *o, uint32_t ms);
-    void (*destroy)(mg_obj_t *o);
-    uint8_t focus;              /* One of MG_FOCUS_*. */
-    void (*forget)(mg_obj_t *o, const mg_obj_t *dead);  /* Drops references to `dead`. */
-    /* Optional. The offset of a `const mg_font_t *` member in your widget
-     * structure, found with offsetof(). It lets `mg_obj_set_font()` set the
+    void (*draw)(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r);
+    bool (*input)(mui_obj_t *o, const mui_input_t *in); /* Returns true if handled. */
+    void (*layout)(mui_obj_t *o);
+    void (*tick)(mui_obj_t *o, uint32_t ms);
+    void (*destroy)(mui_obj_t *o);
+    uint8_t focus;              /* One of MUI_FOCUS_*. */
+    void (*forget)(mui_obj_t *o, const mui_obj_t *dead); /* Drops references to `dead`. */
+    /* Optional. The offset of a `const mui_font_t *` member in your widget
+     * structure, found with offsetof(). It lets `mui_obj_set_font()` set the
      * font of your widget. 0 means the widget has no font. */
     size_t font_offset;
-} mg_class_t;
+} mui_class_t;
 
-#define MG_F_HIDDEN   0x01u
-#define MG_F_DISABLED 0x02u
-#define MG_F_PRESSED  0x04u
-#define MG_F_HOVERED  0x08u
-#define MG_F_FOCUSED  0x10u
-#define MG_F_OVERLAY  0x20u     /* Screen children only: drawn on top. */
-#define MG_F_DEAD     0x40u     /* Deleted, and waiting to be freed. */
-#define MG_F_FILL     0x80u     /* The size follows the parent's size. */
+#define MUI_F_HIDDEN   0x01u
+#define MUI_F_DISABLED 0x02u
+#define MUI_F_PRESSED  0x04u
+#define MUI_F_HOVERED  0x08u
+#define MUI_F_FOCUSED  0x10u
+#define MUI_F_OVERLAY  0x20u    /* Screen children only: drawn on top. */
+#define MUI_F_DEAD     0x40u    /* Deleted, and waiting to be freed. */
+#define MUI_F_FILL     0x80u    /* The size follows the parent's size. */
 
-struct mg_obj {
-    const mg_class_t *cls;
-    mg_obj_t *parent, *child, *next;
-    mg_event_cb_t cb;
+struct mui_obj {
+    const mui_class_t *cls;
+    mui_obj_t *parent, *child, *next;
+    mui_event_cb_t cb;
     void *user;
-    mg_rect_t rect;             /* Relative to the parent. */
+    mui_rect_t rect;            /* Relative to the parent. */
     uint8_t flags;
     uint8_t row, col, row_span, col_span, align;        /* Grid placement. */
-#if MG_CFG_OBJ_STYLE
-    const mg_style_t *style;
+#if MUI_CFG_OBJ_STYLE
+    const mui_style_t *style;
 #endif
-#if MG_CFG_OPACITY
+#if MUI_CFG_OPACITY
     uint8_t fade;               /* 255 minus the opacity, so that 0 is opaque. */
 #endif
-#if MG_CFG_STATE_ANIM
+#if MUI_CFG_STATE_ANIM
     uint8_t blend;              /* 0 to 255: how far the hover color has faded in. */
 #endif
 };
 
-extern const mg_class_t mg_plain_class;
+extern const mui_class_t mui_plain_class;
 
 /* Returns the root object. It has the size of the display. */
-mg_obj_t *mg_screen(void);
+mui_obj_t *mui_screen(void);
 
-/* Allocates `size` bytes for a structure that starts with `mg_obj_t`, and
+/* Allocates `size` bytes for a structure that starts with `mui_obj_t`, and
  * links it to `parent`. Returns NULL when memory runs out. */
-mg_obj_t *mg_obj_new(mg_obj_t *parent, const mg_class_t *cls, size_t size);
+mui_obj_t *mui_obj_new(mui_obj_t *parent, const mui_class_t *cls, size_t size);
 
 /* Returns true if `o` is a live object of class `cls`. The widget type checks,
- * such as `mg_is_slider()`, use this function. */
-bool mg_obj_is(const mg_obj_t *o, const mg_class_t *cls);
+ * such as `mui_is_slider()`, use this function. */
+bool mui_obj_is(const mui_obj_t *o, const mui_class_t *cls);
 
 /* Returns true if `o` is an object in the live tree: it hangs under the screen,
- * and `mg_obj_delete()` hasn't deleted it. An object that you deleted from a
+ * and `mui_obj_delete()` hasn't deleted it. An object that you deleted from a
  * callback is not valid, even before the library frees it. The function
  * never reads through `o`, so it is safe to pass a pointer that is stale, NULL,
  * or made up. It walks the whole tree, so its time grows with the number of
  * objects. Call it from the main context,
  * and never from an interrupt. Use it when a pointer comes from
  * outside your code, such as a script. */
-bool mg_obj_valid(const mg_obj_t *o);
+bool mui_obj_valid(const mui_obj_t *o);
 
 /* Deletes an object and its children. The object disappears at once, and the
  * library frees its memory at the next point where no event handler is
  * running. You can call this from any callback, including the callback of the
  * object itself. Don't use the pointer afterward. */
-void mg_obj_delete(mg_obj_t *o);
+void mui_obj_delete(mui_obj_t *o);
 
 /* Sets the font of a widget that has text: label, button, checkbox, radio
  * button, text field, text area, list box, combo box, and roller. A NULL font
  * means the style's font. A widget that sizes itself to its text does so when
  * you create it, so set the size yourself, or let a grid do it, after you
  * change the font. */
-void mg_obj_set_font(mg_obj_t *o, const mg_font_t *font);
+void mui_obj_set_font(mui_obj_t *o, const mui_font_t *font);
 
 /* Draws a box the way a style describes it: shadow, fill or gradient, and
  * border, with the style's corners. Your own widgets can call it from `draw`. */
-void mg_draw_box(mg_canvas_t *c, mg_rect_t r, const mg_style_t *style, mg_color_t fill);
+void mui_draw_box(mui_canvas_t *c, mui_rect_t r, const mui_style_t *style, mui_color_t fill);
 
 /* Returns the style that an object uses: its own, the nearest one that a
  * parent set, or the global style. */
-const mg_style_t *mg_obj_style(const mg_obj_t *o);
+const mui_style_t *mui_obj_style(const mui_obj_t *o);
 
-#if MG_CFG_OBJ_STYLE
+#if MUI_CFG_OBJ_STYLE
 /* Gives an object, and the objects inside it, a style. The object keeps the
  * pointer, so the style must stay valid. NULL goes back to the parent's style. */
-void mg_obj_set_style(mg_obj_t *o, const mg_style_t *style);
+void mui_obj_set_style(mui_obj_t *o, const mui_style_t *style);
 #endif
 
-#if MG_CFG_OPACITY
+#if MUI_CFG_OPACITY
 /* Sets how opaque an object and its children are, from 0 to 255. The default
  * is 255. */
-void mg_obj_set_opacity(mg_obj_t *o, uint8_t opacity);
+void mui_obj_set_opacity(mui_obj_t *o, uint8_t opacity);
 /* Returns the object's own opacity from 0 to 255, without its parents'. Returns
  * 255 for NULL or a deleted object. Call it from the main context. */
-uint8_t mg_obj_opacity(const mg_obj_t *o);
+uint8_t mui_obj_opacity(const mui_obj_t *o);
 #endif
 
 /* Sets the position, relative to the parent. */
-void mg_obj_set_pos(mg_obj_t *o, int16_t x, int16_t y);
+void mui_obj_set_pos(mui_obj_t *o, int16_t x, int16_t y);
 
-/* Sets the size. An explicit size turns off `MG_F_FILL`. */
-void mg_obj_set_size(mg_obj_t *o, int16_t w, int16_t h);
+/* Sets the size. An explicit size turns off `MUI_F_FILL`. */
+void mui_obj_set_size(mui_obj_t *o, int16_t w, int16_t h);
 /* Hides or shows an object and its children. A hidden object gets no input. */
-void mg_obj_set_hidden(mg_obj_t *o, bool hidden);
+void mui_obj_set_hidden(mui_obj_t *o, bool hidden);
 /* Enables or disables an object. A disabled object draws in the style's
  * disabled color and ignores input. */
-void mg_obj_set_enabled(mg_obj_t *o, bool enabled);
+void mui_obj_set_enabled(mui_obj_t *o, bool enabled);
 /* Sets the function that receives the object's events. The library passes
  * `user` back to it. NULL removes the callback. */
-void mg_obj_set_callback(mg_obj_t *o, mg_event_cb_t cb, void *user);
+void mui_obj_set_callback(mui_obj_t *o, mui_event_cb_t cb, void *user);
 /* Returns the object's rectangle in screen coordinates. */
-mg_rect_t mg_obj_screen_rect(const mg_obj_t *o);
+mui_rect_t mui_obj_screen_rect(const mui_obj_t *o);
 
 /* Marks the area of `o` as changed, so the next refresh redraws it. */
-void mg_obj_invalidate(mg_obj_t *o);
+void mui_obj_invalidate(mui_obj_t *o);
 /* Marks a rectangle, in screen coordinates, as changed. */
-void mg_invalidate(mg_rect_t screen_rect);
+void mui_invalidate(mui_rect_t screen_rect);
 /* Marks the whole screen as changed. */
-void mg_invalidate_all(void);
+void mui_invalidate_all(void);
 /* Asks the library to run every container's layout before the next refresh. */
-void mg_request_layout(void);
+void mui_request_layout(void);
 
 /* Calls the callback of `o`. Widgets call this when something happens. */
-void mg_emit(mg_obj_t *o, mg_event_t ev);
+void mui_emit(mui_obj_t *o, mui_event_t ev);
 
 /* Makes `o` a popup. A popup draws above everything and receives input first.
  * Pass NULL to close the current popup. */
-void mg_popup_set(mg_obj_t *o);
+void mui_popup_set(mui_obj_t *o);
 /* Moves the keyboard focus to `o`. NULL removes the focus. */
-void mg_focus(mg_obj_t *o);
+void mui_focus(mui_obj_t *o);
 /* Returns the focused object, or NULL. */
-mg_obj_t *mg_focused(void);
+mui_obj_t *mui_focused(void);
 
 /* ---------------------------------------------------------------------- input */
 
-#define MG_KEY_BACKSPACE 8u
-#define MG_KEY_ENTER     13u
-#define MG_KEY_ESC       27u
-#define MG_KEY_LEFT      0x110000u  /* Above the Unicode range. */
-#define MG_KEY_RIGHT     0x110001u
-#define MG_KEY_UP        0x110002u
-#define MG_KEY_DOWN      0x110003u
-#define MG_KEY_NEXT      0x110004u  /* Moves the focus forward. */
-#define MG_KEY_PREV      0x110005u  /* Moves the focus back. */
-#define MG_KEY_DELETE    0x110006u  /* Deletes the character after the caret. */
-#define MG_KEY_HOME      0x110007u  /* Moves the caret to the start of the line. */
-#define MG_KEY_END       0x110008u  /* Moves the caret to the end of the line. */
+#define MUI_KEY_BACKSPACE 8u
+#define MUI_KEY_ENTER    13u
+#define MUI_KEY_ESC      27u
+#define MUI_KEY_LEFT     0x110000u  /* Above the Unicode range. */
+#define MUI_KEY_RIGHT    0x110001u
+#define MUI_KEY_UP       0x110002u
+#define MUI_KEY_DOWN     0x110003u
+#define MUI_KEY_NEXT     0x110004u  /* Moves the focus forward. */
+#define MUI_KEY_PREV     0x110005u  /* Moves the focus back. */
+#define MUI_KEY_DELETE   0x110006u  /* Deletes the character after the caret. */
+#define MUI_KEY_HOME     0x110007u  /* Moves the caret to the start of the line. */
+#define MUI_KEY_END      0x110008u  /* Moves the caret to the end of the line. */
 
 /* Reports a touch or mouse position. Call it whenever the position or the
  * pressed state changes. Don't call it from an interrupt. */
-void mg_input_pointer(int16_t x, int16_t y, bool pressed);
+void mui_input_pointer(int16_t x, int16_t y, bool pressed);
 /* Reports a scroll wheel. (x, y) is the pointer position, and `delta` is the
  * number of steps. A positive value scrolls toward the start. One step moves a
  * list by a row and a scroll view by 20 pixels. */
-void mg_input_wheel(int16_t x, int16_t y, int16_t delta);
+void mui_input_wheel(int16_t x, int16_t y, int16_t delta);
 
-#if MG_CFG_MULTITOUCH
-/* Reports a second touch point, with the same rules as `mg_input_pointer()`.
+#if MUI_CFG_MULTITOUCH
+/* Reports a second touch point, with the same rules as `mui_input_pointer()`.
  * It has an effect only while the first point is pressed. When the second
  * finger goes down, the press of the first one is cancelled, so it doesn't
  * click, and the pinch starts. */
-void mg_input_pointer2(int16_t x, int16_t y, bool pressed);
+void mui_input_pointer2(int16_t x, int16_t y, bool pressed);
 
 typedef struct {
     bool active;                /* Two fingers are down. */
@@ -707,91 +707,91 @@ typedef struct {
     uint16_t distance;          /* The distance between the fingers, in pixels. */
     uint16_t scale;             /* The distance now, compared with the distance at the
                                  * start: 256 means no change, 512 means twice as far. */
-} mg_pinch_t;
+} mui_pinch_t;
 
-/* Returns the state of the pinch. `MG_EV_PINCH` goes to the object under the point
- * between the fingers when the second finger went down. After `MG_EV_PINCH_END`,
+/* Returns the state of the pinch. `MUI_EV_PINCH` goes to the object under the point
+ * between the fingers when the second finger went down. After `MUI_EV_PINCH_END`,
  * `active` is false and `scale` keeps its last value. */
-const mg_pinch_t *mg_pinch(void);
+const mui_pinch_t *mui_pinch(void);
 #endif
 
-#if MG_CFG_SWIPE
-typedef enum { MG_SWIPE_LEFT, MG_SWIPE_RIGHT, MG_SWIPE_UP, MG_SWIPE_DOWN } mg_swipe_dir_t;
+#if MUI_CFG_SWIPE
+typedef enum { MUI_SWIPE_LEFT, MUI_SWIPE_RIGHT, MUI_SWIPE_UP, MUI_SWIPE_DOWN } mui_swipe_dir_t;
 
 typedef struct {
-    mg_swipe_dir_t dir;         /* The direction of the longer side of the move. */
+    mui_swipe_dir_t dir;        /* The direction of the longer side of the move. */
     int16_t dx, dy;             /* The move from the press to the release. */
     uint16_t speed;             /* In pixels per second, along the longer side. */
-} mg_gesture_t;
+} mui_gesture_t;
 
-/* Returns the most recent swipe. Read it in the `MG_EV_SWIPE` callback. */
-const mg_gesture_t *mg_gesture(void);
+/* Returns the most recent swipe. Read it in the `MUI_EV_SWIPE` callback. */
+const mui_gesture_t *mui_gesture(void);
 #endif
 
-/* Sends a key. Pass a Unicode code point for text, or one of `MG_KEY_*`. */
-void mg_input_key(uint32_t key);
+/* Sends a key. Pass a Unicode code point for text, or one of `MUI_KEY_*`. */
+void mui_input_key(uint32_t key);
 
 /* Reports a rotary encoder. `steps` is positive for clockwise turns. */
-void mg_input_encoder(int16_t steps, bool button_clicked);
+void mui_input_encoder(int16_t steps, bool button_clicked);
 
 /* Advances animations and timers. Call it once per loop with the milliseconds
  * since the previous call. */
-void mg_tick(uint32_t ms);
+void mui_tick(uint32_t ms);
 
 /* ------------------------------------------------------------------ animation */
 
-#if MG_CFG_ANIM
+#if MUI_CFG_ANIM
 
 typedef enum {
-    MG_EASE_LINEAR,
-    MG_EASE_IN,                 /* Starts slowly. */
-    MG_EASE_OUT,                /* Ends slowly. */
-    MG_EASE_IN_OUT
-#if MG_CFG_EASING_EXTRA
-    , MG_EASE_OVERSHOOT         /* Goes past the end, and then settles back. */
-    , MG_EASE_BOUNCE            /* Bounces at the end. */
+    MUI_EASE_LINEAR,
+    MUI_EASE_IN,                /* Starts slowly. */
+    MUI_EASE_OUT,               /* Ends slowly. */
+    MUI_EASE_IN_OUT
+#if MUI_CFG_EASING_EXTRA
+    , MUI_EASE_OVERSHOOT        /* Goes past the end, and then settles back. */
+    , MUI_EASE_BOUNCE           /* Bounces at the end. */
 #endif
-} mg_ease_t;
+} mui_ease_t;
 
 /* Returns the value at time `t` of an animation that lasts `d` milliseconds
  * and goes from `from` to `to`. */
-int32_t mg_ease(mg_ease_t ease, int32_t from, int32_t to, uint32_t t, uint32_t d);
+int32_t mui_ease(mui_ease_t ease, int32_t from, int32_t to, uint32_t t, uint32_t d);
 
 /* Receives the animated value. For example, it can set a property of `target`. */
-typedef void (*mg_anim_set_t)(void *target, int32_t value);
-typedef void (*mg_anim_done_t)(void *target, void *user);
+typedef void (*mui_anim_set_t)(void *target, int32_t value);
+typedef void (*mui_anim_done_t)(void *target, void *user);
 
 typedef struct {
     void *target;               /* Passed to `set` and `done`. Also the key for cancelling. */
-    mg_anim_set_t set;
+    mui_anim_set_t set;
     int32_t from, to;
     uint16_t duration_ms;
     uint16_t delay_ms;          /* The time to wait before it starts. */
-    mg_ease_t ease;
+    mui_ease_t ease;
     bool yoyo;                  /* Goes back to `from` after it reaches `to`. */
     int16_t repeat;             /* Extra plays after the first. -1 repeats forever. */
-    mg_anim_done_t done;        /* Optional. Runs after the last play. */
+    mui_anim_done_t done;       /* Optional. Runs after the last play. */
     void *user;
-} mg_anim_t;
+} mui_anim_t;
 
 /* Starts an animation. It replaces a running animation that has the same
- * `target` and `set`. Returns false if all `MG_CFG_ANIM_MAX` slots are busy.
- * The animator runs from `mg_tick()`. Call this from the main context. */
-bool mg_anim_start(const mg_anim_t *anim);
+ * `target` and `set`. Returns false if all `MUI_CFG_ANIM_MAX` slots are busy.
+ * The animator runs from `mui_tick()`. Call this from the main context. */
+bool mui_anim_start(const mui_anim_t *anim);
 
 /* Stops every animation for `target`. The `done` callbacks don't run.
  * The library calls this for you when an object is deleted. */
-void mg_anim_cancel(void *target);
+void mui_anim_cancel(void *target);
 
 /* Returns true if an animation for `target` is running. */
-bool mg_anim_running(const void *target);
+bool mui_anim_running(const void *target);
 
-typedef enum { MG_PROP_X, MG_PROP_Y, MG_PROP_WIDTH, MG_PROP_HEIGHT, MG_PROP_OPACITY } mg_prop_t;
+typedef enum { MUI_PROP_X, MUI_PROP_Y, MUI_PROP_WIDTH, MUI_PROP_HEIGHT, MUI_PROP_OPACITY } mui_prop_t;
 
 /* Animates one property of an object from its current value to `to`.
- * `MG_PROP_OPACITY` needs `MG_CFG_OPACITY`. Returns false if the property
+ * `MUI_PROP_OPACITY` needs `MUI_CFG_OPACITY`. Returns false if the property
  * isn't available or the animator is full. */
-bool mg_obj_animate(mg_obj_t *o, mg_prop_t prop, int32_t to, uint16_t duration_ms, mg_ease_t ease);
+bool mui_obj_animate(mui_obj_t *o, mui_prop_t prop, int32_t to, uint16_t duration_ms, mui_ease_t ease);
 
 #endif
 
@@ -801,303 +801,303 @@ bool mg_obj_animate(mg_obj_t *o, mg_prop_t prop, int32_t to, uint16_t duration_m
 /* Every constructor returns NULL when memory runs out, and it leaves nothing
  * behind: no object, no child object, and no allocated memory. A setter that
  * needs memory and can't get it keeps the old value. In both cases the library
- * reports `MG_ERR_NO_MEMORY` to the error handler.
+ * reports `MUI_ERR_NO_MEMORY` to the error handler.
  *
  * Every setter and getter checks the widget type, so a call with an object of
  * another kind, a deleted object, or NULL does nothing, and a getter returns a
- * default value. Each widget has a function such as `mg_is_slider()` that you
+ * default value. Each widget has a function such as `mui_is_slider()` that you
  * can use to check a type yourself. */
 
-#if MG_USE_LABEL
-bool mg_is_label(const mg_obj_t *o);
+#if MUI_USE_LABEL
+bool mui_is_label(const mui_obj_t *o);
 /* Creates a label that copies `text`, and sizes it to the text. Later text
  * changes keep the size. */
-mg_obj_t *mg_label_create(mg_obj_t *parent, const char *text);
+mui_obj_t *mui_label_create(mui_obj_t *parent, const char *text);
 /* Replaces the text with a copy of `text`. If memory runs out, the label
  * keeps its old text. */
-void mg_label_set_text(mg_obj_t *o, const char *text);
+void mui_label_set_text(mui_obj_t *o, const char *text);
 /* Keeps the pointer instead of copying the text. */
-void mg_label_set_text_static(mg_obj_t *o, const char *text);
+void mui_label_set_text_static(mui_obj_t *o, const char *text);
 /* Returns the text, or "" if `o` isn't a label. */
-const char *mg_label_text(const mg_obj_t *o);
+const char *mui_label_text(const mui_obj_t *o);
 /* Sets the label's font. NULL means the style's font. */
-void mg_label_set_font(mg_obj_t *o, const mg_font_t *font);
+void mui_label_set_font(mui_obj_t *o, const mui_font_t *font);
 /* Sets where the text sits across the label. The default is left. */
-void mg_label_set_align(mg_obj_t *o, mg_text_align_t align);
+void mui_label_set_align(mui_obj_t *o, mui_text_align_t align);
 /* Sets the text color. The default is the style's text color. */
-void mg_label_set_color(mg_obj_t *o, mg_color_t color);
+void mui_label_set_color(mui_obj_t *o, mui_color_t color);
 /* Sets how the label shows text that is longer than the label. With
- * `MG_WRAP_WORDS` the label also sets its own height to fit the text at its
+ * `MUI_WRAP_WORDS` the label also sets its own height to fit the text at its
  * current width, and again whenever you change the text. */
-void mg_label_set_wrap(mg_obj_t *o, mg_wrap_t wrap);
-#if MG_CFG_TEXT_SPACING
+void mui_label_set_wrap(mui_obj_t *o, mui_wrap_t wrap);
+#if MUI_CFG_TEXT_SPACING
 /* Adds pixels after every character and between lines, on top of the style's
  * spacing. Both can be negative. */
-void mg_label_set_spacing(mg_obj_t *o, int8_t letter, int8_t line);
+void mui_label_set_spacing(mui_obj_t *o, int8_t letter, int8_t line);
 #endif
 #endif
 
-#if MG_USE_BUTTON
-bool mg_is_button(const mg_obj_t *o);
+#if MUI_USE_BUTTON
+bool mui_is_button(const mui_obj_t *o);
 /* Creates a button that copies `text`, and sizes it to the text. It sends
- * `MG_EV_CLICKED`. */
-mg_obj_t *mg_button_create(mg_obj_t *parent, const char *text);
+ * `MUI_EV_CLICKED`. */
+mui_obj_t *mui_button_create(mui_obj_t *parent, const char *text);
 /* Replaces the text with a copy of `text`. The size stays the same. If memory
  * runs out, the button keeps its old text. */
-void mg_button_set_text(mg_obj_t *o, const char *text);
+void mui_button_set_text(mui_obj_t *o, const char *text);
 /* Returns the button's text, or "" if `o` isn't a button. The pointer is valid
- * until the next `mg_button_set_text()` or until the button is deleted. Call it
+ * until the next `mui_button_set_text()` or until the button is deleted. Call it
  * from the main context. */
-const char *mg_button_text(const mg_obj_t *o);
+const char *mui_button_text(const mui_obj_t *o);
 #endif
 
-#if MG_USE_IMAGE
-bool mg_is_image(const mg_obj_t *o);
+#if MUI_USE_IMAGE
+bool mui_is_image(const mui_obj_t *o);
 /* Creates an object that shows `img`, at the image's size. It keeps the
- * pointer, so the `mg_image_t` must outlive the object. */
-mg_obj_t *mg_image_create(mg_obj_t *parent, const mg_image_t *img);
+ * pointer, so the `mui_image_t` must outlive the object. */
+mui_obj_t *mui_image_create(mui_obj_t *parent, const mui_image_t *img);
 /* Shows another image and resizes the object to it. Keeps the pointer. */
-void mg_image_set_source(mg_obj_t *o, const mg_image_t *img);
+void mui_image_set_source(mui_obj_t *o, const mui_image_t *img);
 /* Sets the color of mask images. */
-void mg_image_set_tint(mg_obj_t *o, mg_color_t tint);
-#if MG_CFG_IMG_SCALE
+void mui_image_set_tint(mui_obj_t *o, mui_color_t tint);
+#if MUI_CFG_IMG_SCALE
 /* Shows the image at a whole-number scale and resizes the object to match. */
-void mg_image_set_scale(mg_obj_t *o, uint8_t scale);
+void mui_image_set_scale(mui_obj_t *o, uint8_t scale);
 #endif
-#if MG_CFG_IMG_NINE
+#if MUI_CFG_IMG_NINE
 /* Draws the image as a nine-slice that fills the object, so you can resize the
  * object freely. Set all four insets to 0 to turn this off. */
-void mg_image_set_nine(mg_obj_t *o, mg_insets_t insets);
+void mui_image_set_nine(mui_obj_t *o, mui_insets_t insets);
 #endif
 #endif
 
-#if MG_USE_PANEL
-bool mg_is_panel(const mg_obj_t *o);
+#if MUI_USE_PANEL
+bool mui_is_panel(const mui_obj_t *o);
 /* Creates a box in the style's surface color. Put other objects inside it. */
-mg_obj_t *mg_panel_create(mg_obj_t *parent);
+mui_obj_t *mui_panel_create(mui_obj_t *parent);
 /* Sets the fill color. The default is the style's surface color. */
-void mg_panel_set_color(mg_obj_t *o, mg_color_t color);
-#if MG_CFG_PANEL_NONE
+void mui_panel_set_color(mui_obj_t *o, mui_color_t color);
+#if MUI_CFG_PANEL_NONE
 /* Turns the panel's box on or off. With the box off, the panel draws no fill,
  * border, or shadow, so what is behind it shows through. It still clips and
  * lays out its children, passes its style and opacity to them, and takes
  * input like any other panel. Use it to group objects. The default is on. */
-void mg_panel_set_box(mg_obj_t *o, bool on);
+void mui_panel_set_box(mui_obj_t *o, bool on);
 /* Returns true if the panel draws its box. Returns false if `o` isn't a panel. */
-bool mg_panel_box(const mg_obj_t *o);
+bool mui_panel_box(const mui_obj_t *o);
 #endif
 #endif
 
-#if MG_USE_SEPARATOR
-bool mg_is_separator(const mg_obj_t *o);
+#if MUI_USE_SEPARATOR
+bool mui_is_separator(const mui_obj_t *o);
 /* The line is horizontal when the object is wider than it is tall. */
-mg_obj_t *mg_separator_create(mg_obj_t *parent);
+mui_obj_t *mui_separator_create(mui_obj_t *parent);
 #endif
 
-#if MG_USE_PROGRESS
-bool mg_is_progress(const mg_obj_t *o);
+#if MUI_USE_PROGRESS
+bool mui_is_progress(const mui_obj_t *o);
 /* Creates a progress bar at 0 percent. */
-mg_obj_t *mg_progress_create(mg_obj_t *parent);
+mui_obj_t *mui_progress_create(mui_obj_t *parent);
 /* Sets the value. The library limits it to the range 0 to 100. */
-void mg_progress_set(mg_obj_t *o, int16_t percent);
+void mui_progress_set(mui_obj_t *o, int16_t percent);
 /* Returns the value from 0 to 100, or 0 if `o` isn't a progress bar. Call it
  * from the main context. */
-int16_t mg_progress_value(const mg_obj_t *o);
+int16_t mui_progress_value(const mui_obj_t *o);
 #endif
 
-#if MG_USE_SLIDER
-bool mg_is_slider(const mg_obj_t *o);
-/* Creates a slider for values from `min` to `max`. It sends `MG_EV_CHANGED`
+#if MUI_USE_SLIDER
+bool mui_is_slider(const mui_obj_t *o);
+/* Creates a slider for values from `min` to `max`. It sends `MUI_EV_CHANGED`
  * when the user moves it. */
-mg_obj_t *mg_slider_create(mg_obj_t *parent, int16_t min, int16_t max);
+mui_obj_t *mui_slider_create(mui_obj_t *parent, int16_t min, int16_t max);
 /* Sets the value, limited to the slider's range. It doesn't send an event. */
-void mg_slider_set(mg_obj_t *o, int16_t value);
+void mui_slider_set(mui_obj_t *o, int16_t value);
 /* Returns the value, or 0 if `o` isn't a slider. */
-int16_t mg_slider_value(const mg_obj_t *o);
+int16_t mui_slider_value(const mui_obj_t *o);
 #endif
 
-#if MG_USE_TOGGLE
-bool mg_is_toggle(const mg_obj_t *o);
-/* Creates an on-off switch. It sends `MG_EV_CHANGED` when the user flips it. */
-mg_obj_t *mg_toggle_create(mg_obj_t *parent);
+#if MUI_USE_TOGGLE
+bool mui_is_toggle(const mui_obj_t *o);
+/* Creates an on-off switch. It sends `MUI_EV_CHANGED` when the user flips it. */
+mui_obj_t *mui_toggle_create(mui_obj_t *parent);
 /* Sets the state. It doesn't send an event. */
-void mg_toggle_set(mg_obj_t *o, bool on);
+void mui_toggle_set(mui_obj_t *o, bool on);
 /* Returns the state, or false if `o` isn't a toggle. */
-bool mg_toggle_on(const mg_obj_t *o);
+bool mui_toggle_on(const mui_obj_t *o);
 #endif
 
-#if MG_USE_CHECKBOX
-bool mg_is_checkbox(const mg_obj_t *o);
+#if MUI_USE_CHECKBOX
+bool mui_is_checkbox(const mui_obj_t *o);
 /* Keeps the `text` pointer, so the string must outlive the checkbox. */
-mg_obj_t *mg_checkbox_create(mg_obj_t *parent, const char *text);
+mui_obj_t *mui_checkbox_create(mui_obj_t *parent, const char *text);
 /* Sets the state. It doesn't send an event. */
-void mg_checkbox_set(mg_obj_t *o, bool checked);
+void mui_checkbox_set(mui_obj_t *o, bool checked);
 /* Returns the state, or false if `o` isn't a checkbox. */
-bool mg_checkbox_checked(const mg_obj_t *o);
+bool mui_checkbox_checked(const mui_obj_t *o);
 /* Plays `frames` from unchecked (first) to checked (last). The array must
  * outlive the checkbox. */
-void mg_checkbox_set_animation(mg_obj_t *o, const mg_image_t *frames, uint8_t count, uint16_t frame_ms);
+void mui_checkbox_set_animation(mui_obj_t *o, const mui_image_t *frames, uint8_t count, uint16_t frame_ms);
 #endif
 
-#if MG_USE_RADIO
-bool mg_is_radio(const mg_obj_t *o);
+#if MUI_USE_RADIO
+bool mui_is_radio(const mui_obj_t *o);
 /* Radio buttons with the same parent and group number exclude each other.
  * Keeps the `text` pointer. */
-mg_obj_t *mg_radio_create(mg_obj_t *parent, const char *text, uint8_t group);
+mui_obj_t *mui_radio_create(mui_obj_t *parent, const char *text, uint8_t group);
 /* Selects this radio button and clears the others in its group. */
-void mg_radio_select(mg_obj_t *o);
+void mui_radio_select(mui_obj_t *o);
 /* Returns true if this radio button is the selected one. */
-bool mg_radio_selected(const mg_obj_t *o);
+bool mui_radio_selected(const mui_obj_t *o);
 #endif
 
-#if MG_USE_TEXTFIELD
-bool mg_is_textfield(const mg_obj_t *o);
+#if MUI_USE_TEXTFIELD
+bool mui_is_textfield(const mui_obj_t *o);
 /* `capacity` is the buffer size in bytes, including the terminating NUL. */
-mg_obj_t *mg_textfield_create(mg_obj_t *parent, uint16_t capacity);
+mui_obj_t *mui_textfield_create(mui_obj_t *parent, uint16_t capacity);
 /* Replaces the text with a copy of `text`, cut to fit the buffer. */
-void mg_textfield_set(mg_obj_t *o, const char *text);
+void mui_textfield_set(mui_obj_t *o, const char *text);
 /* Returns the text, or "" if `o` isn't a text field. The pointer is valid
  * until the field is deleted. */
-const char *mg_textfield_text(const mg_obj_t *o);
+const char *mui_textfield_text(const mui_obj_t *o);
 
 #endif
-#if MG_USE_TEXTAREA
+#if MUI_USE_TEXTAREA
 /* A multi-line text box. It wraps long lines at spaces, and breaks lines at
  * Enter. It handles typing, Backspace, Delete, the arrow keys, Home, and End,
  * and it scrolls to keep the caret in view. The user can also drag to scroll
  * it, or use the wheel. `capacity` is the size of the text buffer in bytes,
  * including the terminator. */
-bool mg_is_textarea(const mg_obj_t *o);
-mg_obj_t *mg_textarea_create(mg_obj_t *parent, uint16_t capacity);
+bool mui_is_textarea(const mui_obj_t *o);
+mui_obj_t *mui_textarea_create(mui_obj_t *parent, uint16_t capacity);
 /* Replaces the text with a copy of `text`, cut to fit the buffer. */
-void mg_textarea_set(mg_obj_t *o, const char *text);
+void mui_textarea_set(mui_obj_t *o, const char *text);
 /* Returns the text, or "" if `o` isn't a text area. */
-const char *mg_textarea_text(const mg_obj_t *o);
+const char *mui_textarea_text(const mui_obj_t *o);
 /* Sets the caret as a byte offset into the text, and scrolls to show it. The
  * offset moves back to the start of a character if it points into one. */
-void mg_textarea_set_caret(mg_obj_t *o, uint16_t offset);
+void mui_textarea_set_caret(mui_obj_t *o, uint16_t offset);
 /* Returns the caret as a byte offset into the text. */
-uint16_t mg_textarea_caret(const mg_obj_t *o);
+uint16_t mui_textarea_caret(const mui_obj_t *o);
 /* Text that shows while the text area is empty. The string isn't copied. */
-void mg_textarea_set_placeholder(mg_obj_t *o, const char *text);
-#if MG_CFG_TEXT_SPACING
+void mui_textarea_set_placeholder(mui_obj_t *o, const char *text);
+#if MUI_CFG_TEXT_SPACING
 /* Adds pixels after every character and between lines, on top of the style's
  * spacing. Both can be negative. */
-void mg_textarea_set_spacing(mg_obj_t *o, int8_t letter, int8_t line);
+void mui_textarea_set_spacing(mui_obj_t *o, int8_t letter, int8_t line);
 #endif
 #endif
 
-#if MG_USE_LISTBOX
-bool mg_is_listbox(const mg_obj_t *o);
-/* Creates a list of text rows that scrolls. It sends `MG_EV_CHANGED` when the
- * user selects another row, and `MG_EV_CLICKED` for a tap or Enter on a row. */
-mg_obj_t *mg_listbox_create(mg_obj_t *parent);
+#if MUI_USE_LISTBOX
+bool mui_is_listbox(const mui_obj_t *o);
+/* Creates a list of text rows that scrolls. It sends `MUI_EV_CHANGED` when the
+ * user selects another row, and `MUI_EV_CLICKED` for a tap or Enter on a row. */
+mui_obj_t *mui_listbox_create(mui_obj_t *parent);
 /* Keeps the `items` array and strings, so they must outlive the list. */
-void mg_listbox_set_items(mg_obj_t *o, const char *const *items, uint16_t count);
+void mui_listbox_set_items(mui_obj_t *o, const char *const *items, uint16_t count);
 /* Selects a row and scrolls to show it. An index that is out of range does
  * nothing. It doesn't send an event. */
-void mg_listbox_select(mg_obj_t *o, int16_t index);
+void mui_listbox_select(mui_obj_t *o, int16_t index);
 /* Returns the selected index, or -1 for none. */
-int16_t mg_listbox_selected(const mg_obj_t *o);
+int16_t mui_listbox_selected(const mui_obj_t *o);
 #endif
 
-#if MG_USE_COMBOBOX
-bool mg_is_combobox(const mg_obj_t *o);
+#if MUI_USE_COMBOBOX
+bool mui_is_combobox(const mui_obj_t *o);
 /* Creates a box that shows one item and opens a list as a popup. It sends
- * `MG_EV_CHANGED` when the user picks an item. It needs the list box widget. */
-mg_obj_t *mg_combobox_create(mg_obj_t *parent);
+ * `MUI_EV_CHANGED` when the user picks an item. It needs the list box widget. */
+mui_obj_t *mui_combobox_create(mui_obj_t *parent);
 /* Keeps the `items` array and strings, so they must outlive the combo box.
  * It clears the selection. */
-void mg_combobox_set_items(mg_obj_t *o, const char *const *items, uint16_t count);
+void mui_combobox_set_items(mui_obj_t *o, const char *const *items, uint16_t count);
 /* Selects an item. -1 selects none. */
-void mg_combobox_select(mg_obj_t *o, int16_t index);
+void mui_combobox_select(mui_obj_t *o, int16_t index);
 /* Returns the selected index, or -1 for none. */
-int16_t mg_combobox_selected(const mg_obj_t *o);
+int16_t mui_combobox_selected(const mui_obj_t *o);
 #endif
 
-#if MG_USE_SCROLLBAR
-bool mg_is_scrollbar(const mg_obj_t *o);
+#if MUI_USE_SCROLLBAR
+bool mui_is_scrollbar(const mui_obj_t *o);
 /* The scrollbar is vertical when it is taller than it is wide. Its value
  * ranges from 0 to `total - page`. */
-mg_obj_t *mg_scrollbar_create(mg_obj_t *parent);
+mui_obj_t *mui_scrollbar_create(mui_obj_t *parent);
 /* Sets the size of the content (`total`) and of the part in view (`page`). */
-void mg_scrollbar_set_range(mg_obj_t *o, int16_t total, int16_t page);
+void mui_scrollbar_set_range(mui_obj_t *o, int16_t total, int16_t page);
 /* Sets the value, limited to the range. It doesn't send an event. */
-void mg_scrollbar_set(mg_obj_t *o, int16_t value);
+void mui_scrollbar_set(mui_obj_t *o, int16_t value);
 /* Returns the value, or 0 if `o` isn't a scrollbar. */
-int16_t mg_scrollbar_value(const mg_obj_t *o);
+int16_t mui_scrollbar_value(const mui_obj_t *o);
 #endif
 
-#if MG_USE_TOOLTIP
-bool mg_is_tooltip(const mg_obj_t *o);
+#if MUI_USE_TOOLTIP
+bool mui_is_tooltip(const mui_obj_t *o);
 /* Shows `text` after the pointer rests on `target`. Delete it with
- * `mg_obj_delete()`. Keeps the `text` pointer. */
-mg_obj_t *mg_tooltip_create(mg_obj_t *target, const char *text, uint16_t delay_ms);
+ * `mui_obj_delete()`. Keeps the `text` pointer. */
+mui_obj_t *mui_tooltip_create(mui_obj_t *target, const char *text, uint16_t delay_ms);
 #endif
 
-#if MG_USE_GRID
-/* A positive track size is a number of pixels. `MG_FR(n)` takes n shares of
+#if MUI_USE_GRID
+/* A positive track size is a number of pixels. `MUI_FR(n)` takes n shares of
  * the space that remains. */
-#define MG_FR(n) ((int16_t)-(n))
+#define MUI_FR(n) ((int16_t)-(n))
 typedef enum {
-    MG_ALIGN_FILL, MG_ALIGN_CENTER, MG_ALIGN_LEFT, MG_ALIGN_RIGHT, MG_ALIGN_TOP,
-    MG_ALIGN_BOTTOM, MG_ALIGN_TOP_LEFT, MG_ALIGN_TOP_RIGHT, MG_ALIGN_BOTTOM_LEFT,
-    MG_ALIGN_BOTTOM_RIGHT
-} mg_align_t;
-bool mg_is_grid(const mg_obj_t *o);
+    MUI_ALIGN_FILL, MUI_ALIGN_CENTER, MUI_ALIGN_LEFT, MUI_ALIGN_RIGHT, MUI_ALIGN_TOP,
+    MUI_ALIGN_BOTTOM, MUI_ALIGN_TOP_LEFT, MUI_ALIGN_TOP_RIGHT, MUI_ALIGN_BOTTOM_LEFT,
+    MUI_ALIGN_BOTTOM_RIGHT
+} mui_align_t;
+bool mui_is_grid(const mui_obj_t *o);
 /* Creates a grid that fills its parent, and keeps filling it when the parent's
- * size changes, until you call `mg_obj_set_size()` on the grid. The library
+ * size changes, until you call `mui_obj_set_size()` on the grid. The library
  * doesn't copy `rows` and `cols`, so they must outlive the grid. */
-mg_obj_t *mg_grid_create(mg_obj_t *parent, const int16_t *rows, uint8_t nrows,
-                         const int16_t *cols, uint8_t ncols);
+mui_obj_t *mui_grid_create(mui_obj_t *parent, const int16_t *rows, uint8_t nrows,
+                           const int16_t *cols, uint8_t ncols);
 /* Sets the space between tracks, in pixels. */
-void mg_grid_set_gap(mg_obj_t *o, uint8_t gap);
+void mui_grid_set_gap(mui_obj_t *o, uint8_t gap);
 /* Puts a child of a grid in a cell, or across several cells, with an
  * alignment inside that area. */
-void mg_grid_place_span(mg_obj_t *child, uint8_t row, uint8_t col, uint8_t row_span,
-                        uint8_t col_span, mg_align_t align);
+void mui_grid_place_span(mui_obj_t *child, uint8_t row, uint8_t col, uint8_t row_span,
+                         uint8_t col_span, mui_align_t align);
 /* Puts a child of a grid in one cell. */
-void mg_grid_place(mg_obj_t *child, uint8_t row, uint8_t col, mg_align_t align);
+void mui_grid_place(mui_obj_t *child, uint8_t row, uint8_t col, mui_align_t align);
 #endif
 
-#if MG_USE_FLEX
+#if MUI_USE_FLEX
 /* ------------------------------------------------------------------ flex layout */
 
-typedef enum { MG_FLEX_ROW, MG_FLEX_COLUMN } mg_flex_dir_t;
+typedef enum { MUI_FLEX_ROW, MUI_FLEX_COLUMN } mui_flex_dir_t;
 
 /* How the children share the main axis when none of them grows. */
 typedef enum {
-    MG_FLEX_START, MG_FLEX_CENTER, MG_FLEX_END,
-    MG_FLEX_SPACE_BETWEEN,      /* Equal gaps between the children. */
-    MG_FLEX_SPACE_AROUND        /* Equal space around each child. */
-} mg_flex_justify_t;
+    MUI_FLEX_START, MUI_FLEX_CENTER, MUI_FLEX_END,
+    MUI_FLEX_SPACE_BETWEEN,     /* Equal gaps between the children. */
+    MUI_FLEX_SPACE_AROUND       /* Equal space around each child. */
+} mui_flex_justify_t;
 
 /* How the children sit across the main axis. */
-typedef enum { MG_FLEX_ALIGN_START, MG_FLEX_ALIGN_CENTER, MG_FLEX_ALIGN_END, MG_FLEX_ALIGN_STRETCH } mg_flex_align_t;
+typedef enum { MUI_FLEX_ALIGN_START, MUI_FLEX_ALIGN_CENTER, MUI_FLEX_ALIGN_END, MUI_FLEX_ALIGN_STRETCH } mui_flex_align_t;
 
 /* Creates a container that lays its children out in a row or a column, in the
  * order that you created them. It fills its parent until you set its size. A
  * child's own size is its size along the main axis before it grows. Hidden
  * children take no space. */
-mg_obj_t *mg_flex_create(mg_obj_t *parent, mg_flex_dir_t dir);
-bool mg_is_flex(const mg_obj_t *o);
+mui_obj_t *mui_flex_create(mui_obj_t *parent, mui_flex_dir_t dir);
+bool mui_is_flex(const mui_obj_t *o);
 
-void mg_flex_set_gap(mg_obj_t *o, uint8_t gap);                 /* Between children, and between lines. */
-void mg_flex_set_padding(mg_obj_t *o, uint8_t padding);         /* Inside the container's edge. */
-/* Sets how the children share the main axis. The default is `MG_FLEX_START`. */
-void mg_flex_set_justify(mg_obj_t *o, mg_flex_justify_t justify);
+void mui_flex_set_gap(mui_obj_t *o, uint8_t gap);               /* Between children, and between lines. */
+void mui_flex_set_padding(mui_obj_t *o, uint8_t padding);       /* Inside the container's edge. */
+/* Sets how the children share the main axis. The default is `MUI_FLEX_START`. */
+void mui_flex_set_justify(mui_obj_t *o, mui_flex_justify_t justify);
 /* Sets how the children sit across the main axis. */
-void mg_flex_set_align(mg_obj_t *o, mg_flex_align_t align);
+void mui_flex_set_align(mui_obj_t *o, mui_flex_align_t align);
 
-#if MG_CFG_FLEX_WRAP
+#if MUI_CFG_FLEX_WRAP
 /* Starts a new line when the next child doesn't fit. */
-void mg_flex_set_wrap(mg_obj_t *o, bool wrap);
+void mui_flex_set_wrap(mui_obj_t *o, bool wrap);
 #endif
 
-#if MG_CFG_FLEX_AUTOSIZE
+#if MUI_CFG_FLEX_AUTOSIZE
 /* Sizes the container to fit its children. Growing has no effect then. It
  * turns off the container's fill-the-parent behavior. */
-void mg_flex_set_autosize(mg_obj_t *o, bool autosize);
+void mui_flex_set_autosize(mui_obj_t *o, bool autosize);
 #endif
 
 /* Sets how a child of a flex container behaves.
@@ -1105,124 +1105,124 @@ void mg_flex_set_autosize(mg_obj_t *o, bool autosize);
  *           space that is left over, in proportion to their values.
  *   margin: space on every side of the child, in pixels.
  *   align:  overrides the container's alignment for this child, or
- *           `MG_FLEX_SELF_AUTO`. */
-#define MG_FLEX_SELF_AUTO 0xFFu
-void mg_flex_item(mg_obj_t *child, uint8_t grow, uint8_t margin, uint8_t align);
+ *           `MUI_FLEX_SELF_AUTO`. */
+#define MUI_FLEX_SELF_AUTO 0xFFu
+void mui_flex_item(mui_obj_t *child, uint8_t grow, uint8_t margin, uint8_t align);
 #endif
 
-#if MG_USE_ARC
+#if MUI_USE_ARC
 /* A round dial or progress ring. The user can drag it to change the value.
  * Angles are in degrees, from 0 at the right (3 o'clock), growing clockwise. */
-bool mg_is_arc(const mg_obj_t *o);
-mg_obj_t *mg_arc_create(mg_obj_t *parent, int16_t min, int16_t max);
+bool mui_is_arc(const mui_obj_t *o);
+mui_obj_t *mui_arc_create(mui_obj_t *parent, int16_t min, int16_t max);
 /* Sets the value, limited to the arc's range. It doesn't send an event. */
-void mg_arc_set(mg_obj_t *o, int16_t value);
+void mui_arc_set(mui_obj_t *o, int16_t value);
 /* Returns the value, or 0 if `o` isn't an arc. */
-int16_t mg_arc_value(const mg_obj_t *o);
+int16_t mui_arc_value(const mui_obj_t *o);
 /* Sets where the track starts and how far it sweeps. The default is a start of
  * 135 and a sweep of 270, which leaves a gap at the bottom. */
-void mg_arc_set_angles(mg_obj_t *o, int16_t start, int16_t sweep);
+void mui_arc_set_angles(mui_obj_t *o, int16_t start, int16_t sweep);
 /* Sets the thickness of the ring in pixels. */
-void mg_arc_set_width(mg_obj_t *o, uint8_t width);
+void mui_arc_set_width(mui_obj_t *o, uint8_t width);
 /* A read-only arc shows a value, without a knob, and ignores input. */
-void mg_arc_set_readonly(mg_obj_t *o, bool readonly);
+void mui_arc_set_readonly(mui_obj_t *o, bool readonly);
 #endif
 
-#if MG_USE_SPINNER
-/* A busy indicator: an arc that turns. It moves only while you call `mg_tick()`. */
-bool mg_is_spinner(const mg_obj_t *o);
-mg_obj_t *mg_spinner_create(mg_obj_t *parent);
+#if MUI_USE_SPINNER
+/* A busy indicator: an arc that turns. It moves only while you call `mui_tick()`. */
+bool mui_is_spinner(const mui_obj_t *o);
+mui_obj_t *mui_spinner_create(mui_obj_t *parent);
 /* Sets the time for one turn. The default is 1000 ms. */
-void mg_spinner_set_period(mg_obj_t *o, uint16_t ms);
+void mui_spinner_set_period(mui_obj_t *o, uint16_t ms);
 #endif
 
-#if MG_USE_ROLLER
+#if MUI_USE_ROLLER
 /* A vertical picker. The selected item rests in the middle. Drag it, or use the
- * wheel or the up and down keys. It sends `MG_EV_CHANGED` when the selection changes. */
-bool mg_is_roller(const mg_obj_t *o);
-mg_obj_t *mg_roller_create(mg_obj_t *parent);
+ * wheel or the up and down keys. It sends `MUI_EV_CHANGED` when the selection changes. */
+bool mui_is_roller(const mui_obj_t *o);
+mui_obj_t *mui_roller_create(mui_obj_t *parent);
 /* Keeps the `items` array and strings, so they must outlive the roller. */
-void mg_roller_set_items(mg_obj_t *o, const char *const *items, uint16_t count);
+void mui_roller_set_items(mui_obj_t *o, const char *const *items, uint16_t count);
 /* Selects an item. The library limits the index to the items. It doesn't
  * send an event. */
-void mg_roller_select(mg_obj_t *o, int16_t index);
+void mui_roller_select(mui_obj_t *o, int16_t index);
 /* Returns the selected index, or -1 if the roller has no items. */
-int16_t mg_roller_selected(const mg_obj_t *o);
+int16_t mui_roller_selected(const mui_obj_t *o);
 #endif
 
-#if MG_USE_CHART
-typedef enum { MG_CHART_LINE, MG_CHART_BAR } mg_chart_type_t;
+#if MUI_USE_CHART
+typedef enum { MUI_CHART_LINE, MUI_CHART_BAR } mui_chart_type_t;
 
-/* A chart of up to `MG_CFG_CHART_SERIES_MAX` data series, with `points` values
+/* A chart of up to `MUI_CFG_CHART_SERIES_MAX` data series, with `points` values
  * each. It needs 2 bytes of RAM for each point in each series. */
-bool mg_is_chart(const mg_obj_t *o);
-mg_obj_t *mg_chart_create(mg_obj_t *parent, uint16_t points, uint8_t series);
+bool mui_is_chart(const mui_obj_t *o);
+mui_obj_t *mui_chart_create(mui_obj_t *parent, uint16_t points, uint8_t series);
 /* Chooses lines or bars. The default is lines. */
-void mg_chart_set_type(mg_obj_t *o, mg_chart_type_t type);
+void mui_chart_set_type(mui_obj_t *o, mui_chart_type_t type);
 /* Sets the values at the bottom and top of the chart. The default is 0 to 100. */
-void mg_chart_set_range(mg_obj_t *o, int16_t min, int16_t max);
+void mui_chart_set_range(mui_obj_t *o, int16_t min, int16_t max);
 /* Draws this many horizontal lines. The default is none. */
-void mg_chart_set_grid(mg_obj_t *o, uint8_t lines);
+void mui_chart_set_grid(mui_obj_t *o, uint8_t lines);
 /* Sets the color of one series. */
-void mg_chart_set_color(mg_obj_t *o, uint8_t series, mg_color_t color);
+void mui_chart_set_color(mui_obj_t *o, uint8_t series, mui_color_t color);
 /* Adds a value at the right end, and moves the others one place to the left. */
-void mg_chart_push(mg_obj_t *o, uint8_t series, int16_t value);
+void mui_chart_push(mui_obj_t *o, uint8_t series, int16_t value);
 /* Sets one value in place. */
-void mg_chart_set(mg_obj_t *o, uint8_t series, uint16_t index, int16_t value);
+void mui_chart_set(mui_obj_t *o, uint8_t series, uint16_t index, int16_t value);
 /* Returns one value, or 0 if the series or the index is out of range. */
-int16_t mg_chart_value(const mg_obj_t *o, uint8_t series, uint16_t index);
+int16_t mui_chart_value(const mui_obj_t *o, uint8_t series, uint16_t index);
 #endif
 
-#if MG_USE_DIALOG
+#if MUI_USE_DIALOG
 /* A modal message box with a title, a message, and a row of buttons. It needs
  * the label and button widgets. It opens as a popup in the middle of the screen.
- * Pressing a button sends `MG_EV_CLICKED` and then deletes the dialog, so read
- * `mg_dialog_choice()` inside the callback. Esc closes it too, and with
- * `mg_tick()` running, that sends `MG_EV_CLICKED` with a choice of -1.
+ * Pressing a button sends `MUI_EV_CLICKED` and then deletes the dialog, so read
+ * `mui_dialog_choice()` inside the callback. Esc closes it too, and with
+ * `mui_tick()` running, that sends `MUI_EV_CLICKED` with a choice of -1.
  * The library copies the text. At most 6 buttons fit. */
-bool mg_is_dialog(const mg_obj_t *o);
-mg_obj_t *mg_dialog_create(const char *title, const char *message, const char *const *buttons, uint8_t count);
+bool mui_is_dialog(const mui_obj_t *o);
+mui_obj_t *mui_dialog_create(const char *title, const char *message, const char *const *buttons, uint8_t count);
 /* Returns the index of the button that closed the dialog, or -1. */
-int8_t mg_dialog_choice(const mg_obj_t *o);
+int8_t mui_dialog_choice(const mui_obj_t *o);
 #endif
 
-#if MG_USE_TABVIEW
+#if MUI_USE_TABVIEW
 /* A row of tabs above pages. Each page is a panel that fills the area under the
  * tabs, so you add your widgets to the page. It needs the panel widget. Only
- * the selected page is visible. It sends `MG_EV_CHANGED` when the user picks a tab. */
-bool mg_is_tabview(const mg_obj_t *o);
+ * the selected page is visible. It sends `MUI_EV_CHANGED` when the user picks a tab. */
+bool mui_is_tabview(const mui_obj_t *o);
 /* Creates a tab view with no tabs. */
-mg_obj_t *mg_tabview_create(mg_obj_t *parent);
+mui_obj_t *mui_tabview_create(mui_obj_t *parent);
 /* Adds a tab and returns its page. Returns NULL, and adds nothing, when there
- * are `MG_CFG_TABS_MAX` tabs or memory runs out. */
-mg_obj_t *mg_tabview_add(mg_obj_t *o, const char *name);
+ * are `MUI_CFG_TABS_MAX` tabs or memory runs out. */
+mui_obj_t *mui_tabview_add(mui_obj_t *o, const char *name);
 /* Shows the page of a tab. It doesn't send an event. */
-void mg_tabview_select(mg_obj_t *o, uint8_t index);
+void mui_tabview_select(mui_obj_t *o, uint8_t index);
 /* Returns the selected tab, or -1 if there are none. */
-int16_t mg_tabview_selected(const mg_obj_t *o);
+int16_t mui_tabview_selected(const mui_obj_t *o);
 #endif
 
-#if MG_USE_KEYBOARD
+#if MUI_USE_KEYBOARD
 /* An on-screen keyboard with letters, a shift key, digits, symbols, Backspace,
- * and Enter. It sends its keys with `mg_input_key()`, to whatever has the focus,
+ * and Enter. It sends its keys with `mui_input_key()`, to whatever has the focus,
  * and it doesn't take the focus itself. Put it where you want it, and size it
- * with `mg_obj_set_size()`. The default size is 160 pixels wide. */
-bool mg_is_keyboard(const mg_obj_t *o);
-mg_obj_t *mg_keyboard_create(mg_obj_t *parent);
+ * with `mui_obj_set_size()`. The default size is 160 pixels wide. */
+bool mui_is_keyboard(const mui_obj_t *o);
+mui_obj_t *mui_keyboard_create(mui_obj_t *parent);
 #endif
 
-#if MG_USE_SCROLLVIEW
-bool mg_is_scrollview(const mg_obj_t *o);
+#if MUI_USE_SCROLLVIEW
+bool mui_is_scrollview(const mui_obj_t *o);
 /* Add children to the returned object. The user can drag or use the wheel to
  * scroll them. */
-mg_obj_t *mg_scrollview_create(mg_obj_t *parent);
+mui_obj_t *mui_scrollview_create(mui_obj_t *parent);
 /* Scrolls to an offset in pixels, limited to the size of the content. */
-void mg_scrollview_set_offset(mg_obj_t *o, int16_t x, int16_t y);
+void mui_scrollview_set_offset(mui_obj_t *o, int16_t x, int16_t y);
 /* Returns the offset. Either output pointer can be NULL. */
-void mg_scrollview_offset(const mg_obj_t *o, int16_t *x, int16_t *y);
-#if MG_USE_SCROLLBAR
+void mui_scrollview_offset(const mui_obj_t *o, int16_t *x, int16_t *y);
+#if MUI_USE_SCROLLBAR
 /* Connects a scrollbar, so that each one follows the other. */
-void mg_scrollview_set_bar(mg_obj_t *view, mg_obj_t *vertical_scrollbar);
+void mui_scrollview_set_bar(mui_obj_t *view, mui_obj_t *vertical_scrollbar);
 #endif
 #endif
 

@@ -4,8 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "mg_sc.h"
-#include "mg_sc_xml.h"
+#include "mui_sc.h"
+#include "mui_sc_xml.h"
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
@@ -36,63 +36,63 @@ static bool load(uint32_t key, void *data, uint32_t size, void *u)
     return true;
 }
 
-static mg_sc_value_t board_add(mg_sc_vm_t *vm, const mg_sc_value_t *a, void *u)
+static mui_sc_value_t board_add(mui_sc_vm_t *vm, const mui_sc_value_t *a, void *u)
 {
     (void)vm; (void)u;
-    mg_sc_value_t r = { (int32_t)((uint32_t)a[0].i + (uint32_t)a[1].i) };     /* damaged input can be large */
+    mui_sc_value_t r = { (int32_t)((uint32_t)a[0].i + (uint32_t)a[1].i) };    /* damaged input can be large */
     return r;
 }
 
-static mg_sc_value_t board_fill(mg_sc_vm_t *vm, const mg_sc_value_t *a, void *u)
+static mui_sc_value_t board_fill(mui_sc_vm_t *vm, const mui_sc_value_t *a, void *u)
 {
     (void)u;
     size_t n;
-    int32_t *p = (int32_t *)mg_sc_array(vm, a, sizeof *p, &n);
+    int32_t *p = (int32_t *)mui_sc_array(vm, a, sizeof *p, &n);
     for (size_t i = 0; p && i < n; i++) p[i] = (int32_t)(i * 10);
-    mg_sc_value_t r = { 0 };
+    mui_sc_value_t r = { 0 };
     return r;
 }
 
-static const mg_sc_board_t add_fn = { "add", "iii", board_add }, fill_fn = { "fill", "vi[", board_fill };
-static const mg_sc_board_t *const boards[] = { &add_fn, &fill_fn };
-static const mg_sc_hooks_t hooks = { load, save, print, NULL, 100000, NULL, NULL, 0, NULL, NULL, NULL };
+static const mui_sc_board_t add_fn = { "add", "iii", board_add }, fill_fn = { "fill", "vi[", board_fill };
+static const mui_sc_board_t *const boards[] = { &add_fn, &fill_fn };
+static const mui_sc_hooks_t hooks = { load, save, print, NULL, 100000, NULL, NULL, 0, NULL, NULL, NULL };
 
-static bool compile(const char *src, mg_sc_result_t *r)
+static bool compile(const char *src, mui_sc_result_t *r)
 {
-    mg_sc_source_t unit = { "test", src, strlen(src), 1, 0, NULL };
-    mg_sc_input_t in = { 0 };
+    mui_sc_source_t unit = { "test", src, strlen(src), 1, 0, NULL };
+    mui_sc_input_t in = { 0 };
     in.units = &unit;
     in.unit_count = 1;
-    return mg_sc_compile(&in, r);
+    return mui_sc_compile(&in, r);
 }
 
 static uint32_t memory[1024];
 
 /* Compiles `src`, runs `main`, and compares what it printed */
-static mg_sc_status_t run(const char *src, size_t mem, int line)
+static mui_sc_status_t run(const char *src, size_t mem, int line)
 {
-    mg_sc_result_t r;
-    mg_sc_vm_t vm;
+    mui_sc_result_t r;
+    mui_sc_vm_t vm;
     out[0] = 0;
     if (!compile(src, &r)) {
         printf("line %d: %d:%d %s\n", line, r.diags[0].line, r.diags[0].column, r.diags[0].message);
-        mg_sc_result_free(&r);
-        return MG_SC_E_IMAGE;
+        mui_sc_result_free(&r);
+        return MUI_SC_E_IMAGE;
     }
-    mg_sc_status_t s = mg_sc_init(&vm, r.image, r.size, memory, mem, boards, 2, &hooks);
-    if (s == MG_SC_OK) s = mg_sc_call(&vm, "main", "v", NULL, NULL);
-    mg_sc_result_free(&r);
+    mui_sc_status_t s = mui_sc_init(&vm, r.image, r.size, memory, mem, boards, 2, &hooks);
+    if (s == MUI_SC_OK) s = mui_sc_call(&vm, "main", "v", NULL, NULL);
+    mui_sc_result_free(&r);
     return s;
 }
 
 #define RUNS(src, expected) do { \
-        mg_sc_status_t s_ = run(src, sizeof memory, __LINE__); \
-        if (s_ != MG_SC_OK || strcmp(out, expected)) { \
-            printf("FAIL line %d: %s, printed \"%s\"\n", __LINE__, mg_sc_status_text(s_), out); failures++; } \
+        mui_sc_status_t s_ = run(src, sizeof memory, __LINE__); \
+        if (s_ != MUI_SC_OK || strcmp(out, expected)) { \
+            printf("FAIL line %d: %s, printed \"%s\"\n", __LINE__, mui_sc_status_text(s_), out); failures++; } \
     } while (0)
 #define TRAPS(src, status) do { \
-        mg_sc_status_t s_ = run(src, sizeof memory, __LINE__); \
-        if (s_ != status) { printf("FAIL line %d: %s\n", __LINE__, mg_sc_status_text(s_)); failures++; } \
+        mui_sc_status_t s_ = run(src, sizeof memory, __LINE__); \
+        if (s_ != status) { printf("FAIL line %d: %s\n", __LINE__, mui_sc_status_text(s_)); failures++; } \
     } while (0)
 
 static void test_programs(void)
@@ -117,8 +117,8 @@ static void test_programs(void)
          "void main() { int x = 1; swap(&x, &g); print(x); print(g); int *p; print(p == NULL); p = &x; (*p)++; print(x);\n"
          " print(p != NULL); int v[3] = { 4, 5, 6 }; p = &v[1]; print(*p); const int *q = x > 0 ? p : NULL; print(*q); }",
          "7 1 1 8 1 5 5 ");
-    TRAPS("struct P { int a; int b; }; void main() { P *p; print(p->b); }", MG_SC_E_INDEX);
-    TRAPS("void main() { int *p = NULL; *p = 1; }", MG_SC_E_INDEX);
+    TRAPS("struct P { int a; int b; }; void main() { P *p; print(p->b); }", MUI_SC_E_INDEX);
+    TRAPS("void main() { int *p = NULL; *p = 1; }", MUI_SC_E_INDEX);
     RUNS("int g[2][3] = { { 1, 2, 3 }, { 4 } }; char names[3][4] = { \"ab\", \"cde\" };\n"
          "int sum(const int v[][3]) { int s = 0; for (int i = 0; i < len(v); i++) for (int k = 0; k < len(v[i]); k++) s += v[i][k]; return s; }\n"
          "void set(int v[][3]) { v[1][2] = 40; }\n"
@@ -126,8 +126,8 @@ static void test_programs(void)
          " print(names[1]); print(len(names[2])); strcpy(names[2], \"long text\"); print(names[2]);\n"
          " int local[2][2] = { { 7, 8 } }; print(local[0][1] + local[1][1]); }",
          "2 3 10 1 51 cde 4 lon 8 ");
-    TRAPS("int g[2][3]; void main() { int i = 2; print(g[i][0]); }", MG_SC_E_INDEX);
-    TRAPS("int g[2][3]; void main() { int i = 3; print(g[0][i]); }", MG_SC_E_INDEX);
+    TRAPS("int g[2][3]; void main() { int i = 2; print(g[i][0]); }", MUI_SC_E_INDEX);
+    TRAPS("int g[2][3]; void main() { int i = 3; print(g[0][i]); }", MUI_SC_E_INDEX);
     RUNS("void main() { char t[24]; print(parse_int(\"42\")); print(parse_int(\"  -17 V\")); print(parse_int(\"+5.9\"));\n"
          " print(parse_int(\"x1\")); print(parse_int(\"\")); print(parse_int(\"99999999999\")); print(parse_int(\"-2147483649\"));\n"
          " format(t, \"%d\", -305); print(parse_int(t)); }",
@@ -157,13 +157,13 @@ static void test_programs(void)
         "board void f(int *p);", "void f() { int x = *3; }", "void f() { int *p; if (p) {} }",
     };
     for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
-        mg_sc_source_t u = { "u", refused[i], strlen(refused[i]), 1, 0, NULL };
-        mg_sc_input_t in = { 0 };
+        mui_sc_source_t u = { "u", refused[i], strlen(refused[i]), 1, 0, NULL };
+        mui_sc_input_t in = { 0 };
         in.units = &u;
         in.unit_count = 1;
-        mg_sc_result_t r;
-        if (mg_sc_compile(&in, &r)) { printf("FAIL accepted: %s\n", refused[i]); failures++; }
-        mg_sc_result_free(&r);
+        mui_sc_result_t r;
+        if (mui_sc_compile(&in, &r)) { printf("FAIL accepted: %s\n", refused[i]); failures++; }
+        mui_sc_result_free(&r);
     }
     RUNS("void f(int n) { switch (n) { case 1: print(1); break; case 'a': case -2: print(2); case 3: print(3); break;\n"
          " default: print(9); case 4: print(4); } }\n"
@@ -194,42 +194,42 @@ static void test_programs(void)
 
 static void test_traps(void)
 {
-    TRAPS("void main() { int a[4]; int i = 4; a[i] = 1; }", MG_SC_E_INDEX);
-    TRAPS("void main() { int a[4]; int i = -1; a[i] = 1; }", MG_SC_E_INDEX);
-    TRAPS("void main() { int n = 100000; int a[n]; }", MG_SC_E_STACK);
-    TRAPS("void main() { int n = -1; char a[n]; }", MG_SC_E_STACK);
-    TRAPS("void r() { r(); } void main() { r(); }", MG_SC_E_STACK);
-    TRAPS("void main() { int z = 0; print(1 / z); }", MG_SC_E_DIVIDE);
-    TRAPS("void main() { while (true) {} }", MG_SC_E_STEPS);
+    TRAPS("void main() { int a[4]; int i = 4; a[i] = 1; }", MUI_SC_E_INDEX);
+    TRAPS("void main() { int a[4]; int i = -1; a[i] = 1; }", MUI_SC_E_INDEX);
+    TRAPS("void main() { int n = 100000; int a[n]; }", MUI_SC_E_STACK);
+    TRAPS("void main() { int n = -1; char a[n]; }", MUI_SC_E_STACK);
+    TRAPS("void r() { r(); } void main() { r(); }", MUI_SC_E_STACK);
+    TRAPS("void main() { int z = 0; print(1 / z); }", MUI_SC_E_DIVIDE);
+    TRAPS("void main() { while (true) {} }", MUI_SC_E_STEPS);
 
     /* a trap keeps the line, and the VM runs the next call */
-    mg_sc_result_t r;
-    mg_sc_vm_t vm;
+    mui_sc_result_t r;
+    mui_sc_vm_t vm;
     CHECK(compile("int n;\nvoid bad() {\n int a[2];\n a[n + 5] = 1;\n}\nint good(int x) { n++; return x + n; }", &r));
-    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MG_SC_OK);
-    CHECK(mg_sc_call(&vm, "bad", "v", NULL, NULL) == MG_SC_E_INDEX && vm.fault_line == 4);
-    mg_sc_value_t arg = { 40 }, result = { 0 };
-    CHECK(mg_sc_call(&vm, "good", "ii", &arg, &result) == MG_SC_OK && result.i == 41);
-    CHECK(mg_sc_call(&vm, "good", "vi", &arg, NULL) == MG_SC_E_NAME);
-    CHECK(mg_sc_call(&vm, "none", "v", NULL, NULL) == MG_SC_E_NAME);
-    mg_sc_result_free(&r);
+    CHECK(mui_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MUI_SC_OK);
+    CHECK(mui_sc_call(&vm, "bad", "v", NULL, NULL) == MUI_SC_E_INDEX && vm.fault_line == 4);
+    mui_sc_value_t arg = { 40 }, result = { 0 };
+    CHECK(mui_sc_call(&vm, "good", "ii", &arg, &result) == MUI_SC_OK && result.i == 41);
+    CHECK(mui_sc_call(&vm, "good", "vi", &arg, NULL) == MUI_SC_E_NAME);
+    CHECK(mui_sc_call(&vm, "none", "v", NULL, NULL) == MUI_SC_E_NAME);
+    mui_sc_result_free(&r);
 }
 
 static void test_persist(void)
 {
-    mg_sc_result_t r;
-    mg_sc_vm_t vm;
+    mui_sc_result_t r;
+    mui_sc_vm_t vm;
     CHECK(compile("persist int level = 5; void up() { level++; print(level); } void look() { print(level); }", &r));
     saved_size = 0;
     saves = 0;
     out[0] = 0;
-    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MG_SC_OK);
-    CHECK(mg_sc_call(&vm, "look", "v", NULL, NULL) == MG_SC_OK && saves == 0);      /* unchanged: not saved */
-    CHECK(mg_sc_call(&vm, "up", "v", NULL, NULL) == MG_SC_OK && saves == 1 && saved_size == 4);
-    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MG_SC_OK);    /* a restart */
-    CHECK(mg_sc_call(&vm, "look", "v", NULL, NULL) == MG_SC_OK);
+    CHECK(mui_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MUI_SC_OK);
+    CHECK(mui_sc_call(&vm, "look", "v", NULL, NULL) == MUI_SC_OK && saves == 0);    /* unchanged: not saved */
+    CHECK(mui_sc_call(&vm, "up", "v", NULL, NULL) == MUI_SC_OK && saves == 1 && saved_size == 4);
+    CHECK(mui_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MUI_SC_OK);  /* a restart */
+    CHECK(mui_sc_call(&vm, "look", "v", NULL, NULL) == MUI_SC_OK);
     CHECK(!strcmp(out, "5 6 6 "));
-    mg_sc_result_free(&r);
+    mui_sc_result_free(&r);
 }
 
 static void test_errors(void)
@@ -248,7 +248,7 @@ static void test_errors(void)
         { "void main() { \"abc }", 1, 15, "closing quote" },
     };
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
-        mg_sc_result_t r;
+        mui_sc_result_t r;
         bool ok = compile(cases[i].src, &r);
         if (ok || !r.diag_count || r.image || r.diags[0].line != cases[i].line || r.diags[0].column != cases[i].column
             || !strstr(r.diags[0].message, cases[i].text)) {
@@ -256,30 +256,30 @@ static void test_errors(void)
                    r.diag_count ? r.diags[0].column : 0, r.diag_count ? r.diags[0].message : "(none)");
             failures++;
         }
-        mg_sc_result_free(&r);
+        mui_sc_result_free(&r);
     }
     /* a function for an event must have the event's parameters */
     {
-        mg_sc_result_t e;
+        mui_sc_result_t e;
         CHECK(compile("event void hot(float c); void hot(float c) { print(c); }", &e));
-        mg_sc_result_free(&e);
+        mui_sc_result_free(&e);
         CHECK(!compile("event void hot(float c); void hot(int c) { print(c); }", &e) && e.error_count == 1);
-        mg_sc_result_free(&e);
+        mui_sc_result_free(&e);
     }
     /* more than one error comes back, and the board unit and a second block are named */
-    mg_sc_source_t board = { "board", "board int add(int a, int b);", 28, 1, 0, NULL };
-    mg_sc_source_t units[] = { { "a", "void main() { add(1); y = 2; }", 30, 1, 0, NULL },
-                               { "b", "void g() { z(); }", 17, 20, 0, NULL } };
-    mg_sc_input_t in = { units, 2, &board, true, NULL, 0 };
-    mg_sc_result_t r;
-    CHECK(!mg_sc_compile(&in, &r) && r.diag_count == 3);
+    mui_sc_source_t board = { "board", "board int add(int a, int b);", 28, 1, 0, NULL };
+    mui_sc_source_t units[] = { { "a", "void main() { add(1); y = 2; }", 30, 1, 0, NULL },
+                                { "b", "void g() { z(); }", 17, 20, 0, NULL } };
+    mui_sc_input_t in = { units, 2, &board, true, NULL, 0 };
+    mui_sc_result_t r;
+    CHECK(!mui_sc_compile(&in, &r) && r.diag_count == 3);
     CHECK(r.diag_count == 3 && r.diags[0].unit == 0 && r.diags[2].unit == 1 && r.diags[2].line == 20);
-    mg_sc_result_free(&r);
+    mui_sc_result_free(&r);
     units[0].text = "void main() { print(add(1, 2)); }";
     units[0].len = strlen(units[0].text);
     in.unit_count = 1;
-    CHECK(mg_sc_compile(&in, &r) && !r.image && !r.diag_count);     /* check only */
-    mg_sc_result_free(&r);
+    CHECK(mui_sc_compile(&in, &r) && !r.image && !r.diag_count);    /* check only */
+    mui_sc_result_free(&r);
 }
 
 /* The root script and two screens */
@@ -289,40 +289,40 @@ static void test_scopes(void)
     static const char one_a[] = "int n = 5; static int kept; int a[2];";
     static const char one_b[] = "void show() { n++; kept++; a[0]++; print(n); print(kept); print(a[0]); print(hits()); } void tick() { print(-1); }";
     static const char two[] = "persist int n; void show() { n++; print(n); }";
-    mg_sc_source_t units[] = {
+    mui_sc_source_t units[] = {
         { "one/a", one_a, sizeof one_a - 1, 1, 1, "one" }, { "root", root, sizeof root - 1, 1, 0, NULL },
         { "two", two, sizeof two - 1, 1, 2, "two" }, { "one/b", one_b, sizeof one_b - 1, 1, 1, "one" },
     };
-    mg_sc_input_t in = { units, 4, NULL, false, NULL, 0 };
-    mg_sc_result_t r;
-    mg_sc_vm_t vm;
-    CHECK(mg_sc_compile(&in, &r) && r.error_count == 0 && r.diag_count == 1 && r.diags[0].warning && r.diags[0].unit == 1);
+    mui_sc_input_t in = { units, 4, NULL, false, NULL, 0 };
+    mui_sc_result_t r;
+    mui_sc_vm_t vm;
+    CHECK(mui_sc_compile(&in, &r) && r.error_count == 0 && r.diag_count == 1 && r.diags[0].warning && r.diags[0].unit == 1);
     if (!r.image) return;
     saved_size = 0;
     out[0] = 0;
-    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MG_SC_OK);
-    CHECK(mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_E_NAME);            /* no screen yet */
-    CHECK(mg_sc_enter(&vm, 1) == MG_SC_OK);
-    CHECK(mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_OK);
-    CHECK(mg_sc_call(&vm, "tick", "v", NULL, NULL) == MG_SC_OK);                /* the root's, then the screen's */
-    CHECK(mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_OK);
+    CHECK(mui_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MUI_SC_OK);
+    CHECK(mui_sc_call(&vm, "show", "v", NULL, NULL) == MUI_SC_E_NAME);          /* no screen yet */
+    CHECK(mui_sc_enter(&vm, 1) == MUI_SC_OK);
+    CHECK(mui_sc_call(&vm, "show", "v", NULL, NULL) == MUI_SC_OK);
+    CHECK(mui_sc_call(&vm, "tick", "v", NULL, NULL) == MUI_SC_OK);              /* the root's, then the screen's */
+    CHECK(mui_sc_call(&vm, "show", "v", NULL, NULL) == MUI_SC_OK);
     CHECK(!strcmp(out, "6 1 1 0 1 -1 7 2 2 1 "));
     out[0] = 0;
-    CHECK(mg_sc_enter(&vm, 2) == MG_SC_OK && mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_OK);
-    CHECK(mg_sc_enter(&vm, 1) == MG_SC_OK && mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_OK);
+    CHECK(mui_sc_enter(&vm, 2) == MUI_SC_OK && mui_sc_call(&vm, "show", "v", NULL, NULL) == MUI_SC_OK);
+    CHECK(mui_sc_enter(&vm, 1) == MUI_SC_OK && mui_sc_call(&vm, "show", "v", NULL, NULL) == MUI_SC_OK);
     CHECK(!strcmp(out, "1 6 3 1 1 "));          /* `n` and the array start again, `static` and the root don't */
-    CHECK(mg_sc_call(&vm, "@enter", "v", NULL, NULL) == MG_SC_E_NAME);
-    mg_sc_result_free(&r);
+    CHECK(mui_sc_call(&vm, "@enter", "v", NULL, NULL) == MUI_SC_E_NAME);
+    mui_sc_result_free(&r);
 
     /* a screen doesn't see another, and the root sees no screen */
     static const char *const wrong[] = { "void f() { n = 1; }", "void f() { show(); }" };
     for (int screen = 0; screen <= 2; screen += 2)
         for (int i = 0; i < 2; i++) {
-            mg_sc_source_t u[] = { { "one", "int n; void show() {}", 21, 1, 1, "one" },
-                                   { "x", wrong[i], strlen(wrong[i]), 1, screen, "x" } };
-            mg_sc_input_t bad = { u, 2, NULL, true, NULL, 0 };
-            CHECK(!mg_sc_compile(&bad, &r) && r.error_count == 1 && r.diags[0].unit == 1);
-            mg_sc_result_free(&r);
+            mui_sc_source_t u[] = { { "one", "int n; void show() {}", 21, 1, 1, "one" },
+                                    { "x", wrong[i], strlen(wrong[i]), 1, screen, "x" } };
+            mui_sc_input_t bad = { u, 2, NULL, true, NULL, 0 };
+            CHECK(!mui_sc_compile(&bad, &r) && r.error_count == 1 && r.diags[0].unit == 1);
+            mui_sc_result_free(&r);
         }
 }
 
@@ -370,43 +370,43 @@ static void test_split(void)
     static const char one[] = "static char keep[8] = \"kept\"; char mine[] = \"one\";\n"
                               "void show() { say(\"first screen\"); say(mine); print(keep); keep[0]++; }";
     static const char two[] = "void show() { say(\"two\"); }";
-    mg_sc_source_t units[] = { { "root", root, sizeof root - 1, 1, 0, NULL }, { "one", one, sizeof one - 1, 1, 1, "one" },
-                               { "two", two, sizeof two - 1, 1, 2, "two" } };
-    mg_sc_input_t in = { units, 3, NULL, false, NULL, 0 };
-    mg_sc_result_t r;
-    mg_sc_vm_t vm;
-    CHECK(mg_sc_compile(&in, &r));
+    mui_sc_source_t units[] = { { "root", root, sizeof root - 1, 1, 0, NULL }, { "one", one, sizeof one - 1, 1, 1, "one" },
+                                { "two", two, sizeof two - 1, 1, 2, "two" } };
+    mui_sc_input_t in = { units, 3, NULL, false, NULL, 0 };
+    mui_sc_result_t r;
+    mui_sc_vm_t vm;
+    CHECK(mui_sc_compile(&in, &r));
     if (!r.image) return;
-    uint32_t resident = mg_sc_resident_size(r.image), buffer = mg_sc_code_buffer_size(r.image);
-    CHECK(resident >= MG_SC_HEADER_SIZE && resident < r.size && buffer && buffer < r.size - resident);
+    uint32_t resident = mui_sc_resident_size(r.image), buffer = mui_sc_code_buffer_size(r.image);
+    CHECK(resident >= MUI_SC_HEADER_SIZE && resident < r.size && buffer && buffer < r.size - resident);
 
     uint8_t *first = (uint8_t *)malloc(resident), *code = (uint8_t *)malloc(buffer);
     memcpy(first, r.image, resident);           /* and nothing after it, so a stray read is caught */
     storage = r.image;
     storage_size = r.size;
-    mg_sc_hooks_t h = { NULL, NULL, print, NULL, 10000, storage_read, code, buffer, NULL, NULL };
+    mui_sc_hooks_t h = { NULL, NULL, print, NULL, 10000, storage_read, code, buffer, NULL, NULL };
     out[0] = 0;
-    CHECK(mg_sc_init(&vm, first, resident, memory, sizeof memory, NULL, 0, &h) == MG_SC_OK);
+    CHECK(mui_sc_init(&vm, first, resident, memory, sizeof memory, NULL, 0, &h) == MUI_SC_OK);
     for (int round = 0; round < 2; round++) {
-        CHECK(mg_sc_enter(&vm, 1) == MG_SC_OK && mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_OK);
-        CHECK(mg_sc_enter(&vm, 2) == MG_SC_OK && last_read < r.size - resident);
-        CHECK(mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_OK);
+        CHECK(mui_sc_enter(&vm, 1) == MUI_SC_OK && mui_sc_call(&vm, "show", "v", NULL, NULL) == MUI_SC_OK);
+        CHECK(mui_sc_enter(&vm, 2) == MUI_SC_OK && last_read < r.size - resident);
+        CHECK(mui_sc_call(&vm, "show", "v", NULL, NULL) == MUI_SC_OK);
     }
     CHECK(!strcmp(out, "first screen root one root kept two root first screen root one root lept two root "));
-    CHECK(mg_sc_enter(&vm, 7) == MG_SC_OK && mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_E_NAME);
-    CHECK(mg_sc_enter(&vm, 0) == MG_SC_OK && mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_E_NAME);
+    CHECK(mui_sc_enter(&vm, 7) == MUI_SC_OK && mui_sc_call(&vm, "show", "v", NULL, NULL) == MUI_SC_E_NAME);
+    CHECK(mui_sc_enter(&vm, 0) == MUI_SC_OK && mui_sc_call(&vm, "show", "v", NULL, NULL) == MUI_SC_E_NAME);
 
     vm.hooks.code_size = 1;                      /* too small a buffer, and damaged storage */
-    CHECK(mg_sc_enter(&vm, 1) == MG_SC_E_MEMORY && mg_sc_call(&vm, "show", "v", NULL, NULL) == MG_SC_E_NAME);
+    CHECK(mui_sc_enter(&vm, 1) == MUI_SC_E_MEMORY && mui_sc_call(&vm, "show", "v", NULL, NULL) == MUI_SC_E_NAME);
     vm.hooks.code_size = buffer;
     r.image[resident] ^= 1;
-    CHECK(mg_sc_enter(&vm, 1) == MG_SC_E_IMAGE);
+    CHECK(mui_sc_enter(&vm, 1) == MUI_SC_E_IMAGE);
     r.image[resident] ^= 1;
     storage_size = resident;
-    CHECK(mg_sc_enter(&vm, 1) == MG_SC_E_IMAGE);
+    CHECK(mui_sc_enter(&vm, 1) == MUI_SC_E_IMAGE);
     free(first);
     free(code);
-    mg_sc_result_free(&r);
+    mui_sc_result_free(&r);
 }
 
 /* A missing board function, damaged images, and cut or random source must not crash */
@@ -417,19 +417,19 @@ static void test_damage(void)
         "persist int p[3] = {1,2,3}; char name[] = \"n\";\n"
         "int sum(const int a[]) { int s = 0; for (int i = 0; i < len(a); i++) s += a[i]; return s; }\n"
         "void main() { int n = 3; int v[n]; v[1] = add(sum(p), 2); p[0] += v[1]; print(name); if (p[0] > 2 && n) print(sum(v)); }";
-    mg_sc_result_t r;
-    mg_sc_vm_t vm;
+    mui_sc_result_t r;
+    mui_sc_vm_t vm;
     static const char screen[] = "char t[] = \"s\"; void show() { int a[2]; a[1] = add(1, 2); print(t); print(a[1]); print(\"x\"); }";
-    mg_sc_source_t both[] = { { "root", src, sizeof src - 1, 1, 0, NULL }, { "s", screen, sizeof screen - 1, 1, 1, "s" } };
-    mg_sc_input_t input = { both, 2, NULL, false, NULL, 0 };
-    CHECK(mg_sc_compile(&input, &r));
-    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MG_SC_E_BOARD);
-    CHECK(mg_sc_init(&vm, r.image, r.size, memory, 8, boards, 2, &hooks) == MG_SC_E_MEMORY);
+    mui_sc_source_t both[] = { { "root", src, sizeof src - 1, 1, 0, NULL }, { "s", screen, sizeof screen - 1, 1, 1, "s" } };
+    mui_sc_input_t input = { both, 2, NULL, false, NULL, 0 };
+    CHECK(mui_sc_compile(&input, &r));
+    CHECK(mui_sc_init(&vm, r.image, r.size, memory, sizeof memory, NULL, 0, &hooks) == MUI_SC_E_BOARD);
+    CHECK(mui_sc_init(&vm, r.image, r.size, memory, 8, boards, 2, &hooks) == MUI_SC_E_MEMORY);
     /* a firmware whose function has the name and other types is refused */
-    static const mg_sc_board_t other = { "add", "iff", board_add };
-    static const mg_sc_board_t *const stale[] = { &other, &fill_fn };
-    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, stale, 2, &hooks) == MG_SC_E_BOARD);
-    CHECK(mg_sc_init(&vm, r.image, r.size - 1, memory, sizeof memory, boards, 2, &hooks) == MG_SC_E_IMAGE);
+    static const mui_sc_board_t other = { "add", "iff", board_add };
+    static const mui_sc_board_t *const stale[] = { &other, &fill_fn };
+    CHECK(mui_sc_init(&vm, r.image, r.size, memory, sizeof memory, stale, 2, &hooks) == MUI_SC_E_BOARD);
+    CHECK(mui_sc_init(&vm, r.image, r.size - 1, memory, sizeof memory, boards, 2, &hooks) == MUI_SC_E_IMAGE);
 
     srand(1);
     uint8_t *bad = (uint8_t *)malloc(r.size);
@@ -438,20 +438,20 @@ static void test_damage(void)
         for (int k = 1 + rand() % 4; k; k--) bad[rand() % r.size] = (uint8_t)rand();
         fix_crcs(bad, r.image, r.size);
         out[0] = 0;
-        mg_sc_hooks_t h = { NULL, NULL, print, NULL, 2000, NULL, NULL, 0, NULL, NULL };
-        if (mg_sc_init(&vm, bad, r.size, memory, sizeof memory, boards, 2, &h) == MG_SC_OK) {
-            mg_sc_call(&vm, "main", "v", NULL, NULL);
-            if (mg_sc_enter(&vm, 1) == MG_SC_OK) mg_sc_call(&vm, "show", "v", NULL, NULL);
+        mui_sc_hooks_t h = { NULL, NULL, print, NULL, 2000, NULL, NULL, 0, NULL, NULL };
+        if (mui_sc_init(&vm, bad, r.size, memory, sizeof memory, boards, 2, &h) == MUI_SC_OK) {
+            mui_sc_call(&vm, "main", "v", NULL, NULL);
+            if (mui_sc_enter(&vm, 1) == MUI_SC_OK) mui_sc_call(&vm, "show", "v", NULL, NULL);
         }
     }
     free(bad);
-    mg_sc_result_free(&r);
+    mui_sc_result_free(&r);
 
     for (size_t n = 0; n < sizeof src; n++) {       /* every prefix, as while someone types */
-        mg_sc_source_t unit = { "t", src, n, 1, (int)(n % 3), NULL };
-        mg_sc_input_t in = { &unit, 1, NULL, false, NULL, 0 };
-        mg_sc_compile(&in, &r);
-        mg_sc_result_free(&r);
+        mui_sc_source_t unit = { "t", src, n, 1, (int)(n % 3), NULL };
+        mui_sc_input_t in = { &unit, 1, NULL, false, NULL, 0 };
+        mui_sc_compile(&in, &r);
+        mui_sc_result_free(&r);
     }
     static const char *const bits[] = { "int", "x", "(", ")", "{", "}", "[", "]", ";", "=", "+", "1", "for", "if", "else",
                                         "return", "\"s\"", "static", "persist", "board", ",", "?", ":", "&&", "++", "float" };
@@ -459,7 +459,7 @@ static void test_damage(void)
         char text[600] = "";
         for (int k = rand() % 60; k; k--) { strcat(text, bits[rand() % 26]); strcat(text, " "); }
         compile(text, &r);
-        mg_sc_result_free(&r);
+        mui_sc_result_free(&r);
     }
 }
 
@@ -492,25 +492,25 @@ static bool el_set(const char *id, const char *property, int32_t number, const c
     return true;
 }
 
-static bool compile_screen(const char *src, const mg_sc_elements_t *elements, mg_sc_result_t *r)
+static bool compile_screen(const char *src, const mui_sc_elements_t *elements, mui_sc_result_t *r)
 {
-    mg_sc_source_t unit = { "screen", src, strlen(src), 1, 1, "home" };
-    mg_sc_input_t in = { 0 };
+    mui_sc_source_t unit = { "screen", src, strlen(src), 1, 1, "home" };
+    mui_sc_input_t in = { 0 };
     in.units = &unit;
     in.unit_count = 1;
     in.elements = elements->list;
     in.element_count = elements->count;
-    return mg_sc_compile(&in, r);
+    return mui_sc_compile(&in, r);
 }
 
 static void test_elements(void)
 {
     static const char xml[] = "<mui><label id=\"status\"/><panel><slider id=\"level\"/></panel><label id=\"gone\"/></mui>";
-    mg_sc_elements_t elements = { 0 };
-    CHECK(mg_sc_elements_from_xml(xml, sizeof xml - 1, 1, &elements));
+    mui_sc_elements_t elements = { 0 };
+    CHECK(mui_sc_elements_from_xml(xml, sizeof xml - 1, 1, &elements));
     CHECK(elements.count == 3 && !strcmp(elements.list[1].id, "level") && !strcmp(elements.list[1].tag, "slider"));
 
-    mg_sc_result_t r;
+    mui_sc_result_t r;
     static const char *const wrong[] = {
         "void f(void) { status->value = 1; }", "void f(void) { level.text = \"a\"; }", "void f(void) { status->nothing = 1; }",
         "void f(void) { int n = status + 1; }", "void f(void) { nowhere.x = 1; }",
@@ -519,7 +519,7 @@ static void test_elements(void)
     };
     for (size_t i = 0; i < sizeof wrong / sizeof wrong[0]; i++) {
         CHECK(!compile_screen(wrong[i], &elements, &r) && r.error_count);
-        mg_sc_result_free(&r);
+        mui_sc_result_free(&r);
     }
 
     CHECK(compile_screen("void set(label *l, const char t[]) { l->text = t; }\n"
@@ -529,28 +529,28 @@ static void test_elements(void)
                          "}\n"
                          "void on_change(slider *self) { self->value = self.value * 2; }\n"
                          "void broken(void) { gone.x = 1; }\n", &elements, &r));
-    mg_sc_hooks_t h = hooks;
+    mui_sc_hooks_t h = hooks;
     h.get = el_get;
     h.set = el_set;
-    mg_sc_vm_t vm;
-    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, boards, 2, &h) == MG_SC_OK);
-    CHECK(mg_sc_enter(&vm, 1) == MG_SC_OK);
+    mui_sc_vm_t vm;
+    CHECK(mui_sc_init(&vm, r.image, r.size, memory, sizeof memory, boards, 2, &h) == MUI_SC_OK);
+    CHECK(mui_sc_enter(&vm, 1) == MUI_SC_OK);
     out[0] = 0;
-    CHECK(mg_sc_call(&vm, "main", "v", NULL, NULL) == MG_SC_OK);
+    CHECK(mui_sc_call(&vm, "main", "v", NULL, NULL) == MUI_SC_OK);
     CHECK(el[1].value == 10 && el[1].hidden == 1 && !strcmp(el[0].text, "ten") && !strcmp(out, "ten 10 "));
-    mg_sc_value_t self;
-    CHECK(!mg_sc_element(&vm, "an_id_that_is_much_too_long_to_keep", &self));
-    CHECK(mg_sc_element(&vm, "level", &self));
-    CHECK(mg_sc_signature(&vm, "on_change") && !strcmp(mg_sc_signature(&vm, "on_change"), "ve"));
-    CHECK(!mg_sc_signature(&vm, "absent"));
-    CHECK(mg_sc_call(&vm, "on_change", "ve", &self, NULL) == MG_SC_OK && el[1].value == 20);
-    CHECK(mg_sc_call(&vm, "broken", "v", NULL, NULL) == MG_SC_E_ELEMENT);
-    mg_sc_result_free(&r);
-    mg_sc_elements_free(&elements);
+    mui_sc_value_t self;
+    CHECK(!mui_sc_element(&vm, "an_id_that_is_much_too_long_to_keep", &self));
+    CHECK(mui_sc_element(&vm, "level", &self));
+    CHECK(mui_sc_signature(&vm, "on_change") && !strcmp(mui_sc_signature(&vm, "on_change"), "ve"));
+    CHECK(!mui_sc_signature(&vm, "absent"));
+    CHECK(mui_sc_call(&vm, "on_change", "ve", &self, NULL) == MUI_SC_OK && el[1].value == 20);
+    CHECK(mui_sc_call(&vm, "broken", "v", NULL, NULL) == MUI_SC_E_ELEMENT);
+    mui_sc_result_free(&r);
+    mui_sc_elements_free(&elements);
 }
 
 /* The symbol list for editors, also from a source with errors */
-static const mg_sc_symbol_t *symbol(const mg_sc_symbols_t *s, const char *name)
+static const mui_sc_symbol_t *symbol(const mui_sc_symbols_t *s, const char *name)
 {
     for (size_t i = 0; i < s->count; i++)
         if (!strcmp(s->list[i].name, name)) return &s->list[i];
@@ -562,26 +562,26 @@ static void test_symbols(void)
     static const char src[] = "int total[3];\nfloat mean(const int v[], button *b) { char c = 'a'; return 0; }\n"
                               "event void hot(float c);\nvoid broken( { nonsense\n";
     static const char decl[] = "board int adc(int channel);";
-    mg_sc_source_t unit = { "u", src, sizeof src - 1, 1, 0, NULL }, board = { "b", decl, sizeof decl - 1, 1, 0, NULL };
-    mg_sc_input_t in = { 0 };
+    mui_sc_source_t unit = { "u", src, sizeof src - 1, 1, 0, NULL }, board = { "b", decl, sizeof decl - 1, 1, 0, NULL };
+    mui_sc_input_t in = { 0 };
     in.units = &unit;
     in.unit_count = 1;
     in.board = &board;
-    mg_sc_symbols_t s;
-    CHECK(mg_sc_symbols(&in, &s) && s.result.error_count);
-    const mg_sc_symbol_t *p = symbol(&s, "total");
-    CHECK(p && p->kind == MG_SC_SYM_VARIABLE && !strcmp(p->type, "int[3]") && p->line == 1);
+    mui_sc_symbols_t s;
+    CHECK(mui_sc_symbols(&in, &s) && s.result.error_count);
+    const mui_sc_symbol_t *p = symbol(&s, "total");
+    CHECK(p && p->kind == MUI_SC_SYM_VARIABLE && !strcmp(p->type, "int[3]") && p->line == 1);
     p = symbol(&s, "mean");
-    CHECK(p && p->kind == MG_SC_SYM_FUNCTION && !strcmp(p->type, "float mean(const int v[], button *b)"));
+    CHECK(p && p->kind == MUI_SC_SYM_FUNCTION && !strcmp(p->type, "float mean(const int v[], button *b)"));
     p = symbol(&s, "c");
     CHECK(p && !strcmp(p->function, "mean") && !strcmp(p->type, "char"));
-    CHECK(symbol(&s, "adc") && symbol(&s, "adc")->kind == MG_SC_SYM_BOARD && symbol(&s, "hot")->kind == MG_SC_SYM_EVENT);
-    mg_sc_symbols_free(&s);
+    CHECK(symbol(&s, "adc") && symbol(&s, "adc")->kind == MUI_SC_SYM_BOARD && symbol(&s, "hot")->kind == MUI_SC_SYM_EVENT);
+    mui_sc_symbols_free(&s);
     /* every cut of a source, for a list that ends in the middle */
     for (size_t n = 0; n < sizeof src; n++) {
         unit.len = n;
-        CHECK(mg_sc_symbols(&in, &s));
-        mg_sc_symbols_free(&s);
+        CHECK(mui_sc_symbols(&in, &s));
+        mui_sc_symbols_free(&s);
     }
 }
 

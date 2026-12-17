@@ -4,8 +4,8 @@ This appendix is a lookup for the two script languages of
 [The script language](08-script-language.md). For TinyScript, it gives a compact summary and links
 to the pages that hold the full tables. For the typed language, no such page exists, so this
 appendix is the reference. It is written from
-the compiler (`rt/sc/mg_sc_compile.c`), the VM (`rt/sc/mg_sc_vm.c`), the headers `rt/sc/mg_sc.h`
-and `rt/sc/mg_sc_bc.h`, and the tests `tests/test_sc.c`, `tests/test_rt_sc.c`, and
+the compiler (`rt/sc/mui_sc_compile.c`), the VM (`rt/sc/mui_sc_vm.c`), the headers `rt/sc/mui_sc.h`
+and `rt/sc/mui_sc_bc.h`, and the tests `tests/test_sc.c`, `tests/test_rt_sc.c`, and
 `tests/test_board_api.c`.
 
 ## TinyScript
@@ -17,7 +17,7 @@ The authoritative pages for TinyScript are the following:
 - [Tags and attributes reference](../RUNTIME_TAGS.md#the-attributes-of-each-tag): the members and
   the events of each tag, in the rows of kind "member" and "sends".
 - [Script examples](../RUNTIME_EXAMPLES.md): one tested document for each feature.
-- `rt/include/mui/mg_rt_lang.h`: the same language as C data, for tools.
+- `rt/include/mui/mui_rt_lang.h`: the same language as C data, for tools.
   [The table of the script language](../RUNTIME_LANGUAGE.md#the-table-of-the-script-language)
   describes it.
 
@@ -84,7 +84,7 @@ The methods are `show()`, `hide()`, `enable()`, `disable()`, `remove()`, `clear(
 `add(template, a, b, c)`, and `animate("member", to, ms, ease)`. They need `TS_METHODS`. The
 [table of methods](../RUNTIME_LANGUAGE.md#methods-templates-bindings-handlers-and-the-store)
 describes each one. The object `store` has members that are your keys, and the method
-`store.get("key", fallback)`. It needs `MG_RT_TS_STORE` and a store from `mg_rt_ts_set_store()`.
+`store.get("key", fallback)`. It needs `MUI_RT_TS_STORE` and a store from `mui_rt_ts_set_store()`.
 
 ### Events
 
@@ -105,11 +105,11 @@ The following table lists the limits of TinyScript and its binding, with their d
 |---|---|---|
 | `TS_LOOP_LIMIT` | 5000 | Laps of one `while` before the script stops. 0 means no limit. |
 | `TS_STRING_POOL` | 512 | Bytes for string literals. |
-| `MG_RT_TS_TEXT` | 96 | The longest text that `begin()` collects. |
-| `MG_RT_TS_BINDS` | 8 | Bindings that are live at one time. |
-| `MG_RT_TS_BIND_DEPS` | 3 | Elements that one binding reads. |
-| `MG_RT_TS_BIND_PASSES` | 8 | Rounds of bindings in one `mg_rt_tick()`. |
-| `TS_METHODS`, `TS_BIND`, `TS_ON`, `MG_RT_TS_STORE` | 1 | Set one to 0 to leave the feature out. |
+| `MUI_RT_TS_TEXT` | 96 | The longest text that `begin()` collects. |
+| `MUI_RT_TS_BINDS` | 8 | Bindings that are live at one time. |
+| `MUI_RT_TS_BIND_DEPS` | 3 | Elements that one binding reads. |
+| `MUI_RT_TS_BIND_PASSES` | 8 | Rounds of bindings in one `mui_rt_tick()`. |
+| `TS_METHODS`, `TS_BIND`, `TS_ON`, `MUI_RT_TS_STORE` | 1 | Set one to 0 to leave the feature out. |
 
 ## The typed language
 
@@ -151,7 +151,7 @@ The following table lists the types.
 | Type | Meaning |
 |---|---|
 | `int` | 32-bit signed integer. Arithmetic wraps. |
-| `float` | 32-bit number. `MG_SC_FLOAT=0` removes it from the VM. |
+| `float` | 32-bit number. `MUI_SC_FLOAT=0` removes it from the VM. |
 | `bool` | One byte, `true` or `false`. |
 | `char` | One byte, unsigned. |
 | `void` | A function with no result, or an empty parameter list. |
@@ -301,7 +301,7 @@ The following table lists the methods. Each returns a `bool`.
 | `e->clear()` | Removes everything inside `e`. |
 | `e->append(xml)` | Parses the string as XML and adds its elements inside `e`. `false` if the XML is wrong. |
 | `e->add("format", values...)` | Formats a text of at most 255 bytes, and appends it as XML. |
-| `e->animate("member", to, ms)` | Changes `x`, `y`, `w`, `h`, or `opacity` over `ms` milliseconds, 0 to 65,535. It needs `MG_CFG_ANIM` in the core. |
+| `e->animate("member", to, ms)` | Changes `x`, `y`, `w`, `h`, or `opacity` over `ms` milliseconds, 0 to 65,535. It needs `MUI_CFG_ANIM` in the core. |
 
 There are no `show()`, `hide()`, `enable()`, and `disable()` methods: write `e->hidden = true;` or
 `e->enabled = false;`. A cast such as `(slider *)e` gives `NULL` if `e` lacks the member that sets
@@ -317,7 +317,7 @@ The following table lists the ways that a script function runs.
 | `onclick`, `onchange`, `onsubmit`, or `onchoice` in the document | `void f(void)`, or `void f(button *self)` with the type of the element. The element needs an `id`. |
 | A timer | `void f(void)` |
 | An `event` of the board file, raised with `board_raise_<name>()` | The parameters of the declaration |
-| `mg_sc_call()` from C | Scalar parameters only |
+| `mui_sc_call()` from C | Scalar parameters only |
 
 When the root script and the current screen both have a function of the raised name, both run, the
 root's first. The language has no event constants and no `on` statement.
@@ -325,28 +325,28 @@ root's first. The language has no event constants and no `on` statement.
 ### Traps and limits
 
 A fault in a running script is a trap. The following table lists the status values that
-`mg_sc_status_text()` names, which appear in the log with the source line:
+`mui_sc_status_text()` names, which appear in the log with the source line:
 
 | Status | Log text | Cause |
 |---|---|---|
-| `MG_SC_E_INDEX` | index out of range | An index outside its array, or a `NULL` pointer |
-| `MG_SC_E_STACK` | stack overflow | Calls deeper than `MG_SC_DEPTH`, a full memory block, or a local array that is too large or negative |
-| `MG_SC_E_DIVIDE` | division by zero | |
-| `MG_SC_E_STEPS` | step limit | More than `step_limit` instructions in one call |
-| `MG_SC_E_ELEMENT` | no such element or member | The element is gone, or lacks the member |
-| `MG_SC_E_NAME` | no such function | A handler name that no script has, or other parameters |
-| `MG_SC_E_BOARD` | missing board function | The firmware's table doesn't match the image. `mg_rt_sc_start()` returns it. |
-| `MG_SC_E_IMAGE`, `MG_SC_E_CODE` | bad image, bad code | The image is damaged or from another version |
-| `MG_SC_E_MEMORY` | out of memory | The memory block is too small for the variables |
-| `MG_SC_E_BUSY` | busy | A `board` function called back into the VM |
+| `MUI_SC_E_INDEX` | index out of range | An index outside its array, or a `NULL` pointer |
+| `MUI_SC_E_STACK` | stack overflow | Calls deeper than `MUI_SC_DEPTH`, a full memory block, or a local array that is too large or negative |
+| `MUI_SC_E_DIVIDE` | division by zero | |
+| `MUI_SC_E_STEPS` | step limit | More than `step_limit` instructions in one call |
+| `MUI_SC_E_ELEMENT` | no such element or member | The element is gone, or lacks the member |
+| `MUI_SC_E_NAME` | no such function | A handler name that no script has, or other parameters |
+| `MUI_SC_E_BOARD` | missing board function | The firmware's table doesn't match the image. `mui_rt_sc_start()` returns it. |
+| `MUI_SC_E_IMAGE`, `MUI_SC_E_CODE` | bad image, bad code | The image is damaged or from another version |
+| `MUI_SC_E_MEMORY` | out of memory | The memory block is too small for the variables |
+| `MUI_SC_E_BUSY` | busy | A `board` function called back into the VM |
 
 The following table lists the limits.
 
 | Limit | Value |
 |---|---|
-| Depth of script calls | `MG_SC_DEPTH`, 16 |
-| Values that expressions and arguments hold at once | `MG_SC_STACK`, 48 |
-| Instructions in one call | `step_limit` of `mg_rt_sc_config_t`. 0 means 1,000,000. |
+| Depth of script calls | `MUI_SC_DEPTH`, 16 |
+| Values that expressions and arguments hold at once | `MUI_SC_STACK`, 48 |
+| Instructions in one call | `step_limit` of `mui_rt_sc_config_t`. 0 means 1,000,000. |
 | Rounds of bindings in one tick | 4 |
 | Nesting of expressions and statements in the source | 100 |
 | Local variables of one function | 65,532 bytes |

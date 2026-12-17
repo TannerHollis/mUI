@@ -4,12 +4,12 @@ This page lists the tags and attributes that a document uses, and the table that
 
 ## The table of tags and properties
 
-`mg_rt_schema.h` lists every tag, attribute, script member, and event as a
+`mui_rt_schema.h` lists every tag, attribute, script member, and event as a
 plain C table. The runtime tests check the table against the widgets, so you
 can trust it. A tool such as mUI Studio reads this table and doesn't keep its
 own list. To use it, add `rt/include` to your include path and compile
-`rt/src/mg_rt_schema.c`. Then call `mg_rt_schema_count()` and
-`mg_rt_schema_at()`. A row with the tag `*` applies to every tag.
+`rt/src/mui_rt_schema.c`. Then call `mui_rt_schema_count()` and
+`mui_rt_schema_at()`. A row with the tag `*` applies to every tag.
 
 Each row has a `kind`:
 
@@ -37,17 +37,17 @@ must not offer them as a widget.
 A test reads the runtime's source and checks that every attribute it reads is in
 the table, so the table can't fall behind the code. A member can
 be read-only or write-only. A script reads a button's `text`, a progress
-`value`, and `opacity` only if `MG_RT_PROPS_EXTRA` is 1, which is the default.
+`value`, and `opacity` only if `MUI_RT_PROPS_EXTRA` is 1, which is the default.
 The lean size check sets it to 0.
 
 
 ## The attributes of each tag
 
 The tables in this section are written from the schema table, not by hand, so
-they list exactly what the runtime accepts. The `mg_rt_schema_md` tool in
+they list exactly what the runtime accepts. The `mui_rt_schema_md` tool in
 `rt/tools` prints them, and a test named `schema_doc` fails if this page falls
 behind the table. To update the page after you change the table, run
-`mg_rt_schema_md docs/RUNTIME_TAGS.md -w`. The tags `mui`, `panel`,
+`mui_rt_schema_md docs/RUNTIME_TAGS.md -w`. The tags `mui`, `panel`,
 `separator`, and `keyboard` have no attributes of their own.
 
 **Default** is the value that the runtime uses when the attribute is absent. It is
@@ -87,7 +87,7 @@ opacity down, and sends gestures to its callback. It never receives clicks,
 with or without a box. Use it to group elements, as in `<panel bg="none">`, or
 from a class, as in `.group { bg: none }`. It works on `panel` only. On every
 other tag, `none` is not a color and the runtime ignores it. The core switch
-`MG_CFG_PANEL_NONE` (1 by default) controls it. If you set it to 0, as the
+`MUI_CFG_PANEL_NONE` (1 by default) controls it. If you set it to 0, as the
 lean and packed size checks do, the runtime ignores `bg="none"` on a panel
 too, with no log text, in the same way as for any other value that is not a
 color. The switch costs 98 B of flash in the core and one byte of RAM in each
@@ -308,8 +308,8 @@ parent. A percentage of `opacity` is a percentage of 255.
 
 ## Tabs, dialogs, and the keyboard
 
-Three more tags need their widget, `MG_USE_TABVIEW`, `MG_USE_DIALOG`, or
-`MG_USE_KEYBOARD`, and your firmware registers them with `mg_rt_register()`.
+Three more tags need their widget, `MUI_USE_TABVIEW`, `MUI_USE_DIALOG`, or
+`MUI_USE_KEYBOARD`, and your firmware registers them with `mui_rt_register()`.
 
 ```xml
 <tabview id="tabs" w="200" h="120" selected="1" onchange="on_tab">
@@ -339,7 +339,7 @@ Three more tags need their widget, `MG_USE_TABVIEW`, `MG_USE_DIALOG`, or
   navigate to another page.
 
 To draw every dialog open, for example in a designer, call
-`mg_rt_set_preview(true)` before `mg_rt_load()`.
+`mui_rt_set_preview(true)` before `mui_rt_load()`.
 
 
 ## Lay out a document
@@ -384,7 +384,7 @@ A child of a flex container can set `grow` (a share of the space that is left),
 `col`, optionally `row-span` and `col-span`, and `cell` to say how it sits in
 its cells (`fill`, `center`, `left`, `right`, `top`, `bottom`, `top-left`,
 `top-right`, `bottom-left`, or `bottom-right`). A grid has up to
-`MG_RT_GRID_TRACKS` rows and columns.
+`MUI_RT_GRID_TRACKS` rows and columns.
 
 Percentages such as `w="100%"` are a share of the parent's whole size, before
 its padding. Give a child inside a padded container an exact size.

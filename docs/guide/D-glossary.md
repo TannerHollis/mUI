@@ -10,7 +10,7 @@ The following terms are about objects, drawing, and input.
 | --- | --- | --- |
 | Accelerator hook | A function of yours that lets 2D hardware do a fill, a copy, or a blend | [5](05-rendering.md) |
 | Anti-aliasing | Softening an edge by blending the shape with what is behind it | [5](05-rendering.md) |
-| Asset | A font or an image that `mg_bake` converted | [5](05-rendering.md) |
+| Asset | A font or an image that `mui_bake` converted | [5](05-rendering.md) |
 | Band | A strip of rows that the library draws into a buffer and sends to the display | [5](05-rendering.md) |
 | Callback | Your function that receives the events of an object | [4](04-core.md) |
 | Canvas | In C, the buffer and the clipping that a draw function gets. In Studio, the area where you edit a screen | [13](13-build-test-extend.md) |

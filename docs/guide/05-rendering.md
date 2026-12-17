@@ -20,7 +20,7 @@ things:
 2. It grows the rectangle to the window rules of your display, if you set any. In the 1-bit and 4-bit formats, it also grows it to whole bytes.
 3. If the rectangle overlaps one on the list, it merges the two into one that covers both.
 
-The list holds four rectangles, and `MG_CFG_DIRTY_MAX` changes that. When the list is full, the library merges the new rectangle with another one. The
+The list holds four rectangles, and `MUI_CFG_DIRTY_MAX` changes that. When the list is full, the library merges the new rectangle with another one. The
 result is always correct, but two small changes in opposite corners can then become one large area.
 
 ## Bands
@@ -28,7 +28,7 @@ result is always correct, but two small changes in opposite corners can then bec
 A *band* is a strip of rows from one changed area. The library draws a band into a small buffer, hands it to your driver, and draws the next one. The
 following figure shows the path.
 
-![A changed area on the screen is cut into bands. Each band is drawn in a buffer, sent by flush, and confirmed by mg_display_flush_done.](figures/05-bands.svg "From a changed area to the display")
+![A changed area on the screen is cut into bands. Each band is drawn in a buffer, sent by flush, and confirmed by mui_display_flush_done.](figures/05-bands.svg "From a changed area to the display")
 
 For each band, the library walks the whole tree and draws every object that touches it, from back to front. It clips everything to the band. An object that
 doesn't touch the band costs a comparison and nothing more.
@@ -63,8 +63,8 @@ the bus.
 
 You can draw in two ways:
 
-- `mg_refresh_step()` draws at most one band and returns. Call it in a main loop that has other work. It returns `true` while work remains.
-- `mg_refresh()` draws everything that changed, and returns when the last transfer ends.
+- `mui_refresh_step()` draws at most one band and returns. Call it in a main loop that has other work. It returns `true` while work remains.
+- `mui_refresh()` draws everything that changed, and returns when the last transfer ends.
 
 If a callback changes a widget while a frame is half drawn, the change can appear in the lower bands first. The library draws the area again in the next
 frame, so the screen ends up correct.
@@ -76,32 +76,32 @@ and never calls `flush`. Everything else in this guide stays the same.
 
 ## Pixel formats
 
-The pixel format is a build option, `MG_CFG_FORMAT`. The following table lists the six formats.
+The pixel format is a build option, `MUI_CFG_FORMAT`. The following table lists the six formats.
 
 | Format | Bits | For |
 | --- | ---: | --- |
-| `MG_FMT_MONO1` | 1 | Monochrome panels |
-| `MG_FMT_GRAY4` | 4 | Displays with 16 grays |
-| `MG_FMT_GRAY8` | 8 | Displays with 256 grays |
-| `MG_FMT_RGB565` | 16 | Most color panels on a serial bus. This is the default. |
-| `MG_FMT_RGB888` | 24 | Panels that take three bytes for each pixel |
-| `MG_FMT_ARGB8888` | 32 | Framebuffers with 32-bit pixels, and the canvas of Studio |
+| `MUI_FMT_MONO1` | 1 | Monochrome panels |
+| `MUI_FMT_GRAY4` | 4 | Displays with 16 grays |
+| `MUI_FMT_GRAY8` | 8 | Displays with 256 grays |
+| `MUI_FMT_RGB565` | 16 | Most color panels on a serial bus. This is the default. |
+| `MUI_FMT_RGB888` | 24 | Panels that take three bytes for each pixel |
+| `MUI_FMT_ARGB8888` | 32 | Framebuffers with 32-bit pixels, and the canvas of Studio |
 
-You write every color as 8 bits each of red, green, and blue, such as `MG_RGB(38, 139, 210)`, and the library converts it. Many serial panels expect the two bytes of an RGB565
-pixel in the other order. For those, set `MG_CFG_RGB565_SWAP` to 1.
+You write every color as 8 bits each of red, green, and blue, such as `MUI_RGB(38, 139, 210)`, and the library converts it. Many serial panels expect the two bytes of an RGB565
+pixel in the other order. For those, set `MUI_CFG_RGB565_SWAP` to 1.
 
 Text and round shapes have soft edges, which the library makes by blending the shape's color with what is behind it. In the 1-bit format there is
 nothing to blend, so each pixel is on or off.
 
 ## Fonts and images
 
-A font or an image is an *asset*: a block of bytes that `mg_bake` makes from a TrueType font or a PNG file. The library draws from the block directly
+A font or an image is an *asset*: a block of bytes that `mui_bake` makes from a TrueType font or a PNG file. The library draws from the block directly
 and doesn't unpack it into RAM first. Each asset starts with its size, a checksum, and its pixel format. The library refuses an asset that was made for another
 format, and draws nothing in its place.
 
 ```text
-mg_bake font  Ubuntu-Regular.ttf 14 4 ui_font ui_font.c ui_font.bin --ranges ascii,latin1 --kern
-mg_bake image logo.png native rgb565 logo logo.c logo.bin
+mui_bake font Ubuntu-Regular.ttf 14 4 ui_font ui_font.c ui_font.bin --ranges ascii,latin1 --kern
+mui_bake image logo.png native rgb565 logo logo.c logo.bin
 ```
 
 The first command makes a font of 14 pixels with 4 bits for each pixel. The second makes an image in the format of the display. Images can also be masks that you
@@ -113,7 +113,7 @@ If the CPU can address the flash that holds an asset, point the library at it:
 
 ```c
 extern const uint8_t ui_font[];
-static const mg_font_t font = MG_FONT_MEM(ui_font);
+static const mui_font_t font = MUI_FONT_MEM(ui_font);
 ```
 
 ### Assets in external storage
@@ -126,7 +126,7 @@ starts a read. The following figure shows how the data flows.
 The library reads an image in chunks of half the buffer. While it draws one half, your driver fills the other. A buffer of 512 bytes is enough to start
 with. Larger buffers mean fewer transfers.
 
-Text needs several small reads for each character. To avoid most of them, give the library a font cache with `mg_font_cache_init()`. As an
+Text needs several small reads for each character. To avoid most of them, give the library a font cache with `mui_font_cache_init()`. As an
 estimate, 2 KB holds about 30 characters of a 14-pixel font.
 
 > **Important:** If the display and the flash share one bus, set `shared_bus` in the display driver. The library then never starts a read while a band is on its way.
@@ -139,13 +139,13 @@ can return `false` to decline, and then the software does the work. Set `min_pix
 ## Lost interrupts
 
 A transfer ends when an interrupt says so. If the interrupt never comes, a library without a timeout waits forever. Set `timeout_ms` in the driver, and give the library a
-millisecond clock with `mg_set_clock()`. After the timeout, the library does the following:
+millisecond clock with `mui_set_clock()`. After the timeout, the library does the following:
 
 1. It calls your `abort` function, so you can stop the DMA channel.
-2. It reports `MG_ERR_DISPLAY_TIMEOUT` or `MG_ERR_STORAGE_TIMEOUT` to your error handler.
+2. It reports `MUI_ERR_DISPLAY_TIMEOUT` or `MUI_ERR_STORAGE_TIMEOUT` to your error handler.
 3. It carries on with the next band.
 
-The lost band stays wrong on the display until something redraws it. To retry, call `mg_invalidate_all()` from the main loop.
+The lost band stays wrong on the display until something redraws it. To retry, call `mui_invalidate_all()` from the main loop.
 
 ### Worked example: how long one screen takes
 
@@ -160,7 +160,7 @@ These are times on the bus, calculated from the bus speed. mUI hasn't been timed
 ## What to remember
 
 - Changed areas are cut into bands, and each band is drawn from the background up.
-- Memory for drawing is one or two bands: `MG_STRIDE(width) * band_lines` bytes each.
+- Memory for drawing is one or two bands: `MUI_STRIDE(width) * band_lines` bytes each.
 - The time for a refresh depends on the size of the changed areas.
 - Set a timeout, so a lost interrupt can't stop your product.
 

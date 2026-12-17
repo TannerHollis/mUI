@@ -12,7 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mui/mg_rt_ts.h>
+#include <mui/mui_rt_ts.h>
 
 extern const uint8_t sim_font[];
 
@@ -24,12 +24,12 @@ static char ts_memory[4 * 1024];
 static char page_text[16 * 1024];
 static const char *pages_dir = PAGES_DIR;
 
-static void flush(void *ctx, const mg_rect_t *area, const uint8_t *pixels, uint32_t len)
+static void flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len)
 {
     (void)ctx; (void)len;
     for (int y = 0; y < area->h; y++)
-        memcpy(panel + ((area->y + y) * W + area->x) * 2, pixels + y * MG_STRIDE(area->w), MG_STRIDE(area->w));
-    mg_display_flush_done();
+        memcpy(panel + ((area->y + y) * W + area->x) * 2, pixels + y * MUI_STRIDE(area->w), MUI_STRIDE(area->w));
+    mui_display_flush_done();
 }
 
 /* The page source: a page is the file `<name>.xml` in the pages folder */
@@ -52,7 +52,7 @@ static int32_t native_beep(const char *arg)
     printf("beep %s\n", arg);
     return 0;
 }
-static const mg_rt_native_t beep = { "beep", native_beep };
+static const mui_rt_native_t beep = { "beep", native_beep };
 
 /* A store of numbers in RAM. A real firmware would keep it in flash. */
 static struct { char key[16]; int32_t value; } g_store[8];
@@ -74,21 +74,21 @@ static bool store_set(const char *key, int32_t value)
     g_store[free_slot].value = value;
     return true;
 }
-static const mg_rt_ts_store_t store = { store_get, store_set };
-static const mg_rt_native_t *const natives[] = { &beep };
+static const mui_rt_ts_store_t store = { store_get, store_set };
+static const mui_rt_native_t *const natives[] = { &beep };
 
 static void on_log(const char *text) { printf("log: %s\n", text); }
 
-static const mg_rt_tag_t *const tags[] = {
-    &mg_rt_tag_mui, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_slider, &mg_rt_tag_progress,
-    &mg_rt_tag_toggle, &mg_rt_tag_row, &mg_rt_tag_column, &mg_rt_tag_grid,
+static const mui_rt_tag_t *const tags[] = {
+    &mui_rt_tag_mui, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_slider, &mui_rt_tag_progress,
+    &mui_rt_tag_toggle, &mui_rt_tag_row, &mui_rt_tag_column, &mui_rt_tag_grid,
 };
 
 static void frame(uint32_t ms)
 {
-    mg_tick(ms);
-    mg_rt_tick(ms);
-    mg_refresh();
+    mui_tick(ms);
+    mui_rt_tick(ms);
+    mui_refresh();
 }
 
 int main(int argc, char **argv)
@@ -102,21 +102,21 @@ int main(int argc, char **argv)
                  sscanf(argv[++i], "%d,%d", &clicks[nclicks][0], &clicks[nclicks][1]) == 2) nclicks++;
     }
 
-    static const mg_font_t font = MG_FONT_MEM(sim_font);
-    mg_display_t d = { 0 };
+    static const mui_font_t font = MUI_FONT_MEM(sim_font);
+    mui_display_t d = { 0 };
     d.width = W; d.height = H; d.band_lines = 16; d.flush = flush;
-    if (!mg_init(&d)) return 1;
-    mg_style_dark();
-    mg_style()->font = &font;
-    mg_rt_register(tags, sizeof tags / sizeof tags[0]);
-    mg_rt_set_pages(page_source, NULL);
-    mg_rt_set_natives(natives, 1);
-    mg_rt_set_log(on_log);
-    if (!mg_rt_ts_init(ts_memory, sizeof ts_memory)) return 1;
-    mg_rt_ts_set_store(&store);
-    mg_rt_navigate("home");
+    if (!mui_init(&d)) return 1;
+    mui_style_dark();
+    mui_style()->font = &font;
+    mui_rt_register(tags, sizeof tags / sizeof tags[0]);
+    mui_rt_set_pages(page_source, NULL);
+    mui_rt_set_natives(natives, 1);
+    mui_rt_set_log(on_log);
+    if (!mui_rt_ts_init(ts_memory, sizeof ts_memory)) return 1;
+    mui_rt_ts_set_store(&store);
+    mui_rt_navigate("home");
     frame(0);
-    if (!mg_rt_page()) { fprintf(stderr, "can't load %s/home.xml\n", pages_dir); return 1; }
+    if (!mui_rt_page()) { fprintf(stderr, "can't load %s/home.xml\n", pages_dir); return 1; }
 
     SDL_SetMainReady();
     SDL_Window *window = NULL;
@@ -137,9 +137,9 @@ int main(int argc, char **argv)
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) running = false;
             else if (e.type == SDL_MOUSEMOTION)
-                mg_input_pointer((int16_t)e.motion.x, (int16_t)e.motion.y, (e.motion.state & SDL_BUTTON_LMASK) != 0);
+                mui_input_pointer((int16_t)e.motion.x, (int16_t)e.motion.y, (e.motion.state & SDL_BUTTON_LMASK) != 0);
             else if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) && e.button.button == SDL_BUTTON_LEFT)
-                mg_input_pointer((int16_t)e.button.x, (int16_t)e.button.y, e.type == SDL_MOUSEBUTTONDOWN);
+                mui_input_pointer((int16_t)e.button.x, (int16_t)e.button.y, e.type == SDL_MOUSEBUTTONDOWN);
         }
         uint32_t now = SDL_GetTicks();
         frame(now - last);
@@ -153,9 +153,9 @@ int main(int argc, char **argv)
 
     if (shot) {
         for (int i = 0; i < nclicks; i++) {
-            mg_input_pointer((int16_t)clicks[i][0], (int16_t)clicks[i][1], true);
+            mui_input_pointer((int16_t)clicks[i][0], (int16_t)clicks[i][1], true);
             frame(50);
-            mg_input_pointer((int16_t)clicks[i][0], (int16_t)clicks[i][1], false);
+            mui_input_pointer((int16_t)clicks[i][0], (int16_t)clicks[i][1], false);
             frame(50);
             frame(50);
         }
@@ -165,7 +165,7 @@ int main(int argc, char **argv)
         SDL_FreeSurface(s);
         printf("saved %s\n", shot);
     }
-    mg_rt_ts_deinit();
+    mui_rt_ts_deinit();
     if (window) SDL_Quit();
     return 0;
 }

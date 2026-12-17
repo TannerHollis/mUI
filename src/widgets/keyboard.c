@@ -1,6 +1,6 @@
-#include "../mg_internal.h"
+#include "../mui_internal.h"
 
-#if MG_USE_KEYBOARD
+#if MUI_USE_KEYBOARD
 
 /* Each row is a string. A character is a key, and the control codes below are
  * the special keys. A key's width is 2 units, a special key is 3, and the space is
@@ -16,7 +16,7 @@ static const char *const letters[ROWS] = { "qwertyuiop", "asdfghjkl", "\001zxcvb
 static const char *const symbols[ROWS] = { "1234567890", "@#$%&*-+()", "!?\":;/\\'\002", "\003, .\004" };
 
 typedef struct {
-    mg_obj_t o;
+    mui_obj_t o;
     bool shift, symbols;
     int8_t down_row, down_col;      /* the key that is pressed, or -1 */
 } kb_t;
@@ -29,7 +29,7 @@ static int weight(char ch)
 static const char *row_of(const kb_t *k, int row) { return (k->symbols ? symbols : letters)[row]; }
 
 /* Finds the rectangle of key `col` in `row`, in the keyboard's own coordinates */
-static mg_rect_t key_rect(const kb_t *k, int row, int col)
+static mui_rect_t key_rect(const kb_t *k, int row, int col)
 {
     const char *s = row_of(k, row);
     int w = k->o.rect.w, h = k->o.rect.h, unit = w / ROW_UNITS, total = 0, before = 0;
@@ -38,7 +38,7 @@ static mg_rect_t key_rect(const kb_t *k, int row, int col)
         total += weight(s[i]);
     }
     int x0 = (w - unit * total) / 2;
-    return mg_rect(x0 + unit * before, h * row / ROWS, unit * weight(s[col]), h * (row + 1) / ROWS - h * row / ROWS);
+    return mui_rect(x0 + unit * before, h * row / ROWS, unit * weight(s[col]), h * (row + 1) / ROWS - h * row / ROWS);
 }
 
 /* Finds the key at a point. Returns false if there is none. */
@@ -48,7 +48,7 @@ static bool key_at(const kb_t *k, int x, int y, int *row, int *col)
     if (y < 0 || y >= h || x < 0 || x >= k->o.rect.w) return false;
     *row = y * ROWS / h;
     for (int i = 0; row_of(k, *row)[i]; i++) {
-        mg_rect_t r = key_rect(k, *row, i);
+        mui_rect_t r = key_rect(k, *row, i);
         if (x >= r.x && x < r.x + r.w) { *col = i; return true; }
     }
     return false;
@@ -72,15 +72,15 @@ static void label(const kb_t *k, char ch, char *buf)
     buf[1] = 0;
 }
 
-static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
+static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
 {
     kb_t *k = (kb_t *)o;
-    const mg_style_t *s = mg_obj_style(o);
-    mg_draw_fill(c, r, s->background);
+    const mui_style_t *s = mui_obj_style(o);
+    mui_draw_fill(c, r, s->background);
     for (int row = 0; row < ROWS; row++) {
         const char *keys = row_of(k, row);
         for (int i = 0; keys[i]; i++) {
-            mg_rect_t kr = key_rect(k, row, i);
+            mui_rect_t kr = key_rect(k, row, i);
             kr.x = (int16_t)(kr.x + r.x + 1);
             kr.y = (int16_t)(kr.y + r.y + 1);
             kr.w = (int16_t)(kr.w - 2);
@@ -89,9 +89,9 @@ static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
             bool lit = down || (keys[i] == K_SHIFT && k->shift);
             char text[4];
             label(k, keys[i], text);
-            mg_draw_fill(c, kr, lit ? s->accent : special ? s->control : s->surface);
-            mg_draw_frame(c, kr, s->control);
-            mg_draw_text_in(c, kr, NULL, text, lit ? s->surface : special ? s->surface : s->text, MG_TEXT_CENTER);
+            mui_draw_fill(c, kr, lit ? s->accent : special ? s->control : s->surface);
+            mui_draw_frame(c, kr, s->control);
+            mui_draw_text_in(c, kr, NULL, text, lit ? s->surface : special ? s->surface : s->text, MUI_TEXT_CENTER);
         }
     }
 }
@@ -101,35 +101,35 @@ static void press_key(kb_t *k, char ch)
     switch (ch) {
     case K_SHIFT: k->shift = !k->shift; break;
     case K_MODE: k->symbols = !k->symbols; k->shift = false; break;
-    case K_BACK: mg_input_key(MG_KEY_BACKSPACE); break;
-    case K_ENTER: mg_input_key(MG_KEY_ENTER); break;
+    case K_BACK: mui_input_key(MUI_KEY_BACKSPACE); break;
+    case K_ENTER: mui_input_key(MUI_KEY_ENTER); break;
     default:
-        mg_input_key((uint32_t)(uint8_t)(k->shift && ch >= 'a' && ch <= 'z' ? ch - 32 : ch));
+        mui_input_key((uint32_t)(uint8_t)(k->shift && ch >= 'a' && ch <= 'z' ? ch - 32 : ch));
         k->shift = false;                       /* one capital at a time */
         break;
     }
-    mg_obj_invalidate(&k->o);
+    mui_obj_invalidate(&k->o);
 }
 
-static bool input(mg_obj_t *o, const mg_input_t *in)
+static bool input(mui_obj_t *o, const mui_input_t *in)
 {
     kb_t *k = (kb_t *)o;
-    mg_rect_t r = mg_obj_screen_rect(o);
+    mui_rect_t r = mui_obj_screen_rect(o);
     int row = 0, col = 0;
     switch (in->type) {
-    case MG_IN_PRESS:
-    case MG_IN_DRAG:
+    case MUI_IN_PRESS:
+    case MUI_IN_DRAG:
         if (!key_at(k, in->x - r.x, in->y - r.y, &row, &col)) row = col = -1;
         if (row != k->down_row || col != k->down_col) {
             k->down_row = (int8_t)row;
             k->down_col = (int8_t)col;
-            mg_obj_invalidate(o);
+            mui_obj_invalidate(o);
         }
         return true;
-    case MG_IN_RELEASE: {
+    case MUI_IN_RELEASE: {
         int8_t dr = k->down_row, dc = k->down_col;
         k->down_row = k->down_col = -1;
-        mg_obj_invalidate(o);
+        mui_obj_invalidate(o);
         if (in->inside && dr >= 0) press_key(k, row_of(k, dr)[dc]);
         return true;
     }
@@ -137,19 +137,19 @@ static bool input(mg_obj_t *o, const mg_input_t *in)
         return false;
     }
 }
-static const mg_class_t cls = { .draw = draw, .input = input };
+static const mui_class_t cls = { .draw = draw, .input = input };
 
-bool mg_is_keyboard(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
+bool mui_is_keyboard(const mui_obj_t *o) { return mui_obj_is(o, &cls); }
 
-mg_obj_t *mg_keyboard_create(mg_obj_t *parent)
+mui_obj_t *mui_keyboard_create(mui_obj_t *parent)
 {
-    mg_obj_t *o = mg_obj_new(parent, &cls, sizeof(kb_t));
+    mui_obj_t *o = mui_obj_new(parent, &cls, sizeof(kb_t));
     if (!o) return NULL;
     ((kb_t *)o)->down_row = ((kb_t *)o)->down_col = -1;
-    mg_obj_set_size(o, 160, (int16_t)(ROWS * (mg_row_height() + 4)));
+    mui_obj_set_size(o, 160, (int16_t)(ROWS * (mui_row_height() + 4)));
     return o;
 }
 
 #else
-typedef int mg_unused_t;
+typedef int mui_unused_t;
 #endif

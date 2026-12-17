@@ -1,4 +1,4 @@
-/* Builds and uses the C that `mg_board_api` makes from `board.mgs`. */
+/* Builds and uses the C that `mui_board_api` makes from `board.muis`. */
 #include <stdio.h>
 #include <string.h>
 
@@ -55,8 +55,8 @@ int main(void)
         "  print(one->tag); print(one->ok); print(one->at.y); print(one->level[1]); print(count);\n"
         "  fill(&log[1]); print(log[1].tag); print(log[1].at.x); print(log[1].unit == 'V'); print(total(log)); }\n"
         "void batch(const Reading rows[], const char note[]) { print(len(rows)); print(total(rows)); print(note); }\n";
-    mg_sc_source_t unit = { "script", script, sizeof script - 1, 1, 0, NULL };
-    mg_sc_source_t board = { "board", NULL, 0, 1, 0, NULL };
+    mui_sc_source_t unit = { "script", script, sizeof script - 1, 1, 0, NULL };
+    mui_sc_source_t board = { "board", NULL, 0, 1, 0, NULL };
     static char text[4096];
     FILE *f = fopen(BOARD_FILE, "rb");
     CHECK(f != NULL);
@@ -65,17 +65,17 @@ int main(void)
     board.len = fread(text, 1, sizeof text, f);
     fclose(f);
 
-    mg_sc_input_t in = { 0 };
+    mui_sc_input_t in = { 0 };
     in.units = &unit;
     in.unit_count = 1;
     in.board = &board;
-    mg_sc_result_t r;
-    CHECK(mg_sc_compile(&in, &r));
-    mg_sc_hooks_t hooks = { 0 };
+    mui_sc_result_t r;
+    CHECK(mui_sc_compile(&in, &r));
+    mui_sc_hooks_t hooks = { 0 };
     hooks.print = print;
     static uint32_t memory[512];
-    mg_sc_vm_t vm;
-    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, board_api_table, BOARD_API_COUNT, &hooks) == MG_SC_OK);
+    mui_sc_vm_t vm;
+    CHECK(mui_sc_init(&vm, r.image, r.size, memory, sizeof memory, board_api_table, BOARD_API_COUNT, &hooks) == MUI_SC_OK);
     CHECK(board_raise_temperature_changed(&vm, 21.0f));
     CHECK(logged == 205 && resets == 1 && !strcmp(printed, "A1 42 "));
     printed[0] = 0;
@@ -101,31 +101,31 @@ int main(void)
     /* a firmware built for another layout of the struct doesn't load the image */
     static const char *const other = "struct Point { int x; int y; }; struct Reading { char tag[5]; bool ok; Point at;"
                                      " float level[2]; char units; }; board void fill(Reading *out);";
-    mg_sc_source_t changed = { "board", other, strlen(other), 1, 0, NULL };
+    mui_sc_source_t changed = { "board", other, strlen(other), 1, 0, NULL };
     static const char use[] = "void f() { Reading r; fill(&r); }";
-    mg_sc_source_t u = { "u", use, sizeof use - 1, 1, 0, NULL };
-    mg_sc_input_t in2 = { 0 };
+    mui_sc_source_t u = { "u", use, sizeof use - 1, 1, 0, NULL };
+    mui_sc_input_t in2 = { 0 };
     in2.units = &u;
     in2.unit_count = 1;
     in2.board = &changed;
-    mg_sc_result_t r2;
+    mui_sc_result_t r2;
     static uint32_t memory2[256];
-    mg_sc_vm_t vm2;
-    CHECK(mg_sc_compile(&in2, &r2));
-    CHECK(mg_sc_init(&vm2, r2.image, r2.size, memory2, sizeof memory2, board_api_table, BOARD_API_COUNT, &hooks) ==
-          MG_SC_E_BOARD);
-    mg_sc_result_free(&r2);
-    mg_sc_result_free(&r);
+    mui_sc_vm_t vm2;
+    CHECK(mui_sc_compile(&in2, &r2));
+    CHECK(mui_sc_init(&vm2, r2.image, r2.size, memory2, sizeof memory2, board_api_table, BOARD_API_COUNT, &hooks) ==
+          MUI_SC_E_BOARD);
+    mui_sc_result_free(&r2);
+    mui_sc_result_free(&r);
 
     /* what a board file can't hold */
     static const char *const wrong[] = {
         "event void frame(int *data);", "void f(void) {}", "board void f(button *b);", "board int x;",
     };
     for (size_t i = 0; i < sizeof wrong / sizeof wrong[0]; i++) {
-        mg_sc_source_t bad = { "board", wrong[i], strlen(wrong[i]), 1, 0, NULL };
-        mg_sc_board_api_t api;
-        CHECK(!mg_sc_board_api(&bad, &api) && api.result.error_count && !api.header);
-        mg_sc_board_api_free(&api);
+        mui_sc_source_t bad = { "board", wrong[i], strlen(wrong[i]), 1, 0, NULL };
+        mui_sc_board_api_t api;
+        CHECK(!mui_sc_board_api(&bad, &api) && api.result.error_count && !api.header);
+        mui_sc_board_api_free(&api);
     }
     printf(failures ? "board_api: %d failures\n" : "board_api: all passed\n", failures);
     return failures != 0;

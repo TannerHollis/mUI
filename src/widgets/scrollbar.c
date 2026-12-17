@@ -1,13 +1,13 @@
-#include "../mg_internal.h"
+#include "../mui_internal.h"
 
-#if MG_USE_SCROLLBAR
+#if MUI_USE_SCROLLBAR
 
 #define REPEAT_DELAY 300
 #define REPEAT_RATE  60
 
 typedef struct {
-    mg_obj_t o;
-    mg_obj_t *view;                 /* linked scroll view, if any */
+    mui_obj_t o;
+    mui_obj_t *view;                /* linked scroll view, if any */
     int16_t total, page, value;
     int16_t grab;                   /* pointer offset inside the thumb */
     int16_t timer;
@@ -32,54 +32,54 @@ static geom_t geom(const bar_t *b)
     return g;
 }
 
-static void change(mg_obj_t *o, int32_t v)
+static void change(mui_obj_t *o, int32_t v)
 {
     bar_t *b = (bar_t *)o;
     int range = b->total - b->page;
-    int16_t value = mg_clamp16((int)v, 0, range > 0 ? range : 0);
+    int16_t value = mui_clamp16((int)v, 0, range > 0 ? range : 0);
     if (value == b->value) return;
     b->value = value;
-    mg_obj_invalidate(o);
-#if MG_USE_SCROLLVIEW
+    mui_obj_invalidate(o);
+#if MUI_USE_SCROLLVIEW
     if (b->view) {
         int16_t x;
-        mg_scrollview_offset(b->view, &x, NULL);
-        mg_scrollview_set_offset(b->view, x, value);
+        mui_scrollview_offset(b->view, &x, NULL);
+        mui_scrollview_set_offset(b->view, x, value);
     }
 #endif
-    mg_emit(o, MG_EV_CHANGED);
+    mui_emit(o, MUI_EV_CHANGED);
 }
 
-static void draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
+static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
 {
     bar_t *b = (bar_t *)o;
-    const mg_style_t *s = mg_obj_style(o);
+    const mui_style_t *s = mui_obj_style(o);
     geom_t g = geom(b);
-    mg_color_t accent = mg_widget_color(o, s->accent);
-    mg_draw_fill(c, r, s->control);
-    mg_rect_t a = mg_rect(r.x, r.y, g.cap, g.cap), z = a, t = r;
+    mui_color_t accent = mui_widget_color(o, s->accent);
+    mui_draw_fill(c, r, s->control);
+    mui_rect_t a = mui_rect(r.x, r.y, g.cap, g.cap), z = a, t = r;
     if (g.vertical) {
         z.y = (int16_t)(r.y + r.h - g.cap);
-        t = mg_rect(r.x + 2, r.y + g.cap + g.pos, r.w - 4, g.thumb);
+        t = mui_rect(r.x + 2, r.y + g.cap + g.pos, r.w - 4, g.thumb);
     } else {
         z.x = (int16_t)(r.x + r.w - g.cap);
-        t = mg_rect(r.x + g.cap + g.pos, r.y + 2, g.thumb, r.h - 4);
+        t = mui_rect(r.x + g.cap + g.pos, r.y + 2, g.thumb, r.h - 4);
     }
-    mg_draw_arrow(c, a, g.vertical ? 0 : 3, s->text);
-    mg_draw_arrow(c, z, g.vertical ? 2 : 1, s->text);
-    mg_draw_round(c, t, s->radius, accent);
+    mui_draw_arrow(c, a, g.vertical ? 0 : 3, s->text);
+    mui_draw_arrow(c, z, g.vertical ? 2 : 1, s->text);
+    mui_draw_round(c, t, s->radius, accent);
 }
 
 static int step_size(const bar_t *b) { return b->page >= 10 ? b->page / 10 : 1; }
 
-static bool input(mg_obj_t *o, const mg_input_t *in)
+static bool input(mui_obj_t *o, const mui_input_t *in)
 {
     bar_t *b = (bar_t *)o;
     geom_t g = geom(b);
-    mg_rect_t r = mg_obj_screen_rect(o);
+    mui_rect_t r = mui_obj_screen_rect(o);
     int p = g.vertical ? in->y - r.y : in->x - r.x;
     switch (in->type) {
-    case MG_IN_PRESS:
+    case MUI_IN_PRESS:
         b->dragging = false;
         b->repeat = 0;
         if (p < g.cap || p >= g.cap + g.track) {
@@ -93,27 +93,27 @@ static bool input(mg_obj_t *o, const mg_input_t *in)
             change(o, b->value + (p < g.cap + g.pos ? -b->page : b->page));
         }
         return true;
-    case MG_IN_DRAG:
+    case MUI_IN_DRAG:
         if (b->dragging && g.track > g.thumb)
             change(o, (int32_t)(p - g.cap - b->grab) * (b->total - b->page) / (g.track - g.thumb));
         return true;
-    case MG_IN_RELEASE:
+    case MUI_IN_RELEASE:
         b->repeat = 0;
         b->dragging = false;
         return true;
-    case MG_IN_WHEEL:
+    case MUI_IN_WHEEL:
         change(o, b->value - in->dy * step_size(b));
         return true;
     default:
-        if (in->key == MG_KEY_UP || in->key == MG_KEY_LEFT) { change(o, b->value - step_size(b)); return true; }
-        if (in->key == MG_KEY_DOWN || in->key == MG_KEY_RIGHT) { change(o, b->value + step_size(b)); return true; }
+        if (in->key == MUI_KEY_UP || in->key == MUI_KEY_LEFT) { change(o, b->value - step_size(b)); return true; }
+        if (in->key == MUI_KEY_DOWN || in->key == MUI_KEY_RIGHT) { change(o, b->value + step_size(b)); return true; }
         return false;
     }
 }
-static void tick(mg_obj_t *o, uint32_t ms)
+static void tick(mui_obj_t *o, uint32_t ms)
 {
     bar_t *b = (bar_t *)o;
-    if (!b->repeat || !(o->flags & MG_F_PRESSED)) return;
+    if (!b->repeat || !(o->flags & MUI_F_PRESSED)) return;
     int32_t t = b->timer - (int32_t)(ms > 1000 ? 1000 : ms);
     while (t <= 0) {
         change(o, b->value + b->repeat * step_size(b));
@@ -121,44 +121,44 @@ static void tick(mg_obj_t *o, uint32_t ms)
     }
     b->timer = (int16_t)t;
 }
-static void forget(mg_obj_t *o, const mg_obj_t *dead)
+static void forget(mui_obj_t *o, const mui_obj_t *dead)
 {
     if (((bar_t *)o)->view == dead) ((bar_t *)o)->view = NULL;
 }
-static const mg_class_t cls = { .draw = draw, .input = input, .tick = tick, .forget = forget, .focus = MG_FOCUS_ADJUST };
+static const mui_class_t cls = { .draw = draw, .input = input, .tick = tick, .forget = forget, .focus = MUI_FOCUS_ADJUST };
 
-bool mg_is_scrollbar(const mg_obj_t *o) { return mg_obj_is(o, &cls); }
+bool mui_is_scrollbar(const mui_obj_t *o) { return mui_obj_is(o, &cls); }
 
-mg_obj_t *mg_scrollbar_create(mg_obj_t *parent)
+mui_obj_t *mui_scrollbar_create(mui_obj_t *parent)
 {
-    mg_obj_t *o = mg_obj_new(parent, &cls, sizeof(bar_t));
+    mui_obj_t *o = mui_obj_new(parent, &cls, sizeof(bar_t));
     if (!o) return NULL;
     ((bar_t *)o)->total = 100;
     ((bar_t *)o)->page = 10;
-    mg_obj_set_size(o, 16, 100);
+    mui_obj_set_size(o, 16, 100);
     return o;
 }
-void mg_scrollbar_set_range(mg_obj_t *o, int16_t total, int16_t page)
+void mui_scrollbar_set_range(mui_obj_t *o, int16_t total, int16_t page)
 {
     bar_t *b = (bar_t *)o;
-    if (!mg_is_scrollbar(o) || (b->total == total && b->page == page)) return;
+    if (!mui_is_scrollbar(o) || (b->total == total && b->page == page)) return;
     b->total = total;
     b->page = page;
-    b->value = mg_clamp16(b->value, 0, total > page ? total - page : 0);
-    mg_obj_invalidate(o);
+    b->value = mui_clamp16(b->value, 0, total > page ? total - page : 0);
+    mui_obj_invalidate(o);
 }
-void mg_scrollbar_set(mg_obj_t *o, int16_t value)
+void mui_scrollbar_set(mui_obj_t *o, int16_t value)
 {
     bar_t *b = (bar_t *)o;
-    if (!mg_is_scrollbar(o)) return;
-    int16_t v = mg_clamp16(value, 0, b->total > b->page ? b->total - b->page : 0);
+    if (!mui_is_scrollbar(o)) return;
+    int16_t v = mui_clamp16(value, 0, b->total > b->page ? b->total - b->page : 0);
     if (v == b->value) return;
     b->value = v;
-    mg_obj_invalidate(o);
+    mui_obj_invalidate(o);
 }
-int16_t mg_scrollbar_value(const mg_obj_t *o) { return mg_is_scrollbar(o) ? ((const bar_t *)o)->value : 0; }
-void mg_scrollbar_link(mg_obj_t *bar, mg_obj_t *view) { if (mg_is_scrollbar(bar)) ((bar_t *)bar)->view = view; }
+int16_t mui_scrollbar_value(const mui_obj_t *o) { return mui_is_scrollbar(o) ? ((const bar_t *)o)->value : 0; }
+void mui_scrollbar_link(mui_obj_t *bar, mui_obj_t *view) { if (mui_is_scrollbar(bar)) ((bar_t *)bar)->view = view; }
 
 #else
-typedef int mg_unused_t;
+typedef int mui_unused_t;
 #endif

@@ -52,7 +52,7 @@ The guide explains ideas and shows examples. It doesn't repeat the full tables. 
 | For | Read |
 | --- | --- |
 | Every function and its rules | The comments in `include/mui/mui.h` |
-| Every build option and its default | `include/mui/mg_config.h` |
+| Every build option and its default | `include/mui/mui_config.h` |
 | Each step of a port, and each feature in C | [Porting guide](../PORTING.md) |
 | Every tag and attribute | [Tags and attributes](../RUNTIME_TAGS.md) |
 | Every script function | [Script language reference](../RUNTIME_LANGUAGE.md) |
@@ -65,11 +65,11 @@ The guide uses the following styles:
 | Style | Meaning | Example |
 | --- | --- | --- |
 | **Bold** | Text in the user interface | Click **Build Resources**. |
-| `Code` | Names of functions, files, tags, and options | `mg_refresh()`, `main.xml`, `<slider>` |
+| `Code` | Names of functions, files, tags, and options | `mui_refresh()`, `main.xml`, `<slider>` |
 | *Italic* | A term where it's defined | A *band* is a strip of rows. |
 
-Names that start with `mg_` or `MG_` belong to the C code. The library was once called mgui, and the prefix stayed, so that
-existing firmware keeps compiling.
+Names that start with `mui_` or `MUI_` belong to the library. Names that start with `muis_` belong to scripts that mUI Studio
+exported as C.
 
 Quoted notices mark text with a special role. The following ones appear most:
 

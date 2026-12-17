@@ -17,7 +17,7 @@ A port connects mUI to a display, an input device, and a clock. This chapter giv
 
 The following figure shows both directions of the interface. The library calls the functions on the left, and you call the ones on the right.
 
-![The library calls flush, read_async, and the 2D hooks. You call mg_input_pointer, mg_tick, and mg_refresh_step. Interrupts call only the functions that report the end of a transfer.](figures/12-port.svg "The interface between mUI and your firmware")
+![The library calls flush, read_async, and the 2D hooks. You call mui_input_pointer, mui_tick, and mui_refresh_step. Interrupts call only the functions that report the end of a transfer.](figures/12-port.svg "The interface between mUI and your firmware")
 
 Only one function is required: `flush`, which starts a transfer to the display. Add the rest when you need it.
 
@@ -27,7 +27,7 @@ Do the following in your firmware project:
 
 1. Add `src/*.c` and `src/widgets/*.c` to your build.
 2. Add `include/` to the include path.
-3. Choose the pixel format, for example with `-DMG_CFG_FORMAT=MG_FMT_RGB565`.
+3. Choose the pixel format, for example with `-DMUI_CFG_FORMAT=MUI_FMT_RGB565`.
 4. Compile with `-ffunction-sections -fdata-sections`, and link with `--gc-sections`, so the linker drops widgets that you don't use.
 
 **Check:** the firmware links, and its size is close to the [sizes in chapter 6](06-widgets-and-style.md#sizes) or below them.
@@ -47,79 +47,79 @@ transfer that the CPU waits for.
 Start with the slow version. It waits for the transfer, so no interrupt is involved yet:
 
 ```c
-static void flush(void *ctx, const mg_rect_t *a, const uint8_t *px, uint32_t len)
+static void flush(void *ctx, const mui_rect_t *a, const uint8_t *px, uint32_t len)
 {
     (void)ctx;
     lcd_set_window(a->x, a->y, a->w, a->h);
     spi_write(px, len);                     /* Your function. It waits. */
-    mg_display_flush_done();
+    mui_display_flush_done();
 }
 ```
 
 Then draw one label:
 
 ```c
-mg_display_t display = { 0 };
+mui_display_t display = { 0 };
 display.width = 320;
 display.height = 240;
 display.band_lines = 8;
 display.flush = flush;
-if (!mg_init(&display)) error();
+if (!mui_init(&display)) error();
 
-mg_style()->font = &my_font;
-mg_obj_set_pos(mg_label_create(mg_screen(), "Hello"), 20, 20);
-mg_refresh();
+mui_style()->font = &my_font;
+mui_obj_set_pos(mui_label_create(mui_screen(), "Hello"), 20, 20);
+mui_refresh();
 ```
 
-**Check:** the text is readable and in the right place. If the colors are wrong but the shapes are right, set `MG_CFG_RGB565_SWAP` to 1.
+**Check:** the text is readable and in the right place. If the colors are wrong but the shapes are right, set `MUI_CFG_RGB565_SWAP` to 1.
 
 ## Step 4: Use the interrupt
 
-Replace the waiting transfer with a DMA transfer that returns at once. Call `mg_display_flush_done()` from the interrupt that reports its end. Use `mg_refresh_step()` in
+Replace the waiting transfer with a DMA transfer that returns at once. Call `mui_display_flush_done()` from the interrupt that reports its end. Use `mui_refresh_step()` in
 the main loop:
 
 ```c
 for (;;) {
-    read_touch();                           /* calls mg_input_pointer() */
-    mg_tick(elapsed_ms());
-    mg_refresh_step();
+    read_touch();                           /* calls mui_input_pointer() */
+    mui_tick(elapsed_ms());
+    mui_refresh_step();
 }
 ```
 
-The buffer stays valid until you call `mg_display_flush_done()`, so don't call it when the DMA has only handed the last byte to the serial port, if your port still shifts it out
+The buffer stays valid until you call `mui_display_flush_done()`, so don't call it when the DMA has only handed the last byte to the serial port, if your port still shifts it out
 and you change the chip select in the interrupt.
 
-Now set a timeout, so that a lost interrupt can't stop the screen. Call `mg_set_clock()` before `mg_init()`, and set `timeout_ms` in the driver.
+Now set a timeout, so that a lost interrupt can't stop the screen. Call `mui_set_clock()` before `mui_init()`, and set `timeout_ms` in the driver.
 
-**Check:** disconnect the interrupt on purpose. Your error handler reports `MG_ERR_DISPLAY_TIMEOUT`, and the main loop keeps running.
+**Check:** disconnect the interrupt on purpose. Your error handler reports `MUI_ERR_DISPLAY_TIMEOUT`, and the main loop keeps running.
 
 ## Step 5: Connect input
 
 Report the touch position whenever it changes, and report the release too. Scale the raw values of the touch controller to pixels first.
 
 ```c
-mg_input_pointer(x, y, pressed);
+mui_input_pointer(x, y, pressed);
 ```
 
-If your product has keys or an encoder, call `mg_input_key()` or `mg_input_encoder()`. Read the hardware in the main loop. If it raises an interrupt, store the
+If your product has keys or an encoder, call `mui_input_key()` or `mui_input_encoder()`. Read the hardware in the main loop. If it raises an interrupt, store the
 reading there, and report it from the loop.
 
 **Check:** a button changes its color while you hold it, and its callback runs when you let go over it.
 
 ## Step 6: Add external flash
 
-Do this step only if your fonts and images don't fit in memory that the CPU can address. Write `read_async`, call `mg_storage_read_done()` from the interrupt, and
-install the driver after `mg_init()`:
+Do this step only if your fonts and images don't fit in memory that the CPU can address. Write `read_async`, call `mui_storage_read_done()` from the interrupt, and
+install the driver after `mui_init()`:
 
 ```c
-mg_storage_t storage = { 0 };
+mui_storage_t storage = { 0 };
 storage.read_async = read_async;
-mg_storage_init(&storage, 512);
+mui_storage_init(&storage, 512);
 ```
 
 If the flash and the display share a bus, set `shared_bus` in the display driver.
 
-**Check:** call `mg_asset_verify()` for each asset at the start. It compares the checksum, so it finds a wrong address, a damaged file, and a
+**Check:** call `mui_asset_verify()` for each asset at the start. It compares the checksum, so it finds a wrong address, a damaged file, and a
 read that delivers wrong bytes.
 
 ## Step 7: Add an accelerator
@@ -150,16 +150,16 @@ The following table lists symptoms and the first thing to check.
 
 | What you see | Check |
 | --- | --- |
-| Nothing on the display | That `mg_init()` returned `true`, and that `flush` runs. |
-| One band, and then nothing | That the interrupt calls `mg_display_flush_done()`. |
-| Widgets but no text | That you set a font, and that `mg_bake` made it with this version of the library. |
-| Right shapes, wrong colors | `MG_CFG_RGB565_SWAP`, and the color order of the display. |
-| An image is missing | That its format matches the build. Call `mg_asset_verify()`. |
+| Nothing on the display | That `mui_init()` returned `true`, and that `flush` runs. |
+| One band, and then nothing | That the interrupt calls `mui_display_flush_done()`. |
+| Widgets but no text | That you set a font, and that `mui_bake` made it with this version of the library. |
+| Right shapes, wrong colors | `MUI_CFG_RGB565_SWAP`, and the color order of the display. |
+| An image is missing | That its format matches the build. Call `mui_asset_verify()`. |
 | Rows shifted or torn at the edges | The window rules of the controller: `x_align` and `y_align`. |
 | A horizontal tear in motion | That `frame_start` waits for the tearing-effect line. |
 | Taps land in the wrong place | The scaling and the axes of the touch controller. |
 | Rare crashes | That no interrupt or second task calls the library. |
-| A text or a widget disappears at random | That the error handler reports `MG_ERR_NO_MEMORY`. |
+| A text or a widget disappears at random | That the error handler reports `MUI_ERR_NO_MEMORY`. |
 
 ## Add the runtime
 

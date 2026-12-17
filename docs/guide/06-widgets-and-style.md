@@ -37,16 +37,16 @@ The following widgets take input. The last column shows the events that they sen
 
 | Widget | What the user does | Events |
 | --- | --- | --- |
-| Button | Starts an action | `MG_EV_CLICKED` |
-| Toggle, checkbox | Turns something on or off | `MG_EV_CHANGED` |
-| Radio button | Chooses one of a few options that are all visible | `MG_EV_CHANGED` |
-| Slider, arc | Sets a value by dragging | `MG_EV_CHANGED` |
-| List box | Chooses a row | `MG_EV_CHANGED`, `MG_EV_CLICKED` |
-| Combo box, roller | Chooses one item in little space | `MG_EV_CHANGED` |
-| Text field | Types one line | `MG_EV_CHANGED`, `MG_EV_SUBMIT` |
-| Text area | Types several lines | `MG_EV_CHANGED` |
+| Button | Starts an action | `MUI_EV_CLICKED` |
+| Toggle, checkbox | Turns something on or off | `MUI_EV_CHANGED` |
+| Radio button | Chooses one of a few options that are all visible | `MUI_EV_CHANGED` |
+| Slider, arc | Sets a value by dragging | `MUI_EV_CHANGED` |
+| List box | Chooses a row | `MUI_EV_CHANGED`, `MUI_EV_CLICKED` |
+| Combo box, roller | Chooses one item in little space | `MUI_EV_CHANGED` |
+| Text field | Types one line | `MUI_EV_CHANGED`, `MUI_EV_SUBMIT` |
+| Text area | Types several lines | `MUI_EV_CHANGED` |
 | Keyboard | Types on the display. The keys go to the widget that has the focus. | None |
-| Scrollbar | Moves a scroll view, or a value of your own | `MG_EV_CHANGED` |
+| Scrollbar | Moves a scroll view, or a value of your own | `MUI_EV_CHANGED` |
 
 ### Hold other widgets
 
@@ -65,33 +65,33 @@ The following widgets are containers:
 
 You can place widgets in three ways.
 
-**Fixed positions** are the default. Call `mg_obj_set_pos()` and `mg_obj_set_size()`. They fit a product with one display and texts that don't change.
+**Fixed positions** are the default. Call `mui_obj_set_pos()` and `mui_obj_set_size()`. They fit a product with one display and texts that don't change.
 
 **A flex container** arranges its children in the order that you created them. A child with a `grow` value takes the space that is left. Use it for toolbars and
 lists, and for texts whose width you don't know:
 
 ```c
-mg_obj_t *bar = mg_flex_create(mg_screen(), MG_FLEX_ROW);
-mg_obj_set_size(bar, 240, 30);
-mg_flex_set_gap(bar, 4);
-mg_flex_set_align(bar, MG_FLEX_ALIGN_CENTER);
+mui_obj_t *bar = mui_flex_create(mui_screen(), MUI_FLEX_ROW);
+mui_obj_set_size(bar, 240, 30);
+mui_flex_set_gap(bar, 4);
+mui_flex_set_align(bar, MUI_FLEX_ALIGN_CENTER);
 
-mg_button_create(bar, "Back");
-mg_obj_t *title = mg_label_create(bar, "Settings");
-mg_flex_item(title, 1, 0, MG_FLEX_SELF_AUTO);          /* takes all the spare width */
-mg_button_create(bar, "Save");
+mui_button_create(bar, "Back");
+mui_obj_t *title = mui_label_create(bar, "Settings");
+mui_flex_item(title, 1, 0, MUI_FLEX_SELF_AUTO);        /* takes all the spare width */
+mui_button_create(bar, "Save");
 ```
 
 **A grid** has rows and columns that you size in pixels or in shares of the rest. Use it for forms and keypads:
 
 ```c
-static const int16_t rows[] = { 24, 24, MG_FR(1) };     /* two fixed rows, and the rest */
-static const int16_t cols[] = { 80, MG_FR(1) };
+static const int16_t rows[] = { 24, 24, MUI_FR(1) };    /* two fixed rows, and the rest */
+static const int16_t cols[] = { 80, MUI_FR(1) };
 
-mg_obj_t *form = mg_grid_create(mg_screen(), rows, 3, cols, 2);
-mg_grid_set_gap(form, 4);
-mg_grid_place(mg_label_create(form, "Name"), 0, 0, MG_ALIGN_LEFT);
-mg_grid_place(mg_textfield_create(form, 32), 0, 1, MG_ALIGN_FILL);
+mui_obj_t *form = mui_grid_create(mui_screen(), rows, 3, cols, 2);
+mui_grid_set_gap(form, 4);
+mui_grid_place(mui_label_create(form, "Name"), 0, 0, MUI_ALIGN_LEFT);
+mui_grid_place(mui_textfield_create(form, 32), 0, 1, MUI_ALIGN_FILL);
 ```
 
 The grid keeps a pointer to both arrays, so make them `static`.
@@ -102,8 +102,8 @@ A *style* is a structure with the colors, the corner radius, the font, and the s
 before you create widgets, because a label and a button take their size from their text:
 
 ```c
-mg_style_mui_dark();                    /* a preset. It keeps the font. */
-mg_style()->font = &my_font;
+mui_style_mui_dark();                   /* a preset. It keeps the font. */
+mui_style()->font = &my_font;
 ```
 
 ### Presets
@@ -112,9 +112,9 @@ The following table lists the presets.
 
 | Function | Look |
 | --- | --- |
-| `mg_style_light()`, `mg_style_dark()` | Neutral grays with a blue accent |
-| `mg_style_mono()` | Black and white only. It is the default of a 1-bit build. |
-| `mg_style_mui_light()`, `mg_style_mui_dark()` | The colors of the mUI icon: cream, blue, and magenta |
+| `mui_style_light()`, `mui_style_dark()` | Neutral grays with a blue accent |
+| `mui_style_mono()` | Black and white only. It is the default of a 1-bit build. |
+| `mui_style_mui_light()`, `mui_style_mui_dark()` | The colors of the mUI icon: cream, blue, and magenta |
 
 The following picture shows the two mUI presets in color.
 
@@ -132,11 +132,11 @@ The mUI presets adapt to the format of the build. A grayscale build uses grays w
 To give one object another look, copy the global style, change the copy, and attach it. The objects inside it use it too:
 
 ```c
-static mg_style_t warning;
-warning = *mg_style();
-warning.accent = MG_RGB(185, 28, 28);
+static mui_style_t warning;
+warning = *mui_style();
+warning.accent = MUI_RGB(185, 28, 28);
 warning.radius = 8;
-mg_obj_set_style(stop_button, &warning);
+mui_obj_set_style(stop_button, &warning);
 ```
 
 The object keeps the pointer, so the style must stay valid. A style can also have a border, a vertical gradient, and a soft shadow. The button and the panel
@@ -146,18 +146,18 @@ draw all of these. The other widgets use the colors and the radius.
 
 A widget shows its state without your help. It changes to `accent_hover` when it is hovered, focused, or pressed, and to `disabled` when you disable it. The
 widget that has the focus gets an outline, so a product with keys or an encoder is usable without touch. For a touch-only product, turn the outline off with
-`MG_CFG_FOCUS_OUTLINE=0`.
+`MUI_CFG_FOCUS_OUTLINE=0`.
 
 ## Animate
 
 To move, resize, or fade an object, name the property, the target value, the time, and the curve:
 
 ```c
-mg_obj_animate(panel, MG_PROP_X, 120, 300, MG_EASE_OUT);        /* to x = 120 in 300 ms */
-mg_obj_animate(panel, MG_PROP_OPACITY, 0, 200, MG_EASE_LINEAR);
+mui_obj_animate(panel, MUI_PROP_X, 120, 300, MUI_EASE_OUT);     /* to x = 120 in 300 ms */
+mui_obj_animate(panel, MUI_PROP_OPACITY, 0, 200, MUI_EASE_LINEAR);
 ```
 
-`mg_tick()` runs the animations, and eight can run at once by default. To animate a value of your own, fill in an `mg_anim_t` with a function that
+`mui_tick()` runs the animations, and eight can run at once by default. To animate a value of your own, fill in an `mui_anim_t` with a function that
 receives the value. When you delete an object, its animations stop.
 
 > **Tip:** Animate small objects. Each step redraws the area where the object was and the area where it is now, and
@@ -165,20 +165,20 @@ receives the value. When you delete an object, its animations stop.
 
 ## Leave out what you don't use
 
-Each feature has a define in `mg_config.h`. Set it to 0 to remove the code and the memory of the feature. The following table groups them. All of them are
+Each feature has a define in `mui_config.h`. Set it to 0 to remove the code and the memory of the feature. The following table groups them. All of them are
 on by default.
 
 | Area | Features | Defines |
 | --- | --- | --- |
-| Shapes and styles | Anti-aliasing, borders, gradients, shadows, opacity, styles for each object, button depth, focus outline, panels that draw nothing | `MG_CFG_AA`, `MG_CFG_BORDER`, `MG_CFG_GRADIENT`, `MG_CFG_SHADOW`, `MG_CFG_OPACITY`, `MG_CFG_OBJ_STYLE`, `MG_CFG_BUTTON_DEPTH`, `MG_CFG_FOCUS_OUTLINE`, `MG_CFG_PANEL_NONE` |
-| Animation | The animator, extra curves, color fades, flick scrolling | `MG_CFG_ANIM`, `MG_CFG_EASING_EXTRA`, `MG_CFG_STATE_ANIM`, `MG_CFG_KINETIC` |
-| Layout | Flex container, wrapping, automatic size | `MG_USE_FLEX`, `MG_CFG_FLEX_WRAP`, `MG_CFG_FLEX_AUTOSIZE` |
-| Text | Letter and line spacing, kerning, font cache | `MG_CFG_TEXT_SPACING`, `MG_CFG_FONT_KERNING`, `MG_CFG_FONT_CACHE` |
-| Images | 32-bit, palette, transparent, and compressed images, whole-number scaling, nine-slice | `MG_CFG_IMG_ARGB`, `MG_CFG_IMG_PALETTE`, `MG_CFG_IMG_ALPHA`, `MG_CFG_IMG_RLE`, `MG_CFG_IMG_SCALE`, `MG_CFG_IMG_NINE` |
-| Input | Long press, swipe, pinch | `MG_CFG_LONG_PRESS`, `MG_CFG_SWIPE`, `MG_CFG_MULTITOUCH` |
-| Widgets | Each widget | `MG_USE_BUTTON`, `MG_USE_SLIDER`, and so on |
+| Shapes and styles | Anti-aliasing, borders, gradients, shadows, opacity, styles for each object, button depth, focus outline, panels that draw nothing | `MUI_CFG_AA`, `MUI_CFG_BORDER`, `MUI_CFG_GRADIENT`, `MUI_CFG_SHADOW`, `MUI_CFG_OPACITY`, `MUI_CFG_OBJ_STYLE`, `MUI_CFG_BUTTON_DEPTH`, `MUI_CFG_FOCUS_OUTLINE`, `MUI_CFG_PANEL_NONE` |
+| Animation | The animator, extra curves, color fades, flick scrolling | `MUI_CFG_ANIM`, `MUI_CFG_EASING_EXTRA`, `MUI_CFG_STATE_ANIM`, `MUI_CFG_KINETIC` |
+| Layout | Flex container, wrapping, automatic size | `MUI_USE_FLEX`, `MUI_CFG_FLEX_WRAP`, `MUI_CFG_FLEX_AUTOSIZE` |
+| Text | Letter and line spacing, kerning, font cache | `MUI_CFG_TEXT_SPACING`, `MUI_CFG_FONT_KERNING`, `MUI_CFG_FONT_CACHE` |
+| Images | 32-bit, palette, transparent, and compressed images, whole-number scaling, nine-slice | `MUI_CFG_IMG_ARGB`, `MUI_CFG_IMG_PALETTE`, `MUI_CFG_IMG_ALPHA`, `MUI_CFG_IMG_RLE`, `MUI_CFG_IMG_SCALE`, `MUI_CFG_IMG_NINE` |
+| Input | Long press, swipe, pinch | `MUI_CFG_LONG_PRESS`, `MUI_CFG_SWIPE`, `MUI_CFG_MULTITOUCH` |
+| Widgets | Each widget | `MUI_USE_BUTTON`, `MUI_USE_SLIDER`, and so on |
 
-Set a define on the command line of the compiler, such as `-DMG_CFG_SHADOW=0`, or put all of them in a header and name it in `MG_CONFIG_FILE`. The linker also drops a
+Set a define on the command line of the compiler, such as `-DMUI_CFG_SHADOW=0`, or put all of them in a header and name it in `MUI_CONFIG_FILE`. The linker also drops a
 widget that your program never creates, if you build with `--gc-sections`.
 
 ### Sizes

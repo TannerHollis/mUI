@@ -43,28 +43,28 @@ The example [`ch03_thermostat.c`](examples/ch03_thermostat.c) is a complete prog
 widgets, and reacts to the slider. This part makes the widgets:
 
 ```c
-mg_obj_t *title = mg_label_create(mg_screen(), "Temperature");
-mg_obj_set_pos(title, 12, 10);
+mui_obj_t *title = mui_label_create(mui_screen(), "Temperature");
+mui_obj_set_pos(title, 12, 10);
 
-mg_obj_t *slider = mg_slider_create(mg_screen(), 15, 30);
-mg_obj_set_pos(slider, 12, 50);
-mg_obj_set_size(slider, 160, 20);
-mg_obj_set_callback(slider, on_slider, NULL);
+mui_obj_t *slider = mui_slider_create(mui_screen(), 15, 30);
+mui_obj_set_pos(slider, 12, 50);
+mui_obj_set_size(slider, 160, 20);
+mui_obj_set_callback(slider, on_slider, NULL);
 
-reading = mg_label_create(mg_screen(), "15");
-mg_obj_set_pos(reading, 190, 50);
+reading = mui_label_create(mui_screen(), "15");
+mui_obj_set_pos(reading, 190, 50);
 ```
 
 When the user moves the slider, the library calls this function, which updates the label:
 
 ```c
-static void on_slider(mg_obj_t *slider, mg_event_t event, void *user)
+static void on_slider(mui_obj_t *slider, mui_event_t event, void *user)
 {
     (void)user;
-    if (event != MG_EV_CHANGED) return;
+    if (event != MUI_EV_CHANGED) return;
     char text[8];
-    snprintf(text, sizeof text, "%d", mg_slider_value(slider));
-    mg_label_set_text(reading, text);       /* marks the label's area as changed */
+    snprintf(text, sizeof text, "%d", mui_slider_value(slider));
+    mui_label_set_text(reading, text);      /* marks the label's area as changed */
 }
 ```
 

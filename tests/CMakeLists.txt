@@ -92,7 +92,7 @@ if(MUI_BUILD_MATRIX)
               TEXTFIELD LISTBOX COMBOBOX SCROLLBAR TOOLTIP GRID SCROLLVIEW FLEX TEXTAREA ARC SPINNER ROLLER CHART DIALOG TABVIEW KEYBOARD)
         add_library(mui_no_${W} STATIC ${MUI_SOURCES})
         target_include_directories(mui_no_${W} PUBLIC ${PROJECT_SOURCE_DIR}/include)
-        target_compile_definitions(mui_no_${W} PUBLIC MG_CFG_FORMAT=MG_FMT_RGB565 MG_USE_${W}=0)
+        target_compile_definitions(mui_no_${W} PUBLIC MUI_CFG_FORMAT=MUI_FMT_RGB565 MUI_USE_${W}=0)
         add_executable(matrix_${W} matrix_main.c)
         target_link_libraries(matrix_${W} mui_no_${W})
         add_test(NAME matrix_${W} COMMAND matrix_${W})
@@ -113,10 +113,10 @@ if(MUI_CLANG AND MUI_LLVM_SIZE)
     set(lean "")
     foreach(F AA BORDER GRADIENT SHADOW OPACITY OBJ_STYLE ANIM EASING_EXTRA STATE_ANIM KINETIC TEXT_SPACING
               IMG_SCALE IMG_NINE LONG_PRESS SWIPE MULTITOUCH FLEX_WRAP FLEX_AUTOSIZE BUTTON_DEPTH PANEL_NONE)
-        list(APPEND lean -DMG_CFG_${F}=0)
+        list(APPEND lean -DMUI_CFG_${F}=0)
     endforeach()
-    list(APPEND lean -DMG_USE_FLEX=0 -DMG_USE_TEXTAREA=0 -DMG_USE_ARC=0 -DMG_USE_SPINNER=0 -DMG_USE_ROLLER=0 -DMG_USE_CHART=0
-                        -DMG_USE_DIALOG=0 -DMG_USE_TABVIEW=0 -DMG_USE_KEYBOARD=0)
+    list(APPEND lean -DMUI_USE_FLEX=0 -DMUI_USE_TEXTAREA=0 -DMUI_USE_ARC=0 -DMUI_USE_SPINNER=0 -DMUI_USE_ROLLER=0 -DMUI_USE_CHART=0
+                        -DMUI_USE_DIALOG=0 -DMUI_USE_TABVIEW=0 -DMUI_USE_KEYBOARD=0)
     add_test(NAME size_m0_lean COMMAND ${CMAKE_COMMAND}
         -DCLANG=${MUI_CLANG} -DSIZE_TOOL=${MUI_LLVM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
         "-DDEFINES=${lean}" -DLABEL=" (lean)"
@@ -170,33 +170,33 @@ endif()
 foreach(FMT MONO1 RGB565)
     string(TOLOWER ${FMT} fmt)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
-    add_executable(test_rt_packed_${fmt} test_rt_packed.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_rt_pack.c ${dir}/test_font_all.c)
+    add_executable(test_rt_packed_${fmt} test_rt_packed.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_rt_pack.c ${dir}/test_font_all.c)
     target_link_libraries(test_rt_packed_${fmt} mui_rt_${fmt})
     target_compile_definitions(test_rt_packed_${fmt} PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
     add_test(NAME rt_packed_${fmt} COMMAND test_rt_packed_${fmt})
-    add_executable(test_bundle_${fmt} test_bundle.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_bundle_write.c)
+    add_executable(test_bundle_${fmt} test_bundle.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c)
     target_link_libraries(test_bundle_${fmt} mui_rt_${fmt})
     if(MSVC)
         target_compile_definitions(test_bundle_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
     add_test(NAME bundle_${fmt} COMMAND test_bundle_${fmt})
-    add_executable(test_rt_screen_${fmt} test_rt_screen.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_screen_write.c
-        ${PROJECT_SOURCE_DIR}/rt/tools/mg_bundle_write.c ${dir}/test_font_all.c)
+    add_executable(test_rt_screen_${fmt} test_rt_screen.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen_write.c
+        ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c ${dir}/test_font_all.c)
     target_link_libraries(test_rt_screen_${fmt} mui_rt_${fmt})
     if(MSVC)
         target_compile_definitions(test_rt_screen_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
     add_test(NAME rt_screen_${fmt} COMMAND test_rt_screen_${fmt})
-    add_executable(test_rt_sc_${fmt} test_rt_sc.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_bundle_write.c
-        ${PROJECT_SOURCE_DIR}/rt/sc/mg_rt_sc.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_vm.c)
+    add_executable(test_rt_sc_${fmt} test_rt_sc.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c
+        ${PROJECT_SOURCE_DIR}/rt/sc/mui_rt_sc.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_vm.c)
     target_include_directories(test_rt_sc_${fmt} PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
     target_link_libraries(test_rt_sc_${fmt} mui_rt_${fmt})
     if(MSVC)
         target_compile_definitions(test_rt_sc_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
     add_test(NAME rt_sc_${fmt} COMMAND test_rt_sc_${fmt})
-    add_executable(test_rt_theme_${fmt} test_rt_theme.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_screen_write.c
-        ${PROJECT_SOURCE_DIR}/rt/tools/mg_bundle_write.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_rt_pack.c)
+    add_executable(test_rt_theme_${fmt} test_rt_theme.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen_write.c
+        ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_rt_pack.c)
     target_link_libraries(test_rt_theme_${fmt} mui_rt_${fmt})
     if(MSVC)
         target_compile_definitions(test_rt_theme_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -206,9 +206,9 @@ endforeach()
 
 # A firmware with no XML parser: compiled screens alone.
 mui_add_rt(mui_rt_noxml mui_rgb565)
-target_compile_definitions(mui_rt_noxml PUBLIC MG_RT_XML=0)
-add_executable(test_rt_screen_noxml test_rt_screen.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_screen_write.c
-    ${PROJECT_SOURCE_DIR}/rt/tools/mg_bundle_write.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
+target_compile_definitions(mui_rt_noxml PUBLIC MUI_RT_XML=0)
+add_executable(test_rt_screen_noxml test_rt_screen.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen_write.c
+    ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
 target_link_libraries(test_rt_screen_noxml mui_rt_noxml)
 if(MSVC)
     target_compile_definitions(test_rt_screen_noxml PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -216,9 +216,9 @@ endif()
 add_test(NAME rt_screen_noxml COMMAND test_rt_screen_noxml)
 
 # The attribute tables in docs/RUNTIME_TAGS.md come from the schema table.
-add_executable(mg_rt_schema_md ${PROJECT_SOURCE_DIR}/rt/tools/mg_rt_schema_md.c ${PROJECT_SOURCE_DIR}/rt/src/mg_rt_schema.c)
-target_include_directories(mg_rt_schema_md PRIVATE ${PROJECT_SOURCE_DIR}/rt/include)
-add_test(NAME schema_doc COMMAND mg_rt_schema_md ${PROJECT_SOURCE_DIR}/docs/RUNTIME_TAGS.md)
+add_executable(mui_rt_schema_md ${PROJECT_SOURCE_DIR}/rt/tools/mui_rt_schema_md.c ${PROJECT_SOURCE_DIR}/rt/src/mui_rt_schema.c)
+target_include_directories(mui_rt_schema_md PRIVATE ${PROJECT_SOURCE_DIR}/rt/include)
+add_test(NAME schema_doc COMMAND mui_rt_schema_md ${PROJECT_SOURCE_DIR}/docs/RUNTIME_TAGS.md)
 
 # The documents on docs/RUNTIME_EXAMPLES.md are the files in examples/runtime/snippets.
 add_test(NAME examples_doc COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_snippets.cmake)
@@ -235,10 +235,10 @@ if(MUI_RT_TS)
             -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_m0 -DFLASH_BUDGET=${MUI_TS_FLASH_BUDGET}
             -DRAM_BUDGET=${MUI_TS_RAM_BUDGET} -DENGINE=TinyScript
-            "-DENGINE_FILES=rt/ts/mg_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
+            "-DENGINE_FILES=rt/ts/mui_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
-        # The same firmware, loading its page with mg_rt_load_packed(). It measured
+        # The same firmware, loading its page with mui_rt_load_packed(). It measured
         # 46,114 B on 1f2c541. The loader
         # is the difference from size_ts_m0, and docs/COMPRESSED_DOCUMENTS.md says how big it is.
         set(MUI_TS_PACKED_FLASH_BUDGET 46200 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware with the packed-document loader")
@@ -246,8 +246,8 @@ if(MUI_RT_TS)
             -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_packed_m0 -DFLASH_BUDGET=${MUI_TS_PACKED_FLASH_BUDGET}
             -DRAM_BUDGET=${MUI_TS_RAM_BUDGET} -DENGINE=TinyScript-packed
-            "-DENGINE_DEFS=-DMG_CFG_PANEL_NONE=0$<SEMICOLON>-DMG_RT_THEME=0"
-            "-DENGINE_FILES=rt/ts/mg_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
+            "-DENGINE_DEFS=-DMUI_CFG_PANEL_NONE=0$<SEMICOLON>-DMUI_RT_THEME=0"
+            "-DENGINE_FILES=rt/ts/mui_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main_packed.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
         # The same firmware with every optional language feature off.
@@ -259,8 +259,8 @@ if(MUI_RT_TS)
             -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_lean_m0 -DFLASH_BUDGET=${MUI_TS_LEAN_FLASH_BUDGET}
             -DRAM_BUDGET=${MUI_TS_LEAN_RAM_BUDGET} -DENGINE=TinyScript-lean
-            "-DENGINE_DEFS=-DTS_METHODS=0$<SEMICOLON>-DTS_BIND=0$<SEMICOLON>-DTS_ON=0$<SEMICOLON>-DMG_RT_TS_STORE=0$<SEMICOLON>-DMG_RT_PROPS_EXTRA=0$<SEMICOLON>-DMG_RT_PACKED=0$<SEMICOLON>-DMG_RT_WATCH=0$<SEMICOLON>-DMG_RT_THEME=0$<SEMICOLON>-DMG_CFG_PANEL_NONE=0"
-            "-DENGINE_FILES=rt/ts/mg_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
+            "-DENGINE_DEFS=-DTS_METHODS=0$<SEMICOLON>-DTS_BIND=0$<SEMICOLON>-DTS_ON=0$<SEMICOLON>-DMUI_RT_TS_STORE=0$<SEMICOLON>-DMUI_RT_PROPS_EXTRA=0$<SEMICOLON>-DMUI_RT_PACKED=0$<SEMICOLON>-DMUI_RT_WATCH=0$<SEMICOLON>-DMUI_RT_THEME=0$<SEMICOLON>-DMUI_CFG_PANEL_NONE=0"
+            "-DENGINE_FILES=rt/ts/mui_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
     endif()
@@ -285,9 +285,9 @@ foreach(example ch03_thermostat ch13_level)
 endforeach()
 target_sources(guide_ch03_thermostat PRIVATE ${GUIDE_FONT})
 
-# mg_bake works in a folder whose name has a space, and its pack manifest
+# mui_bake works in a folder whose name has a space, and its pack manifest
 # accepts quoted paths.
-add_test(NAME bake_paths COMMAND ${CMAKE_COMMAND} -DBAKE=$<TARGET_FILE:mg_bake> -DFONT=${FONT} -DPNG=${PNG}
+add_test(NAME bake_paths COMMAND ${CMAKE_COMMAND} -DBAKE=$<TARGET_FILE:mui_bake> -DFONT=${FONT} -DPNG=${PNG}
          "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/bake paths" -P ${CMAKE_CURRENT_SOURCE_DIR}/bake_paths.cmake)
 
 # The link check accepts a good sample page and reports a missing file and a
@@ -296,8 +296,8 @@ add_test(NAME doc_links_selftest COMMAND ${CMAKE_COMMAND} -DWORK=${CMAKE_CURRENT
          -P ${CMAKE_CURRENT_SOURCE_DIR}/check_links_selftest.cmake)
 
 # The typed script language: its compiler and its VM, which need nothing else from mUI.
-add_executable(test_sc test_sc.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_vm.c
-    ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_xml.c ${PROJECT_SOURCE_DIR}/rt/src/mg_xml.c)
+add_executable(test_sc test_sc.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_vm.c
+    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c ${PROJECT_SOURCE_DIR}/rt/src/mui_xml.c)
 target_include_directories(test_sc PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc ${PROJECT_SOURCE_DIR}/rt/include)
 if(MSVC)
     target_compile_definitions(test_sc PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -305,44 +305,44 @@ endif()
 add_test(NAME sc COMMAND test_sc)
 
 # The C that joins a firmware to its board file: generate it, build it, and use it.
-add_executable(mg_board_api ${PROJECT_SOURCE_DIR}/rt/tools/mg_board_api.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_compile.c)
-target_include_directories(mg_board_api PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
+add_executable(mui_board_api ${PROJECT_SOURCE_DIR}/rt/tools/mui_board_api.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c)
+target_include_directories(mui_board_api PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
 set(BOARD_API ${CMAKE_CURRENT_BINARY_DIR}/board_api)
 add_custom_command(OUTPUT ${BOARD_API}/board_api.c ${BOARD_API}/board_api.h
     COMMAND ${CMAKE_COMMAND} -E make_directory ${BOARD_API}
-    COMMAND mg_board_api ${CMAKE_CURRENT_SOURCE_DIR}/board.mgs ${BOARD_API}
-    DEPENDS mg_board_api ${CMAKE_CURRENT_SOURCE_DIR}/board.mgs)
+    COMMAND mui_board_api ${CMAKE_CURRENT_SOURCE_DIR}/board.muis ${BOARD_API}
+    DEPENDS mui_board_api ${CMAKE_CURRENT_SOURCE_DIR}/board.muis)
 add_executable(test_board_api test_board_api.c ${BOARD_API}/board_api.c
-    ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_vm.c)
+    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_vm.c)
 target_include_directories(test_board_api PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc ${BOARD_API})
-target_compile_definitions(test_board_api PRIVATE BOARD_FILE="${CMAKE_CURRENT_SOURCE_DIR}/board.mgs")
+target_compile_definitions(test_board_api PRIVATE BOARD_FILE="${CMAKE_CURRENT_SOURCE_DIR}/board.muis")
 if(MSVC)
-    target_compile_definitions(mg_board_api PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_definitions(mui_board_api PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_definitions(test_board_api PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 add_test(NAME board_api COMMAND test_board_api)
 
 # The C export of scripts: export a program, build it, and compare it with the VM.
-set(SC_EXPORT_SRC ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_emit.c
-    ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_xml.c ${PROJECT_SOURCE_DIR}/rt/src/mg_xml.c)
-add_executable(mg_sc_export ${PROJECT_SOURCE_DIR}/rt/tools/mg_sc_export.c ${SC_EXPORT_SRC})
-target_include_directories(mg_sc_export PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc ${PROJECT_SOURCE_DIR}/rt/include)
+set(SC_EXPORT_SRC ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_emit.c
+    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c ${PROJECT_SOURCE_DIR}/rt/src/mui_xml.c)
+add_executable(mui_sc_export ${PROJECT_SOURCE_DIR}/rt/tools/mui_sc_export.c ${SC_EXPORT_SRC})
+target_include_directories(mui_sc_export PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc ${PROJECT_SOURCE_DIR}/rt/include)
 set(SC_C ${CMAKE_CURRENT_BINARY_DIR}/sc_export)
 set(SC_IN ${CMAKE_CURRENT_SOURCE_DIR}/sc_export)
-add_custom_command(OUTPUT ${SC_C}/mgs_scripts.c ${SC_C}/mgs_scripts.h
+add_custom_command(OUTPUT ${SC_C}/muis_scripts.c ${SC_C}/muis_scripts.h
     COMMAND ${CMAKE_COMMAND} -E make_directory ${SC_C}
-    COMMAND mg_sc_export ${SC_C} ${SC_IN}/board.mgs ${SC_IN}/global.mgs ${SC_IN}/home.mgs ${SC_IN}/home.xml
-    DEPENDS mg_sc_export ${SC_IN}/board.mgs ${SC_IN}/global.mgs ${SC_IN}/home.mgs ${SC_IN}/home.xml)
+    COMMAND mui_sc_export ${SC_C} ${SC_IN}/board.muis ${SC_IN}/global.muis ${SC_IN}/home.muis ${SC_IN}/home.xml
+    DEPENDS mui_sc_export ${SC_IN}/board.muis ${SC_IN}/global.muis ${SC_IN}/home.muis ${SC_IN}/home.xml)
 add_custom_command(OUTPUT ${SC_C}/board_api.c ${SC_C}/board_api.h
     COMMAND ${CMAKE_COMMAND} -E make_directory ${SC_C}
-    COMMAND mg_board_api ${SC_IN}/board.mgs ${SC_C}
-    DEPENDS mg_board_api ${SC_IN}/board.mgs)
-add_executable(test_sc_export test_sc_export.c ${SC_C}/mgs_scripts.c ${SC_C}/board_api.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_vm.c
-    ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_xml.c ${PROJECT_SOURCE_DIR}/rt/src/mg_xml.c)
+    COMMAND mui_board_api ${SC_IN}/board.muis ${SC_C}
+    DEPENDS mui_board_api ${SC_IN}/board.muis)
+add_executable(test_sc_export test_sc_export.c ${SC_C}/muis_scripts.c ${SC_C}/board_api.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_vm.c
+    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c ${PROJECT_SOURCE_DIR}/rt/src/mui_xml.c)
 target_include_directories(test_sc_export PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc ${PROJECT_SOURCE_DIR}/rt/include ${SC_C})
 target_compile_definitions(test_sc_export PRIVATE SOURCE_DIR="${SC_IN}")
 if(MSVC)
-    target_compile_definitions(mg_sc_export PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_definitions(mui_sc_export PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_definitions(test_sc_export PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 add_test(NAME sc_export COMMAND test_sc_export)

@@ -6,7 +6,7 @@ recommendations are working assumptions.
 
 ## What is built
 
-The compiler and the VM are in `rt/sc`. The public header `rt/sc/mg_sc.h` has
+The compiler and the VM are in `rt/sc`. The public header `rt/sc/mui_sc.h` has
 both APIs. Neither one depends on the rest of the runtime or on XML, and
 TinyScript still works as before.
 
@@ -17,19 +17,19 @@ TinyScript still works as before.
 | String literals, `strlen`, `strcmp`, `strcpy`, `strcat`, `format`, `parse_int` | |
 | Functions, `if`, `switch`, `while`, `for`, `do`, `break`, `continue`, `return`, `?:` | |
 | `static`, `persist`, `const` | |
-| `board` functions, matched by name and signature when the image loads, and `mg_board_api`, which writes the C for them | |
+| `board` functions, matched by name and signature when the image loads, and `mui_board_api`, which writes the C for them | |
 | `print()`, and a check of functions against `event` declarations | |
-| All errors of a source, with line, column, and length, and `mg_sc_symbols()` for editor completion | |
-| The C export, `mg_sc_emit_c()`, which translates the bytecode, so it behaves as the VM does but has no step limit | |
+| All errors of a source, with line, column, and length, and `mui_sc_symbols()` for editor completion | |
+| The C export, `mui_sc_emit_c()`, which translates the bytecode, so it behaves as the VM does but has no step limit | |
 | Element members by `id`, and handlers that take the element | |
 | Timers, navigation, `find()`, element casts, `NULL`, the element methods, and `bind` | |
 
 The VM, linked alone for a Cortex-M0+ (GCC 13, `-Os`, `newlib-nano`), adds
 about 11.7 KB of flash with `float`, soft-float code included, and about
-6.7 KB with `MG_SC_FLOAT=0`. That is measured without the binding to elements,
+6.7 KB with `MUI_SC_FLOAT=0`. That is measured without the binding to elements,
 which is still to come, so the estimate of 8 to 12 KB below is likely too low
 when `float` is on. The VM allocates nothing. You give it one block for the
-variables, and the `mg_sc_vm_t` itself takes 328 B.
+variables, and the `mui_sc_vm_t` itself takes 328 B.
 
 This page proposes two changes to the runtime:
 
@@ -46,13 +46,13 @@ The two changes don't depend on each other. You can build the bundle first.
 | Execution | A host tool compiles to bytecode, and a small VM on the device runs it. The same compiler front end writes the C export. |
 | Board interface | One declaration file. A tool generates the C header and glue from it. |
 | Persistence | `static` keeps its C meaning. `persist` adds power-off storage. |
-| Screens | A bundle with a screen table, read through `mg_asset_read()`. |
+| Screens | A bundle with a screen table, read through `mui_asset_read()`. |
 | Layout format | Keep XML as the source that you and Studio edit. Compile it into the bundle later, as an option. |
 
 ### Elements today
 
 The compiler doesn't read XML. You give it a list of `{id, tag, screen}`, which
-`mg_sc_elements_from_xml()` in `rt/sc/mg_sc_xml.h` makes for one screen.
+`mui_sc_elements_from_xml()` in `rt/sc/mui_sc_xml.h` makes for one screen.
 
 - A screen's scripts use its ids as names. The root script can't, and gets
   elements as parameters.
@@ -63,7 +63,7 @@ The compiler doesn't read XML. You give it a list of `{id, tag, screen}`, which
   reads one takes 64 B of variable memory.
 - A handler takes nothing, or the element: `void on_ok(button *self)`. You
   can't keep an element in a variable.
-- The runtime binding, `mg_rt_sc.h`, gives the VM the elements of the current
+- The runtime binding, `mui_rt_sc.h`, gives the VM the elements of the current
   screen and calls the handlers. See
   [Run the scripts](SCREEN_BUNDLE_DESIGN.md#run-the-scripts).
 
@@ -75,7 +75,7 @@ The compiler doesn't read XML. You give it a list of `{id, tag, screen}`, which
 | `cancel(timer)` | `true` if the timer was running. |
 | `navigate("name")`, `back()` | Changes the screen after the handler returns. `false` if there is no screen to go to. |
 | `find("id")` | The element, or `NULL`. The `id` holds at most 31 bytes. |
-| `e->append(xml)` | Adds elements inside `e`. `false` if the XML is wrong. It needs `MG_RT_XML`. |
+| `e->append(xml)` | Adds elements inside `e`. `false` if the XML is wrong. It needs `MUI_RT_XML`. |
 | `e->remove()`, `e->clear()` | Removes `e`, or everything inside `e`. |
 | `e->animate("x", to, ms)` | Changes a member over time. |
 
@@ -88,7 +88,7 @@ again. In the runtime, a page change stops every timer, including the timers
 that the root script started. Start a timer again on the page that needs it.
 
 In the C export, these calls go to one function that you write,
-`mgs_system()`. The header lists what it receives.
+`muis_system()`. The header lists what it receives.
 
 ### Format text and add elements
 
@@ -128,11 +128,11 @@ bind status->text = online ? "Online" : "Offline";
 While the screen is shown, the runtime runs its bindings after a script runs and
 when the user changes an element that a binding read. A binding writes only when
 its value changes, so your own write to the member stays until then. If your C
-code changes an element, call `mg_rt_changed()`. Bindings that feed each other
+code changes an element, call `mui_rt_changed()`. Bindings that feed each other
 get 4 rounds in one tick.
 
 The design doesn't track which values each binding reads. It runs all of them,
-so keep the expressions cheap. In the C export, call `mgs_bind()`.
+so keep the expressions cheap. In the C export, call `muis_bind()`.
 
 ### Structs and pointers, as built
 
@@ -154,18 +154,18 @@ A `board` or `event` function takes `const Reading *r`, `Reading *out`,
 `const Reading rows[]`, and `Reading out[]`. Declare the struct in the board
 file. A pointer to a number isn't allowed there.
 
-`mg_board_api` writes `board_Reading_t` for each struct, with a line that stops
+`mui_board_api` writes `board_Reading_t` for each struct, with a line that stops
 your build if your compiler's sizes or offsets differ from the VM's. A `board`
 function gets `NULL` if the script passes `NULL`.
 
-The layout is part of the function's signature. If it changes, `mg_sc_init()`
-returns `MG_SC_E_BOARD` until you rebuild the firmware. The image doesn't list
+The layout is part of the function's signature. If it changes, `mui_sc_init()`
+returns `MUI_SC_E_BOARD` until you rebuild the firmware. The image doesn't list
 events, so an outdated `board_raise_<name>()` returns `false` when you call it.
 
 The data of an event is copied into the VM's memory for the call. It must fit
 beside the variables, and changes that the script makes to it are lost. Events
-also take arrays of numbers. Without the generated header, call `mg_sc_event()`.
-In the C export, call `mgs_event()`.
+also take arrays of numbers. Without the generated header, call `mui_sc_event()`.
+In the C export, call `muis_event()`.
 
 ## The language
 
@@ -300,7 +300,7 @@ signature.
 
 ## The board interface
 
-You declare both directions in one file, for example `board.mgs`. Studio edits
+You declare both directions in one file, for example `board.muis`. Studio edits
 the same file through a form.
 
 ```c
@@ -344,7 +344,7 @@ Rules:
 - For the simulator and Studio, the tool can write stub functions that log the
   call.
 
-This replaces `mg_rt_native_t`, which passes one string and returns one
+This replaces `mui_rt_native_t`, which passes one string and returns one
 number.
 
 ## Execution
@@ -358,7 +358,7 @@ unused code, so read them as upper bounds. The test firmware with TinyScript is
 | Part | Flash | Static RAM |
 |---|---|---|
 | `rt/ts/tinyscript.c` (the interpreter) | 5.6 KB | 0.6 KB |
-| `rt/ts/mg_rt_ts.c` (the binding to elements) | 4.7 KB | 0.7 KB |
+| `rt/ts/mui_rt_ts.c` (the binding to elements) | 4.7 KB | 0.7 KB |
 
 The script memory that you give the engine comes on top. The test firmware
 gives it 2 KB.
@@ -450,10 +450,10 @@ In every option:
 
 ### The problem today
 
-This is confirmed in `rt/src/mg_rt_nav.c`. `mg_rt_set_pages()` takes a
-function that returns a `const char *` and a length, and `mg_rt_navigate()`
-passes that text to `mg_rt_load()`. Navigation never calls
-`mg_rt_load_asset()` or `mg_rt_load_packed()`. So:
+This is confirmed in `rt/src/mui_rt_nav.c`. `mui_rt_set_pages()` takes a
+function that returns a `const char *` and a length, and `mui_rt_navigate()`
+passes that text to `mui_rt_load()`. Navigation never calls
+`mui_rt_load_asset()` or `mui_rt_load_packed()`. So:
 
 - Pages in internal flash or in memory-mapped external flash work.
 - Pages in external flash that isn't memory-mapped work only if your function
@@ -473,15 +473,15 @@ A host tool packs the project into one image that you write to any flash:
 | Screen data | One entry for each screen |
 
 ```c
-static const mg_asset_t screens = MG_ASSET_EXT(0x100000);
-mg_rt_set_bundle(&screens);     /* proposed */
-mg_rt_navigate("home");
+static const mui_asset_t screens = MUI_ASSET_EXT(0x100000);
+mui_rt_set_bundle(&screens);    /* proposed */
+mui_rt_navigate("home");
 ```
 
 The runtime searches the table with a small buffer on the stack and keeps no
 copy of it in RAM. It loads an entry with the loaders that exist today, so a
 screen streams in pieces. `goto`, `back`, and `navigate` don't change.
-`mg_rt_set_pages()` stays for screens that you generate yourself. The estimated
+`mui_rt_set_pages()` stays for screens that you generate yourself. The estimated
 cost is 0.4 to 0.7 KB of flash. Fonts and images can join the bundle later.
 
 ### Keep XML or replace it
@@ -505,7 +505,7 @@ with the XML loader behind a switch. Don't move layout into code.
 | `store` | Replaced by `persist`. Saved values don't carry over unless you write a migration. |
 | Templates | `list->add(row, ...)` needs typed arguments in place of `$1` to `$9`. The design of templates is still open. |
 | Handlers | `onclick="f"` stays. The signature of `f` becomes `void f(button *self)`, or no parameter. |
-| Natives | `mg_rt_native_t` goes. Board declarations replace it. |
+| Natives | `mui_rt_native_t` goes. Board declarations replace it. |
 | Studio | The script editor, completion, checks, parser, and C generator for TinyScript (`Script*`, `Ts*` in `studio/src/core`) need replacements. It needs a form for the board file. |
 | Export subset | [The subset for a static export](RUNTIME_EXPORT.md) gets much simpler, because one compiler defines both. |
 | Packed documents | The format doesn't change. A compiled entry compresses less than XML. |
@@ -515,7 +515,7 @@ with the XML loader behind a switch. Don't move layout into code.
 
 Each stage is useful by itself, and TinyScript keeps working until stage 5.
 
-1. **The bundle.** Screen table, `mg_rt_set_bundle()`, and a pack tool. XML and
+1. **The bundle.** Screen table, `mui_rt_set_bundle()`, and a pack tool. XML and
    TinyScript stay as they are.
 2. **The board file.** The declaration format and the C generator.
 3. **The compiler and the C export.** The language runs through your C

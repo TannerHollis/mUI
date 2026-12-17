@@ -1,0 +1,854 @@
+/* Object tree, drawing order, input routing and focus */
+#include "mui_internal.h"
+
+static void screen_draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r);
+static const mui_class_t screen_class = { .draw = screen_draw };
+const mui_class_t mui_plain_class = { 0 };
+
+static mui_obj_t g_screen = { .cls = &screen_class };
+
+/* Style presets. The mono preset uses two colors, and draws filled areas as
+ * outlines where a fill would hide the content. */
+#define STYLE_LIGHT { .background = MUI_RGB(242, 244, 247), .surface = MUI_RGB(255, 255, 255),    \
+                      .control = MUI_RGB(203, 208, 216), .accent = MUI_RGB(45, 115, 235),         \
+                      .accent_hover = MUI_RGB(82, 141, 242), .text = MUI_RGB(30, 36, 46),         \
+                      .disabled = MUI_RGB(214, 218, 224), .radius = 4 }
+#define STYLE_DARK  { .background = MUI_RGB(24, 26, 32), .surface = MUI_RGB(38, 41, 50),          \
+                      .control = MUI_RGB(72, 77, 90), .accent = MUI_RGB(66, 133, 244),            \
+                      .accent_hover = MUI_RGB(102, 159, 248), .text = MUI_RGB(232, 235, 240),     \
+                      .disabled = MUI_RGB(70, 74, 84), .radius = 4 }
+#define STYLE_MONO  { .background = MUI_RGB(255, 255, 255), .surface = MUI_RGB(255, 255, 255),    \
+                      .control = MUI_RGB(0, 0, 0), .accent = MUI_RGB(0, 0, 0),                    \
+                      .accent_hover = MUI_RGB(0, 0, 0), .text = MUI_RGB(0, 0, 0),                 \
+                      .disabled = MUI_RGB(0, 0, 0), .outline = true }
+
+/* The mUI presets use the three colors of the mUI icon: cream, blue, and
+ * magenta, with the blue and the magenta adjusted so that text on them is
+ * readable. Blue and magenta have the same brightness, so a grayscale build
+ * uses a gray for the hover color that stands apart from the accent. */
+#if MUI_CFG_FORMAT == MUI_FMT_GRAY4 || MUI_CFG_FORMAT == MUI_FMT_GRAY8
+#define MUI_HOVER_LIGHT MUI_RGB(36, 36, 36)
+#define MUI_HOVER_DARK  MUI_RGB(215, 215, 215)
+#else
+#define MUI_HOVER_LIGHT MUI_RGB(180, 36, 107)
+#define MUI_HOVER_DARK  MUI_RGB(240, 107, 171)
+#endif
+#define STYLE_MUI_LIGHT { .background = MUI_RGB(253, 246, 227), .surface = MUI_RGB(244, 236, 214), \
+                      .control = MUI_RGB(217, 207, 180), .accent = MUI_RGB(26, 109, 168),          \
+                      .accent_hover = MUI_HOVER_LIGHT, .text = MUI_RGB(28, 43, 51),                \
+                      .disabled = MUI_RGB(178, 171, 150), .radius = 6 }
+#define STYLE_MUI_DARK  { .background = MUI_RGB(14, 27, 34), .surface = MUI_RGB(19, 35, 44),      \
+                      .control = MUI_RGB(43, 66, 78), .accent = MUI_RGB(74, 168, 232),            \
+                      .accent_hover = MUI_HOVER_DARK, .text = MUI_RGB(242, 234, 211),             \
+                      .disabled = MUI_RGB(64, 86, 96), .radius = 6 }
+#define STYLE_MONO_DARK   { .background = MUI_RGB(0, 0, 0), .surface = MUI_RGB(0, 0, 0),            \
+                      .control = MUI_RGB(255, 255, 255), .accent = MUI_RGB(255, 255, 255),        \
+                      .accent_hover = MUI_RGB(255, 255, 255), .text = MUI_RGB(255, 255, 255),     \
+                      .disabled = MUI_RGB(255, 255, 255), .outline = true }
+
+#if MUI_CFG_FORMAT == MUI_FMT_MONO1
+static mui_style_t g_style = STYLE_MONO;
+#else
+static mui_style_t g_style = STYLE_LIGHT;
+#endif
+
+static mui_obj_t *g_popup, *g_focus, *g_press, *g_hover;
+static bool g_layout_dirty, g_down, g_editing;
+static int16_t g_x, g_y, g_press_x, g_press_y;
+
+#if MUI_CFG_LONG_PRESS || MUI_CFG_SWIPE
+static mui_obj_t *g_gtarget;        /* the object under the finger, which may not take input */
+#endif
+#if MUI_CFG_LONG_PRESS
+static bool g_lp_armed, g_long;     /* waiting for a long press, and one has happened */
+static uint32_t g_lp_ms;
+#endif
+#if MUI_CFG_SWIPE
+static uint32_t g_press_t;          /* the clock when the press started */
+static mui_gesture_t g_gesture;
+#endif
+#if MUI_CFG_MULTITOUCH
+static bool g_down2;
+static int16_t g_x2, g_y2;
+static uint16_t g_pinch_d0;
+static mui_pinch_t g_pinch;
+static mui_obj_t *g_pinch_target;
+#endif
+
+/* Deleted objects stay linked, marked MUI_F_DEAD, while an event handler runs,
+ * because the handler's callers may still hold pointers to them. They are
+ * freed once the outermost handler returns. */
+static uint8_t g_depth;
+static bool g_dead_pending, g_sweeping;
+static void sweep(void);
+
+static void enter(void) { g_depth++; }
+
+static void leave(void)
+{
+    if (--g_depth == 0 && g_dead_pending && !g_sweeping) sweep();
+}
+
+static mui_obj_t *live(mui_obj_t *o) { return o && !(o->flags & MUI_F_DEAD) ? o : NULL; }
+
+static void screen_draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
+{
+    (void)o;
+    mui_draw_fill(c, r, g_style.background);
+}
+
+mui_style_t *mui_style(void) { return &g_style; }
+
+static void apply_style(const mui_style_t *preset)
+{
+    const mui_font_t *font = g_style.font;
+    g_style = *preset;
+    g_style.font = font;
+    mui_invalidate_all();
+}
+
+void mui_style_light(void) { static const mui_style_t s = STYLE_LIGHT; apply_style(&s); }
+void mui_style_dark(void) { static const mui_style_t s = STYLE_DARK; apply_style(&s); }
+void mui_style_mono(void) { static const mui_style_t s = STYLE_MONO; apply_style(&s); }
+#if MUI_CFG_FORMAT == MUI_FMT_MONO1     /* two colors: black on white, and white on black */
+void mui_style_mui_light(void) { mui_style_mono(); }
+void mui_style_mui_dark(void) { static const mui_style_t s = STYLE_MONO_DARK; apply_style(&s); }
+#else
+void mui_style_mui_light(void) { static const mui_style_t s = STYLE_MUI_LIGHT; apply_style(&s); }
+void mui_style_mui_dark(void) { static const mui_style_t s = STYLE_MUI_DARK; apply_style(&s); }
+#endif
+mui_obj_t *mui_screen(void) { return &g_screen; }
+mui_obj_t *mui_focused(void) { return g_focus; }
+void mui_request_layout(void) { g_layout_dirty = true; }
+
+/* ---------------------------------------------------------------- helpers */
+
+char *mui_strdup(const char *s)
+{
+    if (!s) s = "";
+    size_t n = strlen(s) + 1;
+    char *p = (char *)mui_malloc(n);
+    if (p) memcpy(p, s, n);
+    return p;
+}
+
+bool mui_is_disabled(const mui_obj_t *o)
+{
+    for (; o; o = o->parent)
+        if (o->flags & MUI_F_DISABLED) return true;
+    return false;
+}
+
+mui_color_t mui_widget_color(const mui_obj_t *o, mui_color_t normal)
+{
+    const mui_style_t *s = mui_obj_style(o);
+    if (mui_is_disabled(o)) return s->disabled;
+    if (normal != s->accent) return normal;
+#if MUI_CFG_STATE_ANIM
+    /* A pressed widget is a darker accent, so every widget shares one pressed look. */
+    if (o->flags & MUI_F_PRESSED) return mui_color_mix(s->accent, MUI_RGB(0, 0, 0), 56);
+    return o->blend ? mui_color_mix(normal, s->accent_hover, o->blend) : normal;
+#else
+    return (o->flags & (MUI_F_HOVERED | MUI_F_FOCUSED | MUI_F_PRESSED)) ? s->accent_hover : normal;
+#endif
+}
+
+int16_t mui_row_height(void) { return (int16_t)(mui_font_height(g_style.font) + 6); }
+
+void mui_draw_text_in(mui_canvas_t *c, mui_rect_t r, const mui_font_t *font, const char *text,
+                      mui_color_t color, int align)
+{
+    if (!font) font = g_style.font;
+    mui_rect_t saved = c->clip, clip = r;
+    if (!text || !mui_rect_intersect(&clip, saved)) return;
+    int x = r.x;
+    if (align) {
+        int spare = r.w - mui_text_width(font, text);
+        x += align == 1 ? spare / 2 : spare;
+    }
+    c->clip = clip;
+    mui_draw_text(c, (int16_t)x, (int16_t)(r.y + (r.h - mui_font_height(font)) / 2), font, text, color);
+    c->clip = saved;
+}
+
+/* ------------------------------------------------------------------- tree */
+
+mui_obj_t *mui_obj_new(mui_obj_t *parent, const mui_class_t *cls, size_t size)
+{
+    if (!live(parent) || size < sizeof(mui_obj_t)) return NULL;
+    mui_obj_t *o = (mui_obj_t *)mui_malloc(size);
+    if (!o) return NULL;
+    o->cls = cls ? cls : &mui_plain_class;
+    o->parent = parent;
+    mui_obj_t **link = &parent->child;
+    while (*link) link = &(*link)->next;
+    *link = o;
+    g_layout_dirty = true;
+    return o;
+}
+
+bool mui_obj_is(const mui_obj_t *o, const mui_class_t *cls)
+{
+    return o && o->cls == cls && !(o->flags & MUI_F_DEAD);
+}
+
+mui_rect_t mui_obj_screen_rect(const mui_obj_t *o)
+{
+    mui_rect_t r = o->rect;
+    for (const mui_obj_t *p = o->parent; p; p = p->parent) {
+        r.x = (int16_t)(r.x + p->rect.x);
+        r.y = (int16_t)(r.y + p->rect.y);
+    }
+    return r;
+}
+
+const mui_style_t *mui_obj_style(const mui_obj_t *o)
+{
+#if MUI_CFG_OBJ_STYLE
+    for (; o; o = o->parent)
+        if (o->style) return o->style;
+#else
+    (void)o;
+#endif
+    return &g_style;
+}
+
+#if MUI_CFG_OBJ_STYLE
+void mui_obj_set_style(mui_obj_t *o, const mui_style_t *style)
+{
+    if (!live(o)) return;
+    mui_obj_invalidate(o);      /* the old style's shadow */
+    o->style = style;
+    mui_obj_invalidate(o);
+}
+#endif
+
+#if MUI_CFG_OPACITY
+void mui_obj_set_opacity(mui_obj_t *o, uint8_t opacity)
+{
+    if (!live(o)) return;
+    o->fade = (uint8_t)(255u - opacity);
+    mui_obj_invalidate(o);
+}
+uint8_t mui_obj_opacity(const mui_obj_t *o) { return o && !(o->flags & MUI_F_DEAD) ? (uint8_t)(255u - o->fade) : 255; }
+#endif
+
+/* How far an object's shadow reaches beyond its rectangle */
+static int bleed(const mui_obj_t *o)
+{
+#if MUI_CFG_SHADOW && MUI_CFG_OBJ_STYLE
+    const mui_style_t *s = mui_obj_style(o);
+    if (o->style && s->shadow) {
+        int dx = s->shadow_dx < 0 ? -s->shadow_dx : s->shadow_dx;
+        int dy = s->shadow_dy < 0 ? -s->shadow_dy : s->shadow_dy;
+        return s->shadow + (dx > dy ? dx : dy);
+    }
+#else
+    (void)o;
+#endif
+    return 0;
+}
+
+void mui_obj_invalidate(mui_obj_t *o)
+{
+    if (!o) return;
+    mui_rect_t r = mui_obj_screen_rect(o);
+    int b = bleed(o);
+    if (b) r = mui_rect(r.x - b, r.y - b, r.w + 2 * b, r.h + 2 * b);
+    for (const mui_obj_t *p = o; p; p = p->parent) {
+        if (p->flags & MUI_F_GONE) return;
+        if (p != o && !mui_rect_intersect(&r, mui_obj_screen_rect(p))) return;
+    }
+    mui_invalidate(r);
+}
+
+static void set_rect(mui_obj_t *o, mui_rect_t r)
+{
+    if (!o || !memcmp(&o->rect, &r, sizeof r)) return;
+    mui_obj_invalidate(o);
+    o->rect = r;
+    mui_obj_invalidate(o);
+    g_layout_dirty = true;
+}
+
+void mui_obj_set_pos(mui_obj_t *o, int16_t x, int16_t y)
+{
+    if (o) set_rect(o, mui_rect(x, y, o->rect.w, o->rect.h));
+}
+
+void mui_obj_set_size(mui_obj_t *o, int16_t w, int16_t h)
+{
+    if (!o) return;
+    o->flags = (uint8_t)(o->flags & ~MUI_F_FILL);
+    set_rect(o, mui_rect(o->rect.x, o->rect.y, w, h));
+}
+
+#if MUI_CFG_STATE_ANIM
+#define MUI_F_STATE (MUI_F_HOVERED | MUI_F_FOCUSED | MUI_F_PRESSED)
+
+static void set_blend(void *o, int32_t v)
+{
+    ((mui_obj_t *)o)->blend = (uint8_t)v;
+    mui_obj_invalidate((mui_obj_t *)o);
+}
+
+/* Fades the hover color in or out. Without any call to mui_tick(), nothing could
+ * ever finish a fade, so the color changes at once. */
+static void fade_state(mui_obj_t *o)
+{
+    mui_anim_t a;
+    int32_t want = (o->flags & MUI_F_STATE) ? 255 : 0;
+    memset(&a, 0, sizeof a);
+    a.target = o;
+    a.set = set_blend;
+    a.from = o->blend;
+    a.to = want;
+    a.duration_ms = MUI_CFG_STATE_ANIM_MS;
+    a.ease = MUI_EASE_OUT;
+    if (mui_ticks() == 0 || !mui_anim_start(&a)) set_blend(o, want);
+}
+#endif
+
+static void set_flag(mui_obj_t *o, uint8_t flag, bool on)
+{
+    if (!o || !!(o->flags & flag) == on) return;
+    mui_obj_invalidate(o);
+    o->flags = (uint8_t)(on ? o->flags | flag : o->flags & ~flag);
+    mui_obj_invalidate(o);
+#if MUI_CFG_STATE_ANIM
+    if (flag & MUI_F_STATE) fade_state(o);
+#endif
+}
+
+void mui_obj_set_font(mui_obj_t *o, const mui_font_t *font)
+{
+    if (!o || (o->flags & MUI_F_DEAD) || !o->cls->font_offset) return;
+    *(const mui_font_t **)((uint8_t *)o + o->cls->font_offset) = font;
+    mui_obj_invalidate(o);
+}
+
+void mui_obj_set_hidden(mui_obj_t *o, bool hidden) { set_flag(o, MUI_F_HIDDEN, hidden); }
+void mui_obj_set_enabled(mui_obj_t *o, bool enabled) { set_flag(o, MUI_F_DISABLED, !enabled); }
+
+void mui_obj_set_callback(mui_obj_t *o, mui_event_cb_t cb, void *user)
+{
+    if (!o) return;
+    o->cb = cb;
+    o->user = user;
+}
+
+#if MUI_CFG_LONG_PRESS || MUI_CFG_SWIPE || MUI_CFG_MULTITOUCH
+/* Sends a gesture event to the nearest object, from o up, that has a callback */
+static void emit_up(mui_obj_t *o, mui_event_t ev)
+{
+    for (; o; o = o->parent)
+        if (o->cb && live(o)) { mui_emit(o, ev); return; }
+}
+#endif
+
+void mui_emit(mui_obj_t *o, mui_event_t ev)
+{
+    if (!live(o) || !o->cb) return;
+    enter();
+    o->cb(o, ev, o->user);
+    leave();
+}
+
+static void forget_in(mui_obj_t *o, const mui_obj_t *dead)
+{
+    if (o->cls->forget) o->cls->forget(o, dead);
+    for (mui_obj_t *ch = o->child; ch; ch = ch->next) forget_in(ch, dead);
+}
+
+/* Marks o and its children as deleted and drops every reference to them. */
+static void mark_dead(mui_obj_t *o)
+{
+    for (mui_obj_t *ch = o->child; ch; ch = ch->next) mark_dead(ch);
+#if MUI_CFG_ANIM
+    mui_anim_cancel(o);
+#endif
+    o->flags = (uint8_t)((o->flags | MUI_F_DEAD) & ~(MUI_F_PRESSED | MUI_F_HOVERED | MUI_F_FOCUSED));
+    if (o == g_popup) g_popup = NULL;
+    if (o == g_focus) { g_focus = NULL; g_editing = false; }
+    if (o == g_press) g_press = NULL;
+    if (o == g_hover) g_hover = NULL;
+#if MUI_CFG_LONG_PRESS || MUI_CFG_SWIPE
+    if (o == g_gtarget) g_gtarget = NULL;
+#endif
+#if MUI_CFG_MULTITOUCH
+    if (o == g_pinch_target) g_pinch_target = NULL;
+#endif
+    forget_in(&g_screen, o);
+}
+
+static void free_tree(mui_obj_t *o)
+{
+    while (o->child) {
+        mui_obj_t *ch = o->child;
+        o->child = ch->next;
+        free_tree(ch);
+    }
+#if MUI_CFG_ANIM
+    mui_anim_cancel(o);
+#endif
+    if (o->cls->destroy) o->cls->destroy(o);
+    mui_free(o);
+}
+
+static void sweep_children(mui_obj_t *parent)
+{
+    mui_obj_t **link = &parent->child;
+    while (*link) {
+        mui_obj_t *ch = *link;
+        if (ch->flags & MUI_F_DEAD) {
+            *link = ch->next;
+            free_tree(ch);
+        } else {
+            sweep_children(ch);
+            link = &ch->next;
+        }
+    }
+}
+
+/* A destroy hook can delete more objects, so repeat until none are left. */
+static void sweep(void)
+{
+    g_sweeping = true;
+    while (g_dead_pending) {
+        g_dead_pending = false;
+        sweep_children(&g_screen);
+    }
+    g_sweeping = false;
+}
+
+bool mui_obj_valid(const mui_obj_t *o)
+{
+    const mui_obj_t *p = &g_screen;
+    if (!o) return false;
+    while (p) {                                     /* a walk with no recursion */
+        if (p == o) return !(p->flags & MUI_F_DEAD);
+        if (p->child && !(p->flags & MUI_F_DEAD)) { p = p->child; continue; }
+        while (p && !p->next) p = p->parent;
+        if (p) p = p->next;
+    }
+    return false;
+}
+
+void mui_obj_delete(mui_obj_t *o)
+{
+    if (!o || (o->flags & MUI_F_DEAD)) return;
+    if (o == &g_screen) {
+        enter();                /* keep the children linked during the walk */
+        for (mui_obj_t *ch = o->child; ch; ch = ch->next) mui_obj_delete(ch);
+        leave();
+        return;
+    }
+    mui_obj_invalidate(o);
+    mark_dead(o);
+    g_dead_pending = true;
+    g_layout_dirty = true;
+    if (g_depth == 0 && !g_sweeping) sweep();
+}
+
+/* ----------------------------------------------------------- layout, draw */
+
+static void layout(mui_obj_t *o)
+{
+    if (o->flags & MUI_F_DEAD) return;
+    if (o->cls->layout) o->cls->layout(o);
+    for (mui_obj_t *ch = o->child; ch; ch = ch->next) {
+        if (ch->flags & MUI_F_FILL) set_rect(ch, mui_rect(0, 0, o->rect.w, o->rect.h));
+        layout(ch);
+    }
+}
+
+void mui_tree_layout(void)
+{
+    if (!g_layout_dirty) return;
+    layout(&g_screen);
+    g_layout_dirty = false;
+}
+
+static void draw(mui_obj_t *o, mui_canvas_t *c, int ox, int oy)
+{
+    if (o->flags & MUI_F_GONE) return;
+    mui_rect_t r = mui_rect(ox + o->rect.x, oy + o->rect.y, o->rect.w, o->rect.h);
+    mui_rect_t saved = c->clip, clip = r, inner = r;
+    int b = bleed(o);
+    if (b) clip = mui_rect(r.x - b, r.y - b, r.w + 2 * b, r.h + 2 * b);    /* the shadow */
+    if (!mui_rect_intersect(&clip, saved)) return;
+#if MUI_CFG_OPACITY
+    uint8_t outer_alpha = 255;
+    if (o->fade) {                  /* children inherit the object's opacity */
+        outer_alpha = mui_set_draw_alpha(255);
+        mui_set_draw_alpha((uint8_t)((uint32_t)outer_alpha * (255u - o->fade) / 255u));
+    }
+#endif
+    c->clip = clip;
+    if (o->cls->draw) o->cls->draw(o, c, r);
+    if (b && !mui_rect_intersect(&inner, saved)) inner = mui_rect(0, 0, 0, 0);
+    if (b) c->clip = inner;
+    for (mui_obj_t *ch = o->child; ch; ch = ch->next)
+        if (!(ch->flags & MUI_F_OVERLAY)) draw(ch, c, r.x, r.y);
+#if MUI_CFG_FOCUS_OUTLINE
+    if ((o->flags & MUI_F_FOCUSED) && o->cls->focus && r.w > 4 && r.h > 4) {
+        mui_draw_frame(c, r, g_style.text);
+        if (o == g_focus && g_editing)      /* an encoder is adjusting it */
+            mui_draw_frame(c, mui_rect(r.x + 1, r.y + 1, r.w - 2, r.h - 2), g_style.text);
+    }
+#endif
+#if MUI_CFG_OPACITY
+    if (o->fade) mui_set_draw_alpha(outer_alpha);
+#endif
+    c->clip = saved;
+}
+
+void mui_tree_draw(mui_canvas_t *c)
+{
+    draw(&g_screen, c, 0, 0);
+    for (mui_obj_t *ch = g_screen.child; ch; ch = ch->next)
+        if (ch->flags & MUI_F_OVERLAY) draw(ch, c, 0, 0);
+}
+
+static void tick(mui_obj_t *o, uint32_t ms)
+{
+    if (o->flags & MUI_F_DEAD) return;
+    if (o->cls->tick) o->cls->tick(o, ms);
+    for (mui_obj_t *ch = o->child; ch; ch = ch->next) tick(ch, ms);
+}
+
+void mui_tick(uint32_t ms)
+{
+    enter();
+    mui_time_add(ms);
+#if MUI_CFG_ANIM
+    mui_anim_tick(ms);
+#endif
+#if MUI_CFG_LONG_PRESS
+    if (g_lp_armed && g_gtarget) {
+        g_lp_ms += ms;
+        if (g_lp_ms >= MUI_CFG_LONG_PRESS_MS) {
+            g_lp_armed = false;
+            g_long = true;
+            emit_up(g_gtarget, MUI_EV_LONG_PRESS);
+        }
+    }
+#endif
+    tick(&g_screen, ms);
+    leave();
+}
+
+/* ------------------------------------------------------------------ focus */
+
+void mui_focus(mui_obj_t *o)
+{
+    if (o == g_focus || (o && (o->flags & MUI_F_DEAD))) return;
+    set_flag(g_focus, MUI_F_FOCUSED, false);
+    g_focus = o;
+    g_editing = false;
+    set_flag(o, MUI_F_FOCUSED, true);
+}
+
+void mui_popup_set(mui_obj_t *o)
+{
+    if (o && (o->flags & MUI_F_DEAD)) return;
+    if (g_popup && g_popup != o) mui_obj_set_hidden(g_popup, true);
+    g_popup = o;
+    if (o) {
+        o->flags |= MUI_F_OVERLAY;
+        mui_obj_set_hidden(o, false);
+        mui_obj_invalidate(o);
+    }
+}
+
+/* Depth-first walk over focusable objects, remembering neighbours of focus */
+typedef struct { mui_obj_t *first, *last, *prev, *next; bool seen; } walk_t;
+
+static void walk(mui_obj_t *o, walk_t *w)
+{
+    if (o->flags & (MUI_F_GONE | MUI_F_DISABLED)) return;
+    if (o->cls->focus) {
+        if (!w->first) w->first = o;
+        if (o == g_focus) { w->seen = true; w->prev = w->last; }
+        else if (w->seen && !w->next) w->next = o;
+        w->last = o;
+    }
+    for (mui_obj_t *ch = o->child; ch; ch = ch->next) walk(ch, w);
+}
+
+static void focus_step(int dir)
+{
+    walk_t w = { NULL, NULL, NULL, NULL, false };
+    walk(g_popup ? g_popup : &g_screen, &w);
+    mui_obj_t *to = dir > 0 ? (w.seen && w.next ? w.next : w.first)
+                            : (w.seen && w.prev ? w.prev : w.last);
+    mui_focus(to);
+}
+
+/* ------------------------------------------------------------------ input */
+
+static mui_obj_t *hit(mui_obj_t *o, int ox, int oy, int x, int y)
+{
+    if (o->flags & MUI_F_GONE) return NULL;
+    mui_rect_t r = mui_rect(ox + o->rect.x, oy + o->rect.y, o->rect.w, o->rect.h);
+    if (!mui_rect_has(r, x, y)) return NULL;
+    mui_obj_t *found = o;
+    for (mui_obj_t *ch = o->child; ch; ch = ch->next) {
+        if (ch->flags & MUI_F_OVERLAY) continue;
+        mui_obj_t *h = hit(ch, r.x, r.y, x, y);
+        if (h) found = h;       /* later siblings are on top */
+    }
+    return found;
+}
+
+/* Offer an input to o, then to its ancestors; returns whoever took it */
+static mui_obj_t *bubble(mui_obj_t *o, const mui_input_t *in)
+{
+    if (mui_is_disabled(o)) return NULL;
+    for (; o; o = o->parent)
+        if (o->cls->input && o->cls->input(o, in)) return o;
+    return NULL;
+}
+
+static mui_obj_t *pick(int x, int y)
+{
+    if (g_popup) return hit(g_popup, 0, 0, x, y);
+    return hit(&g_screen, 0, 0, x, y);
+}
+
+#if MUI_CFG_MULTITOUCH
+static uint16_t isqrt(uint32_t v)
+{
+    uint32_t r = 0, bit = 1u << 30;
+    while (bit > v) bit >>= 2;
+    while (bit) {
+        if (v >= r + bit) { v -= r + bit; r = (r >> 1) + bit; }
+        else r >>= 1;
+        bit >>= 2;
+    }
+    return (uint16_t)(r > 65535u ? 65535u : r);
+}
+
+/* Updates the pinch from the two points */
+static void pinch_measure(void)
+{
+    int32_t dx = g_x2 - g_x, dy = g_y2 - g_y;
+    uint32_t scale;
+    g_pinch.distance = isqrt((uint32_t)(dx * dx + dy * dy));
+    g_pinch.cx = (int16_t)((g_x + g_x2) / 2);
+    g_pinch.cy = (int16_t)((g_y + g_y2) / 2);
+    scale = g_pinch_d0 ? (uint32_t)g_pinch.distance * 256u / g_pinch_d0 : 256u;
+    g_pinch.scale = (uint16_t)(scale > 65535u ? 65535u : scale);
+}
+
+static void pinch_update(void)
+{
+    pinch_measure();
+    emit_up(g_pinch_target, MUI_EV_PINCH);
+}
+
+static void pinch_end(void)
+{
+    if (!g_pinch.active) return;
+    g_pinch.active = false;
+    emit_up(g_pinch_target, MUI_EV_PINCH_END);
+}
+
+const mui_pinch_t *mui_pinch(void) { return &g_pinch; }
+#endif
+
+#if MUI_CFG_SWIPE
+const mui_gesture_t *mui_gesture(void) { return &g_gesture; }
+
+/* Sends MUI_EV_SWIPE to o if the press that ended a moment ago was a quick move */
+static void swipe_check(mui_obj_t *o, int x, int y)
+{
+    int dx = x - g_press_x, dy = y - g_press_y;
+    int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy, major = ax >= ay ? ax : ay;
+    uint32_t dt = mui_ticks() - g_press_t, speed;
+    if (major < MUI_CFG_SWIPE_MIN) return;
+    speed = dt ? (uint32_t)major * 1000u / dt : 65535u;
+    if (speed > 65535u) speed = 65535u;
+    if (speed < MUI_CFG_SWIPE_SPEED) return;
+    g_gesture.dx = (int16_t)dx;
+    g_gesture.dy = (int16_t)dy;
+    g_gesture.speed = (uint16_t)speed;
+    g_gesture.dir = ax >= ay ? (dx < 0 ? MUI_SWIPE_LEFT : MUI_SWIPE_RIGHT) : (dy < 0 ? MUI_SWIPE_UP : MUI_SWIPE_DOWN);
+    emit_up(o, MUI_EV_SWIPE);
+}
+#endif
+
+static void pointer(int16_t x, int16_t y, bool pressed)
+{
+    mui_input_t in = { .type = MUI_IN_PRESS, .x = x, .y = y,
+                       .dx = (int16_t)(x - g_x), .dy = (int16_t)(y - g_y) };
+    bool moved = x != g_x || y != g_y;
+    mui_tree_layout();
+    g_x = x;
+    g_y = y;
+#if MUI_CFG_MULTITOUCH
+    if (g_pinch.active && g_down && pressed && moved) pinch_update();
+#endif
+
+    if (pressed && !g_down) {
+        g_down = true;
+        g_press_x = x;
+        g_press_y = y;
+        mui_obj_t *target = pick(x, y);
+        if (!target) {          /* press outside a popup only closes it */
+            mui_popup_set(NULL);
+            return;
+        }
+        g_hover = target;
+#if MUI_CFG_LONG_PRESS || MUI_CFG_SWIPE
+        g_gtarget = target;
+#endif
+        g_press = live(bubble(target, &in));    /* the handler may have deleted it */
+#if MUI_CFG_LONG_PRESS
+        g_lp_ms = 0;
+        g_lp_armed = g_gtarget != NULL;
+        g_long = false;
+#endif
+#if MUI_CFG_SWIPE
+        g_press_t = mui_ticks();
+#endif
+        if (g_press) {
+            set_flag(g_press, MUI_F_PRESSED, true);
+            if (g_press->cls->focus) mui_focus(g_press);
+        }
+    } else if (pressed && moved && g_press) {
+        in.type = MUI_IN_DRAG;
+        in.travel = mui_clamp16((x > g_press_x ? x - g_press_x : g_press_x - x) +
+                                (y > g_press_y ? y - g_press_y : g_press_y - y), 0, 32767);
+#if MUI_CFG_LONG_PRESS
+        if (in.travel > MUI_CFG_TOUCH_SLOP) g_lp_armed = false;
+#endif
+        mui_obj_t *taker = live(bubble(g_press, &in));
+        if (g_press && taker && taker != g_press) {     /* e.g. a scroll view takes over */
+            set_flag(g_press, MUI_F_PRESSED, false);
+            g_press = taker;
+        }
+    } else if (!pressed && g_down) {
+        g_down = false;
+        mui_obj_t *o = g_press;
+        g_press = NULL;
+#if MUI_CFG_LONG_PRESS || MUI_CFG_SWIPE
+#if MUI_CFG_SWIPE
+        mui_obj_t *gt = g_gtarget;
+#endif
+        g_gtarget = NULL;
+#endif
+#if MUI_CFG_MULTITOUCH
+        pinch_end();
+#endif
+#if MUI_CFG_LONG_PRESS
+        bool was_long = g_long;         /* a long press ends without a click */
+        g_lp_armed = g_long = false;
+#else
+        bool was_long = false;
+#endif
+        if (o) {
+            in.type = MUI_IN_RELEASE;
+            in.inside = !was_long && mui_rect_has(mui_obj_screen_rect(o), x, y);
+            set_flag(o, MUI_F_PRESSED, false);
+            if (!mui_is_disabled(o) && o->cls->input) o->cls->input(o, &in);
+        }
+#if MUI_CFG_SWIPE
+        if (!was_long) swipe_check(gt, x, y);
+#endif
+    } else if (!pressed && moved) {
+        mui_obj_t *h = pick(x, y);
+        if (h != g_hover) {
+            if (g_hover && g_hover->cls->focus) set_flag(g_hover, MUI_F_HOVERED, false);
+            g_hover = h;
+            if (h && h->cls->focus) set_flag(h, MUI_F_HOVERED, true);
+        }
+    }
+}
+
+void mui_input_pointer(int16_t x, int16_t y, bool pressed)
+{
+    enter();
+    pointer(x, y, pressed);
+    leave();
+}
+
+#if MUI_CFG_MULTITOUCH
+void mui_input_pointer2(int16_t x, int16_t y, bool pressed)
+{
+    enter();
+    mui_tree_layout();
+    if (pressed && !g_down2) {
+        if (g_down) {
+            g_down2 = true;
+            g_x2 = x;
+            g_y2 = y;
+            if (g_press) { set_flag(g_press, MUI_F_PRESSED, false); g_press = NULL; }  /* no click, no drag */
+#if MUI_CFG_LONG_PRESS
+            g_lp_armed = false;
+#endif
+#if MUI_CFG_LONG_PRESS || MUI_CFG_SWIPE
+            g_gtarget = NULL;            /* a pinch is no long press and no swipe */
+#endif
+            g_pinch_d0 = 1;
+            pinch_measure();
+            g_pinch_d0 = g_pinch.distance ? g_pinch.distance : 1;
+            g_pinch.scale = 256;
+            g_pinch.active = true;
+            g_pinch_target = live(pick(g_pinch.cx, g_pinch.cy));
+        }
+    } else if (pressed && g_down2) {
+        if (x != g_x2 || y != g_y2) {
+            g_x2 = x;
+            g_y2 = y;
+            if (g_pinch.active) pinch_update();
+        }
+    } else if (!pressed && g_down2) {
+        g_down2 = false;
+        pinch_end();
+    }
+    leave();
+}
+#endif
+
+bool mui_hovering(const mui_obj_t *target)
+{
+    for (const mui_obj_t *o = g_hover; o; o = o->parent)
+        if (o == target) return true;
+    return false;
+}
+
+void mui_input_wheel(int16_t x, int16_t y, int16_t delta)
+{
+    mui_input_t in = { .type = MUI_IN_WHEEL, .x = x, .y = y, .dy = delta };
+    enter();
+    mui_tree_layout();
+    mui_obj_t *target = pick(x, y);
+    if (target) bubble(target, &in);
+    leave();
+}
+
+void mui_input_key(uint32_t key)
+{
+    mui_input_t in = { .type = MUI_IN_KEY, .key = key };
+    enter();
+    mui_tree_layout();
+    if (key == MUI_KEY_ESC && g_popup) mui_popup_set(NULL);
+    else if (g_focus && key != MUI_KEY_NEXT && key != MUI_KEY_PREV && bubble(g_focus, &in)) { /* handled */ }
+    else if (key == MUI_KEY_NEXT || key == MUI_KEY_DOWN || key == MUI_KEY_RIGHT) focus_step(1);
+    else if (key == MUI_KEY_PREV || key == MUI_KEY_UP || key == MUI_KEY_LEFT) focus_step(-1);
+    leave();
+}
+
+void mui_input_encoder(int16_t steps, bool button_clicked)
+{
+    if (button_clicked) {
+        if (g_focus && g_focus->cls->focus == MUI_FOCUS_ADJUST) {
+            g_editing = !g_editing;
+            mui_obj_invalidate(g_focus);    /* the outline changes */
+        }
+        else mui_input_key(MUI_KEY_ENTER);
+    }
+    for (; steps > 0; steps--) mui_input_key(g_editing ? MUI_KEY_RIGHT : MUI_KEY_NEXT);
+    for (; steps < 0; steps++) mui_input_key(g_editing ? MUI_KEY_LEFT : MUI_KEY_PREV);
+}

@@ -34,7 +34,7 @@ mUI has three parts, and each one works without the ones that come after it. The
 - **The runtime** is optional. It builds the same widgets from a document that the device loads, and it runs the scripts in it.
 - **mUI Studio** is a desktop editor. Its canvas draws with the real library, and it exports C code, documents, or a bundle.
 
-The tool `mg_bake` sits between them. It converts fonts and images to the form that the core reads.
+The tool `mui_bake` sits between them. It converts fonts and images to the form that the core reads.
 
 > **Key idea:** A firmware that doesn't link the runtime pays nothing for it. You start with the core, and add a part only when
 > you need what it does.
@@ -45,11 +45,11 @@ Your main loop calls three functions, and mUI does its work inside them. The fol
 
 ![Six steps in a row: input, events, changes, layout, draw, and send.](figures/02-loop.svg "One pass of the main loop")
 
-1. **Input.** You report the touch with `mg_input_pointer()`. The library finds the object under the finger.
+1. **Input.** You report the touch with `mui_input_pointer()`. The library finds the object under the finger.
 2. **Events.** The widget reacts, for example by moving its knob, and the library calls your callback.
-3. **Changes.** Your callback calls a setter, such as `mg_label_set_text()`. The setter stores the value and marks the object's
+3. **Changes.** Your callback calls a setter, such as `mui_label_set_text()`. The setter stores the value and marks the object's
    area as changed. It draws nothing.
-4. **Layout.** When you call `mg_refresh_step()`, containers first give their children a place.
+4. **Layout.** When you call `mui_refresh_step()`, containers first give their children a place.
 5. **Draw.** The library draws one band, which is a strip of rows, into a small buffer. It draws only inside the changed areas.
 6. **Send.** Your `flush` function starts a transfer and returns. An interrupt reports the end of the transfer later.
 
@@ -65,7 +65,7 @@ The following table shows where each part is, and roughly how many lines of C or
 | `src` | The core, without the widgets | 3,100 |
 | `src/widgets` | One file for each of the 26 widgets | 2,900 |
 | `rt` | The runtime, the two script engines, and their tools | 12,400 |
-| `tools` | `mg_bake`, the asset converter | 600 |
+| `tools` | `mui_bake`, the asset converter | 600 |
 | `studio/src` | The editor and its exporters | 19,500 |
 
 The [source map](B-source-map.md) describes every file.

@@ -34,16 +34,16 @@ The core leaves out the following:
 - **1-bit displays.** There are no soft edges. The value and the track of an arc are both black, so the user can't tell them apart.
 - **16 grays.** The dark mUI preset draws a panel in the gray of the background.
 
-The following limits have a default that you can change in `mg_config.h`:
+The following limits have a default that you can change in `mui_config.h`:
 
 | Limit | Default | Define |
 | --- | ---: | --- |
-| Changed areas that are tracked apart | 4 | `MG_CFG_DIRTY_MAX` |
-| Rows or columns of a grid | 8 | `MG_CFG_GRID_MAX` |
-| Animations at once | 8 | `MG_CFG_ANIM_MAX` |
-| Series in a chart | 3 | `MG_CFG_CHART_SERIES_MAX` |
-| Tabs in a tab view | 6 | `MG_CFG_TABS_MAX` |
-| Character ranges in a font | 4 | `MG_CFG_FONT_RANGES_MAX` |
+| Changed areas that are tracked apart | 4 | `MUI_CFG_DIRTY_MAX` |
+| Rows or columns of a grid | 8 | `MUI_CFG_GRID_MAX` |
+| Animations at once | 8 | `MUI_CFG_ANIM_MAX` |
+| Series in a chart | 3 | `MUI_CFG_CHART_SERIES_MAX` |
+| Tabs in a tab view | 6 | `MUI_CFG_TABS_MAX` |
+| Character ranges in a font | 4 | `MUI_CFG_FONT_RANGES_MAX` |
 
 Coordinates are 16-bit numbers, so a position or a size can't go past 32,767.
 
@@ -94,11 +94,11 @@ The following things haven't been checked:
 
 Check the following on your own hardware:
 
-1. Run every screen with the memory that the product has, and log `MG_ERR_NO_MEMORY`.
+1. Run every screen with the memory that the product has, and log `MUI_ERR_NO_MEMORY`.
 2. Pull the display connector, and confirm that your main loop keeps running.
-3. Measure the time of `mg_refresh()` for the largest change on each screen.
+3. Measure the time of `mui_refresh()` for the largest change on each screen.
 4. Leave the product running overnight while something changes on the screen, and compare the free memory before and after.
-5. Call `mg_asset_verify()` for each asset after a firmware update.
+5. Call `mui_asset_verify()` for each asset after a firmware update.
 
 ## What to remember
 

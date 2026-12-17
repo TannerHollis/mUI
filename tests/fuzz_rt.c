@@ -5,10 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mui/mg_rt.h>
+#include <mui/mui_rt.h>
 
 extern const uint8_t test_font[];
-static const mg_font_t font_mem = MG_FONT_MEM(test_font);
+static const mui_font_t font_mem = MUI_FONT_MEM(test_font);
 
 #define W 120
 #define H 90
@@ -18,17 +18,17 @@ static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
 
 static void *count_alloc(size_t n, void *c) { (void)c; live++; return malloc(n); }
 static void count_free(void *p, void *c) { (void)c; if (p) live--; free(p); }
-static void flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
+static void flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
 {
     (void)c; (void)a; (void)p; (void)len;
-    mg_display_flush_done();
+    mui_display_flush_done();
 }
-static void any(mg_obj_t *o, mg_event_t e, void *u) { (void)o; (void)e; (void)u; }
-static const mg_rt_handler_entry_t handlers[] = { { "h", any } };
+static void any(mui_obj_t *o, mui_event_t e, void *u) { (void)o; (void)e; (void)u; }
+static const mui_rt_handler_entry_t handlers[] = { { "h", any } };
 
-static const mg_rt_tag_t *const tags[] = {
-    &mg_rt_tag_mui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
-    &mg_rt_tag_toggle, &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_separator, &mg_rt_tag_textfield,
+static const mui_rt_tag_t *const tags[] = {
+    &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_checkbox,
+    &mui_rt_tag_toggle, &mui_rt_tag_slider, &mui_rt_tag_progress, &mui_rt_tag_separator, &mui_rt_tag_textfield,
 };
 
 static const char seed_doc[] =
@@ -43,14 +43,14 @@ int main(int argc, char **argv)
 {
     uint32_t seed = argc > 1 ? (uint32_t)atoi(argv[1]) : 1;
     int iters = argc > 2 ? atoi(argv[2]) : 5000;
-    mg_display_t d = { 0 };
+    mui_display_t d = { 0 };
     rng = seed * 2654435761u + 12345u;
-    mg_set_allocator(count_alloc, count_free, NULL);
+    mui_set_allocator(count_alloc, count_free, NULL);
     d.width = W; d.height = H; d.band_lines = 16; d.flush = flush;
-    if (!mg_init(&d)) return 1;
-    mg_style()->font = &font_mem;
-    mg_rt_register(tags, sizeof tags / sizeof tags[0]);
-    mg_rt_set_handlers(handlers, 1);
+    if (!mui_init(&d)) return 1;
+    mui_style()->font = &font_mem;
+    mui_rt_register(tags, sizeof tags / sizeof tags[0]);
+    mui_rt_set_handlers(handlers, 1);
     int base = live, loaded = 0;
 
     for (int it = 0; it < iters; it++) {
@@ -69,25 +69,25 @@ int main(int argc, char **argv)
             }
         }
         /* feed in uneven chunks */
-        mg_rt_load_t *L = mg_rt_begin(mg_screen());
+        mui_rt_load_t *L = mui_rt_begin(mui_screen());
         if (!L) { puts("begin failed"); return 1; }
         for (size_t at = 0; at < len;) {
             size_t n = 1 + rnd() % 23;
             if (n > len - at) n = len - at;
-            if (!mg_rt_feed(L, doc + at, n)) break;
+            if (!mui_rt_feed(L, doc + at, n)) break;
             at += n;
         }
-        mg_rt_error_t err;
-        mg_rt_doc_t *r = mg_rt_end(L, &err);
+        mui_rt_error_t err;
+        mui_rt_doc_t *r = mui_rt_end(L, &err);
         if (r) {
             loaded++;
-            mg_refresh();
-            mg_rt_unload(r);
+            mui_refresh();
+            mui_rt_unload(r);
         }
-        mg_refresh();
+        mui_refresh();
         if (live != base) { printf("leak after iteration %d: %d blocks\n", it, live - base); return 1; }
     }
-    mg_deinit();
+    mui_deinit();
     printf("fuzz_rt seed %u: %d of %d documents loaded\n", seed, loaded, iters);
     return live == 0 ? 0 : 1;
 }

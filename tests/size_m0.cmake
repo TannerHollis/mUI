@@ -1,7 +1,7 @@
 # Compiles the library for a Cortex-M0 with clang, and fails if the code is
 # bigger than the budget. Run with -P and these variables:
 #   CLANG, SIZE_TOOL, ROOT, WORK, BUDGET
-# and optionally DEFINES, a list of extra compiler options such as -DMG_CFG_AA=0.
+# and optionally DEFINES, a list of extra compiler options such as -DMUI_CFG_AA=0.
 file(MAKE_DIRECTORY ${WORK})
 file(GLOB sources ${ROOT}/src/*.c ${ROOT}/src/widgets/*.c)
 set(objects "")
@@ -10,7 +10,7 @@ foreach(src ${sources})
     execute_process(
         COMMAND ${CLANG} --target=thumbv6m-none-eabi -mcpu=cortex-m0 -Os -std=c99 -ffreestanding
                 -ffunction-sections -fdata-sections -Wall -Wextra -Werror
-                -DMG_CFG_STDLIB_ALLOC=0 -DMG_CFG_FORMAT=MG_FMT_RGB565 ${DEFINES}
+                -DMUI_CFG_STDLIB_ALLOC=0 -DMUI_CFG_FORMAT=MUI_FMT_RGB565 ${DEFINES}
                 -I${ROOT}/tests/arm_stub -I${ROOT}/include -c ${src} -o ${WORK}/${name}.o
         RESULT_VARIABLE rc ERROR_VARIABLE err)
     if(rc)

@@ -18,7 +18,7 @@ folder of the repository:
 scripts\configure_and_build.bat
 ```
 
-The script builds the library, the runtime, `mg_bake`, the simulator, and the tests in `out\build\release`. It prints `BUILD_OK` when everything passes.
+The script builds the library, the runtime, `mui_bake`, the simulator, and the tests in `out\build\release`. It prints `BUILD_OK` when everything passes.
 
 To use CMake directly, open a Developer PowerShell for Visual Studio, and run these commands:
 
@@ -35,7 +35,7 @@ The following table lists the options that you can pass to CMake with `-D`.
 | Option | Default | What it does |
 | --- | --- | --- |
 | `MUI_FORMAT` | `RGB565` | Sets the pixel format of the library and the simulator. The tests build all six. |
-| `MUI_BUILD_TOOLS` | On | Builds `mg_bake`. Turn it off for a cross build. |
+| `MUI_BUILD_TOOLS` | On | Builds `mui_bake`. Turn it off for a cross build. |
 | `MUI_BUILD_SIM` | On | Builds the simulator and the runtime demo. |
 | `MUI_BUILD_TESTS` | On | Builds the tests. |
 | `MUI_RT_TS` | On | Builds the TinyScript engine. |
@@ -96,7 +96,7 @@ The following table shows a whole linked firmware: the parts of the core that it
 
 ## Write a widget
 
-A widget is a structure that starts with `mg_obj_t`, and a table of functions, the `mg_class_t`. You can write one in your firmware without a change to the library.
+A widget is a structure that starts with `mui_obj_t`, and a table of functions, the `mui_class_t`. You can write one in your firmware without a change to the library.
 
 ### Worked example: a level meter
 
@@ -104,7 +104,7 @@ The example [`ch13_level.c`](examples/ch13_level.c) makes a bar that changes its
 
 ```c
 typedef struct {
-    mg_obj_t o;
+    mui_obj_t o;
     uint8_t value, limit;                   /* 0 to 100 */
 } level_t;
 ```
@@ -112,28 +112,28 @@ typedef struct {
 The draw function gets the object, a canvas, and the object's rectangle in screen coordinates. The library has already set the clipping:
 
 ```c
-static void level_draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
+static void level_draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
 {
     const level_t *l = (const level_t *)o;
-    const mg_style_t *s = mg_obj_style(o);
-    mg_rect_t bar = r;
+    const mui_style_t *s = mui_obj_style(o);
+    mui_rect_t bar = r;
     bar.w = (int16_t)(r.w * l->value / 100);
-    mg_draw_fill(c, r, s->control);         /* the track */
-    mg_draw_fill(c, bar, l->value > l->limit ? MG_RGB(211, 54, 130) : s->accent);
+    mui_draw_fill(c, r, s->control);        /* the track */
+    mui_draw_fill(c, bar, l->value > l->limit ? MUI_RGB(211, 54, 130) : s->accent);
 }
 
-static const mg_class_t level_class = { .draw = level_draw };
+static const mui_class_t level_class = { .draw = level_draw };
 ```
 
 The constructor allocates the object. The library sets the new fields to zero, and it frees the structure when the object is deleted:
 
 ```c
-mg_obj_t *level_create(mg_obj_t *parent, uint8_t limit)
+mui_obj_t *level_create(mui_obj_t *parent, uint8_t limit)
 {
-    mg_obj_t *o = mg_obj_new(parent, &level_class, sizeof(level_t));
+    mui_obj_t *o = mui_obj_new(parent, &level_class, sizeof(level_t));
     if (!o) return NULL;                    /* out of memory */
     ((level_t *)o)->limit = limit;          /* the rest is zero */
-    mg_obj_set_size(o, 100, 12);
+    mui_obj_set_size(o, 100, 12);
     return o;
 }
 ```
@@ -141,14 +141,14 @@ mg_obj_t *level_create(mg_obj_t *parent, uint8_t limit)
 The setter follows the rules of the library: it checks the type, ignores a value that didn't change, and marks the area. It draws nothing:
 
 ```c
-void level_set(mg_obj_t *o, uint8_t value)
+void level_set(mui_obj_t *o, uint8_t value)
 {
-    if (!mg_obj_is(o, &level_class)) return;    /* another kind of object, or deleted, or NULL */
+    if (!mui_obj_is(o, &level_class)) return;   /* another kind of object, or deleted, or NULL */
     level_t *l = (level_t *)o;
     if (value > 100) value = 100;
     if (value == l->value) return;          /* nothing to redraw */
     l->value = value;
-    mg_obj_invalidate(o);
+    mui_obj_invalidate(o);
 }
 ```
 
@@ -163,32 +163,32 @@ Fill in only what your widget needs. The following table lists the members.
 | `draw` | For each band that touches the object. |
 | `input` | When the object is offered a press, a drag, a release, a wheel step, or a key. Return `true` if you handled it. |
 | `layout` | Before a refresh, when something in the tree moved or changed its size. Place your children here. |
-| `tick` | From `mg_tick()`, with the elapsed milliseconds. |
+| `tick` | From `mui_tick()`, with the elapsed milliseconds. |
 | `destroy` | Before the object is freed. Free what your widget allocated. |
 | `forget` | When another object is deleted. Drop your pointer to it, if you have one. |
 | `focus` | This is a value, not a function. It says whether the object can have the focus, and whether an encoder can adjust it. |
-| `font_offset` | This is a value too. It lets `mg_obj_set_font()` find the font in your structure. |
+| `font_offset` | This is a value too. It lets `mui_obj_set_font()` find the font in your structure. |
 
 ## Add a widget to the library
 
 To make a widget part of mUI, do the following:
 
-1. Put it in `src/widgets/<name>.c`, inside `#if MG_USE_<NAME>`. The build finds the file by itself.
-2. Add the switch to `include/mui/mg_config.h`, with a default of 1.
+1. Put it in `src/widgets/<name>.c`, inside `#if MUI_USE_<NAME>`. The build finds the file by itself.
+2. Add the switch to `include/mui/mui_config.h`, with a default of 1.
 3. Declare the functions in `include/mui/mui.h`, with comments that say what each one copies and when it sends an event.
 4. Add the wrapper class to `include/mui/mui.hpp`.
 5. Add tests to `tests/test_main.c`, add the widget to `tests/test_alloc.c`, and add its name to the matrix in `tests/CMakeLists.txt`.
 6. If the lean build doesn't need the widget, add its switch to the lean list in the same file.
 7. Run the tests with `MUI_BUILD_MATRIX` on.
 
-To make the widget available in documents, add a tag in `rt/src/mg_rt_tags.c` and its row in `rt/src/mg_rt_schema.c`. The toolbox of Studio and the groups of its
+To make the widget available in documents, add a tag in `rt/src/mui_rt_tags.c` and its row in `rt/src/mui_rt_schema.c`. The toolbox of Studio and the groups of its
 **Properties** panel are in `studio/src/core/Schema.cpp`.
 
 ## Rules for changes
 
 The following rules keep the library small and safe:
 
-- Keep to C99 and integer math, and allocate only through `mg_malloc()`.
+- Keep to C99 and integer math, and allocate only through `mui_malloc()`.
 - Put each optional feature behind a switch, and make sure that the build with the switch off has no trace of it.
 - Keep a failed allocation harmless: nothing half-built, and no lost value.
 - Write comments and pages in the [Google developer documentation style](https://developers.google.com/style).

@@ -55,8 +55,8 @@ The following table lists the files in the `c` folder.
 |---|---|
 | `config.h` | The library features that your screens use, and nothing else. Studio writes it again on every export. |
 | `ui.c`, `ui.h` | The widget tree of each screen, `ui_init()`, `ui_show()`, and `ui_tick()`. An element with an `id` is a global pointer such as `ui_main_title`. |
-| `ui_script.c`, `ui_script.h`, `mgs.c`, `mgs.h` | For TinyScript: your scripts turned into C, and a small support layer. |
-| `mgs_scripts.c`, `mgs_scripts.h` | For the typed script language: your scripts as plain C, with no VM and no bytecode. |
+| `ui_script.c`, `ui_script.h`, `muis.c`, `muis.h` | For TinyScript: your scripts turned into C, and a small support layer. |
+| `muis_scripts.c`, `muis_scripts.h` | For the typed script language: your scripts as plain C, with no VM and no bytecode. |
 | `ui_assets.c`, `ui_assets.h`, `assets.h` | Your fonts and images, at the addresses where Studio placed them. |
 | `ui_hooks.h` | The functions that you write. |
 | `ui_port.c`, `ui_port.h` | The functions that only your board can provide. Studio writes `ui_port.c` once and never overwrites it. |
@@ -68,20 +68,20 @@ export takes one script language.
 ### What the firmware needs for C code
 
 Compile the core (`src/*.c` and `src/widgets/*.c`) and the exported files with
-`-DMG_CONFIG_FILE=\"config.h\"`. Program each `.bin` file at its base address. Then call
-`ui_init()` once, and call `ui_tick()` and `mg_refresh_step()` from your main loop.
+`-DMUI_CONFIG_FILE=\"config.h\"`. Program each `.bin` file at its base address. Then call
+`ui_init()` once, and call `ui_tick()` and `mui_refresh_step()` from your main loop.
 
 You write the following functions:
 
 - **Board functions** in `ui_port.c`: `ui_port_flush()` sends a band of pixels to the display,
   and `ui_port_read()` reads external memory.
 - **Handlers** that a screen names and no script defines. For `onclick="save"`, you write
-  `void ui_on_save(mg_obj_t *obj, mg_event_t event)`.
+  `void ui_on_save(mui_obj_t *obj, mui_event_t event)`.
 - **Native functions** that a TinyScript script calls with `call()`, such as
   `int32_t ui_native_backlight(const char *argument)`.
 - **Storage for `store`**, if a TinyScript script uses it: `ui_store_get()` and `ui_store_set()`.
-- **For typed scripts**, the functions at the end of `mgs_scripts.h` that your scripts use: the
-  `board_<name>()` functions, `mgs_print()`, and `mgs_load()` and `mgs_save()` for `persist`
+- **For typed scripts**, the functions at the end of `muis_scripts.h` that your scripts use: the
+  `board_<name>()` functions, `muis_print()`, and `muis_load()` and `muis_save()` for `persist`
   variables.
 
 ### What C code costs
@@ -136,7 +136,7 @@ is not stopped. A script that calls `append()` or `add()` doesn't export, becaus
 XML parser, and Studio tells you to use the bundle.
 
 A project with scripts in both languages doesn't export. Studio asks you to change the others to
-type `mgs`.
+type `muis`.
 
 For the full list with a way around each limit, see [What the export doesn't
 do](../../studio/EXPORT.md#what-the-export-doesnt-do) and [The subset for a static
@@ -171,11 +171,11 @@ memory's alignment. `assets.h` gets four macros for each screen. The following l
 an alignment of 4,096 bytes.
 
 ```c
-/* The screen "main-menu" as a plain document, for mg_rt_load(). */
-#define MG_DOC_MAIN_MENU_ADDR 0x9001A000u
-#define MG_DOC_MAIN_MENU_SIZE 208u
-#define MG_DOC_MAIN_MENU_ORIGINAL_SIZE 208u
-#define MG_DOC_MAIN_MENU MG_ASSET_EXT(0x9001A000u)
+/* The screen "main-menu" as a plain document, for mui_rt_load(). */
+#define MUI_DOC_MAIN_MENU_ADDR 0x9001A000u
+#define MUI_DOC_MAIN_MENU_SIZE 208u
+#define MUI_DOC_MAIN_MENU_ORIGINAL_SIZE 208u
+#define MUI_DOC_MAIN_MENU MUI_ASSET_EXT(0x9001A000u)
 ```
 
 The macro name comes from the file name of the screen, in capitals, with every other character
@@ -185,27 +185,27 @@ rename one.
 ### What the firmware needs for documents
 
 Your firmware links the core, the runtime in `rt/src`, and a script engine if the documents have
-scripts. For TinyScript, the engine is `rt/ts/mg_rt_ts.c` and `rt/ts/tinyscript.c`. You write the
+scripts. For TinyScript, the engine is `rt/ts/mui_rt_ts.c` and `rt/ts/tinyscript.c`. You write the
 following:
 
-- **The list of tags.** Pass the tags that your documents use to `mg_rt_register()`. A tag that
+- **The list of tags.** Pass the tags that your documents use to `mui_rt_register()`. A tag that
   you don't list is not linked.
-- **The load call.** For a document in external storage, call `mg_rt_load_asset()` or, for a
-  packed document, `mg_rt_load_packed()`, with the `MG_DOC_` macro and its `_SIZE`. For a
-  document in memory that the CPU can address, `mg_rt_load()` also works.
-- **A resolver** for the fonts and images that the documents name, with `mg_rt_set_resolver()`.
+- **The load call.** For a document in external storage, call `mui_rt_load_asset()` or, for a
+  packed document, `mui_rt_load_packed()`, with the `MUI_DOC_` macro and its `_SIZE`. For a
+  document in memory that the CPU can address, `mui_rt_load()` also works.
+- **A resolver** for the fonts and images that the documents name, with `mui_rt_set_resolver()`.
 - **Handlers and native functions** that the documents name, and the storage driver for an
   external memory.
 
 The following lines load the document above from external storage.
 
 ```c
-mg_asset_t doc = MG_DOC_MAIN_MENU;
-mg_rt_error_t error;
-mg_rt_doc_t *page = mg_rt_load_asset(mg_screen(), &doc, MG_DOC_MAIN_MENU_SIZE, &error);
+mui_asset_t doc = MUI_DOC_MAIN_MENU;
+mui_rt_error_t error;
+mui_rt_doc_t *page = mui_rt_load_asset(mui_screen(), &doc, MUI_DOC_MAIN_MENU_SIZE, &error);
 ```
 
-> **Limitation:** Navigation by name with `mg_rt_set_pages()` takes a function that returns a
+> **Limitation:** Navigation by name with `mui_rt_set_pages()` takes a function that returns a
 > pointer to plain XML text. It suits documents in memory that the CPU can address. For a
 > packed document, or a document in external storage, you call the loader yourself, or you use a
 > bundle.
@@ -234,7 +234,7 @@ documents save, and Studio's build output warns you.
 ### What documents can't do
 
 - **Typed scripts don't run from a document.** The engine for the typed script language runs
-  bytecode from a bundle. A `<script type="mgs">` in a document is text that this engine doesn't
+  bytecode from a bundle. A `<script type="muis">` in a document is text that this engine doesn't
   compile. Use TinyScript with this output, or use a bundle.
 - **No lookup by name.** The firmware knows each document by an address and a size from
   `assets.h`.
@@ -273,17 +273,17 @@ The following table lists the files in the `bundle` folder.
 | `bin/ui.bin` | The whole bundle. |
 | `bin/ui_table.bin`, `bin/ui_screens.bin`, `bin/ui_scripts.bin`, `bin/ui_fonts.bin`, `bin/ui_images.bin` | A split bundle: the table, and one file for each section that isn't empty. |
 | `bin/ui_bundle.h` | The address and size of each file, and the names of the screens as `MUI_SCREEN_` macros. |
-| `bin/ui_bundle.c` | For a split bundle, the `mg_bundle_t` descriptor that you give to `mg_rt_set_bundle()`. |
-| `bin/mui_storage.c` | For a memory that the CPU can't read, a storage driver for you to fill in. Studio doesn't overwrite it. |
+| `bin/ui_bundle.c` | For a split bundle, the `mui_bundle_t` descriptor that you give to `mui_rt_set_bundle()`. |
+| `bin/ui_storage.c` | For a memory that the CPU can't read, a storage driver for you to fill in. Studio doesn't overwrite it. |
 | `board_api.h`, `board_api.c` | If the project has board declarations, the functions that you write and the table that joins them to the scripts. |
-| `c/mui_bundle.c`, `c/mui_bundle.h` | The same bundle as `const` arrays, with a macro for each array so that you can place it. |
+| `c/ui_bundle_data.c`, `c/ui_bundle_data.h` | The same bundle as `const` arrays, with a macro for each array so that you can place it. |
 
 Studio writes both the `.bin` form and the C-array form on every build. Use one of them.
 
 ### What the firmware needs for a bundle
 
 Your firmware links the core and the runtime in `rt/src`, which includes the bundle reader
-`mg_rt_bundle.c`. To run scripts, it also builds `rt/sc/mg_rt_sc.c` and `rt/sc/mg_sc_vm.c`, and
+`mui_rt_bundle.c`. To run scripts, it also builds `rt/sc/mui_rt_sc.c` and `rt/sc/mui_sc_vm.c`, and
 the generated `board_api.c`. You write the following:
 
 - **The list of tags**, as for documents.
@@ -292,10 +292,10 @@ the generated `board_api.c`. You write the following:
 - **The `board_<name>()` functions** that `board_api.h` declares, and the `load` and `save`
   hooks if a script has a `persist` variable.
 - **One block of script memory.**
-- **A resolver** that gets fonts and images from the bundle with `mg_bundle_find()`.
+- **A resolver** that gets fonts and images from the bundle with `mui_bundle_find()`.
 - **The storage driver**, if a part of the bundle is in a memory that the CPU can't read.
 
-If your firmware loads only compiled screens, set `MG_RT_XML` to 0 to leave out the XML parser.
+If your firmware loads only compiled screens, set `MUI_RT_XML` to 0 to leave out the XML parser.
 
 ### What a bundle costs
 
@@ -304,12 +304,12 @@ If your firmware loads only compiled screens, set `MG_RT_XML` to 0 to leave out 
 
 - [A typed script language and a screen bundle](../SCRIPT_LANGUAGE_DESIGN.md) reports the VM,
   linked alone for a Cortex-M0+ with GCC 13 and `-Os`, at about 11.7 KB of flash with `float`
-  and about 6.7 KB with `MG_SC_FLOAT=0`. That measurement doesn't include the code that joins the
+  and about 6.7 KB with `MUI_SC_FLOAT=0`. That measurement doesn't include the code that joins the
   VM to the elements.
 - The table of the bundle takes no RAM. The loader of a compiled screen uses a buffer of 385 bytes
   on the stack while it loads, with the default limits.
 - Script memory is one block that you size. The test firmware for the fixture in
-  `studio/tests/mgs` gives 2,048 bytes for three screens.
+  `studio/tests/muis` gives 2,048 bytes for three screens.
 - In flash or storage, a compiled screen is about the size of its XML. In the same fixture, three
   screens of 1,473 bytes of XML are 1,374 bytes compiled, the bytecode of all scripts is 885
   bytes, and the whole `ui.bin` is 2,361 bytes.
@@ -323,7 +323,7 @@ If your firmware loads only compiled screens, set `MG_RT_XML` to 0 to leave out 
 - **Screen names must differ as macros.** Two screens whose names give the same `MUI_SCREEN_`
   macro stop the build.
 - **At most 255 screens with scripts.**
-- **The default parser limits.** Studio compiles screens with the default `MG_XML_*` limits, so
+- **The default parser limits.** Studio compiles screens with the default `MUI_XML_*` limits, so
   don't set lower ones on the board.
 
 ### Change a screen in a bundle
@@ -334,9 +334,9 @@ address. The firmware doesn't change, if these conditions hold:
 
 - The tags that the new screens use are registered in the firmware.
 - The `board` functions that the new scripts declare are the ones that the firmware has, with the
-  same types. The image records them, and `mg_rt_sc_start()` returns `MG_SC_E_BOARD` when they
+  same types. The image records them, and `mui_rt_sc_start()` returns `MUI_SC_E_BOARD` when they
   differ. Your firmware then decides what to show.
-- The script memory is large enough. `mg_rt_sc_start()` returns `MG_SC_E_MEMORY` when it isn't.
+- The script memory is large enough. `mui_rt_sc_start()` returns `MUI_SC_E_MEMORY` when it isn't.
 
 If you use the C arrays instead of the `.bin` file, the bundle is part of the firmware image, and
 you link the firmware again.
@@ -346,7 +346,7 @@ you link the firmware again.
 
 ### Worked example: one screen in three outputs
 
-The project is Studio's test fixture in `studio/tests/mgs`. It has three screens, a global script,
+The project is Studio's test fixture in `studio/tests/muis`. It has three screens, a global script,
 and board declarations. The example follows the smallest screen, `plain.xml`:
 
 ```xml
@@ -355,8 +355,8 @@ and board declarations. The example follows the smallest screen, `plain.xml`:
 </mui>
 ```
 
-The handler `shared` is in the global script, `global.mgs`, and it calls the board function
-`report`, which `board.mgs` declares:
+The handler `shared` is in the global script, `global.muis`, and it calls the board function
+`report`, which `board.muis` declares:
 
 ```c
 persist int boots;
@@ -367,41 +367,41 @@ void shared() { boots++; report(boots); }
 are the part that creates the button.
 
 ```c
-o2 = mg_button_create(o1, "Only");
+o2 = mui_button_create(o1, "Only");
 if (!o2) return false;
-mg_obj_set_pos(o2, (int16_t)(10), (int16_t)(10));
-mg_obj_set_size(o2, (int16_t)(80), (int16_t)(30));
+mui_obj_set_pos(o2, (int16_t)(10), (int16_t)(10));
+mui_obj_set_size(o2, (int16_t)(80), (int16_t)(30));
 ui_plain_only = o2;
-mg_obj_set_callback(o2, ui_dispatch, (void *)&k_plain_h2);
+mui_obj_set_callback(o2, ui_dispatch, (void *)&k_plain_h2);
 ```
 
 `ui.h` declares `UI_SCREEN_PLAIN` and the pointer `ui_plain_only`. The script is C in
-`c/mgs_scripts.c`, and `mgs_scripts.h` asks you for one function of your own:
+`c/muis_scripts.c`, and `muis_scripts.h` asks you for one function of your own:
 
 ```c
 /* You write these. */
 void board_report(int32_t value);
 ```
 
-The test `studio/tests/mgs/harness.c` compiles these files with the core, clicks the button, and
+The test `studio/tests/muis/harness.c` compiles these files with the core, clicks the button, and
 checks what `board_report()` received.
 
 **As a runtime document.** The fixture has no document memory, so Studio writes no document for
-it. With one, `assets.h` would get the four `MG_DOC_PLAIN` macros in the form that
+it. With one, `assets.h` would get the four `MUI_DOC_PLAIN` macros in the form that
 [What Studio writes for documents](#what-studio-writes-for-documents) shows, for a document of 92
 bytes. The script is the part that doesn't carry over: `shared()` is in the typed language, which
 a document doesn't run. In this output you write the handler in C and register it with
-`mg_rt_set_handlers()`, or you write the script in TinyScript.
+`mui_rt_set_handlers()`, or you write the script in TinyScript.
 
 **As a bundle.** `studio_export_c --bundle` writes `bundle/bin/ui.bin`, 2,361 bytes. Its table has
-four entries. The following table decodes them from the generated `c/mui_bundle.c`.
+four entries. The following table decodes them from the generated `c/ui_bundle_data.c`.
 
 | Name | Kind | Section | Size | Screen number |
 |---|---|---|---|---|
-| `second` | `MG_BUNDLE_SCREEN` | Screens | 671 bytes | 2 |
-| `plain` | `MG_BUNDLE_SCREEN` | Screens | 94 bytes | 0 |
-| `main` | `MG_BUNDLE_SCREEN` | Screens | 609 bytes | 1 |
-| `main` | `MG_BUNDLE_SCRIPT` | Scripts | 885 bytes | Not used |
+| `second` | `MUI_BUNDLE_SCREEN` | Screens | 671 bytes | 2 |
+| `plain` | `MUI_BUNDLE_SCREEN` | Screens | 94 bytes | 0 |
+| `main` | `MUI_BUNDLE_SCREEN` | Screens | 609 bytes | 1 |
+| `main` | `MUI_BUNDLE_SCRIPT` | Scripts | 885 bytes | Not used |
 
 The entry `plain` has the screen number 0, because the screen has no script of its own. Its
 button still reaches `shared()`, which is in the global script. `bin/ui_bundle.h` gives the
@@ -416,8 +416,8 @@ firmware the names:
 ```
 
 `board_api.h` declares the same `board_report()` for you to write, and `board_api.c` holds the
-table that `mg_rt_sc_start()` checks against the image. The test
-`studio/tests/mgs/bundle_harness.c` builds a firmware from these files, with `MG_RT_XML` set to 1
+table that `mui_rt_sc_start()` checks against the image. The test
+`studio/tests/muis/bundle_harness.c` builds a firmware from these files, with `MUI_RT_XML` set to 1
 and to 0, navigates to `MUI_SCREEN_PLAIN`, clicks the button, and checks what `board_report()`
 received.
 
@@ -439,7 +439,7 @@ The following table sets the three outputs side by side.
 | Change a screen after shipping | New firmware | New documents, and new firmware if an address or a size changes | A new bundle at the same address |
 | Tested on | A PC | A PC, and compiled and measured for Cortex-M0+ | A PC |
 
-The global script is the file `global.mgs`, which the code and [The script
+The global script is the file `global.muis`, which the code and [The script
 language](08-script-language.md) call the root script.
 
 ## Choose an output

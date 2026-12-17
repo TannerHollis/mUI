@@ -3,9 +3,9 @@
 **Status: the bundle table is built, and the rest is a design.** For the
 language, see [A typed script language and a screen bundle](SCRIPT_LANGUAGE_DESIGN.md).
 
-Built: the writer (`rt/tools/mg_bundle_write.c`), the reader
-(`mg_bundle_check()` and `mg_bundle_find()` in `mui/mg_bundle.h`),
-`mg_rt_set_bundle()`, which makes `mg_rt_navigate()` load screens from the
+Built: the writer (`rt/tools/mui_bundle_write.c`), the reader
+(`mui_bundle_check()` and `mui_bundle_find()` in `mui/mui_bundle.h`),
+`mui_rt_set_bundle()`, which makes `mui_rt_navigate()` load screens from the
 bundle, in memory or in external storage, and the compiled screen. A screen in a
 bundle is compiled, or XML text, plain or packed.
 
@@ -38,22 +38,22 @@ needed. All numbers are little-endian.
 
 | Part | Contents |
 |---|---|
-| Header, 32 bytes | Magic `MGB1`, version 2, section count, entry count, CRC, file size, and where each of the four sections starts |
+| Header, 32 bytes | Magic `MUB1`, version 2, section count, entry count, CRC, file size, and where each of the four sections starts |
 | Table, 16 bytes each | Name hash, offset in its section, size, kind, section, 2 spare bytes. Sorted by hash, then kind. |
 | Sections | Screens, scripts, fonts, images. Each starts on the alignment that you choose, at least 4 bytes. |
 
 ```c
-mg_bundle_t ui;
-mg_asset_t file = MG_ASSET_EXT(0);          /* or MG_ASSET_MEM(pointer) */
-if (mg_bundle_open(&ui, &file)) mg_rt_set_bundle(&ui);
+mui_bundle_t ui;
+mui_asset_t file = MUI_ASSET_EXT(0);        /* or MUI_ASSET_MEM(pointer) */
+if (mui_bundle_open(&ui, &file)) mui_rt_set_bundle(&ui);
 ```
 
 In storage that isn't memory-mapped, the runtime reads the file through the
-`mg_storage_t` driver that you give to `mg_storage_init()`: one read function.
+`mui_storage_t` driver that you give to `mui_storage_init()`: one read function.
 
 The CRC covers the header after it and the table, not the data. Screens in XML
 have no check of their own, packed ones and bytecode do, and fonts and images
-have one that `mg_asset_verify()` checks.
+have one that `mui_asset_verify()` checks.
 
 The kinds are XML screen, binary screen, script, font, image, and data. One name
 can have one entry of each kind, as a screen and its script do. The device keeps no
@@ -68,21 +68,21 @@ you can put each in its own memory. You then fill the descriptor yourself, as
 the generated code does:
 
 ```c
-static const mg_bundle_t ui = {
-    .table = MG_ASSET_MEM(mui_table),
-    .section = { MG_ASSET_MEM(mui_screens), MG_ASSET_MEM(mui_scripts),
-                 MG_ASSET_EXT(0x000000),     MG_ASSET_EXT(0x040000) },
+static const mui_bundle_t ui = {
+    .table = MUI_ASSET_MEM(mui_table),
+    .section = { MUI_ASSET_MEM(mui_screens), MUI_ASSET_MEM(mui_scripts),
+                 MUI_ASSET_EXT(0x000000),    MUI_ASSET_EXT(0x040000) },
 };
-mg_rt_set_bundle(&ui);
+mui_rt_set_bundle(&ui);
 ```
 
 ### Board functions
 
 The script image records the name and the types of every `board` function that
-the scripts declare. `mg_sc_init()` refuses the image, with `MG_SC_E_BOARD`, if
+the scripts declare. `mui_sc_init()` refuses the image, with `MUI_SC_E_BOARD`, if
 the firmware's table lacks one, or has it with other types. The guarantee is as
 good as that table: a firmware that writes it by hand can give a wrong
-signature, so make it with `mg_board_api` from the same `board.mgs` as the
+signature, so make it with `mui_board_api` from the same `board.muis` as the
 scripts. Events that the firmware raises are checked when the scripts compile,
 and again at each call.
 
@@ -94,15 +94,15 @@ they compiled.
 
 ```c
 static uint32_t script_memory[1024];
-mg_rt_sc_config_t scripts = {
+mui_rt_sc_config_t scripts = {
     .memory = script_memory, .memory_size = sizeof script_memory,
     .boards = board_api_table, .board_count = BOARD_API_COUNT,
 };
-mg_rt_set_bundle(&ui);
-if (mg_rt_sc_start(&ui, &scripts) == MG_SC_E_BOARD) {
+mui_rt_set_bundle(&ui);
+if (mui_rt_sc_start(&ui, &scripts) == MUI_SC_E_BOARD) {
     /* The bundle is for other board functions: don't show it. */
 }
-mg_rt_navigate("home");
+mui_rt_navigate("home");
 ```
 
 Your firmware decides what to do with a refused bundle. The runtime doesn't
@@ -110,7 +110,7 @@ unload it for you, and its XML screens still load without scripts.
 
 ## The two outputs
 
-Both outputs include a `mui_bundle.h` with the descriptor above, the names of
+Both outputs include a `ui_bundle_data.h` with the descriptor above, the names of
 the screens as constants, and `board_api.h`.
 
 ### C file
@@ -139,7 +139,7 @@ provide the access:
 | Memory | What you write |
 |---|---|
 | Memory-mapped | Nothing. Set the address. |
-| SPI flash, SD card, and so on | The `mg_storage_t` driver that the library uses for assets today: `read_async`, and a call to `mg_storage_read_done()` |
+| SPI flash, SD card, and so on | The `mui_storage_t` driver that the library uses for assets today: `read_async`, and a call to `mui_storage_read_done()` |
 
 No filesystem is needed. In both outputs, you also write the functions in
 `board_api.h`, and the `load` and `save` hooks if a variable is `persist`.
@@ -154,17 +154,17 @@ your own tags, `<style>` rules, and scripts.
 uint8_t *screen;
 uint32_t size;
 char why[96];
-mg_bundle_compile_screen(xml, strlen(xml), &screen, &size, why);   /* on the host */
-mg_bundle_item_t item = { "home", MG_BUNDLE_SCREEN, MG_SECTION_SCREENS, screen, size, 1 };
+mui_bundle_compile_screen(xml, strlen(xml), &screen, &size, why);  /* on the host */
+mui_bundle_item_t item = { "home", MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, screen, size, 1 };
 ```
 
-The writer is in `rt/tools/mg_screen_write.c`. When a name has both a compiled
-entry and an XML entry, `mg_rt_navigate()` loads the compiled one. To load one
-yourself, call `mg_rt_load_screen()`.
+The writer is in `rt/tools/mui_screen_write.c`. When a name has both a compiled
+entry and an XML entry, `mui_rt_navigate()` loads the compiled one. To load one
+yourself, call `mui_rt_load_screen()`.
 
 | Part | Contents |
 |---|---|
-| Header, 16 bytes | Magic `MGV1`, version 1, 3 spare bytes, file size, CRC of the records |
+| Header, 16 bytes | Magic `MUV1`, version 1, 3 spare bytes, file size, CRC of the records |
 | Records | 1 byte of kind, 2 of length, and the data |
 
 | Record | Data |
@@ -176,8 +176,8 @@ yourself, call `mg_rt_load_screen()`.
 The loader reads one record at a time into a buffer on the stack, so a screen
 never sits in RAM whole. It checks every length, the nesting depth, and the
 attribute count, and it checks the CRC before any script runs. It takes the
-limits of the parser (`MG_XML_BUF_MAX`, `MG_XML_ATTR_MAX`, and
-`MG_XML_DEPTH_MAX`), so build the writer and the firmware with the same values.
+limits of the parser (`MUI_XML_BUF_MAX`, `MUI_XML_ATTR_MAX`, and
+`MUI_XML_DEPTH_MAX`), so build the writer and the firmware with the same values.
 
 Attribute values stay text: the board still reads `"#336699"` and `"50%"`. An
 earlier draft of this design stored numbers and colors instead. That needs a
@@ -185,11 +185,11 @@ second way to create each widget, which costs much more flash than it saves.
 
 ### XML loading
 
-`MG_RT_XML` is 1 by default. Set it to 0 for firmware that loads only compiled
+`MUI_RT_XML` is 1 by default. Set it to 0 for firmware that loads only compiled
 screens. The parser and everything that takes XML text then don't exist:
-`mg_rt_load()`, `mg_rt_feed()`, `mg_rt_load_asset()`, `mg_rt_load_packed()`,
-`mg_rt_append()`, and `mg_rt_set_pages()`. In TinyScript, `append` and templates
-fail. `MG_RT_BINARY`, which is 1 by default, is the loader of compiled screens.
+`mui_rt_load()`, `mui_rt_feed()`, `mui_rt_load_asset()`, `mui_rt_load_packed()`,
+`mui_rt_append()`, and `mui_rt_set_pages()`. In TinyScript, `append` and templates
+fail. `MUI_RT_BINARY`, which is 1 by default, is the loader of compiled screens.
 
 ## Script memory
 
@@ -198,8 +198,8 @@ different. The VM runs code from
 memory that the CPU can address. The compiled image is therefore split: a first
 part with the tables and the root script's code, and then the code of each
 screen. For storage that isn't memory-mapped, you keep the first part in RAM
-(`mg_sc_resident_size()`), and `mg_sc_enter()` reads the current screen's code
-into a buffer of `mg_sc_code_buffer_size()` bytes through your `read` hook. For
+(`mui_sc_resident_size()`), and `mui_sc_enter()` reads the current screen's code
+into a buffer of `mui_sc_code_buffer_size()` bytes through your `read` hook. For
 an image that is whole in memory, nothing is copied. The variables of every
 screen stay in RAM in both cases. The VM does this today.
 
@@ -207,8 +207,8 @@ screen stay in RAM in both cases. The VM does this today.
 
 A project has one *root script*, and each screen can have several scripts. The
 scripts of a screen share one scope, and compile in the order of the script
-tree. The compiler and the VM do this today (`screen` in `mg_sc_source_t`, and
-`mg_sc_enter()`).
+tree. The compiler and the VM do this today (`screen` in `mui_sc_source_t`, and
+`mui_sc_enter()`).
 
 | | Lives | Who sees it |
 |---|---|---|
@@ -233,8 +233,8 @@ run. All screens' variables take RAM all the time.
 
 ## Effects
 
-- Screens made at run time from XML text need `MG_RT_XML` set to 1.
-- `mg_rt_set_pages()` stays for XML. A bundle uses `mg_rt_set_bundle()`.
+- Screens made at run time from XML text need `MUI_RT_XML` set to 1.
+- `mui_rt_set_pages()` stays for XML. A bundle uses `mui_rt_set_bundle()`.
 - Templates that a script adds (`list->add(row)`) need compiled templates in
   the screen. This isn't designed yet.
 - The C export keeps working from the same XML.
@@ -243,7 +243,7 @@ run. All screens' variables take RAM all the time.
 
 ## Stages
 
-1. The bundle table and the writer library, and `mg_rt_set_bundle()`. Built.
+1. The bundle table and the writer library, and `mui_rt_set_bundle()`. Built.
 2. The compiled screen and its loader. Built.
 3. Elements and handlers in the compiler and the VM. Built.
 4. Global and screen scopes. Built.

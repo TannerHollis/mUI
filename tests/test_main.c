@@ -15,10 +15,10 @@ static int failures;
 
 #define W 160
 #define H 120
-static uint8_t panel[MG_STRIDE(W) * H];
+static uint8_t panel[MUI_STRIDE(W) * H];
 static uint8_t ext[1024 * 1024];
 static int live_allocs;
-static struct { bool on; mg_rect_t a; const uint8_t *p; } tx;
+static struct { bool on; mui_rect_t a; const uint8_t *p; } tx;
 static struct { bool on; uint32_t addr, len; void *dst; } rx;
 static bool shared_violation, buffer_violation;
 static uint32_t tx_sum;
@@ -34,24 +34,24 @@ static uint32_t checksum(const uint8_t *p, size_t n)
     return s;
 }
 
-static void flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
+static void flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
 {
     (void)c; (void)len;
     CHECK(!tx.on);                              /* one transfer at a time */
     tx.on = true; tx.a = *a; tx.p = p;
-    tx_sum = checksum(p, MG_STRIDE(a->w) * a->h);
+    tx_sum = checksum(p, MUI_STRIDE(a->w) * a->h);
 }
 static void flush_irq(void *c)
 {
     (void)c;
     if (!tx.on) return;
     /* the library must not have touched the buffer while it was "in flight" */
-    if (checksum(tx.p, MG_STRIDE(tx.a.w) * tx.a.h) != tx_sum) buffer_violation = true;
+    if (checksum(tx.p, MUI_STRIDE(tx.a.w) * tx.a.h) != tx_sum) buffer_violation = true;
     for (int y = 0; y < tx.a.h; y++)
-        memcpy(panel + (tx.a.y + y) * MG_STRIDE(W) + (uint32_t)tx.a.x * MG_BPP / 8,
-               tx.p + y * MG_STRIDE(tx.a.w), MG_STRIDE(tx.a.w));
+        memcpy(panel + (tx.a.y + y) * MUI_STRIDE(W) + (uint32_t)tx.a.x * MUI_BPP / 8,
+               tx.p + y * MUI_STRIDE(tx.a.w), MUI_STRIDE(tx.a.w));
     tx.on = false;
-    mg_display_flush_done();
+    mui_display_flush_done();
 }
 static bool g_shared;
 static void read_async(void *c, uint32_t addr, void *dst, uint32_t len)
@@ -68,43 +68,43 @@ static void read_irq(void *c)
     if (!rx.on) return;
     memcpy(rx.dst, ext + rx.addr, rx.len);
     rx.on = false;
-    mg_storage_read_done();
+    mui_storage_read_done();
 }
 
-static const mg_font_t font_mem = MG_FONT_MEM(test_font);
-static const mg_image_t image_mem = MG_IMAGE_MEM(test_image);
-static const mg_image_t image_ext = MG_IMAGE_EXT(0);
+static const mui_font_t font_mem = MUI_FONT_MEM(test_font);
+static const mui_image_t image_mem = MUI_IMAGE_MEM(test_image);
+static const mui_image_t image_ext = MUI_IMAGE_EXT(0);
 
 static void start(uint16_t lines, bool dbl, bool shared, uint32_t stream)
 {
-    mg_display_t d = { 0 };
-    mg_storage_t s = { .read_async = read_async, .idle = read_irq };
+    mui_display_t d = { 0 };
+    mui_storage_t s = { .read_async = read_async, .idle = read_irq };
     d.width = W; d.height = H; d.band_lines = lines;
     d.double_buffer = dbl; d.shared_bus = shared; d.flush = flush; d.idle = flush_irq;
     g_shared = shared;
-    CHECK(mg_init(&d));
-    CHECK(mg_storage_init(&s, stream));
-    mg_style()->font = &font_mem;
+    CHECK(mui_init(&d));
+    CHECK(mui_storage_init(&s, stream));
+    mui_style()->font = &font_mem;
 }
 
-static void scene(const mg_image_t *img)
+static void scene(const mui_image_t *img)
 {
-    mg_obj_set_pos(mg_label_create(mg_screen(), "Hello, mgui 123"), 3, 2);
-    mg_obj_set_pos(mg_button_create(mg_screen(), "Button"), 5, 24);
-    mg_obj_t *cb = mg_checkbox_create(mg_screen(), "Check");
-    mg_obj_set_pos(cb, 7, 50);
-    mg_checkbox_set(cb, true);
-    mg_obj_set_pos(mg_image_create(mg_screen(), img), 91, 45);
+    mui_obj_set_pos(mui_label_create(mui_screen(), "Hello, mgui 123"), 3, 2);
+    mui_obj_set_pos(mui_button_create(mui_screen(), "Button"), 5, 24);
+    mui_obj_t *cb = mui_checkbox_create(mui_screen(), "Check");
+    mui_obj_set_pos(cb, 7, 50);
+    mui_checkbox_set(cb, true);
+    mui_obj_set_pos(mui_image_create(mui_screen(), img), 91, 45);
 }
 
-static uint32_t render(uint16_t lines, bool dbl, bool shared, uint32_t stream, const mg_image_t *img)
+static uint32_t render(uint16_t lines, bool dbl, bool shared, uint32_t stream, const mui_image_t *img)
 {
     memset(panel, 0, sizeof panel);
     start(lines, dbl, shared, stream);
     scene(img);
-    mg_refresh();
+    mui_refresh();
     CHECK(!tx.on);
-    mg_deinit();
+    mui_deinit();
     return checksum(panel, sizeof panel);
 }
 
@@ -136,144 +136,144 @@ static void test_pipeline(void)
 
 static void test_2d(void)
 {
-    static uint8_t buf[MG_STRIDE(32) * 8], before[sizeof buf];
-    mg_surface_t s = { buf, MG_STRIDE(32), 32, 8 };
-    mg_rect_t r = { -4, -4, 100, 100 };
+    static uint8_t buf[MUI_STRIDE(32) * 8], before[sizeof buf];
+    mui_surface_t s = { buf, MUI_STRIDE(32), 32, 8 };
+    mui_rect_t r = { -4, -4, 100, 100 };
     memset(buf, 0, sizeof buf);
-    mg_2d_fill(&s, r, MG_RGB(255, 255, 255), 255);      /* clipped, no overrun */
-    for (size_t i = 0; i < MG_STRIDE(32); i++) CHECK(buf[i] == 0xFF);
+    mui_2d_fill(&s, r, MUI_RGB(255, 255, 255), 255);    /* clipped, no overrun */
+    for (size_t i = 0; i < MUI_STRIDE(32); i++) CHECK(buf[i] == 0xFF);
 
     /* overlapping copy moves a row down without smearing */
     memset(buf, 0, sizeof buf);
-    mg_rect_t row = { 0, 0, 32, 1 };
-    mg_2d_fill(&s, row, MG_RGB(255, 255, 255), 255);
+    mui_rect_t row = { 0, 0, 32, 1 };
+    mui_2d_fill(&s, row, MUI_RGB(255, 255, 255), 255);
     memcpy(before, buf, sizeof buf);
-    mg_rect_t down = { 0, 1, 32, 7 };
-    mg_2d_copy(&s, down, buf, s.stride, 0);
+    mui_rect_t down = { 0, 1, 32, 7 };
+    mui_2d_copy(&s, down, buf, s.stride, 0);
     CHECK(!memcmp(buf + s.stride, before, s.stride));
     CHECK(buf[2 * s.stride] == 0);
 }
 
 static int events;
-static void on_event(mg_obj_t *o, mg_event_t ev, void *u) { (void)o; (void)u; if (ev != MG_EV_SUBMIT) events++; }
+static void on_event(mui_obj_t *o, mui_event_t ev, void *u) { (void)o; (void)u; if (ev != MUI_EV_SUBMIT) events++; }
 
 static void tap(int x, int y)
 {
-    mg_input_pointer((int16_t)x, (int16_t)y, true);
-    mg_input_pointer((int16_t)x, (int16_t)y, false);
+    mui_input_pointer((int16_t)x, (int16_t)y, true);
+    mui_input_pointer((int16_t)x, (int16_t)y, false);
 }
 
 static void test_widgets(void)
 {
-    static const int16_t rows[] = { 20, MG_FR(1), MG_FR(2) };
-    static const int16_t cols[] = { MG_FR(1), MG_FR(1), MG_FR(1) };
+    static const int16_t rows[] = { 20, MUI_FR(1), MUI_FR(2) };
+    static const int16_t cols[] = { MUI_FR(1), MUI_FR(1), MUI_FR(1) };
     static const char *const items[] = { "a", "b", "c" };
     start(16, true, false, 256);
 
-    mg_obj_t *grid = mg_grid_create(mg_screen(), rows, 3, cols, 3);
-    mg_obj_t *cell = mg_panel_create(grid);
-    mg_grid_place(cell, 2, 2, MG_ALIGN_FILL);
-    mg_refresh();
-    mg_rect_t r = mg_obj_screen_rect(cell);
+    mui_obj_t *grid = mui_grid_create(mui_screen(), rows, 3, cols, 3);
+    mui_obj_t *cell = mui_panel_create(grid);
+    mui_grid_place(cell, 2, 2, MUI_ALIGN_FILL);
+    mui_refresh();
+    mui_rect_t r = mui_obj_screen_rect(cell);
     CHECK(r.x + r.w == W && r.y + r.h == H);            /* no rounding gap */
-    mg_obj_delete(grid);
+    mui_obj_delete(grid);
 
-    mg_obj_t *btn = mg_button_create(mg_screen(), "ok");
-    mg_obj_set_callback(btn, on_event, NULL);
+    mui_obj_t *btn = mui_button_create(mui_screen(), "ok");
+    mui_obj_set_callback(btn, on_event, NULL);
     events = 0;
     tap(2, 2);
     CHECK(events == 1);
-    mg_obj_set_enabled(btn, false);
+    mui_obj_set_enabled(btn, false);
     tap(2, 2);
     CHECK(events == 1);
-    mg_obj_delete(btn);
+    mui_obj_delete(btn);
 
-    mg_obj_t *slider = mg_slider_create(mg_screen(), 0, 100);
-    mg_input_pointer(1, 5, true);
-    mg_input_pointer(150, 5, true);
-    mg_input_pointer(150, 5, false);
-    CHECK(mg_slider_value(slider) == 100);
-    mg_input_key(MG_KEY_LEFT);
-    CHECK(mg_slider_value(slider) == 95);
-    mg_obj_delete(slider);
+    mui_obj_t *slider = mui_slider_create(mui_screen(), 0, 100);
+    mui_input_pointer(1, 5, true);
+    mui_input_pointer(150, 5, true);
+    mui_input_pointer(150, 5, false);
+    CHECK(mui_slider_value(slider) == 100);
+    mui_input_key(MUI_KEY_LEFT);
+    CHECK(mui_slider_value(slider) == 95);
+    mui_obj_delete(slider);
 
-    mg_obj_t *tf = mg_textfield_create(mg_screen(), 5);
-    mg_focus(tf);
-    mg_input_key('a');
-    mg_input_key(0xE9);                                 /* two bytes in UTF-8 */
-    mg_input_key('b');
-    mg_input_key('c');                                  /* does not fit */
-    CHECK(!strcmp(mg_textfield_text(tf), "a\xC3\xA9" "b"));
-    mg_input_key(MG_KEY_BACKSPACE);
-    mg_input_key(MG_KEY_BACKSPACE);
-    CHECK(!strcmp(mg_textfield_text(tf), "a"));
-    mg_obj_delete(tf);
+    mui_obj_t *tf = mui_textfield_create(mui_screen(), 5);
+    mui_focus(tf);
+    mui_input_key('a');
+    mui_input_key(0xE9);                                /* two bytes in UTF-8 */
+    mui_input_key('b');
+    mui_input_key('c');                                 /* does not fit */
+    CHECK(!strcmp(mui_textfield_text(tf), "a\xC3\xA9" "b"));
+    mui_input_key(MUI_KEY_BACKSPACE);
+    mui_input_key(MUI_KEY_BACKSPACE);
+    CHECK(!strcmp(mui_textfield_text(tf), "a"));
+    mui_obj_delete(tf);
 
-    mg_obj_t *a = mg_radio_create(mg_screen(), "a", 1), *b = mg_radio_create(mg_screen(), "b", 1);
-    mg_obj_set_pos(b, 0, 40);
-    mg_radio_select(a);
+    mui_obj_t *a = mui_radio_create(mui_screen(), "a", 1), *b = mui_radio_create(mui_screen(), "b", 1);
+    mui_obj_set_pos(b, 0, 40);
+    mui_radio_select(a);
     tap(3, 45);
-    CHECK(mg_radio_selected(b) && !mg_radio_selected(a));
-    mg_obj_delete(a);
-    mg_obj_delete(b);
+    CHECK(mui_radio_selected(b) && !mui_radio_selected(a));
+    mui_obj_delete(a);
+    mui_obj_delete(b);
 
-    mg_obj_t *combo = mg_combobox_create(mg_screen());
-    mg_combobox_set_items(combo, items, 3);
-    mg_obj_set_callback(combo, on_event, NULL);
+    mui_obj_t *combo = mui_combobox_create(mui_screen());
+    mui_combobox_set_items(combo, items, 3);
+    mui_obj_set_callback(combo, on_event, NULL);
     events = 0;
     tap(5, 5);                                          /* open */
-    mg_rect_t c = mg_obj_screen_rect(combo);
-    tap(5, c.h + 1 + (mg_font_height(&font_mem) + 6) + 2); /* second item */
-    CHECK(mg_combobox_selected(combo) == 1 && events == 1);
+    mui_rect_t c = mui_obj_screen_rect(combo);
+    tap(5, c.h + 1 + (mui_font_height(&font_mem) + 6) + 2); /* second item */
+    CHECK(mui_combobox_selected(combo) == 1 && events == 1);
     tap(5, 5);
-    mg_obj_delete(combo);                               /* with popup open */
-    mg_refresh();
+    mui_obj_delete(combo);                              /* with popup open */
+    mui_refresh();
 
-    mg_obj_t *view = mg_scrollview_create(mg_screen()), *bar = mg_scrollbar_create(mg_screen());
-    mg_obj_t *low = mg_button_create(view, "low");
-    mg_obj_set_pos(low, 0, 300);
-    mg_obj_set_pos(bar, 130, 0);
-    mg_scrollview_set_bar(view, bar);
-    mg_refresh();
-    mg_input_wheel(10, 10, -100);
+    mui_obj_t *view = mui_scrollview_create(mui_screen()), *bar = mui_scrollbar_create(mui_screen());
+    mui_obj_t *low = mui_button_create(view, "low");
+    mui_obj_set_pos(low, 0, 300);
+    mui_obj_set_pos(bar, 130, 0);
+    mui_scrollview_set_bar(view, bar);
+    mui_refresh();
+    mui_input_wheel(10, 10, -100);
     int16_t oy;
-    mg_scrollview_offset(view, NULL, &oy);
-    CHECK(oy > 0 && mg_scrollbar_value(bar) == oy);
-    mg_obj_delete(bar);
-    mg_input_wheel(10, 10, 100);                        /* bar is gone; back to the top */
+    mui_scrollview_offset(view, NULL, &oy);
+    CHECK(oy > 0 && mui_scrollbar_value(bar) == oy);
+    mui_obj_delete(bar);
+    mui_input_wheel(10, 10, 100);                       /* bar is gone; back to the top */
 
     /* small jitters over many taps must not add up to a scroll */
-    mg_obj_t *top = mg_button_create(view, "top");
-    mg_obj_set_callback(top, on_event, NULL);
+    mui_obj_t *top = mui_button_create(view, "top");
+    mui_obj_set_callback(top, on_event, NULL);
     events = 0;
     for (int i = 0; i < 8; i++) {
-        mg_input_pointer(5, 5, true);
-        mg_input_pointer(7, 5, true);
-        mg_input_pointer(7, 5, false);
+        mui_input_pointer(5, 5, true);
+        mui_input_pointer(7, 5, true);
+        mui_input_pointer(7, 5, false);
     }
     CHECK(events == 8);
-    mg_input_pointer(5, 15, true);                      /* a real drag scrolls */
-    mg_input_pointer(5, 2, true);
-    mg_input_pointer(5, 2, false);
-    mg_scrollview_offset(view, NULL, &oy);
+    mui_input_pointer(5, 15, true);                     /* a real drag scrolls */
+    mui_input_pointer(5, 2, true);
+    mui_input_pointer(5, 2, false);
+    mui_scrollview_offset(view, NULL, &oy);
     CHECK(oy > 0 && events == 8);
-    mg_obj_delete(view);
+    mui_obj_delete(view);
 
-    mg_obj_t *check = mg_checkbox_create(mg_screen(), "x");
-    mg_checkbox_set_animation(check, &image_mem, 1, 10);
-    mg_tick(100);
-    mg_tooltip_create(check, "tip", 100);
-    mg_input_pointer(3, 3, false);
-    mg_input_pointer(4, 4, false);
-    mg_tick(200);
-    mg_refresh();
-    mg_toggle_create(mg_screen());
-    mg_progress_set(mg_progress_create(mg_screen()), 250);
-    mg_separator_create(mg_screen());
-    mg_listbox_set_items(mg_listbox_create(mg_screen()), items, 3);
-    mg_input_encoder(3, true);
-    mg_refresh();
-    mg_deinit();
+    mui_obj_t *check = mui_checkbox_create(mui_screen(), "x");
+    mui_checkbox_set_animation(check, &image_mem, 1, 10);
+    mui_tick(100);
+    mui_tooltip_create(check, "tip", 100);
+    mui_input_pointer(3, 3, false);
+    mui_input_pointer(4, 4, false);
+    mui_tick(200);
+    mui_refresh();
+    mui_toggle_create(mui_screen());
+    mui_progress_set(mui_progress_create(mui_screen()), 250);
+    mui_separator_create(mui_screen());
+    mui_listbox_set_items(mui_listbox_create(mui_screen()), items, 3);
+    mui_input_encoder(3, true);
+    mui_refresh();
+    mui_deinit();
 }
 
 /* every allocation may fail without crashing or leaking */
@@ -287,17 +287,17 @@ static void *failing_alloc(size_t n, void *c)
 static void test_out_of_memory(void)
 {
     for (int i = 0; i < 16; i++) {
-        mg_display_t d = { 0 };
+        mui_display_t d = { 0 };
         d.width = W; d.height = H; d.band_lines = 8; d.flush = flush; d.idle = flush_irq;
         fail_after = i;
-        mg_set_allocator(failing_alloc, count_free, NULL);
-        if (mg_init(&d)) {
+        mui_set_allocator(failing_alloc, count_free, NULL);
+        if (mui_init(&d)) {
             scene(&image_mem);
-            mg_obj_t *t = mg_textfield_create(mg_screen(), 8);
-            mg_textfield_set(t, "x");
-            mg_refresh();
+            mui_obj_t *t = mui_textfield_create(mui_screen(), 8);
+            mui_textfield_set(t, "x");
+            mui_refresh();
         }
-        mg_deinit();
+        mui_deinit();
         CHECK(live_allocs == 0);
     }
 }
@@ -306,9 +306,9 @@ static void test_out_of_memory(void)
 static void test_overlap(void)
 {
     enum { WP = 40, HP = 3 };
-    static uint8_t buf[MG_STRIDE(WP) * HP], before[sizeof buf], ref[sizeof buf];
+    static uint8_t buf[MUI_STRIDE(WP) * HP], before[sizeof buf], ref[sizeof buf];
     static const struct { int dx, sx; } moves[] = { { 5, 0 }, { 0, 5 }, { 3, 0 }, { 0, 3 }, { 1, 0 }, { 0, 1 } };
-    mg_surface_t s = { buf, MG_STRIDE(WP), WP, HP }, r = { ref, MG_STRIDE(WP), WP, HP };
+    mui_surface_t s = { buf, MUI_STRIDE(WP), WP, HP }, r = { ref, MUI_STRIDE(WP), WP, HP };
     uint32_t seed = 12345;
 
     for (size_t m = 0; m < sizeof moves / sizeof moves[0]; m++) {
@@ -316,17 +316,17 @@ static void test_overlap(void)
             seed = seed * 1664525u + 1013904223u;
             before[i] = (uint8_t)(seed >> 24);
         }
-        mg_rect_t rect = { (int16_t)moves[m].dx, 0, 30, HP };
+        mui_rect_t rect = { (int16_t)moves[m].dx, 0, 30, HP };
         memcpy(ref, before, sizeof ref);
-        mg_2d_copy(&r, rect, before, r.stride, (int16_t)moves[m].sx);     /* no overlap */
+        mui_2d_copy(&r, rect, before, r.stride, (int16_t)moves[m].sx);    /* no overlap */
         memcpy(buf, before, sizeof buf);
-        mg_2d_copy(&s, rect, buf, s.stride, (int16_t)moves[m].sx);        /* overlap */
+        mui_2d_copy(&s, rect, buf, s.stride, (int16_t)moves[m].sx);       /* overlap */
         CHECK(!memcmp(buf, ref, sizeof buf));
     }
 }
 
 static int hook_fills;
-static bool count_fill(void *c, const mg_surface_t *d, const mg_rect_t *r, mg_color_t col, uint8_t a)
+static bool count_fill(void *c, const mui_surface_t *d, const mui_rect_t *r, mui_color_t col, uint8_t a)
 {
     (void)c; (void)d; (void)r; (void)col; (void)a;
     hook_fills++;
@@ -336,45 +336,45 @@ static bool count_fill(void *c, const mg_surface_t *d, const mg_rect_t *r, mg_co
 /* the accelerator only sees operations that are worth starting */
 static void test_hook_threshold(void)
 {
-    static uint8_t buf[MG_STRIDE(64) * 64];
-    mg_surface_t s = { buf, MG_STRIDE(64), 64, 64 };
-    mg_gfx_ops_t ops = { 0 };
+    static uint8_t buf[MUI_STRIDE(64) * 64];
+    mui_surface_t s = { buf, MUI_STRIDE(64), 64, 64 };
+    mui_gfx_ops_t ops = { 0 };
     ops.fill = count_fill;
     ops.min_pixels = 100;
-    mg_set_gfx_ops(&ops);
-    mg_2d_fill(&s, (mg_rect_t){ 0, 0, 64, 1 }, MG_RGB(255, 255, 255), 255);    /* 64 pixels */
+    mui_set_gfx_ops(&ops);
+    mui_2d_fill(&s, (mui_rect_t){ 0, 0, 64, 1 }, MUI_RGB(255, 255, 255), 255); /* 64 pixels */
     CHECK(hook_fills == 0);
-    mg_2d_fill(&s, (mg_rect_t){ 0, 0, 10, 10 }, MG_RGB(255, 255, 255), 255);   /* 100 pixels */
+    mui_2d_fill(&s, (mui_rect_t){ 0, 0, 10, 10 }, MUI_RGB(255, 255, 255), 255); /* 100 pixels */
     CHECK(hook_fills == 1);
     ops.min_pixels = 0;
-    mg_set_gfx_ops(&ops);
-    mg_2d_fill(&s, (mg_rect_t){ 0, 0, 1, 1 }, MG_RGB(255, 255, 255), 255);
+    mui_set_gfx_ops(&ops);
+    mui_2d_fill(&s, (mui_rect_t){ 0, 0, 1, 1 }, MUI_RGB(255, 255, 255), 255);
     CHECK(hook_fills == 2);
-    mg_set_gfx_ops(NULL);
+    mui_set_gfx_ops(NULL);
 }
 
 /* ------------------------------------------------------------- hardware fit */
 
 #define FONT_ADDR 0xE0000u
-static const mg_font_t font_ext = MG_FONT_EXT(FONT_ADDR);
+static const mui_font_t font_ext = MUI_FONT_EXT(FONT_ADDR);
 static uint8_t cache_buf[4096];
 
 /* Draws two labels twice, and counts the storage reads of the second frame */
-static uint32_t text_frames(const mg_font_t *f, void *cache, uint32_t cache_size, int *second_reads)
+static uint32_t text_frames(const mui_font_t *f, void *cache, uint32_t cache_size, int *second_reads)
 {
     memset(panel, 0, sizeof panel);
     start(16, false, false, 256);
-    if (cache) CHECK(mg_font_cache_init(cache, cache_size));
-    mg_style()->font = f;
-    mg_obj_set_pos(mg_label_create(mg_screen(), "Hello, mgui 123"), 3, 2);
-    mg_obj_set_pos(mg_label_create(mg_screen(), "Second line"), 3, 30);
-    mg_refresh();
+    if (cache) CHECK(mui_font_cache_init(cache, cache_size));
+    mui_style()->font = f;
+    mui_obj_set_pos(mui_label_create(mui_screen(), "Hello, mgui 123"), 3, 2);
+    mui_obj_set_pos(mui_label_create(mui_screen(), "Second line"), 3, 30);
+    mui_refresh();
     reads = 0;
-    mg_invalidate_all();
-    mg_refresh();
+    mui_invalidate_all();
+    mui_refresh();
     *second_reads = reads;
     uint32_t sum = checksum(panel, sizeof panel);
-    mg_deinit();
+    mui_deinit();
     return sum;
 }
 
@@ -389,7 +389,7 @@ static void test_font_cache(void)
     CHECK(cached == 0);
     /* a buffer that holds only a few glyphs still draws correctly */
     CHECK(text_frames(&font_ext, cache_buf, 160, &tiny) == want);
-    CHECK(!mg_font_cache_init(cache_buf, 8));           /* too small for one glyph */
+    CHECK(!mui_font_cache_init(cache_buf, 8));          /* too small for one glyph */
 }
 
 static int frame_starts, frame_dones, align_violations;
@@ -400,7 +400,7 @@ static void count_done(void *c)
     frame_dones++;
     if (tx.on) align_violations++;                      /* the last band must be gone */
 }
-static void aligned_flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
+static void aligned_flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
 {
     if (a->x % 8 || a->y % 8 || (a->w % 8 && a->x + a->w != W) || (a->h % 8 && a->y + a->h != H))
         align_violations++;
@@ -410,7 +410,7 @@ static void aligned_flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_
 static void test_display_options(void)
 {
     uint32_t whole = render(H, false, false, 4096, &image_mem);
-    mg_display_t d = { 0 };
+    mui_display_t d = { 0 };
 
     /* window alignment and frame hooks, with a band height that isn't a multiple */
     memset(panel, 0, sizeof panel);
@@ -418,17 +418,17 @@ static void test_display_options(void)
     d.flush = aligned_flush; d.idle = flush_irq;
     d.x_align = 8; d.y_align = 8;
     d.frame_start = count_start; d.frame_done = count_done;
-    CHECK(mg_init(&d));
-    mg_style()->font = &font_mem;
+    CHECK(mui_init(&d));
+    mui_style()->font = &font_mem;
     scene(&image_mem);
-    mg_refresh();
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) == whole);
     CHECK(frame_starts == 1 && frame_dones == 1 && align_violations == 0);
-    mg_refresh();                                       /* nothing changed */
+    mui_refresh();                                      /* nothing changed */
     CHECK(frame_starts == 1 && frame_dones == 1);
-    mg_deinit();
+    mui_deinit();
     d.band_lines = 4;                                   /* smaller than y_align */
-    CHECK(!mg_init(&d));
+    CHECK(!mui_init(&d));
 
     /* direct mode draws straight into the caller's framebuffer */
     static uint8_t fb[sizeof panel];
@@ -436,32 +436,32 @@ static void test_display_options(void)
     d.width = W; d.height = H; d.framebuffer = fb;
     d.frame_start = count_start; d.frame_done = count_done;
     frame_starts = frame_dones = 0;
-    CHECK(mg_init(&d));
-    mg_style()->font = &font_mem;
+    CHECK(mui_init(&d));
+    mui_style()->font = &font_mem;
     scene(&image_mem);
-    mg_refresh();
+    mui_refresh();
     CHECK(checksum(fb, sizeof fb) == whole);
     CHECK(frame_starts == 1 && frame_dones == 1);
-    mg_deinit();
+    mui_deinit();
     CHECK(live_allocs == 0);
 }
 
 static void test_focus_outline(void)
 {
     start(16, false, false, 256);
-    mg_obj_t *slider = mg_slider_create(mg_screen(), 0, 10);
-    mg_obj_set_pos(slider, 10, 10);
-    mg_refresh();
+    mui_obj_t *slider = mui_slider_create(mui_screen(), 0, 10);
+    mui_obj_set_pos(slider, 10, 10);
+    mui_refresh();
     uint32_t plain = checksum(panel, sizeof panel);
-    mg_focus(slider);
-    mg_refresh();
+    mui_focus(slider);
+    mui_refresh();
     uint32_t focused = checksum(panel, sizeof panel);
-    mg_input_encoder(0, true);                          /* the encoder starts adjusting */
-    mg_refresh();
+    mui_input_encoder(0, true);                         /* the encoder starts adjusting */
+    mui_refresh();
     uint32_t editing = checksum(panel, sizeof panel);
 
     CHECK(focused != plain && editing != focused);
-    mg_deinit();
+    mui_deinit();
 }
 
 /* ---------------------------------------------------------------- assets */
@@ -470,7 +470,7 @@ extern const uint8_t test_wide[], test_rle[], test_alpha[], test_pal4[], test_pa
                      test_mask[], test_other[];
 extern const size_t test_wide_size, test_rle_size, test_alpha_size, test_pal4_size, test_pal8r_size,
                     test_argb_size, test_mask_size, test_other_size;
-#if MG_CFG_FORMAT == MG_FMT_RGB565
+#if MUI_CFG_FORMAT == MUI_FMT_RGB565
 extern const uint8_t test_swap[];
 extern const size_t test_swap_size;
 #endif
@@ -485,50 +485,50 @@ static const struct { const uint8_t *data; const size_t *size; uint32_t addr; } 
 #define ADDR_WIDE 0xE8000u
 
 /* Draws an image at 5,5 and returns the checksum of the screen */
-static uint32_t image_sum(const mg_image_t *img, uint32_t stream)
+static uint32_t image_sum(const mui_image_t *img, uint32_t stream)
 {
     memset(panel, 0, sizeof panel);
     start(16, true, false, stream);
-    mg_obj_set_pos(mg_image_create(mg_screen(), img), 5, 5);
-    mg_refresh();
+    mui_obj_set_pos(mui_image_create(mui_screen(), img), 5, 5);
+    mui_refresh();
     uint32_t sum = checksum(panel, sizeof panel);
-    mg_deinit();
+    mui_deinit();
     return sum;
 }
 
 static void test_images(void)
 {
-    static const mg_image_t plain_mem = MG_IMAGE_MEM(test_image);
+    static const mui_image_t plain_mem = MUI_IMAGE_MEM(test_image);
     uint32_t blank = image_sum(NULL, 4096), plain = image_sum(&plain_mem, 4096);
     CHECK(plain != blank);
 
     /* every type draws, and draws the same from memory and from storage */
     for (size_t i = 3; i < sizeof assets / sizeof assets[0]; i++) {
-        mg_image_t mem = MG_IMAGE_MEM(assets[i].data), ext_img = MG_IMAGE_EXT(assets[i].addr);
+        mui_image_t mem = MUI_IMAGE_MEM(assets[i].data), ext_img = MUI_IMAGE_EXT(assets[i].addr);
         uint32_t m = image_sum(&mem, 4096);
         CHECK(m != blank);
         CHECK(image_sum(&ext_img, 4096) == m);
     }
 
     /* a compressed image has the same pixels as an uncompressed one */
-    mg_image_t rle = MG_IMAGE_MEM(test_rle);
+    mui_image_t rle = MUI_IMAGE_MEM(test_rle);
     CHECK(image_sum(&rle, 4096) == plain);
 
     /* a tiny stream buffer slices rows into pieces */
-    mg_image_t pal4 = MG_IMAGE_MEM(test_pal4), pal4_ext = MG_IMAGE_EXT(0x60000);
-    mg_image_t ext_plain = MG_IMAGE_EXT(0);
+    mui_image_t pal4 = MUI_IMAGE_MEM(test_pal4), pal4_ext = MUI_IMAGE_EXT(0x60000);
+    mui_image_t ext_plain = MUI_IMAGE_EXT(0);
     CHECK(image_sum(&ext_plain, 64) == plain);
     CHECK(image_sum(&pal4_ext, 64) == image_sum(&pal4, 4096));
 
     /* an asset in another format or byte order is refused, not drawn wrongly */
     int16_t w = 0, h = 0;
-    mg_image_t good = MG_IMAGE_MEM(test_image), other = MG_IMAGE_MEM(test_other);
-    CHECK(mg_image_size(&good, &w, &h) && w > 0 && h > 0);
-    CHECK(!mg_image_size(&other, &w, &h));
-    CHECK(!mg_image_size(NULL, &w, &h));
-#if MG_CFG_FORMAT == MG_FMT_RGB565
-    mg_image_t swap = MG_IMAGE_MEM(test_swap);
-    CHECK(!mg_image_size(&swap, &w, &h));
+    mui_image_t good = MUI_IMAGE_MEM(test_image), other = MUI_IMAGE_MEM(test_other);
+    CHECK(mui_image_size(&good, &w, &h) && w > 0 && h > 0);
+    CHECK(!mui_image_size(&other, &w, &h));
+    CHECK(!mui_image_size(NULL, &w, &h));
+#if MUI_CFG_FORMAT == MUI_FMT_RGB565
+    mui_image_t swap = MUI_IMAGE_MEM(test_swap);
+    CHECK(!mui_image_size(&swap, &w, &h));
 #endif
 }
 
@@ -536,61 +536,61 @@ static void test_verify(void)
 {
     start(16, true, false, 256);
     for (size_t i = 0; i < sizeof assets / sizeof assets[0]; i++) {
-        mg_asset_t mem = MG_ASSET_MEM(assets[i].data), ext_asset = MG_ASSET_EXT(assets[i].addr);
-        CHECK(mg_asset_verify(&mem));
-        if (!mg_asset_verify(&ext_asset)) printf("  asset %zu (size %zu) fails from storage\n", i, *assets[i].size);
-        CHECK(mg_asset_verify(&ext_asset));
+        mui_asset_t mem = MUI_ASSET_MEM(assets[i].data), ext_asset = MUI_ASSET_EXT(assets[i].addr);
+        CHECK(mui_asset_verify(&mem));
+        if (!mui_asset_verify(&ext_asset)) printf("  asset %zu (size %zu) fails from storage\n", i, *assets[i].size);
+        CHECK(mui_asset_verify(&ext_asset));
     }
     /* a flipped bit and a short asset are caught */
-    mg_asset_t damaged = MG_ASSET_EXT(0x20000);
+    mui_asset_t damaged = MUI_ASSET_EXT(0x20000);
     ext[0x20000 + 40] ^= 0x01;
-    CHECK(!mg_asset_verify(&damaged));
+    CHECK(!mui_asset_verify(&damaged));
     ext[0x20000 + 40] ^= 0x01;
-    CHECK(mg_asset_verify(&damaged));
+    CHECK(mui_asset_verify(&damaged));
     ext[0x20000 + 4] -= 1;                                  /* the size field */
-    CHECK(!mg_asset_verify(&damaged));
+    CHECK(!mui_asset_verify(&damaged));
     ext[0x20000 + 4] += 1;
     static const uint8_t junk[64] = { 1, 2, 3 };
-    mg_asset_t not_asset = MG_ASSET_MEM(junk);
-    CHECK(!mg_asset_verify(&not_asset) && !mg_asset_verify(NULL));
-    mg_deinit();
-    mg_asset_t no_storage = MG_ASSET_EXT(0);
-    CHECK(!mg_asset_verify(&no_storage));                   /* storage isn't running */
+    mui_asset_t not_asset = MUI_ASSET_MEM(junk);
+    CHECK(!mui_asset_verify(&not_asset) && !mui_asset_verify(NULL));
+    mui_deinit();
+    mui_asset_t no_storage = MUI_ASSET_EXT(0);
+    CHECK(!mui_asset_verify(&no_storage));                  /* storage isn't running */
 }
 
-static uint32_t text_sum(const mg_font_t *f, const char *s, void *cache, uint32_t cache_size)
+static uint32_t text_sum(const mui_font_t *f, const char *s, void *cache, uint32_t cache_size)
 {
     memset(panel, 0, sizeof panel);
     start(16, false, false, 256);
-    if (cache) CHECK(mg_font_cache_init(cache, cache_size));
-    mg_style()->font = f;
-    mg_obj_set_pos(mg_label_create(mg_screen(), s), 3, 2);
-    mg_refresh();
+    if (cache) CHECK(mui_font_cache_init(cache, cache_size));
+    mui_style()->font = f;
+    mui_obj_set_pos(mui_label_create(mui_screen(), s), 3, 2);
+    mui_refresh();
     uint32_t sum = checksum(panel, sizeof panel);
-    mg_deinit();
+    mui_deinit();
     return sum;
 }
 
 static void test_fonts(void)
 {
-    static const mg_font_t wide = MG_FONT_MEM(test_wide), wide_ext = MG_FONT_EXT(ADDR_WIDE);
+    static const mui_font_t wide = MUI_FONT_MEM(test_wide), wide_ext = MUI_FONT_EXT(ADDR_WIDE);
     const char *accent = "caf\xC3\xA9 na\xC3\xAFve";
 
     /* a font with more ranges has the characters, and the ASCII font shows '?' */
     CHECK(text_sum(&wide, accent, NULL, 0) != text_sum(&font_mem, accent, NULL, 0));
     CHECK(text_sum(&wide, "cafe naive", NULL, 0) == text_sum(&wide, "cafe naive", NULL, 0));
     start(16, false, false, 256);
-    CHECK(mg_text_width(&wide, "\xC3\xA9") != mg_text_width(&font_mem, "\xC3\xA9") ||
-          mg_text_width(&wide, "\xC3\xA9") > 0);
+    CHECK(mui_text_width(&wide, "\xC3\xA9") != mui_text_width(&font_mem, "\xC3\xA9") ||
+          mui_text_width(&wide, "\xC3\xA9") > 0);
 
     /* kerning pulls pairs together */
     int separate = 0;
     for (const char *p = "AVAVAV"; *p; p++) {
         char one[2] = { *p, 0 };
-        separate += mg_text_width(&wide, one);
+        separate += mui_text_width(&wide, one);
     }
-    CHECK(mg_text_width(&wide, "AVAVAV") < separate);
-    mg_deinit();
+    CHECK(mui_text_width(&wide, "AVAVAV") < separate);
+    mui_deinit();
 
     /* the same text from storage, with and without the cache, looks the same */
     uint32_t want = text_sum(&wide, accent, NULL, 0);
@@ -600,68 +600,68 @@ static void test_fonts(void)
 
 static void test_text_boxes(void)
 {
-    static const mg_font_t wide = MG_FONT_MEM(test_wide);
+    static const mui_font_t wide = MUI_FONT_MEM(test_wide);
     const char *para = "the quick brown fox jumps over the lazy dog";
     start(16, false, false, 256);
 
     /* wrapping makes the text taller, and narrower boxes need more lines */
-    int16_t one = mg_font_height(&wide);
-    int16_t h_wide = mg_text_box_height(&wide, para, 200), h_narrow = mg_text_box_height(&wide, para, 60);
+    int16_t one = mui_font_height(&wide);
+    int16_t h_wide = mui_text_box_height(&wide, para, 200), h_narrow = mui_text_box_height(&wide, para, 60);
     CHECK(h_wide >= one && h_narrow > h_wide);
-    CHECK(mg_text_box_height(&wide, "a\nb\nc", 200) == 3 * one);
-    CHECK(mg_text_box_height(&wide, "", 100) == 0);
-    CHECK(mg_text_box_height(&wide, NULL, 100) == 0);
-    CHECK(mg_text_box_height(&wide, "unbreakablewordthatislong", 20) >= one);
+    CHECK(mui_text_box_height(&wide, "a\nb\nc", 200) == 3 * one);
+    CHECK(mui_text_box_height(&wide, "", 100) == 0);
+    CHECK(mui_text_box_height(&wide, NULL, 100) == 0);
+    CHECK(mui_text_box_height(&wide, "unbreakablewordthatislong", 20) >= one);
 
     /* a wrapping label sizes its height to its text, and follows text changes */
-    mg_obj_t *l = mg_label_create(mg_screen(), para);
-    mg_obj_set_size(l, 60, 10);
-    mg_label_set_wrap(l, MG_WRAP_WORDS);
-    CHECK(mg_obj_screen_rect(l).h == mg_text_box_height(NULL, para, 60));
-    mg_label_set_text(l, "short");
-    CHECK(mg_obj_screen_rect(l).h == mg_text_box_height(NULL, "short", 60));
-    mg_label_set_text(l, NULL);
-    mg_refresh();
+    mui_obj_t *l = mui_label_create(mui_screen(), para);
+    mui_obj_set_size(l, 60, 10);
+    mui_label_set_wrap(l, MUI_WRAP_WORDS);
+    CHECK(mui_obj_screen_rect(l).h == mui_text_box_height(NULL, para, 60));
+    mui_label_set_text(l, "short");
+    CHECK(mui_obj_screen_rect(l).h == mui_text_box_height(NULL, "short", 60));
+    mui_label_set_text(l, NULL);
+    mui_refresh();
 
     /* the colour and the font change what is drawn */
-    mg_label_set_wrap(l, MG_WRAP_NONE);
-    mg_label_set_text(l, "color");
+    mui_label_set_wrap(l, MUI_WRAP_NONE);
+    mui_label_set_text(l, "color");
     memset(panel, 0, sizeof panel);
-    mg_refresh();
+    mui_refresh();
     uint32_t before = checksum(panel, sizeof panel);
-    mg_label_set_color(l, MG_RGB(255, 0, 0));
-    mg_refresh();
+    mui_label_set_color(l, MUI_RGB(255, 0, 0));
+    mui_refresh();
     (void)before;
-    mg_obj_set_font(l, &wide);
-    mg_obj_set_font(mg_screen(), &wide);        /* no font member: ignored */
-    mg_label_set_color(NULL, 0);
-    mg_label_set_wrap(NULL, MG_WRAP_WORDS);
-    mg_refresh();
+    mui_obj_set_font(l, &wide);
+    mui_obj_set_font(mui_screen(), &wide);      /* no font member: ignored */
+    mui_label_set_color(NULL, 0);
+    mui_label_set_wrap(NULL, MUI_WRAP_WORDS);
+    mui_refresh();
 
     /* ellipsis and the word wrap draw inside the box only */
-    mg_obj_t *e = mg_label_create(mg_screen(), para);
-    mg_obj_set_pos(e, 0, 20);
-    mg_obj_set_size(e, 50, one);
-    mg_label_set_wrap(e, MG_WRAP_ELLIPSIS);
-    mg_refresh();
-    mg_deinit();
+    mui_obj_t *e = mui_label_create(mui_screen(), para);
+    mui_obj_set_pos(e, 0, 20);
+    mui_obj_set_size(e, 50, one);
+    mui_label_set_wrap(e, MUI_WRAP_ELLIPSIS);
+    mui_refresh();
+    mui_deinit();
 
     /* a box narrower than the text shows fewer pixels than the unclipped text */
     memset(panel, 0, sizeof panel);
     start(16, false, false, 256);
-    mg_obj_t *clipped = mg_label_create(mg_screen(), para);
-    mg_obj_set_size(clipped, 30, one);
-    mg_refresh();
+    mui_obj_t *clipped = mui_label_create(mui_screen(), para);
+    mui_obj_set_size(clipped, 30, one);
+    mui_refresh();
     uint32_t narrow = checksum(panel, sizeof panel);
-    mg_obj_set_size(clipped, 300, one);
-    mg_refresh();
+    mui_obj_set_size(clipped, 300, one);
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) != narrow);
-    mg_deinit();
+    mui_deinit();
 }
 
 /* ------------------------------------------------------------------ animation */
 
-#if MG_CFG_ANIM
+#if MUI_CFG_ANIM
 
 static int32_t rec_value[64];
 static int rec_n, done_n;
@@ -669,38 +669,38 @@ static void rec_set(void *t, int32_t v) { (void)t; if (rec_n < 64) rec_value[rec
 static void rec_done(void *t, void *u) { (void)t; (void)u; done_n++; }
 static void other_set(void *t, int32_t v) { (void)t; (void)v; }
 
-static void run_ticks(int n, uint32_t ms) { while (n--) mg_tick(ms); }
+static void run_ticks(int n, uint32_t ms) { while (n--) mui_tick(ms); }
 
 static void test_easing(void)
 {
-    for (int e = MG_EASE_LINEAR; e <= MG_EASE_IN_OUT; e++) {
-        CHECK(mg_ease((mg_ease_t)e, 10, 110, 0, 100) == 10);
-        CHECK(mg_ease((mg_ease_t)e, 10, 110, 100, 100) == 110);
+    for (int e = MUI_EASE_LINEAR; e <= MUI_EASE_IN_OUT; e++) {
+        CHECK(mui_ease((mui_ease_t)e, 10, 110, 0, 100) == 10);
+        CHECK(mui_ease((mui_ease_t)e, 10, 110, 100, 100) == 110);
         int32_t prev = 10;
         for (uint32_t t = 0; t <= 100; t += 5) {
-            int32_t v = mg_ease((mg_ease_t)e, 10, 110, t, 100);
+            int32_t v = mui_ease((mui_ease_t)e, 10, 110, t, 100);
             CHECK(v >= prev);                           /* never goes backwards */
             prev = v;
         }
     }
-    CHECK(mg_ease(MG_EASE_LINEAR, 0, 100, 50, 100) == 50);
-    CHECK(mg_ease(MG_EASE_IN, 0, 100, 50, 100) < 50);
-    CHECK(mg_ease(MG_EASE_OUT, 0, 100, 50, 100) > 50);
-    CHECK(mg_ease(MG_EASE_IN_OUT, 0, 100, 50, 100) == 50);
-    CHECK(mg_ease(MG_EASE_LINEAR, 100, 0, 25, 100) == 75);     /* downwards */
-    CHECK(mg_ease(MG_EASE_LINEAR, 0, 100, 5, 0) == 100);       /* no duration */
-    CHECK(mg_ease(MG_EASE_LINEAR, 0, 100, 500, 100) == 100);   /* past the end */
-#if MG_CFG_EASING_EXTRA
+    CHECK(mui_ease(MUI_EASE_LINEAR, 0, 100, 50, 100) == 50);
+    CHECK(mui_ease(MUI_EASE_IN, 0, 100, 50, 100) < 50);
+    CHECK(mui_ease(MUI_EASE_OUT, 0, 100, 50, 100) > 50);
+    CHECK(mui_ease(MUI_EASE_IN_OUT, 0, 100, 50, 100) == 50);
+    CHECK(mui_ease(MUI_EASE_LINEAR, 100, 0, 25, 100) == 75);   /* downwards */
+    CHECK(mui_ease(MUI_EASE_LINEAR, 0, 100, 5, 0) == 100);     /* no duration */
+    CHECK(mui_ease(MUI_EASE_LINEAR, 0, 100, 500, 100) == 100); /* past the end */
+#if MUI_CFG_EASING_EXTRA
     int32_t peak = 0;
     for (uint32_t t = 0; t <= 100; t++) {
-        int32_t v = mg_ease(MG_EASE_OVERSHOOT, 0, 1000, t, 100);
+        int32_t v = mui_ease(MUI_EASE_OVERSHOOT, 0, 1000, t, 100);
         if (v > peak) peak = v;
-        v = mg_ease(MG_EASE_BOUNCE, 0, 1000, t, 100);
+        v = mui_ease(MUI_EASE_BOUNCE, 0, 1000, t, 100);
         CHECK(v >= 0 && v <= 1010);
     }
     CHECK(peak > 1000 && peak < 1200);
-    CHECK(mg_ease(MG_EASE_BOUNCE, 0, 1000, 100, 100) == 1000);
-    CHECK(mg_ease(MG_EASE_BOUNCE, 0, 1000, 99, 100) > 950);
+    CHECK(mui_ease(MUI_EASE_BOUNCE, 0, 1000, 100, 100) == 1000);
+    CHECK(mui_ease(MUI_EASE_BOUNCE, 0, 1000, 99, 100) > 950);
 #endif
 }
 
@@ -711,19 +711,19 @@ static void test_animator(void)
 
     /* a plain animation reaches its end value, and calls done once */
     rec_n = done_n = 0;
-    mg_anim_t a = { .target = &target1, .set = rec_set, .from = 0, .to = 100, .duration_ms = 100,
-                    .done = rec_done };
-    CHECK(mg_anim_start(&a));
-    CHECK(mg_anim_running(&target1) && rec_n == 1 && rec_value[0] == 0);
+    mui_anim_t a = { .target = &target1, .set = rec_set, .from = 0, .to = 100, .duration_ms = 100,
+                     .done = rec_done };
+    CHECK(mui_anim_start(&a));
+    CHECK(mui_anim_running(&target1) && rec_n == 1 && rec_value[0] == 0);
     run_ticks(4, 25);
-    CHECK(rec_value[rec_n - 1] == 100 && done_n == 1 && !mg_anim_running(&target1));
+    CHECK(rec_value[rec_n - 1] == 100 && done_n == 1 && !mui_anim_running(&target1));
     run_ticks(4, 25);
     CHECK(done_n == 1);
 
     /* a delay, then a yoyo with one extra play */
     rec_n = done_n = 0;
     a.delay_ms = 50; a.yoyo = true; a.repeat = 1; a.duration_ms = 40;
-    CHECK(mg_anim_start(&a));
+    CHECK(mui_anim_start(&a));
     CHECK(rec_n == 0);                                  /* waiting */
     run_ticks(1, 40);
     CHECK(rec_n == 0);
@@ -736,184 +736,184 @@ static void test_animator(void)
     /* cancel stops it without done; a new start with the same key replaces it */
     rec_n = done_n = 0;
     a.delay_ms = 0; a.yoyo = false; a.repeat = 0; a.duration_ms = 100;
-    CHECK(mg_anim_start(&a));
+    CHECK(mui_anim_start(&a));
     run_ticks(1, 20);
-    mg_anim_cancel(&target1);
+    mui_anim_cancel(&target1);
     run_ticks(10, 20);
-    CHECK(done_n == 0 && !mg_anim_running(&target1));
-    CHECK(mg_anim_start(&a));
+    CHECK(done_n == 0 && !mui_anim_running(&target1));
+    CHECK(mui_anim_start(&a));
     a.to = 50;
-    CHECK(mg_anim_start(&a));
+    CHECK(mui_anim_start(&a));
     run_ticks(10, 20);
     CHECK(rec_value[rec_n - 1] == 50 && done_n == 1);   /* only the second one finished */
 
     /* repeating forever keeps running until cancelled */
     a.repeat = -1; a.duration_ms = 20;
-    CHECK(mg_anim_start(&a));
+    CHECK(mui_anim_start(&a));
     run_ticks(50, 20);
-    CHECK(mg_anim_running(&target1));
-    mg_anim_cancel(&target1);
+    CHECK(mui_anim_running(&target1));
+    mui_anim_cancel(&target1);
 
     /* the pool is finite, and a full pool says so */
-    static int targets[MG_CFG_ANIM_MAX + 1];
+    static int targets[MUI_CFG_ANIM_MAX + 1];
     a.repeat = 0; a.duration_ms = 1000;
     int started = 0;
-    for (int i = 0; i <= MG_CFG_ANIM_MAX; i++) {
+    for (int i = 0; i <= MUI_CFG_ANIM_MAX; i++) {
         a.target = &targets[i];
-        started += mg_anim_start(&a);
+        started += mui_anim_start(&a);
     }
-    CHECK(started == MG_CFG_ANIM_MAX);
-    mg_anim_cancel(&targets[0]);
-    a.target = &targets[MG_CFG_ANIM_MAX];
-    CHECK(mg_anim_start(&a));                           /* a slot is free again */
-    for (int i = 0; i <= MG_CFG_ANIM_MAX; i++) mg_anim_cancel(&targets[i]);
+    CHECK(started == MUI_CFG_ANIM_MAX);
+    mui_anim_cancel(&targets[0]);
+    a.target = &targets[MUI_CFG_ANIM_MAX];
+    CHECK(mui_anim_start(&a));                          /* a slot is free again */
+    for (int i = 0; i <= MUI_CFG_ANIM_MAX; i++) mui_anim_cancel(&targets[i]);
 
     /* two different setters for one target are different animations */
     a.target = &target2; a.set = rec_set;
-    mg_anim_t b = a;
+    mui_anim_t b = a;
     b.set = other_set;
-    CHECK(mg_anim_start(&a) && mg_anim_start(&b));
-    mg_anim_cancel(&target2);
-    CHECK(!mg_anim_running(&target2));
+    CHECK(mui_anim_start(&a) && mui_anim_start(&b));
+    mui_anim_cancel(&target2);
+    CHECK(!mui_anim_running(&target2));
 
-    CHECK(!mg_anim_start(NULL));
-    mg_anim_t bad = { 0 };
-    CHECK(!mg_anim_start(&bad));                        /* no setter */
-    mg_deinit();
+    CHECK(!mui_anim_start(NULL));
+    mui_anim_t bad = { 0 };
+    CHECK(!mui_anim_start(&bad));                       /* no setter */
+    mui_deinit();
 }
 
-static int16_t x_of(mg_obj_t *o) { return mg_obj_screen_rect(o).x; }
+static int16_t x_of(mui_obj_t *o) { return mui_obj_screen_rect(o).x; }
 
 static void test_property_animation(void)
 {
     start(16, false, false, 256);
-    mg_obj_t *p = mg_panel_create(mg_screen());
-    mg_obj_set_pos(p, 10, 10);
-    mg_obj_set_size(p, 20, 20);
+    mui_obj_t *p = mui_panel_create(mui_screen());
+    mui_obj_set_pos(p, 10, 10);
+    mui_obj_set_size(p, 20, 20);
 
     /* position moves in steps and ends exactly on the target */
-    CHECK(mg_obj_animate(p, MG_PROP_X, 90, 200, MG_EASE_LINEAR));
+    CHECK(mui_obj_animate(p, MUI_PROP_X, 90, 200, MUI_EASE_LINEAR));
     int16_t prev = x_of(p);
     for (int i = 0; i < 10; i++) {
-        mg_tick(20);
+        mui_tick(20);
         CHECK(x_of(p) >= prev);
         prev = x_of(p);
     }
-    CHECK(x_of(p) == 90 && !mg_anim_running(p));
-    CHECK(mg_obj_animate(p, MG_PROP_Y, 50, 100, MG_EASE_OUT));
-    CHECK(mg_obj_animate(p, MG_PROP_WIDTH, 40, 100, MG_EASE_IN_OUT));
-    CHECK(mg_obj_animate(p, MG_PROP_HEIGHT, 30, 100, MG_EASE_OVERSHOOT));
+    CHECK(x_of(p) == 90 && !mui_anim_running(p));
+    CHECK(mui_obj_animate(p, MUI_PROP_Y, 50, 100, MUI_EASE_OUT));
+    CHECK(mui_obj_animate(p, MUI_PROP_WIDTH, 40, 100, MUI_EASE_IN_OUT));
+    CHECK(mui_obj_animate(p, MUI_PROP_HEIGHT, 30, 100, MUI_EASE_OVERSHOOT));
     run_ticks(10, 20);
-    mg_rect_t r = mg_obj_screen_rect(p);
+    mui_rect_t r = mui_obj_screen_rect(p);
     CHECK(r.y == 50 && r.w == 40 && r.h == 30);
-    CHECK(mg_obj_animate(p, MG_PROP_X, 90, 100, MG_EASE_LINEAR));     /* already there */
-    CHECK(!mg_anim_running(p));
-    CHECK(!mg_obj_animate(NULL, MG_PROP_X, 1, 1, MG_EASE_LINEAR));
+    CHECK(mui_obj_animate(p, MUI_PROP_X, 90, 100, MUI_EASE_LINEAR));  /* already there */
+    CHECK(!mui_anim_running(p));
+    CHECK(!mui_obj_animate(NULL, MUI_PROP_X, 1, 1, MUI_EASE_LINEAR));
 
     /* the screen shows each step, and it is the same when drawn in bands */
-    mg_refresh();
+    mui_refresh();
     uint32_t sum = checksum(panel, sizeof panel);
-    mg_deinit();
+    mui_deinit();
     memset(panel, 0, sizeof panel);
     start(1, true, false, 256);
-    p = mg_panel_create(mg_screen());
-    mg_obj_set_pos(p, 90, 50);
-    mg_obj_set_size(p, 40, 30);
-    mg_refresh();
+    p = mui_panel_create(mui_screen());
+    mui_obj_set_pos(p, 90, 50);
+    mui_obj_set_size(p, 40, 30);
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) == sum);
-    mg_deinit();
+    mui_deinit();
 
-#if MG_CFG_OPACITY
-    mg_style_t saved_style = *mg_style();               /* a black background shows a white panel */
+#if MUI_CFG_OPACITY
+    mui_style_t saved_style = *mui_style();             /* a black background shows a white panel */
     start(16, false, false, 256);
-    mg_style()->background = MG_RGB(0, 0, 0);
-    p = mg_panel_create(mg_screen());
-    mg_obj_set_pos(p, 10, 10);
-    mg_obj_set_size(p, 40, 40);
-    mg_refresh();
+    mui_style()->background = MUI_RGB(0, 0, 0);
+    p = mui_panel_create(mui_screen());
+    mui_obj_set_pos(p, 10, 10);
+    mui_obj_set_size(p, 40, 40);
+    mui_refresh();
     uint32_t solid = checksum(panel, sizeof panel);
-    CHECK(mg_obj_animate(p, MG_PROP_OPACITY, 0, 100, MG_EASE_LINEAR));
+    CHECK(mui_obj_animate(p, MUI_PROP_OPACITY, 0, 100, MUI_EASE_LINEAR));
     run_ticks(2, 20);
-    mg_refresh();
-#if MG_CFG_FORMAT != MG_FMT_MONO1                       /* 60% white is still white on 1 bit */
+    mui_refresh();
+#if MUI_CFG_FORMAT != MUI_FMT_MONO1                     /* 60% white is still white on 1 bit */
     CHECK(checksum(panel, sizeof panel) != solid);
 #endif
     run_ticks(10, 20);
-    mg_refresh();
+    mui_refresh();
     memset(panel, 0, sizeof panel);
-    mg_invalidate_all();
-    mg_refresh();
+    mui_invalidate_all();
+    mui_refresh();
     uint32_t gone = checksum(panel, sizeof panel);
-    mg_obj_set_opacity(p, 255);
-    mg_refresh();
+    mui_obj_set_opacity(p, 255);
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) == solid && gone != solid);
-    mg_deinit();
-    *mg_style() = saved_style;
+    mui_deinit();
+    *mui_style() = saved_style;
 #endif
 
     /* deleting an object stops its animations */
     start(16, false, false, 256);
-    p = mg_panel_create(mg_screen());
-    mg_obj_t *child = mg_panel_create(p);
-    CHECK(mg_obj_animate(child, MG_PROP_X, 50, 100, MG_EASE_LINEAR));
-    CHECK(mg_anim_running(child));
-    mg_obj_delete(p);
-    CHECK(!mg_anim_running(child));
+    p = mui_panel_create(mui_screen());
+    mui_obj_t *child = mui_panel_create(p);
+    CHECK(mui_obj_animate(child, MUI_PROP_X, 50, 100, MUI_EASE_LINEAR));
+    CHECK(mui_anim_running(child));
+    mui_obj_delete(p);
+    CHECK(!mui_anim_running(child));
     run_ticks(10, 20);
-    mg_obj_t *q = mg_panel_create(mg_screen());
-    CHECK(mg_obj_animate(q, MG_PROP_X, 50, 100, MG_EASE_LINEAR));
-    mg_deinit();                                        /* the animation must not outlive it */
+    mui_obj_t *q = mui_panel_create(mui_screen());
+    CHECK(mui_obj_animate(q, MUI_PROP_X, 50, 100, MUI_EASE_LINEAR));
+    mui_deinit();                                       /* the animation must not outlive it */
     start(16, false, false, 256);
     run_ticks(5, 20);                                   /* a stale animation would write to freed memory */
-    mg_deinit();
+    mui_deinit();
     CHECK(live_allocs == 0);
 }
 
-#if MG_CFG_STATE_ANIM
+#if MUI_CFG_STATE_ANIM
 static void test_state_fade(void)
 {
     memset(panel, 0, sizeof panel);
     start(16, false, false, 256);
-    mg_obj_t *b = mg_button_create(mg_screen(), "Go");
-    mg_obj_set_pos(b, 10, 10);
-    mg_tick(1);                                         /* the fade needs a running clock */
-    mg_refresh();
+    mui_obj_t *b = mui_button_create(mui_screen(), "Go");
+    mui_obj_set_pos(b, 10, 10);
+    mui_tick(1);                                        /* the fade needs a running clock */
+    mui_refresh();
     uint32_t idle = checksum(panel, sizeof panel);
 
-    mg_input_pointer(15, 15, false);                    /* hover */
-    mg_refresh();
+    mui_input_pointer(15, 15, false);                   /* hover */
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) == idle);       /* it has barely started */
-    mg_tick(MG_CFG_STATE_ANIM_MS / 2);
-    mg_refresh();
+    mui_tick(MUI_CFG_STATE_ANIM_MS / 2);
+    mui_refresh();
     uint32_t half = checksum(panel, sizeof panel);
     (void)half;
-    mg_tick(MG_CFG_STATE_ANIM_MS);
-    mg_refresh();
+    mui_tick(MUI_CFG_STATE_ANIM_MS);
+    mui_refresh();
     uint32_t full = checksum(panel, sizeof panel);
-#if MG_CFG_FORMAT != MG_FMT_MONO1                       /* the mono style has no hover color */
+#if MUI_CFG_FORMAT != MUI_FMT_MONO1                     /* the mono style has no hover color */
     CHECK(full != idle);
-#if MG_BPP >= 8                                         /* 4 bits can't tell the steps apart */
+#if MUI_BPP >= 8                                        /* 4 bits can't tell the steps apart */
     CHECK(half != idle && half != full);                /* a color between the two */
 #endif
 #else
     (void)full;
 #endif
 
-    mg_input_pointer(180, 100, false);                  /* the pointer leaves */
-    mg_tick(MG_CFG_STATE_ANIM_MS * 2);
-    mg_refresh();
+    mui_input_pointer(180, 100, false);                 /* the pointer leaves */
+    mui_tick(MUI_CFG_STATE_ANIM_MS * 2);
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) == idle);
-    mg_deinit();
+    mui_deinit();
 }
 #endif
 
 #endif
 
-#if MG_CFG_KINETIC
-static int16_t view_y(mg_obj_t *v)
+#if MUI_CFG_KINETIC
+static int16_t view_y(mui_obj_t *v)
 {
     int16_t y;
-    mg_scrollview_offset(v, NULL, &y);
+    mui_scrollview_offset(v, NULL, &y);
     return y;
 }
 
@@ -921,30 +921,30 @@ static int16_t view_y(mg_obj_t *v)
 static void flick(int x, int y0, int step, int n, uint32_t ms, uint32_t rest)
 {
     int y = y0;
-    mg_input_pointer((int16_t)x, (int16_t)y, true);
+    mui_input_pointer((int16_t)x, (int16_t)y, true);
     for (int i = 0; i < n; i++) {
-        mg_tick(ms);
+        mui_tick(ms);
         y += step;
-        mg_input_pointer((int16_t)x, (int16_t)y, true);
+        mui_input_pointer((int16_t)x, (int16_t)y, true);
     }
-    mg_tick(rest);
-    mg_input_pointer((int16_t)x, (int16_t)y, false);
+    mui_tick(rest);
+    mui_input_pointer((int16_t)x, (int16_t)y, false);
 }
 
 static void test_kinetic(void)
 {
     start(16, false, false, 256);
-    mg_obj_t *view = mg_scrollview_create(mg_screen());
-    mg_obj_set_size(view, 100, 80);
-    mg_obj_t *tall = mg_panel_create(view);
-    mg_obj_set_size(tall, 100, 2000);
-    mg_refresh();
+    mui_obj_t *view = mui_scrollview_create(mui_screen());
+    mui_obj_set_size(view, 100, 80);
+    mui_obj_t *tall = mui_panel_create(view);
+    mui_obj_set_size(tall, 100, 2000);
+    mui_refresh();
 
     /* a flick keeps moving after the finger lifts, and then stops */
     flick(50, 70, -8, 8, 16, 0);                        /* about 500 pixels a second */
     int16_t lifted = view_y(view);
     CHECK(lifted > 0);
-    mg_tick(16);
+    mui_tick(16);
     CHECK(view_y(view) > lifted);
     run_ticks(100, 16);
     int16_t rested = view_y(view);
@@ -960,12 +960,12 @@ static void test_kinetic(void)
 
     /* a press stops a fling */
     flick(50, 70, -8, 8, 16, 0);
-    mg_tick(16);
-    mg_input_pointer(50, 40, true);
+    mui_tick(16);
+    mui_input_pointer(50, 40, true);
     int16_t caught = view_y(view);
     run_ticks(20, 16);
     CHECK(view_y(view) == caught);
-    mg_input_pointer(50, 40, false);
+    mui_input_pointer(50, 40, false);
 
     /* the content stops at the end instead of going past it */
     for (int i = 0; i < 8; i++) {
@@ -980,34 +980,34 @@ static void test_kinetic(void)
     flick(50, 5, 8, 8, 16, 0);
     run_ticks(100, 16);
     CHECK(view_y(view) < 2000 - 80 - 40);
-    mg_deinit();
+    mui_deinit();
 
     /* the list box flings too, and a fling doesn't select an item */
     static const char *const items[] = { "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o",
                                          "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z" };
     start(16, false, false, 256);
-    mg_obj_t *list = mg_listbox_create(mg_screen());
-    mg_listbox_set_items(list, items, 26);
-    mg_obj_set_size(list, 100, 60);
-    mg_refresh();
-    mg_refresh();
-    int selected_before = mg_listbox_selected(list);
+    mui_obj_t *list = mui_listbox_create(mui_screen());
+    mui_listbox_set_items(list, items, 26);
+    mui_obj_set_size(list, 100, 60);
+    mui_refresh();
+    mui_refresh();
+    int selected_before = mui_listbox_selected(list);
     flick(50, 55, -7, 8, 16, 0);
-    mg_refresh();
+    mui_refresh();
     uint32_t at_lift = checksum(panel, sizeof panel);
     run_ticks(30, 16);
-    mg_refresh();
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) != at_lift);    /* it moved after the lift */
-    CHECK(mg_listbox_selected(list) == selected_before);
-    mg_deinit();
+    CHECK(mui_listbox_selected(list) == selected_before);
+    mui_deinit();
 }
 #endif
 
 /* ------------------------------------------------------------------ gestures */
 
 static int ev_count[16];
-static mg_obj_t *ev_last;
-static void on_gesture(mg_obj_t *o, mg_event_t ev, void *u)
+static mui_obj_t *ev_last;
+static void on_gesture(mui_obj_t *o, mui_event_t ev, void *u)
 {
     (void)u;
     ev_count[ev]++;
@@ -1015,208 +1015,208 @@ static void on_gesture(mg_obj_t *o, mg_event_t ev, void *u)
 }
 static void gesture_reset(void) { memset(ev_count, 0, sizeof ev_count); ev_last = NULL; }
 
-static void on_delete_cb(mg_obj_t *o, mg_event_t ev, void *u)
+static void on_delete_cb(mui_obj_t *o, mui_event_t ev, void *u)
 {
     (void)u;
-    if (ev == MG_EV_LONG_PRESS) mg_obj_delete(o);
+    if (ev == MUI_EV_LONG_PRESS) mui_obj_delete(o);
 }
 static void test_gestures(void)
 {
     start(16, false, false, 256);
-    mg_obj_t *btn = mg_button_create(mg_screen(), "Press");
-    mg_obj_set_pos(btn, 10, 10);
-    mg_obj_set_size(btn, 60, 30);
-    mg_obj_set_callback(btn, on_gesture, NULL);
-    mg_obj_t *box = mg_panel_create(mg_screen());               /* takes no input */
-    mg_obj_set_pos(box, 0, 60);
-    mg_obj_set_size(box, 150, 50);
-    mg_obj_set_callback(box, on_gesture, NULL);
-    mg_label_create(box, "inside");
+    mui_obj_t *btn = mui_button_create(mui_screen(), "Press");
+    mui_obj_set_pos(btn, 10, 10);
+    mui_obj_set_size(btn, 60, 30);
+    mui_obj_set_callback(btn, on_gesture, NULL);
+    mui_obj_t *box = mui_panel_create(mui_screen());            /* takes no input */
+    mui_obj_set_pos(box, 0, 60);
+    mui_obj_set_size(box, 150, 50);
+    mui_obj_set_callback(box, on_gesture, NULL);
+    mui_label_create(box, "inside");
 
-#if MG_CFG_LONG_PRESS
+#if MUI_CFG_LONG_PRESS
     /* a short tap clicks, and does not long-press */
     gesture_reset();
     tap(20, 20);
-    CHECK(ev_count[MG_EV_CLICKED] == 1 && ev_count[MG_EV_LONG_PRESS] == 0);
+    CHECK(ev_count[MUI_EV_CLICKED] == 1 && ev_count[MUI_EV_LONG_PRESS] == 0);
 
     /* holding in place fires once, at the time, and the release doesn't click */
     gesture_reset();
-    mg_input_pointer(20, 20, true);
-    mg_tick(MG_CFG_LONG_PRESS_MS - 1);
-    CHECK(ev_count[MG_EV_LONG_PRESS] == 0);
-    mg_tick(1);
-    CHECK(ev_count[MG_EV_LONG_PRESS] == 1 && ev_last == btn);
-    mg_tick(2000);
-    CHECK(ev_count[MG_EV_LONG_PRESS] == 1);
-    mg_input_pointer(20, 20, false);
-    CHECK(ev_count[MG_EV_CLICKED] == 0);
+    mui_input_pointer(20, 20, true);
+    mui_tick(MUI_CFG_LONG_PRESS_MS - 1);
+    CHECK(ev_count[MUI_EV_LONG_PRESS] == 0);
+    mui_tick(1);
+    CHECK(ev_count[MUI_EV_LONG_PRESS] == 1 && ev_last == btn);
+    mui_tick(2000);
+    CHECK(ev_count[MUI_EV_LONG_PRESS] == 1);
+    mui_input_pointer(20, 20, false);
+    CHECK(ev_count[MUI_EV_CLICKED] == 0);
     tap(20, 20);                                                /* the next tap is normal */
-    CHECK(ev_count[MG_EV_CLICKED] == 1);
+    CHECK(ev_count[MUI_EV_CLICKED] == 1);
 
     /* moving more than the slop cancels it, and small movement doesn't */
     gesture_reset();
-    mg_input_pointer(20, 20, true);
-    mg_input_pointer(20 + MG_CFG_TOUCH_SLOP / 2, 20, true);
-    mg_tick(MG_CFG_LONG_PRESS_MS);
-    CHECK(ev_count[MG_EV_LONG_PRESS] == 1);
-    mg_input_pointer(20, 20, false);
+    mui_input_pointer(20, 20, true);
+    mui_input_pointer(20 + MUI_CFG_TOUCH_SLOP / 2, 20, true);
+    mui_tick(MUI_CFG_LONG_PRESS_MS);
+    CHECK(ev_count[MUI_EV_LONG_PRESS] == 1);
+    mui_input_pointer(20, 20, false);
     gesture_reset();
-    mg_input_pointer(20, 20, true);
-    mg_input_pointer(20 + MG_CFG_TOUCH_SLOP + 5, 20, true);
-    mg_tick(MG_CFG_LONG_PRESS_MS * 2);
-    CHECK(ev_count[MG_EV_LONG_PRESS] == 0);
-    mg_input_pointer(20, 20, false);
+    mui_input_pointer(20, 20, true);
+    mui_input_pointer(20 + MUI_CFG_TOUCH_SLOP + 5, 20, true);
+    mui_tick(MUI_CFG_LONG_PRESS_MS * 2);
+    CHECK(ev_count[MUI_EV_LONG_PRESS] == 0);
+    mui_input_pointer(20, 20, false);
 
     /* an object that takes no input still gets the event, from its child's spot */
     gesture_reset();
-    mg_input_pointer(30, 80, true);
-    mg_tick(MG_CFG_LONG_PRESS_MS);
-    CHECK(ev_count[MG_EV_LONG_PRESS] == 1 && ev_last == box);
-    mg_input_pointer(30, 80, false);
+    mui_input_pointer(30, 80, true);
+    mui_tick(MUI_CFG_LONG_PRESS_MS);
+    CHECK(ev_count[MUI_EV_LONG_PRESS] == 1 && ev_last == box);
+    mui_input_pointer(30, 80, false);
 
     /* pressing nothing, or an object with no callback up the tree, is harmless */
-    mg_input_pointer(155, 118, true);
-    mg_tick(MG_CFG_LONG_PRESS_MS);
-    mg_input_pointer(155, 118, false);
+    mui_input_pointer(155, 118, true);
+    mui_tick(MUI_CFG_LONG_PRESS_MS);
+    mui_input_pointer(155, 118, false);
 
     /* a handler can delete the object that was pressed */
-    mg_obj_t *tmp = mg_button_create(mg_screen(), "gone");
-    mg_obj_set_pos(tmp, 100, 10);
-    mg_obj_set_callback(tmp, on_delete_cb, NULL);
-    mg_input_pointer(105, 15, true);
-    mg_tick(MG_CFG_LONG_PRESS_MS);
-    mg_input_pointer(105, 15, false);
-    mg_refresh();
+    mui_obj_t *tmp = mui_button_create(mui_screen(), "gone");
+    mui_obj_set_pos(tmp, 100, 10);
+    mui_obj_set_callback(tmp, on_delete_cb, NULL);
+    mui_input_pointer(105, 15, true);
+    mui_tick(MUI_CFG_LONG_PRESS_MS);
+    mui_input_pointer(105, 15, false);
+    mui_refresh();
 #endif
 
-#if MG_CFG_SWIPE
+#if MUI_CFG_SWIPE
     /* a fast, long move is a swipe, in the direction of its longer side */
     gesture_reset();
-    mg_tick(10);
-    mg_input_pointer(20, 80, true);
-    mg_tick(50);
-    mg_input_pointer(100, 90, false);
-    CHECK(ev_count[MG_EV_SWIPE] == 1 && ev_last == box);
-    CHECK(mg_gesture()->dir == MG_SWIPE_RIGHT && mg_gesture()->dx == 80 && mg_gesture()->dy == 10);
-    CHECK(mg_gesture()->speed == 1600);
+    mui_tick(10);
+    mui_input_pointer(20, 80, true);
+    mui_tick(50);
+    mui_input_pointer(100, 90, false);
+    CHECK(ev_count[MUI_EV_SWIPE] == 1 && ev_last == box);
+    CHECK(mui_gesture()->dir == MUI_SWIPE_RIGHT && mui_gesture()->dx == 80 && mui_gesture()->dy == 10);
+    CHECK(mui_gesture()->speed == 1600);
     gesture_reset();
-    mg_input_pointer(100, 100, true);
-    mg_tick(40);
-    mg_input_pointer(95, 70, false);
-    CHECK(ev_count[MG_EV_SWIPE] == 1 && mg_gesture()->dir == MG_SWIPE_UP);
-    mg_input_pointer(100, 70, true);
-    mg_tick(40);
-    mg_input_pointer(40, 75, false);
-    CHECK(mg_gesture()->dir == MG_SWIPE_LEFT);
-    mg_input_pointer(100, 62, true);
-    mg_tick(40);
-    mg_input_pointer(100, 100, false);
-    CHECK(mg_gesture()->dir == MG_SWIPE_DOWN);
+    mui_input_pointer(100, 100, true);
+    mui_tick(40);
+    mui_input_pointer(95, 70, false);
+    CHECK(ev_count[MUI_EV_SWIPE] == 1 && mui_gesture()->dir == MUI_SWIPE_UP);
+    mui_input_pointer(100, 70, true);
+    mui_tick(40);
+    mui_input_pointer(40, 75, false);
+    CHECK(mui_gesture()->dir == MUI_SWIPE_LEFT);
+    mui_input_pointer(100, 62, true);
+    mui_tick(40);
+    mui_input_pointer(100, 100, false);
+    CHECK(mui_gesture()->dir == MUI_SWIPE_DOWN);
 
     /* too slow, and too short, are not swipes */
     gesture_reset();
-    mg_input_pointer(20, 80, true);
-    mg_tick(800);                                               /* 80 pixels in 800 ms */
-    mg_input_pointer(100, 80, false);
-    CHECK(ev_count[MG_EV_SWIPE] == 0);
-    mg_input_pointer(20, 80, true);
-    mg_tick(10);
-    mg_input_pointer(20 + MG_CFG_SWIPE_MIN - 1, 80, false);
-    CHECK(ev_count[MG_EV_SWIPE] == 0);
+    mui_input_pointer(20, 80, true);
+    mui_tick(800);                                              /* 80 pixels in 800 ms */
+    mui_input_pointer(100, 80, false);
+    CHECK(ev_count[MUI_EV_SWIPE] == 0);
+    mui_input_pointer(20, 80, true);
+    mui_tick(10);
+    mui_input_pointer(20 + MUI_CFG_SWIPE_MIN - 1, 80, false);
+    CHECK(ev_count[MUI_EV_SWIPE] == 0);
 #endif
 
-#if MG_CFG_MULTITOUCH
+#if MUI_CFG_MULTITOUCH
     /* two fingers pinch, and the first press doesn't click */
     gesture_reset();
-    mg_input_pointer2(100, 100, true);                          /* no first finger: ignored */
-    CHECK(!mg_pinch()->active);
-    mg_input_pointer2(100, 100, false);
-    mg_input_pointer(60, 80, true);
-    mg_input_pointer2(100, 80, true);
-    CHECK(mg_pinch()->active && mg_pinch()->distance == 40 && mg_pinch()->scale == 256);
-    CHECK(mg_pinch()->cx == 80 && mg_pinch()->cy == 80);
-    mg_input_pointer2(140, 80, true);                           /* twice as far apart */
-    CHECK(ev_count[MG_EV_PINCH] == 1 && mg_pinch()->scale == 512 && ev_last == box);
-    mg_input_pointer(40, 80, true);                             /* the first finger moves too */
-    CHECK(ev_count[MG_EV_PINCH] == 2 && mg_pinch()->distance == 100 && mg_pinch()->scale == 640);
-    mg_input_pointer2(140, 80, true);                           /* no change: no event */
-    CHECK(ev_count[MG_EV_PINCH] == 2);
-    mg_input_pointer2(140, 80, false);
-    CHECK(!mg_pinch()->active && ev_count[MG_EV_PINCH_END] == 1 && mg_pinch()->scale == 640);
-    mg_input_pointer(40, 80, false);
-    CHECK(ev_count[MG_EV_SWIPE] == 0 && ev_count[MG_EV_LONG_PRESS] == 0);
+    mui_input_pointer2(100, 100, true);                         /* no first finger: ignored */
+    CHECK(!mui_pinch()->active);
+    mui_input_pointer2(100, 100, false);
+    mui_input_pointer(60, 80, true);
+    mui_input_pointer2(100, 80, true);
+    CHECK(mui_pinch()->active && mui_pinch()->distance == 40 && mui_pinch()->scale == 256);
+    CHECK(mui_pinch()->cx == 80 && mui_pinch()->cy == 80);
+    mui_input_pointer2(140, 80, true);                          /* twice as far apart */
+    CHECK(ev_count[MUI_EV_PINCH] == 1 && mui_pinch()->scale == 512 && ev_last == box);
+    mui_input_pointer(40, 80, true);                            /* the first finger moves too */
+    CHECK(ev_count[MUI_EV_PINCH] == 2 && mui_pinch()->distance == 100 && mui_pinch()->scale == 640);
+    mui_input_pointer2(140, 80, true);                          /* no change: no event */
+    CHECK(ev_count[MUI_EV_PINCH] == 2);
+    mui_input_pointer2(140, 80, false);
+    CHECK(!mui_pinch()->active && ev_count[MUI_EV_PINCH_END] == 1 && mui_pinch()->scale == 640);
+    mui_input_pointer(40, 80, false);
+    CHECK(ev_count[MUI_EV_SWIPE] == 0 && ev_count[MUI_EV_LONG_PRESS] == 0);
 
     /* a pinch on a button doesn't click it, and lifting the first finger ends the pinch */
     gesture_reset();
-    mg_input_pointer(20, 20, true);
-    mg_input_pointer2(50, 20, true);
-    mg_input_pointer(20, 20, false);
-    CHECK(ev_count[MG_EV_CLICKED] == 0 && ev_count[MG_EV_PINCH_END] == 1 && !mg_pinch()->active);
-    mg_input_pointer2(50, 20, false);
-    mg_input_pointer2(50, 20, false);
+    mui_input_pointer(20, 20, true);
+    mui_input_pointer2(50, 20, true);
+    mui_input_pointer(20, 20, false);
+    CHECK(ev_count[MUI_EV_CLICKED] == 0 && ev_count[MUI_EV_PINCH_END] == 1 && !mui_pinch()->active);
+    mui_input_pointer2(50, 20, false);
+    mui_input_pointer2(50, 20, false);
     tap(20, 20);
-    CHECK(ev_count[MG_EV_CLICKED] == 1);
+    CHECK(ev_count[MUI_EV_CLICKED] == 1);
 
     /* identical fingers have no distance, and the pinch survives it */
-    mg_input_pointer(60, 80, true);
-    mg_input_pointer2(60, 80, true);
-    mg_input_pointer2(90, 80, true);
-    mg_input_pointer2(90, 80, false);
-    mg_input_pointer(60, 80, false);
+    mui_input_pointer(60, 80, true);
+    mui_input_pointer2(60, 80, true);
+    mui_input_pointer2(90, 80, true);
+    mui_input_pointer2(90, 80, false);
+    mui_input_pointer(60, 80, false);
 #endif
-    mg_obj_delete(box);
-    mg_deinit();
+    mui_obj_delete(box);
+    mui_deinit();
     CHECK(live_allocs == 0);
 }
 
 /* ------------------------------------------------------------------ image scaling and nine-slice */
 
-#if MG_CFG_IMG_SCALE || MG_CFG_IMG_NINE || MG_USE_ARC || MG_USE_CHART || MG_CFG_BUTTON_DEPTH || MG_CFG_PANEL_NONE
+#if MUI_CFG_IMG_SCALE || MUI_CFG_IMG_NINE || MUI_USE_ARC || MUI_USE_CHART || MUI_CFG_BUTTON_DEPTH || MUI_CFG_PANEL_NONE
 
 static uint8_t shot_a[sizeof panel], shot_b[sizeof panel], shot_c[sizeof panel];
 
 static uint32_t pixel_at(const uint8_t *buf, int x, int y)
 {
-    size_t stride = MG_STRIDE(W);
-#if MG_BPP < 8
-    int bit = x * MG_BPP;
-    return (buf[y * stride + (bit >> 3)] >> (8 - MG_BPP - (bit & 7))) & ((1u << MG_BPP) - 1u);
+    size_t stride = MUI_STRIDE(W);
+#if MUI_BPP < 8
+    int bit = x * MUI_BPP;
+    return (buf[y * stride + (bit >> 3)] >> (8 - MUI_BPP - (bit & 7))) & ((1u << MUI_BPP) - 1u);
 #else
     uint32_t v = 0;
-    for (int b = 0; b < MG_BPP / 8; b++) v = (v << 8) | buf[y * stride + x * (MG_BPP / 8) + b];
+    for (int b = 0; b < MUI_BPP / 8; b++) v = (v << 8) | buf[y * stride + x * (MUI_BPP / 8) + b];
     return v;
 #endif
 }
 
 /* Draws an image object and copies the screen. `scale` of 0 draws it plain. */
-static void shoot(uint8_t *out, const mg_image_t *img, int x, int y, int scale, const mg_insets_t *nine,
+static void shoot(uint8_t *out, const mui_image_t *img, int x, int y, int scale, const mui_insets_t *nine,
                   int w, int h, uint16_t lines, uint32_t stream)
 {
     memset(panel, 0, sizeof panel);
     start(lines, true, false, stream);
-    mg_obj_t *o = mg_image_create(mg_screen(), img);
-    mg_obj_set_pos(o, (int16_t)x, (int16_t)y);
-#if MG_CFG_IMG_SCALE
-    if (scale) mg_image_set_scale(o, (uint8_t)scale);
+    mui_obj_t *o = mui_image_create(mui_screen(), img);
+    mui_obj_set_pos(o, (int16_t)x, (int16_t)y);
+#if MUI_CFG_IMG_SCALE
+    if (scale) mui_image_set_scale(o, (uint8_t)scale);
 #endif
-#if MG_CFG_IMG_NINE
-    if (nine) { mg_image_set_nine(o, *nine); mg_obj_set_size(o, (int16_t)w, (int16_t)h); }
+#if MUI_CFG_IMG_NINE
+    if (nine) { mui_image_set_nine(o, *nine); mui_obj_set_size(o, (int16_t)w, (int16_t)h); }
 #endif
     (void)scale; (void)nine; (void)w; (void)h;
-    mg_refresh();
+    mui_refresh();
     memcpy(out, panel, sizeof panel);
-    mg_deinit();
+    mui_deinit();
 }
 #endif
 
 static void test_image_scale(void)
 {
-#if MG_CFG_IMG_SCALE
+#if MUI_CFG_IMG_SCALE
     for (size_t i = 0; i < sizeof assets / sizeof assets[0]; i++) {
         if (assets[i].data == test_font || assets[i].data == test_wide) continue;
-        mg_image_t mem = MG_IMAGE_MEM(assets[i].data), ext_img = MG_IMAGE_EXT(assets[i].addr);
+        mui_image_t mem = MUI_IMAGE_MEM(assets[i].data), ext_img = MUI_IMAGE_EXT(assets[i].addr);
         int16_t w, h;
-        if (!mg_image_size(&mem, &w, &h)) continue;
+        if (!mui_image_size(&mem, &w, &h)) continue;
         shoot(shot_a, &mem, 0, 0, 0, NULL, 0, 0, 16, 4096);
         for (int n = 2; n <= 3; n++) {
             shoot(shot_b, &mem, 0, 0, n, NULL, 0, 0, 16, 4096);
@@ -1242,35 +1242,35 @@ static void test_image_scale(void)
     }
 
     /* scale 0 and 1 draw at the image's own size, and a bad object is ignored */
-    mg_image_t good = MG_IMAGE_MEM(test_image);
+    mui_image_t good = MUI_IMAGE_MEM(test_image);
     shoot(shot_a, &good, 4, 4, 0, NULL, 0, 0, 16, 4096);
     shoot(shot_b, &good, 4, 4, 1, NULL, 0, 0, 16, 4096);
     CHECK(!memcmp(shot_a, shot_b, sizeof shot_a));
     start(16, false, false, 256);
-    mg_obj_t *p = mg_panel_create(mg_screen());
-    mg_image_set_scale(p, 3);
-    mg_image_set_scale(NULL, 3);
-    mg_obj_t *o = mg_image_create(mg_screen(), &good);
+    mui_obj_t *p = mui_panel_create(mui_screen());
+    mui_image_set_scale(p, 3);
+    mui_image_set_scale(NULL, 3);
+    mui_obj_t *o = mui_image_create(mui_screen(), &good);
     int16_t w, h;
-    mg_image_size(&good, &w, &h);
-    mg_image_set_scale(o, 3);
-    CHECK(mg_obj_screen_rect(o).w == w * 3 && mg_obj_screen_rect(o).h == h * 3);
-    mg_image_set_source(o, NULL);
-    mg_refresh();
-    mg_deinit();
+    mui_image_size(&good, &w, &h);
+    mui_image_set_scale(o, 3);
+    CHECK(mui_obj_screen_rect(o).w == w * 3 && mui_obj_screen_rect(o).h == h * 3);
+    mui_image_set_source(o, NULL);
+    mui_refresh();
+    mui_deinit();
     CHECK(live_allocs == 0);
 #endif
 }
 
 static void test_image_nine(void)
 {
-#if MG_CFG_IMG_NINE
-    mg_image_t img = MG_IMAGE_MEM(test_image), ext_img = MG_IMAGE_EXT(0);
+#if MUI_CFG_IMG_NINE
+    mui_image_t img = MUI_IMAGE_MEM(test_image), ext_img = MUI_IMAGE_EXT(0);
     int16_t w, h;
-    CHECK(mg_image_size(&img, &w, &h) && w > 100 && h > 100);
+    CHECK(mui_image_size(&img, &w, &h) && w > 100 && h > 100);
     int m = 50;                                             /* the middle is narrow, so it repeats */
     int cw = w - 2 * m, ch = h - 2 * m;
-    mg_insets_t in = { (uint8_t)m, (uint8_t)m, (uint8_t)m, (uint8_t)m };
+    mui_insets_t in = { (uint8_t)m, (uint8_t)m, (uint8_t)m, (uint8_t)m };
     int ox = 4, oy = 3, dw = W - ox, dh = H - oy;
     if (dw > W - ox) dw = W - ox;
     if (dh > H - oy) dh = H - oy;
@@ -1302,49 +1302,49 @@ static void test_image_nine(void)
 
     /* a box smaller than the borders just clips them, and bad insets draw nothing */
     shoot(shot_b, &img, ox, oy, 0, &in, 3, 3, 16, 4096);
-    mg_insets_t huge = { 200, 200, 200, 200 };
+    mui_insets_t huge = { 200, 200, 200, 200 };
     shoot(shot_a, &img, ox, oy, 0, &huge, dw, dh, 16, 4096);
     memset(shot_b, 0, sizeof shot_b);
     start(16, false, false, 256);
-    mg_refresh();
+    mui_refresh();
     memcpy(shot_b, panel, sizeof panel);
     CHECK(!memcmp(shot_a, shot_b, sizeof shot_a));
 
     /* turning the nine-slice off goes back to the plain image */
-    mg_insets_t none = { 0, 0, 0, 0 };
-    mg_obj_t *o = mg_image_create(mg_screen(), &img);
-    mg_image_set_nine(o, in);
-    mg_obj_set_size(o, (int16_t)dw, (int16_t)dh);
-    mg_image_set_nine(o, none);
-    CHECK(mg_obj_screen_rect(o).w == w && mg_obj_screen_rect(o).h == h);
-    mg_image_set_nine(NULL, in);
-    mg_obj_delete(o);
+    mui_insets_t none = { 0, 0, 0, 0 };
+    mui_obj_t *o = mui_image_create(mui_screen(), &img);
+    mui_image_set_nine(o, in);
+    mui_obj_set_size(o, (int16_t)dw, (int16_t)dh);
+    mui_image_set_nine(o, none);
+    CHECK(mui_obj_screen_rect(o).w == w && mui_obj_screen_rect(o).h == h);
+    mui_image_set_nine(NULL, in);
+    mui_obj_delete(o);
 
     /* part and tiled drawing, directly */
-    mg_canvas_t cv;
+    mui_canvas_t cv;
     memset(&cv, 0, sizeof cv);
-    mg_draw_image_part(&cv, 0, 0, NULL, (mg_rect_t){ 0, 0, 1, 1 }, 0);
-    mg_draw_image_tiled(&cv, (mg_rect_t){ 0, 0, 4, 4 }, NULL, 0);
-    mg_draw_image_nine(&cv, (mg_rect_t){ 0, 0, 4, 4 }, NULL, in, 0);
-    mg_deinit();
+    mui_draw_image_part(&cv, 0, 0, NULL, (mui_rect_t){ 0, 0, 1, 1 }, 0);
+    mui_draw_image_tiled(&cv, (mui_rect_t){ 0, 0, 4, 4 }, NULL, 0);
+    mui_draw_image_nine(&cv, (mui_rect_t){ 0, 0, 4, 4 }, NULL, in, 0);
+    mui_deinit();
     CHECK(live_allocs == 0);
 #endif
 }
 
 /* ------------------------------------------------------------------ arc, spinner, roller, chart */
 
-#if MG_USE_ARC
+#if MUI_USE_ARC
 /* Counts the pixels that differ from the background and that the rule rejects, or the
  * other way round. The rule is the geometry that the arc is meant to follow. */
 /* Mono has one ink, so the track and the value look the same, and it needs a white page. */
-#if MG_CFG_FORMAT == MG_FMT_MONO1
+#if MUI_CFG_FORMAT == MUI_FMT_MONO1
 #define SET_TEST_BACKGROUND() ((void)0)
 #else
-#define SET_TEST_BACKGROUND() (mg_style()->background = MG_RGB(0, 0, 0))
+#define SET_TEST_BACKGROUND() (mui_style()->background = MUI_RGB(0, 0, 0))
 #endif
 /* With smooth edges, a pixel within one pixel of an edge can be partly drawn,
  * so the rule is checked one pixel inside the shape and one pixel outside it. */
-#if MG_CFG_AA && MG_CFG_FORMAT != MG_FMT_MONO1
+#if MUI_CFG_AA && MUI_CFG_FORMAT != MUI_FMT_MONO1
 #define ARC_MARGIN 1
 #else
 #define ARC_MARGIN 0
@@ -1373,88 +1373,88 @@ static bool lower_right(int dx, int dy, int m) { return dx >= m && dy >= m; }
 static bool not_bottom_wedge(int dx, int dy, int m) { return !(dy + 2 * m >= (dx < 0 ? -dx : dx)); }
 #endif
 
-static int luma_of(mg_color_t c)
+static int luma_of(mui_color_t c)
 {
     return (int)((((c >> 16) & 255u) * 77u + ((c >> 8) & 255u) * 150u + (c & 255u) * 29u) >> 8);
 }
-static int apart(mg_color_t a, mg_color_t b) { int d = luma_of(a) - luma_of(b); return d < 0 ? -d : d; }
+static int apart(mui_color_t a, mui_color_t b) { int d = luma_of(a) - luma_of(b); return d < 0 ? -d : d; }
 
 /* The mUI presets must stay readable by brightness alone, because a
  * grayscale display shows nothing else */
 static void test_mui_style(void)
 {
     start(16, false, false, 256);
-    mg_style_t first = *mg_style();
+    mui_style_t first = *mui_style();
     for (int dark = 0; dark < 2; dark++) {
-        if (dark) mg_style_mui_dark(); else mg_style_mui_light();
-        const mg_style_t *s = mg_style();
+        if (dark) mui_style_mui_dark(); else mui_style_mui_light();
+        const mui_style_t *s = mui_style();
         CHECK(s->font == &font_mem);                            /* a preset keeps the font */
         CHECK((luma_of(s->background) < 128) == (dark == 1));
         CHECK(apart(s->text, s->background) >= 128 && apart(s->text, s->surface) >= 128);
-#if MG_CFG_FORMAT == MG_FMT_MONO1
+#if MUI_CFG_FORMAT == MUI_FMT_MONO1
         CHECK(s->outline && s->accent == s->text);
 #else
         /* a button draws its text in the surface color on the accent or the hover color */
         CHECK(apart(s->surface, s->accent) >= 64 && apart(s->surface, s->accent_hover) >= 64);
         CHECK(apart(s->accent, s->background) >= 64 && apart(s->disabled, s->background) >= 32);
         CHECK(s->accent != s->accent_hover);
-#if MG_CFG_FORMAT == MG_FMT_GRAY4 || MG_CFG_FORMAT == MG_FMT_GRAY8
+#if MUI_CFG_FORMAT == MUI_FMT_GRAY4 || MUI_CFG_FORMAT == MUI_FMT_GRAY8
         CHECK(apart(s->accent, s->accent_hover) >= 48);         /* at least three of 16 gray levels */
 #endif
 #endif
     }
-#if MG_CFG_FORMAT == MG_FMT_MONO1
-    mg_style_mono();
+#if MUI_CFG_FORMAT == MUI_FMT_MONO1
+    mui_style_mono();
 #else
-    mg_style_light();
+    mui_style_light();
 #endif
-    CHECK(!memcmp(mg_style(), &first, sizeof first));           /* the default style is the same as before */
-    mg_deinit();
+    CHECK(!memcmp(mui_style(), &first, sizeof first));          /* the default style is the same as before */
+    mui_deinit();
     CHECK(live_allocs == 0);
 }
 
 static void test_getters(void)
 {
     start(16, false, false, 256);
-#if MG_USE_BUTTON
-    mg_obj_t *b = mg_button_create(mg_screen(), "Go");
-    CHECK(!strcmp(mg_button_text(b), "Go"));
-    mg_button_set_text(b, "Stop");
-    CHECK(!strcmp(mg_button_text(b), "Stop"));
-    mg_button_set_text(b, NULL);
-    CHECK(!strcmp(mg_button_text(b), ""));
-    CHECK(!strcmp(mg_button_text(mg_screen()), "") && !strcmp(mg_button_text(NULL), ""));
+#if MUI_USE_BUTTON
+    mui_obj_t *b = mui_button_create(mui_screen(), "Go");
+    CHECK(!strcmp(mui_button_text(b), "Go"));
+    mui_button_set_text(b, "Stop");
+    CHECK(!strcmp(mui_button_text(b), "Stop"));
+    mui_button_set_text(b, NULL);
+    CHECK(!strcmp(mui_button_text(b), ""));
+    CHECK(!strcmp(mui_button_text(mui_screen()), "") && !strcmp(mui_button_text(NULL), ""));
 #endif
-#if MG_USE_PROGRESS
-    mg_obj_t *p = mg_progress_create(mg_screen());
-    CHECK(mg_progress_value(p) == 0);
-    mg_progress_set(p, 42);
-    CHECK(mg_progress_value(p) == 42);
-    mg_progress_set(p, 400);
-    CHECK(mg_progress_value(p) == 100);
-    CHECK(mg_progress_value(mg_screen()) == 0 && mg_progress_value(NULL) == 0);
+#if MUI_USE_PROGRESS
+    mui_obj_t *p = mui_progress_create(mui_screen());
+    CHECK(mui_progress_value(p) == 0);
+    mui_progress_set(p, 42);
+    CHECK(mui_progress_value(p) == 42);
+    mui_progress_set(p, 400);
+    CHECK(mui_progress_value(p) == 100);
+    CHECK(mui_progress_value(mui_screen()) == 0 && mui_progress_value(NULL) == 0);
 #endif
-#if MG_CFG_OPACITY
-    CHECK(mg_obj_opacity(mg_screen()) == 255 && mg_obj_opacity(NULL) == 255);
-    mg_obj_set_opacity(mg_screen(), 100);
-    CHECK(mg_obj_opacity(mg_screen()) == 100);
-    mg_obj_set_opacity(mg_screen(), 0);
-    CHECK(mg_obj_opacity(mg_screen()) == 0);
-    mg_obj_set_opacity(mg_screen(), 255);
+#if MUI_CFG_OPACITY
+    CHECK(mui_obj_opacity(mui_screen()) == 255 && mui_obj_opacity(NULL) == 255);
+    mui_obj_set_opacity(mui_screen(), 100);
+    CHECK(mui_obj_opacity(mui_screen()) == 100);
+    mui_obj_set_opacity(mui_screen(), 0);
+    CHECK(mui_obj_opacity(mui_screen()) == 0);
+    mui_obj_set_opacity(mui_screen(), 255);
 #endif
-    mg_deinit();
+    mui_deinit();
     CHECK(live_allocs == 0);
 }
 
 static void test_button_depth(void)
 {
-#if MG_CFG_BUTTON_DEPTH && MG_USE_BUTTON && MG_CFG_FORMAT != MG_FMT_MONO1
+#if MUI_CFG_BUTTON_DEPTH && MUI_USE_BUTTON && MUI_CFG_FORMAT != MUI_FMT_MONO1
     memset(panel, 0, sizeof panel);
     start(16, false, false, 256);
-    mg_obj_t *b = mg_button_create(mg_screen(), "");
-    mg_obj_set_pos(b, 10, 10);
-    mg_obj_set_size(b, 60, 24);
-    mg_refresh();
+    mui_obj_t *b = mui_button_create(mui_screen(), "");
+    mui_obj_set_pos(b, 10, 10);
+    mui_obj_set_size(b, 60, 24);
+    mui_refresh();
     /* the top edge is lighter than the face, and the bottom edge is darker */
     uint32_t top = pixel_at(panel, 40, 10), face = pixel_at(panel, 40, 20), bottom = pixel_at(panel, 40, 33);
     CHECK(top != face && bottom != face && top != bottom);
@@ -1464,36 +1464,36 @@ static void test_button_depth(void)
 
     /* a pressed button has no light line. The press also gives it the focus, and
      * the focus outline covers the edge rows. */
-    mg_input_pointer(40, 20, true);
-    mg_refresh();
+    mui_input_pointer(40, 20, true);
+    mui_refresh();
     CHECK(pixel_at(panel, 40, 10) != top);
-#if !MG_CFG_FOCUS_OUTLINE
+#if !MUI_CFG_FOCUS_OUTLINE
     CHECK(pixel_at(panel, 40, 10) == pixel_at(panel, 40, 20) && pixel_at(panel, 40, 33) != pixel_at(panel, 40, 20));
 #endif
-    mg_input_pointer(40, 20, false);
+    mui_input_pointer(40, 20, false);
 
     /* a disabled button is flat */
-    mg_focus(NULL);
-    mg_obj_set_enabled(b, false);
-    mg_refresh();
+    mui_focus(NULL);
+    mui_obj_set_enabled(b, false);
+    mui_refresh();
     CHECK(pixel_at(panel, 40, 10) == pixel_at(panel, 40, 20) && pixel_at(panel, 40, 33) == pixel_at(panel, 40, 20));
-    mg_deinit();
+    mui_deinit();
     CHECK(live_allocs == 0);
 #endif
 }
 
-#if MG_CFG_PANEL_NONE && MG_USE_PANEL
+#if MUI_CFG_PANEL_NONE && MUI_USE_PANEL
 /* A panel takes no clicks, and a gesture on it goes to its callback */
-static void panel_input(mg_obj_t *p)
+static void panel_input(mui_obj_t *p)
 {
     gesture_reset();
     tap(20, 20);
-    CHECK(ev_count[MG_EV_CLICKED] == 0);
-#if MG_CFG_LONG_PRESS
-    mg_input_pointer(20, 20, true);
-    mg_tick(MG_CFG_LONG_PRESS_MS);
-    CHECK(ev_count[MG_EV_LONG_PRESS] == 1 && ev_last == p);
-    mg_input_pointer(20, 20, false);
+    CHECK(ev_count[MUI_EV_CLICKED] == 0);
+#if MUI_CFG_LONG_PRESS
+    mui_input_pointer(20, 20, true);
+    mui_tick(MUI_CFG_LONG_PRESS_MS);
+    CHECK(ev_count[MUI_EV_LONG_PRESS] == 1 && ev_last == p);
+    mui_input_pointer(20, 20, false);
 #endif
     (void)p;
 }
@@ -1502,43 +1502,43 @@ static void panel_input(mg_obj_t *p)
 /* A panel with its box off draws nothing, and is a panel in every other way */
 static void test_panel_box(void)
 {
-#if MG_CFG_PANEL_NONE && MG_USE_PANEL
-    mg_style_t saved_style = *mg_style();
+#if MUI_CFG_PANEL_NONE && MUI_USE_PANEL
+    mui_style_t saved_style = *mui_style();
     memset(panel, 0, sizeof panel);
     start(16, false, false, 256);
-    mg_style()->background = MG_RGB(0, 0, 0);
-    mg_style()->radius = 0;
-    mg_style()->border = 2;
-    mg_style()->border_color = MG_RGB(255, 255, 255);
-    mg_obj_t *p = mg_panel_create(mg_screen());
-    mg_obj_set_pos(p, 10, 10);
-    mg_obj_set_size(p, 60, 40);                         /* x 10 to 69, y 10 to 49 */
-    mg_panel_set_color(p, MG_RGB(255, 255, 255));
-    mg_obj_set_callback(p, on_gesture, NULL);
-#if MG_CFG_OBJ_STYLE
-    static mg_style_t shadowed, plain;                  /* a shadow reaches outside the panel */
-    plain = shadowed = *mg_style();
+    mui_style()->background = MUI_RGB(0, 0, 0);
+    mui_style()->radius = 0;
+    mui_style()->border = 2;
+    mui_style()->border_color = MUI_RGB(255, 255, 255);
+    mui_obj_t *p = mui_panel_create(mui_screen());
+    mui_obj_set_pos(p, 10, 10);
+    mui_obj_set_size(p, 60, 40);                        /* x 10 to 69, y 10 to 49 */
+    mui_panel_set_color(p, MUI_RGB(255, 255, 255));
+    mui_obj_set_callback(p, on_gesture, NULL);
+#if MUI_CFG_OBJ_STYLE
+    static mui_style_t shadowed, plain;                 /* a shadow reaches outside the panel */
+    plain = shadowed = *mui_style();
     shadowed.shadow = 6; shadowed.shadow_dy = 3; shadowed.shadow_alpha = 200;
-    shadowed.shadow_color = MG_RGB(255, 255, 255);
-    mg_obj_set_style(p, &shadowed);
+    shadowed.shadow_color = MUI_RGB(255, 255, 255);
+    mui_obj_set_style(p, &shadowed);
 #endif
-    mg_obj_t *child = mg_panel_create(p);               /* half of it is outside the panel */
-    mg_obj_set_pos(child, 50, 30);
-    mg_obj_set_size(child, 30, 30);
-    mg_panel_set_color(child, MG_RGB(255, 255, 255));
-#if MG_CFG_OBJ_STYLE
-    mg_obj_set_style(child, &plain);
+    mui_obj_t *child = mui_panel_create(p);             /* half of it is outside the panel */
+    mui_obj_set_pos(child, 50, 30);
+    mui_obj_set_size(child, 30, 30);
+    mui_panel_set_color(child, MUI_RGB(255, 255, 255));
+#if MUI_CFG_OBJ_STYLE
+    mui_obj_set_style(child, &plain);
 #endif
-    CHECK(mg_panel_box(p) && !mg_panel_box(mg_screen()) && !mg_panel_box(NULL));
-    mg_refresh();
+    CHECK(mui_panel_box(p) && !mui_panel_box(mui_screen()) && !mui_panel_box(NULL));
+    mui_refresh();
     uint32_t bg = pixel_at(panel, 0, 0), boxed = checksum(panel, sizeof panel);
     CHECK(pixel_at(panel, 20, 20) != bg && pixel_at(panel, 10, 10) != bg);
     panel_input(p);
 
     /* with the box off, only the part of the child inside the panel is drawn */
-    mg_panel_set_box(p, false);
-    CHECK(!mg_panel_box(p));
-    mg_refresh();
+    mui_panel_set_box(p, false);
+    CHECK(!mui_panel_box(p));
+    mui_refresh();
     int bad = 0;
     for (int y = 0; y < H; y++)
         for (int x = 0; x < W; x++) {
@@ -1548,251 +1548,251 @@ static void test_panel_box(void)
     CHECK(bad == 0);
     panel_input(p);                                     /* input is the same with the box off */
 
-    mg_panel_set_box(mg_screen(), false);               /* not a panel: nothing happens */
-    mg_panel_set_box(NULL, false);
-    mg_panel_set_box(p, true);                          /* the box comes back as it was */
-    CHECK(mg_panel_box(p));
-    mg_refresh();
+    mui_panel_set_box(mui_screen(), false);             /* not a panel: nothing happens */
+    mui_panel_set_box(NULL, false);
+    mui_panel_set_box(p, true);                         /* the box comes back as it was */
+    CHECK(mui_panel_box(p));
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) == boxed);
-    mg_deinit();
-    *mg_style() = saved_style;
+    mui_deinit();
+    *mui_style() = saved_style;
     CHECK(live_allocs == 0);
 #endif
 }
 
 static void test_arc(void)
 {
-#if MG_USE_ARC
+#if MUI_USE_ARC
     start(16, false, false, 256);
-    mg_style_t saved_style = *mg_style();
+    mui_style_t saved_style = *mui_style();
     SET_TEST_BACKGROUND();
-    mg_obj_t *a = mg_arc_create(mg_screen(), 0, 100);
-    mg_obj_set_pos(a, 0, 0);
-    mg_obj_set_size(a, 41, 41);                                 /* radius 20, center at 20,20 */
-    mg_arc_set_width(a, 6);
-    mg_arc_set_readonly(a, true);
-    mg_arc_set(a, 100);
+    mui_obj_t *a = mui_arc_create(mui_screen(), 0, 100);
+    mui_obj_set_pos(a, 0, 0);
+    mui_obj_set_size(a, 41, 41);                                /* radius 20, center at 20,20 */
+    mui_arc_set_width(a, 6);
+    mui_arc_set_readonly(a, true);
+    mui_arc_set(a, 100);
 
     /* a full ring, a quarter, and the default gap at the bottom */
-    mg_arc_set_angles(a, 0, 360);
-    mg_refresh();
+    mui_arc_set_angles(a, 0, 360);
+    mui_refresh();
     CHECK(arc_errors(20, 14, whole_ring) == 0);
-    mg_arc_set_angles(a, 0, 90);
-    mg_refresh();
+    mui_arc_set_angles(a, 0, 90);
+    mui_refresh();
     CHECK(arc_errors(20, 14, lower_right) == 0);
-    mg_arc_set_angles(a, 135, 270);
-    mg_refresh();
+    mui_arc_set_angles(a, 135, 270);
+    mui_refresh();
     CHECK(arc_errors(20, 14, not_bottom_wedge) == 0);
 
     /* in bands of one line, and with a different thickness, it is the same shape */
     uint32_t whole = checksum(panel, sizeof panel);
-    mg_deinit();
+    mui_deinit();
     start(1, false, false, 256);
     SET_TEST_BACKGROUND();
-    a = mg_arc_create(mg_screen(), 0, 100);
-    mg_obj_set_pos(a, 0, 0);
-    mg_obj_set_size(a, 41, 41);
-    mg_arc_set_width(a, 6);
-    mg_arc_set_readonly(a, true);
-    mg_arc_set(a, 100);
-    mg_arc_set_angles(a, 135, 270);
-    mg_refresh();
+    a = mui_arc_create(mui_screen(), 0, 100);
+    mui_obj_set_pos(a, 0, 0);
+    mui_obj_set_size(a, 41, 41);
+    mui_arc_set_width(a, 6);
+    mui_arc_set_readonly(a, true);
+    mui_arc_set(a, 100);
+    mui_arc_set_angles(a, 135, 270);
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) == whole);
-    mg_arc_set_width(a, 3);
-    mg_refresh();
+    mui_arc_set_width(a, 3);
+    mui_refresh();
     CHECK(arc_errors(20, 17, not_bottom_wedge) == 0);
 
     /* the value sets how much of the track is lit */
-    mg_arc_set_width(a, 6);
-    mg_arc_set(a, 0);
-    mg_refresh();
+    mui_arc_set_width(a, 6);
+    mui_arc_set(a, 0);
+    mui_refresh();
     uint32_t empty = checksum(panel, sizeof panel);
-    mg_arc_set(a, 50);
-    mg_refresh();
+    mui_arc_set(a, 50);
+    mui_refresh();
     uint32_t half = checksum(panel, sizeof panel);
-#if MG_CFG_FORMAT != MG_FMT_MONO1
+#if MUI_CFG_FORMAT != MUI_FMT_MONO1
     CHECK(empty != half && half != whole);
 #else
     (void)empty; (void)half;
 #endif
-    mg_arc_set(a, 500);
-    CHECK(mg_arc_value(a) == 100);
-    mg_arc_set(a, -5);
-    CHECK(mg_arc_value(a) == 0);
+    mui_arc_set(a, 500);
+    CHECK(mui_arc_value(a) == 100);
+    mui_arc_set(a, -5);
+    CHECK(mui_arc_value(a) == 0);
 
     /* touch: the angle picks the value, and the gap picks the nearer end */
-    mg_arc_set_readonly(a, false);
+    mui_arc_set_readonly(a, false);
     events = 0;
-    mg_obj_set_callback(a, on_event, NULL);
-    mg_arc_set_angles(a, 135, 270);
-    mg_input_pointer(40, 20, true);                             /* 0 degrees: 225 of 270 */
-    CHECK(mg_arc_value(a) == 83);
-    mg_input_pointer(18, 40, true);                             /* in the gap, nearer the start */
-    CHECK(mg_arc_value(a) == 0);
-    mg_input_pointer(22, 40, true);                             /* in the gap, nearer the end */
-    CHECK(mg_arc_value(a) == 100);
-    mg_input_pointer(22, 40, false);
+    mui_obj_set_callback(a, on_event, NULL);
+    mui_arc_set_angles(a, 135, 270);
+    mui_input_pointer(40, 20, true);                            /* 0 degrees: 225 of 270 */
+    CHECK(mui_arc_value(a) == 83);
+    mui_input_pointer(18, 40, true);                            /* in the gap, nearer the start */
+    CHECK(mui_arc_value(a) == 0);
+    mui_input_pointer(22, 40, true);                            /* in the gap, nearer the end */
+    CHECK(mui_arc_value(a) == 100);
+    mui_input_pointer(22, 40, false);
     CHECK(events >= 3);
-    mg_focus(a);
-    mg_arc_set(a, 50);
-    mg_input_key(MG_KEY_RIGHT);
-    CHECK(mg_arc_value(a) == 55);
-    mg_input_key(MG_KEY_LEFT);
-    mg_input_key(MG_KEY_LEFT);
-    CHECK(mg_arc_value(a) == 45);
+    mui_focus(a);
+    mui_arc_set(a, 50);
+    mui_input_key(MUI_KEY_RIGHT);
+    CHECK(mui_arc_value(a) == 55);
+    mui_input_key(MUI_KEY_LEFT);
+    mui_input_key(MUI_KEY_LEFT);
+    CHECK(mui_arc_value(a) == 45);
 
     /* a read-only arc ignores input */
-    mg_arc_set_readonly(a, true);
+    mui_arc_set_readonly(a, true);
     events = 0;
-    mg_input_pointer(40, 20, true);
-    mg_input_pointer(40, 20, false);
-    mg_input_key(MG_KEY_RIGHT);
-    CHECK(events == 0 && mg_arc_value(a) == 45);
+    mui_input_pointer(40, 20, true);
+    mui_input_pointer(40, 20, false);
+    mui_input_key(MUI_KEY_RIGHT);
+    CHECK(events == 0 && mui_arc_value(a) == 45);
 
     /* odd angles and bad calls are safe */
-    mg_arc_set_angles(a, -45, 400);
-    mg_arc_set_angles(a, 700, -3);
-    mg_arc_set_width(a, 0);
-    mg_arc_set_width(a, 200);
-    mg_refresh();
-    mg_arc_set(NULL, 1);
-    mg_arc_set_angles(NULL, 1, 1);
-    CHECK(mg_arc_value(NULL) == 0);
-    *mg_style() = saved_style;
-    mg_deinit();
+    mui_arc_set_angles(a, -45, 400);
+    mui_arc_set_angles(a, 700, -3);
+    mui_arc_set_width(a, 0);
+    mui_arc_set_width(a, 200);
+    mui_refresh();
+    mui_arc_set(NULL, 1);
+    mui_arc_set_angles(NULL, 1, 1);
+    CHECK(mui_arc_value(NULL) == 0);
+    *mui_style() = saved_style;
+    mui_deinit();
     CHECK(live_allocs == 0);
 #endif
 }
 
 static void test_spinner(void)
 {
-#if MG_USE_SPINNER
+#if MUI_USE_SPINNER
     start(16, false, false, 256);
-    mg_obj_t *s = mg_spinner_create(mg_screen());
-    mg_obj_set_pos(s, 4, 4);
-    mg_refresh();
+    mui_obj_t *s = mui_spinner_create(mui_screen());
+    mui_obj_set_pos(s, 4, 4);
+    mui_refresh();
     uint32_t a = checksum(panel, sizeof panel);
-    mg_refresh();
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) == a);                 /* it doesn't move without a tick */
-    mg_tick(250);
-    mg_refresh();
+    mui_tick(250);
+    mui_refresh();
     uint32_t b = checksum(panel, sizeof panel);
-#if MG_CFG_FORMAT != MG_FMT_MONO1
+#if MUI_CFG_FORMAT != MUI_FMT_MONO1
     CHECK(b != a);                                              /* in mono the track and the arc look alike */
 #else
     (void)b;
 #endif
-    mg_tick(750);                                               /* a whole turn: back where it began */
-    mg_refresh();
+    mui_tick(750);                                              /* a whole turn: back where it began */
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) == a);
-    mg_spinner_set_period(s, 400);
-    mg_tick(100);
-    mg_spinner_set_period(s, 0);
-    mg_tick(10);
-    mg_obj_set_hidden(s, true);
-    mg_tick(10);
-    mg_spinner_set_period(NULL, 5);
-    CHECK(mg_is_spinner(s) && !mg_is_spinner(mg_screen()));
-    mg_deinit();
+    mui_spinner_set_period(s, 400);
+    mui_tick(100);
+    mui_spinner_set_period(s, 0);
+    mui_tick(10);
+    mui_obj_set_hidden(s, true);
+    mui_tick(10);
+    mui_spinner_set_period(NULL, 5);
+    CHECK(mui_is_spinner(s) && !mui_is_spinner(mui_screen()));
+    mui_deinit();
     CHECK(live_allocs == 0);
 #endif
 }
 
 static void test_roller(void)
 {
-#if MG_USE_ROLLER
+#if MUI_USE_ROLLER
     static const char *const names[] = { "one", "two", "three", "four", "five" };
     start(16, false, false, 256);
-    mg_obj_t *r = mg_roller_create(mg_screen());
-    mg_obj_set_pos(r, 0, 0);
-    CHECK(mg_roller_selected(r) == -1);                         /* no items yet */
-    mg_roller_set_items(r, names, 5);
-    CHECK(mg_roller_selected(r) == 0);
+    mui_obj_t *r = mui_roller_create(mui_screen());
+    mui_obj_set_pos(r, 0, 0);
+    CHECK(mui_roller_selected(r) == -1);                        /* no items yet */
+    mui_roller_set_items(r, names, 5);
+    CHECK(mui_roller_selected(r) == 0);
     events = 0;
-    mg_obj_set_callback(r, on_event, NULL);
+    mui_obj_set_callback(r, on_event, NULL);
 
     /* select, keys and the wheel */
-    mg_roller_select(r, 2);
-    CHECK(mg_roller_selected(r) == 2 && events == 0);           /* your own call sends no event */
-    mg_focus(r);
-    mg_input_key(MG_KEY_DOWN);
-    CHECK(mg_roller_selected(r) == 3 && events == 1);
-    mg_input_key(MG_KEY_UP);
-    mg_input_key(MG_KEY_UP);
-    CHECK(mg_roller_selected(r) == 1);
-    mg_input_wheel(10, 10, -1);
-    CHECK(mg_roller_selected(r) == 2);
-    mg_input_wheel(10, 10, 1);
-    CHECK(mg_roller_selected(r) == 1);
-    mg_roller_select(r, 99);
-    CHECK(mg_roller_selected(r) == 4);
-    mg_input_key(MG_KEY_DOWN);
-    CHECK(mg_roller_selected(r) == 4);                          /* the end holds */
-    mg_roller_select(r, -3);
-    CHECK(mg_roller_selected(r) == 0);
+    mui_roller_select(r, 2);
+    CHECK(mui_roller_selected(r) == 2 && events == 0);          /* your own call sends no event */
+    mui_focus(r);
+    mui_input_key(MUI_KEY_DOWN);
+    CHECK(mui_roller_selected(r) == 3 && events == 1);
+    mui_input_key(MUI_KEY_UP);
+    mui_input_key(MUI_KEY_UP);
+    CHECK(mui_roller_selected(r) == 1);
+    mui_input_wheel(10, 10, -1);
+    CHECK(mui_roller_selected(r) == 2);
+    mui_input_wheel(10, 10, 1);
+    CHECK(mui_roller_selected(r) == 1);
+    mui_roller_select(r, 99);
+    CHECK(mui_roller_selected(r) == 4);
+    mui_input_key(MUI_KEY_DOWN);
+    CHECK(mui_roller_selected(r) == 4);                         /* the end holds */
+    mui_roller_select(r, -3);
+    CHECK(mui_roller_selected(r) == 0);
 
     /* a drag, then the ticks that settle it, ends exactly where a selection would */
-    mg_refresh();
-    mg_roller_select(r, 4);
-    mg_tick(1);                                                 /* the clock runs from here on */
-    for (int i = 0; i < 20; i++) mg_tick(16);                   /* the focus fade has finished */
-    mg_refresh();
+    mui_refresh();
+    mui_roller_select(r, 4);
+    mui_tick(1);                                                /* the clock runs from here on */
+    for (int i = 0; i < 20; i++) mui_tick(16);                  /* the focus fade has finished */
+    mui_refresh();
     uint32_t direct = checksum(panel, sizeof panel);
-    mg_roller_select(r, 0);
-    mg_input_pointer(10, 60, true);
-    for (int y = 60; y > -200; y -= 20) mg_input_pointer(10, (int16_t)y, true);
-    mg_input_pointer(10, -200, false);
-    CHECK(mg_roller_selected(r) == 4);
-    for (int i = 0; i < 60; i++) mg_tick(16);
-    mg_refresh();
+    mui_roller_select(r, 0);
+    mui_input_pointer(10, 60, true);
+    for (int y = 60; y > -200; y -= 20) mui_input_pointer(10, (int16_t)y, true);
+    mui_input_pointer(10, -200, false);
+    CHECK(mui_roller_selected(r) == 4);
+    for (int i = 0; i < 60; i++) mui_tick(16);
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) == direct);
 
     /* a tap below the middle chooses a later row, and a tap in the middle keeps it */
-    mg_roller_select(r, 1);
-    for (int i = 0; i < 60; i++) mg_tick(16);
-    int before = mg_roller_selected(r);
-    tap(10, mg_obj_screen_rect(r).y + mg_obj_screen_rect(r).h / 2);
-    CHECK(mg_roller_selected(r) == before);
-    tap(10, mg_obj_screen_rect(r).y + mg_obj_screen_rect(r).h - 2);
-    CHECK(mg_roller_selected(r) > before);
+    mui_roller_select(r, 1);
+    for (int i = 0; i < 60; i++) mui_tick(16);
+    int before = mui_roller_selected(r);
+    tap(10, mui_obj_screen_rect(r).y + mui_obj_screen_rect(r).h / 2);
+    CHECK(mui_roller_selected(r) == before);
+    tap(10, mui_obj_screen_rect(r).y + mui_obj_screen_rect(r).h - 2);
+    CHECK(mui_roller_selected(r) > before);
 
-    mg_roller_set_items(r, NULL, 0);
-    CHECK(mg_roller_selected(r) == -1);
-    mg_refresh();
-    mg_roller_select(NULL, 1);
-    mg_roller_set_items(NULL, names, 5);
-    mg_deinit();
+    mui_roller_set_items(r, NULL, 0);
+    CHECK(mui_roller_selected(r) == -1);
+    mui_refresh();
+    mui_roller_select(NULL, 1);
+    mui_roller_set_items(NULL, names, 5);
+    mui_deinit();
     CHECK(live_allocs == 0);
 #endif
 }
 
 static void test_chart(void)
 {
-#if MG_USE_CHART
+#if MUI_USE_CHART
     start(16, false, false, 256);
-    mg_style_t saved_style = *mg_style();
+    mui_style_t saved_style = *mui_style();
     SET_TEST_BACKGROUND();
-    mg_obj_t *c = mg_chart_create(mg_screen(), 10, 2);
-    mg_obj_set_pos(c, 0, 0);
-    mg_obj_set_size(c, 102, 52);                                /* the plot is 100 by 50 */
-    mg_chart_set_type(c, MG_CHART_BAR);
-    mg_chart_set_color(c, 0, MG_RGB(0, 0, 0));
+    mui_obj_t *c = mui_chart_create(mui_screen(), 10, 2);
+    mui_obj_set_pos(c, 0, 0);
+    mui_obj_set_size(c, 102, 52);                               /* the plot is 100 by 50 */
+    mui_chart_set_type(c, MUI_CHART_BAR);
+    mui_chart_set_color(c, 0, MUI_RGB(0, 0, 0));
 
     /* pushing moves the values left, and sets and reads check their range */
-    for (int i = 1; i <= 10; i++) mg_chart_push(c, 0, (int16_t)(i * 10));
-    CHECK(mg_chart_value(c, 0, 0) == 10 && mg_chart_value(c, 0, 9) == 100);
-    mg_chart_push(c, 0, 5);
-    CHECK(mg_chart_value(c, 0, 0) == 20 && mg_chart_value(c, 0, 9) == 5);
-    mg_chart_set(c, 1, 3, 77);
-    CHECK(mg_chart_value(c, 1, 3) == 77 && mg_chart_value(c, 0, 3) == 50);
-    mg_chart_set(c, 0, 99, 1);
-    mg_chart_set(c, 5, 0, 1);
-    CHECK(mg_chart_value(c, 5, 0) == 0 && mg_chart_value(c, 0, 99) == 0);
+    for (int i = 1; i <= 10; i++) mui_chart_push(c, 0, (int16_t)(i * 10));
+    CHECK(mui_chart_value(c, 0, 0) == 10 && mui_chart_value(c, 0, 9) == 100);
+    mui_chart_push(c, 0, 5);
+    CHECK(mui_chart_value(c, 0, 0) == 20 && mui_chart_value(c, 0, 9) == 5);
+    mui_chart_set(c, 1, 3, 77);
+    CHECK(mui_chart_value(c, 1, 3) == 77 && mui_chart_value(c, 0, 3) == 50);
+    mui_chart_set(c, 0, 99, 1);
+    mui_chart_set(c, 5, 0, 1);
+    CHECK(mui_chart_value(c, 5, 0) == 0 && mui_chart_value(c, 0, 99) == 0);
 
     /* each bar fills from the bottom up to its value */
-    for (int i = 0; i < 10; i++) mg_chart_set(c, 0, (uint16_t)i, (int16_t)(i * 10));
-    mg_chart_set(c, 1, 3, 0);
-    mg_refresh();
+    for (int i = 0; i < 10; i++) mui_chart_set(c, 0, (uint16_t)i, (int16_t)(i * 10));
+    mui_chart_set(c, 1, 3, 0);
+    mui_refresh();
     uint32_t surface = pixel_at(panel, 60, 2);
     int bad = 0;
     for (int i = 0; i < 10; i++) {
@@ -1806,30 +1806,30 @@ static void test_chart(void)
     CHECK(bad == 0);
 
     /* a line goes through its points, and the grid and range change the picture */
-    mg_chart_set_type(c, MG_CHART_LINE);
-    mg_refresh();
+    mui_chart_set_type(c, MUI_CHART_LINE);
+    mui_refresh();
     uint32_t line = checksum(panel, sizeof panel);
-    mg_chart_set_grid(c, 3);
-    mg_refresh();
+    mui_chart_set_grid(c, 3);
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) != line);
     line = checksum(panel, sizeof panel);
-    mg_chart_set_range(c, -50, 150);
-    mg_refresh();
+    mui_chart_set_range(c, -50, 150);
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) != line);
-    mg_chart_set_range(c, 10, 5);                               /* an empty range is safe */
-    mg_chart_set(c, 0, 0, 30000);
-    mg_chart_set(c, 0, 1, -30000);
-    mg_refresh();
+    mui_chart_set_range(c, 10, 5);                              /* an empty range is safe */
+    mui_chart_set(c, 0, 0, 30000);
+    mui_chart_set(c, 0, 1, -30000);
+    mui_refresh();
 
     /* a chart with one point asks for two, and bad calls do nothing */
-    mg_obj_t *tiny = mg_chart_create(mg_screen(), 0, 0);
-    mg_chart_push(tiny, 0, 5);
-    mg_chart_set_color(tiny, 9, 0);
-    mg_chart_push(NULL, 0, 1);
-    mg_refresh();
-    CHECK(mg_is_chart(tiny) && !mg_is_chart(NULL));
-    *mg_style() = saved_style;
-    mg_deinit();
+    mui_obj_t *tiny = mui_chart_create(mui_screen(), 0, 0);
+    mui_chart_push(tiny, 0, 5);
+    mui_chart_set_color(tiny, 9, 0);
+    mui_chart_push(NULL, 0, 1);
+    mui_refresh();
+    CHECK(mui_is_chart(tiny) && !mui_is_chart(NULL));
+    *mui_style() = saved_style;
+    mui_deinit();
     CHECK(live_allocs == 0);
 #endif
 }
@@ -1837,152 +1837,152 @@ static void test_chart(void)
 /* ------------------------------------------------------------------ dialog, tab view, keyboard */
 
 static int dlg_choice, dlg_events;
-static void on_dialog(mg_obj_t *o, mg_event_t ev, void *u)
+static void on_dialog(mui_obj_t *o, mui_event_t ev, void *u)
 {
     (void)u;
-    if (ev != MG_EV_CLICKED) return;
-    dlg_choice = mg_dialog_choice(o);
+    if (ev != MUI_EV_CLICKED) return;
+    dlg_choice = mui_dialog_choice(o);
     dlg_events++;
 }
 
 static void test_dialog(void)
 {
-#if MG_USE_DIALOG
+#if MUI_USE_DIALOG
     static const char *const two[] = { "No", "Yes" };
     start(16, false, false, 256);
     dlg_choice = -9;
     dlg_events = 0;
 
     /* a short message, then a long one, which needs a taller box; both stay on the screen */
-    mg_obj_t *s = mg_dialog_create("Title", "Hi", two, 2);
-    mg_refresh();
-    mg_rect_t rs = mg_obj_screen_rect(s);
-    mg_obj_delete(s);
-    mg_obj_t *d = mg_dialog_create("Title", "Save your changes now?", two, 2);
-    CHECK(d && mg_is_dialog(d) && !mg_is_dialog(mg_screen()));
-    mg_obj_set_callback(d, on_dialog, NULL);
-    mg_refresh();
-    mg_rect_t r = mg_obj_screen_rect(d);
+    mui_obj_t *s = mui_dialog_create("Title", "Hi", two, 2);
+    mui_refresh();
+    mui_rect_t rs = mui_obj_screen_rect(s);
+    mui_obj_delete(s);
+    mui_obj_t *d = mui_dialog_create("Title", "Save your changes now?", two, 2);
+    CHECK(d && mui_is_dialog(d) && !mui_is_dialog(mui_screen()));
+    mui_obj_set_callback(d, on_dialog, NULL);
+    mui_refresh();
+    mui_rect_t r = mui_obj_screen_rect(d);
     CHECK(r.h > rs.h && r.x >= 0 && r.y >= 0 && r.x + r.w <= W && r.y + r.h <= H);
     CHECK(r.x * 2 + r.w >= W - 1 && r.x * 2 + r.w <= W + 1);   /* centered */
-    CHECK(mg_dialog_choice(d) == -1 && mg_dialog_choice(NULL) == -1);
+    CHECK(mui_dialog_choice(d) == -1 && mui_dialog_choice(NULL) == -1);
 
     /* a tap outside a button does nothing, and the buttons report their index and close the dialog */
     tap(r.x + r.w / 2, r.y + 2);
     CHECK(dlg_events == 0);
     tap(r.x + r.w - 12, r.y + r.h - 12);
     CHECK(dlg_events == 1 && dlg_choice == 1);
-    mg_refresh();
+    mui_refresh();
     tap(r.x + r.w - 12, r.y + r.h - 12);                         /* it is gone */
     CHECK(dlg_events == 1);
-    d = mg_dialog_create("Again", NULL, two, 2);
-    mg_obj_set_callback(d, on_dialog, NULL);
-    r = mg_obj_screen_rect(d);
+    d = mui_dialog_create("Again", NULL, two, 2);
+    mui_obj_set_callback(d, on_dialog, NULL);
+    r = mui_obj_screen_rect(d);
     tap(r.x + 12, r.y + r.h - 12);
     CHECK(dlg_events == 2 && dlg_choice == 0);
 
     /* Esc closes it, and the next tick reports that no button was used */
-    d = mg_dialog_create(NULL, "Message only", two, 1);
-    mg_obj_set_callback(d, on_dialog, NULL);
-    mg_input_key(MG_KEY_ESC);
-    mg_tick(1);
+    d = mui_dialog_create(NULL, "Message only", two, 1);
+    mui_obj_set_callback(d, on_dialog, NULL);
+    mui_input_key(MUI_KEY_ESC);
+    mui_tick(1);
     CHECK(dlg_events == 3 && dlg_choice == -1);
-    mg_refresh();
+    mui_refresh();
 
     /* too many buttons are limited, and no buttons is refused */
     static const char *const many[] = { "1", "2", "3", "4", "5", "6", "7", "8" };
-    d = mg_dialog_create("Many", "x", many, 8);
+    d = mui_dialog_create("Many", "x", many, 8);
     CHECK(d != NULL);
-    mg_obj_delete(d);
-    CHECK(mg_dialog_create("t", "m", two, 0) == NULL && mg_dialog_create("t", "m", NULL, 2) == NULL);
-    mg_refresh();
-    mg_deinit();
+    mui_obj_delete(d);
+    CHECK(mui_dialog_create("t", "m", two, 0) == NULL && mui_dialog_create("t", "m", NULL, 2) == NULL);
+    mui_refresh();
+    mui_deinit();
     CHECK(live_allocs == 0);
 #endif
 }
 
 static void test_tabview(void)
 {
-#if MG_USE_TABVIEW
+#if MUI_USE_TABVIEW
     start(16, false, false, 256);
-    mg_obj_t *tv = mg_tabview_create(mg_screen());
-    mg_obj_set_pos(tv, 0, 0);
-    mg_obj_set_size(tv, 120, 80);
-    CHECK(mg_tabview_selected(tv) == -1);
+    mui_obj_t *tv = mui_tabview_create(mui_screen());
+    mui_obj_set_pos(tv, 0, 0);
+    mui_obj_set_size(tv, 120, 80);
+    CHECK(mui_tabview_selected(tv) == -1);
     gesture_reset();
-    mg_obj_set_callback(tv, on_gesture, NULL);
-    mg_obj_t *p0 = mg_tabview_add(tv, "One"), *p1 = mg_tabview_add(tv, "Two"), *p2 = mg_tabview_add(tv, "Three");
-    CHECK(p0 && p1 && p2 && mg_tabview_selected(tv) == 0);
-    mg_obj_t *b0 = mg_button_create(p0, "A"), *b1 = mg_button_create(p1, "B");
-    mg_obj_set_pos(b0, 4, 4);
-    mg_obj_set_pos(b1, 4, 4);
-    mg_obj_set_callback(b0, on_gesture, NULL);
-    mg_obj_set_callback(b1, on_gesture, NULL);
-    mg_refresh();
-    mg_rect_t pr = mg_obj_screen_rect(p0);
+    mui_obj_set_callback(tv, on_gesture, NULL);
+    mui_obj_t *p0 = mui_tabview_add(tv, "One"), *p1 = mui_tabview_add(tv, "Two"), *p2 = mui_tabview_add(tv, "Three");
+    CHECK(p0 && p1 && p2 && mui_tabview_selected(tv) == 0);
+    mui_obj_t *b0 = mui_button_create(p0, "A"), *b1 = mui_button_create(p1, "B");
+    mui_obj_set_pos(b0, 4, 4);
+    mui_obj_set_pos(b1, 4, 4);
+    mui_obj_set_callback(b0, on_gesture, NULL);
+    mui_obj_set_callback(b1, on_gesture, NULL);
+    mui_refresh();
+    mui_rect_t pr = mui_obj_screen_rect(p0);
     CHECK(pr.y > 0 && pr.w == 120 && pr.h == 80 - pr.y);
-    CHECK(mg_obj_screen_rect(p1).y == pr.y && mg_obj_screen_rect(p1).h == pr.h);
-    for (int i = 0; i < 20; i++) if (!mg_tabview_add(tv, "x")) { CHECK(i == 3); break; }     /* the limit */
+    CHECK(mui_obj_screen_rect(p1).y == pr.y && mui_obj_screen_rect(p1).h == pr.h);
+    for (int i = 0; i < 20; i++) if (!mui_tabview_add(tv, "x")) { CHECK(i == 3); break; }    /* the limit */
 
     /* only the selected page takes input */
     int bx = pr.x + 8, by = pr.y + 8;
     tap(bx, by);
-    CHECK(ev_count[MG_EV_CLICKED] == 1);
+    CHECK(ev_count[MUI_EV_CLICKED] == 1);
     gesture_reset();
-    mg_obj_set_callback(tv, on_gesture, NULL);
-    mg_refresh();
+    mui_obj_set_callback(tv, on_gesture, NULL);
+    mui_refresh();
     uint32_t first = checksum(panel, sizeof panel);
     tap(60, 3);                                                 /* the second of six tabs */
-    CHECK(mg_tabview_selected(tv) == 3 && ev_count[MG_EV_CHANGED] == 1);
-    mg_input_pointer(0, 0, false);
+    CHECK(mui_tabview_selected(tv) == 3 && ev_count[MUI_EV_CHANGED] == 1);
+    mui_input_pointer(0, 0, false);
     tap(30, 3);
-    CHECK(mg_tabview_selected(tv) == 1 && ev_count[MG_EV_CHANGED] == 2);
-    mg_refresh();
+    CHECK(mui_tabview_selected(tv) == 1 && ev_count[MUI_EV_CHANGED] == 2);
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) != first);
     tap(bx, by);
-    CHECK(ev_count[MG_EV_CLICKED] == 1);                        /* the second page's button */
+    CHECK(ev_count[MUI_EV_CLICKED] == 1);                       /* the second page's button */
     gesture_reset();
-    mg_obj_set_callback(tv, on_gesture, NULL);
+    mui_obj_set_callback(tv, on_gesture, NULL);
 
     /* keys and the quiet call */
-    mg_focus(tv);
-    mg_input_key(MG_KEY_RIGHT);
-    CHECK(mg_tabview_selected(tv) == 2 && ev_count[MG_EV_CHANGED] == 1);
-    mg_tabview_select(tv, 0);
-    CHECK(mg_tabview_selected(tv) == 0 && ev_count[MG_EV_CHANGED] == 1);
-    mg_input_key(MG_KEY_LEFT);
-    CHECK(mg_tabview_selected(tv) == 0);
-    mg_tabview_select(tv, 200);
-    CHECK(mg_tabview_selected(tv) == 5);
+    mui_focus(tv);
+    mui_input_key(MUI_KEY_RIGHT);
+    CHECK(mui_tabview_selected(tv) == 2 && ev_count[MUI_EV_CHANGED] == 1);
+    mui_tabview_select(tv, 0);
+    CHECK(mui_tabview_selected(tv) == 0 && ev_count[MUI_EV_CHANGED] == 1);
+    mui_input_key(MUI_KEY_LEFT);
+    CHECK(mui_tabview_selected(tv) == 0);
+    mui_tabview_select(tv, 200);
+    CHECK(mui_tabview_selected(tv) == 5);
 
     /* a deleted page leaves a tab with nothing in it, and bad calls do nothing */
-    mg_obj_delete(p0);
-    mg_tabview_select(tv, 0);
-    mg_refresh();
-    mg_obj_t *panel_obj = mg_panel_create(mg_screen());
-    CHECK(mg_tabview_add(panel_obj, "x") == NULL && mg_tabview_add(NULL, "x") == NULL);
-    mg_tabview_select(NULL, 1);
-    CHECK(mg_tabview_selected(NULL) == -1);
-    mg_deinit();
+    mui_obj_delete(p0);
+    mui_tabview_select(tv, 0);
+    mui_refresh();
+    mui_obj_t *panel_obj = mui_panel_create(mui_screen());
+    CHECK(mui_tabview_add(panel_obj, "x") == NULL && mui_tabview_add(NULL, "x") == NULL);
+    mui_tabview_select(NULL, 1);
+    CHECK(mui_tabview_selected(NULL) == -1);
+    mui_deinit();
     CHECK(live_allocs == 0);
 #endif
 }
 
 static void test_keyboard(void)
 {
-#if MG_USE_KEYBOARD && MG_USE_TEXTFIELD
+#if MUI_USE_KEYBOARD && MUI_USE_TEXTFIELD
     start(16, false, false, 256);
-    mg_obj_t *tf = mg_textfield_create(mg_screen(), 40);
-    mg_obj_set_pos(tf, 0, 0);
-    mg_obj_t *kb = mg_keyboard_create(mg_screen());
-    mg_obj_set_pos(kb, 0, 36);
-    mg_obj_set_size(kb, 160, 80);
-    CHECK(mg_is_keyboard(kb) && !mg_is_keyboard(tf));
+    mui_obj_t *tf = mui_textfield_create(mui_screen(), 40);
+    mui_obj_set_pos(tf, 0, 0);
+    mui_obj_t *kb = mui_keyboard_create(mui_screen());
+    mui_obj_set_pos(kb, 0, 36);
+    mui_obj_set_size(kb, 160, 80);
+    CHECK(mui_is_keyboard(kb) && !mui_is_keyboard(tf));
     gesture_reset();
-    mg_obj_set_callback(tf, on_gesture, NULL);
-    mg_focus(tf);
-    mg_refresh();
-    mg_rect_t r = mg_obj_screen_rect(kb);
+    mui_obj_set_callback(tf, on_gesture, NULL);
+    mui_focus(tf);
+    mui_refresh();
+    mui_rect_t r = mui_obj_screen_rect(kb);
     CHECK(r.w == 160);
     int rh = r.h / 4;
     int y0 = r.y + rh / 2, y1 = y0 + rh, y2 = y1 + rh, y3 = y2 + rh;
@@ -1990,51 +1990,51 @@ static void test_keyboard(void)
     /* letters, then a capital for one key only */
     tap(8, y0);                                                 /* q */
     tap(24, y0);                                                /* w */
-    CHECK(!strcmp(mg_textfield_text(tf), "qw") && mg_focused() == tf);
+    CHECK(!strcmp(mui_textfield_text(tf), "qw") && mui_focused() == tf);
     tap(10, y2);                                                /* shift */
     tap(16, y1);                                                /* a */
     tap(16, y1);
-    CHECK(!strcmp(mg_textfield_text(tf), "qwAa"));
+    CHECK(!strcmp(mui_textfield_text(tf), "qwAa"));
 
     /* backspace, the symbol layout and back, space and enter */
     tap(150, y2);
-    CHECK(!strcmp(mg_textfield_text(tf), "qwA"));
+    CHECK(!strcmp(mui_textfield_text(tf), "qwA"));
     tap(10, y3);                                                /* 123 */
     tap(8, y0);
-    CHECK(!strcmp(mg_textfield_text(tf), "qwA1"));
+    CHECK(!strcmp(mui_textfield_text(tf), "qwA1"));
     tap(10, y3);                                                /* abc */
     tap(8, y0);
-    CHECK(!strcmp(mg_textfield_text(tf), "qwA1q"));
+    CHECK(!strcmp(mui_textfield_text(tf), "qwA1q"));
     tap(80, y3);                                                /* space */
-    CHECK(!strcmp(mg_textfield_text(tf), "qwA1q "));
+    CHECK(!strcmp(mui_textfield_text(tf), "qwA1q "));
     tap(150, y3);                                               /* enter */
-    CHECK(ev_count[MG_EV_SUBMIT] == 1);
+    CHECK(ev_count[MUI_EV_SUBMIT] == 1);
 
     /* sliding off a key before the release sends nothing, and the pressed key is drawn differently */
-    mg_refresh();
+    mui_refresh();
     uint32_t idle = checksum(panel, sizeof panel);
-    mg_input_pointer(8, y0, true);
-    mg_refresh();
+    mui_input_pointer(8, y0, true);
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) != idle);
-    mg_input_pointer(8, r.y + r.h + 20, true);
-    mg_input_pointer(8, r.y + r.h + 20, false);
-    CHECK(!strcmp(mg_textfield_text(tf), "qwA1q "));
-    mg_refresh();
+    mui_input_pointer(8, r.y + r.h + 20, true);
+    mui_input_pointer(8, r.y + r.h + 20, false);
+    CHECK(!strcmp(mui_textfield_text(tf), "qwA1q "));
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) == idle);
 
     /* the symbols layout reaches its last key, and a gap between keys is no key */
     tap(10, y3);
     tap(150, y2);                                               /* backspace is on this layout too */
-    CHECK(!strcmp(mg_textfield_text(tf), "qwA1q"));
+    CHECK(!strcmp(mui_textfield_text(tf), "qwA1q"));
     tap(10, y3);
-    mg_input_pointer(1, y0, true);
-    mg_input_pointer(1, y0, false);
+    mui_input_pointer(1, y0, true);
+    mui_input_pointer(1, y0, false);
 
     /* with nothing focused, the keys have nowhere to go */
-    mg_focus(NULL);
+    mui_focus(NULL);
     tap(8, y0);
-    mg_refresh();
-    mg_deinit();
+    mui_refresh();
+    mui_deinit();
     CHECK(live_allocs == 0);
 #endif
 }
@@ -2043,39 +2043,39 @@ static void test_keyboard(void)
 
 static void test_text_spacing(void)
 {
-#if MG_CFG_TEXT_SPACING
+#if MUI_CFG_TEXT_SPACING
     start(16, false, false, 256);
-    const mg_font_t *f = &font_mem;
-    int16_t base = mg_text_width(f, "abc");
-    int16_t pitch = mg_font_line_pitch(f);
-    CHECK(pitch == mg_font_height(f));
+    const mui_font_t *f = &font_mem;
+    int16_t base = mui_text_width(f, "abc");
+    int16_t pitch = mui_font_line_pitch(f);
+    CHECK(pitch == mui_font_height(f));
 
     /* letter spacing adds to every character, and a negative value takes away */
-    mg_text_spacing_t old = mg_set_text_spacing((mg_text_spacing_t){ 2, 3 });
+    mui_text_spacing_t old = mui_set_text_spacing((mui_text_spacing_t){ 2, 3 });
     CHECK(old.letter == 0 && old.line == 0);
-    CHECK(mg_text_width(f, "abc") == base + 6);
-    CHECK(mg_text_width_n(f, "abc", 2) == mg_text_width(f, "ab"));
-    CHECK(mg_font_line_pitch(f) == pitch + 3);
-    CHECK(mg_text_box_height(f, "a\nb\nc", 200) == 3 * pitch + 2 * 3);   /* no gap after the last line */
-    mg_set_text_spacing((mg_text_spacing_t){ -1, 0 });
-    CHECK(mg_text_width(f, "abc") == base - 3);
-    mg_set_text_spacing(old);
-    CHECK(mg_text_width(f, "abc") == base);
+    CHECK(mui_text_width(f, "abc") == base + 6);
+    CHECK(mui_text_width_n(f, "abc", 2) == mui_text_width(f, "ab"));
+    CHECK(mui_font_line_pitch(f) == pitch + 3);
+    CHECK(mui_text_box_height(f, "a\nb\nc", 200) == 3 * pitch + 2 * 3);  /* no gap after the last line */
+    mui_set_text_spacing((mui_text_spacing_t){ -1, 0 });
+    CHECK(mui_text_width(f, "abc") == base - 3);
+    mui_set_text_spacing(old);
+    CHECK(mui_text_width(f, "abc") == base);
 
     /* a label applies its own spacing and the style's, then restores the old value */
-    mg_obj_t *l = mg_label_create(mg_screen(), "abc");
-    CHECK(mg_obj_screen_rect(l).w == base);
-    mg_label_set_spacing(l, 2, 0);
-    CHECK(mg_obj_screen_rect(l).w == base + 6);
-    mg_style_t st = *mg_style();
-    mg_style()->letter_spacing = 1;
-    mg_label_set_spacing(l, 1, 0);
-    CHECK(mg_obj_screen_rect(l).w == base + 6);
-    mg_refresh();
-    CHECK(mg_text_width(f, "abc") == base);                              /* the global value is unchanged */
-    *mg_style() = st;
-    mg_label_set_spacing(NULL, 1, 1);
-    mg_deinit();
+    mui_obj_t *l = mui_label_create(mui_screen(), "abc");
+    CHECK(mui_obj_screen_rect(l).w == base);
+    mui_label_set_spacing(l, 2, 0);
+    CHECK(mui_obj_screen_rect(l).w == base + 6);
+    mui_style_t st = *mui_style();
+    mui_style()->letter_spacing = 1;
+    mui_label_set_spacing(l, 1, 0);
+    CHECK(mui_obj_screen_rect(l).w == base + 6);
+    mui_refresh();
+    CHECK(mui_text_width(f, "abc") == base);                             /* the global value is unchanged */
+    *mui_style() = st;
+    mui_label_set_spacing(NULL, 1, 1);
+    mui_deinit();
     CHECK(live_allocs == 0);
 #endif
 }
@@ -2083,156 +2083,156 @@ static void test_text_spacing(void)
 static void test_text_lines(void)
 {
     start(16, false, false, 256);
-    const mg_font_t *f = &font_mem;
+    const mui_font_t *f = &font_mem;
     const char *end, *next;
     const char *t = "aa bb\ncc";
 
     /* a newline ends a line, and the next line starts after it */
-    int16_t w = mg_text_line(f, t, 1000, &end, &next);
-    CHECK(end == t + 5 && next == t + 6 && w == mg_text_width_n(f, t, 5));
-    mg_text_line(f, next, 1000, &end, &next);
+    int16_t w = mui_text_line(f, t, 1000, &end, &next);
+    CHECK(end == t + 5 && next == t + 6 && w == mui_text_width_n(f, t, 5));
+    mui_text_line(f, next, 1000, &end, &next);
     CHECK(*end == 0 && *next == 0);
 
     /* a narrow width breaks at the space and skips it */
-    int16_t two = mg_text_width(f, "aa");
-    mg_text_line(f, t, two + 1, &end, &next);
+    int16_t two = mui_text_width(f, "aa");
+    mui_text_line(f, t, two + 1, &end, &next);
     CHECK(end == t + 2 && next == t + 3);
     /* a word that is too long breaks in the middle, and always makes progress */
     const char *w6 = "abcdef";
-    mg_text_line(f, w6, 1, &end, &next);
+    mui_text_line(f, w6, 1, &end, &next);
     CHECK(end > w6 && next == end);
-    mg_text_line(f, "", 10, &end, &next);
+    mui_text_line(f, "", 10, &end, &next);
     CHECK(*end == 0 && *next == 0);
-    mg_text_line(f, NULL, 10, NULL, NULL);
-    mg_deinit();
+    mui_text_line(f, NULL, 10, NULL, NULL);
+    mui_deinit();
 }
 
-static void press_keys(const char *s) { while (*s) mg_input_key((uint8_t)*s++); }
+static void press_keys(const char *s) { while (*s) mui_input_key((uint8_t)*s++); }
 
 static void test_textarea(void)
 {
-#if MG_USE_TEXTAREA
+#if MUI_USE_TEXTAREA
     start(16, false, false, 256);
-    mg_obj_t *a = mg_textarea_create(mg_screen(), 40);
-    mg_obj_set_pos(a, 0, 0);
-    mg_obj_set_size(a, 100, 30);
-    mg_focus(a);
-    CHECK(mg_is_textarea(a) && !mg_is_textfield(a));
+    mui_obj_t *a = mui_textarea_create(mui_screen(), 40);
+    mui_obj_set_pos(a, 0, 0);
+    mui_obj_set_size(a, 100, 30);
+    mui_focus(a);
+    CHECK(mui_is_textarea(a) && !mui_is_textfield(a));
     events = 0;
-    mg_obj_set_callback(a, on_event, NULL);
+    mui_obj_set_callback(a, on_event, NULL);
 
     /* typing, a new line, and the caret */
     press_keys("ab");
-    mg_input_key(MG_KEY_ENTER);
+    mui_input_key(MUI_KEY_ENTER);
     press_keys("cd");
-    CHECK(!strcmp(mg_textarea_text(a), "ab\ncd") && mg_textarea_caret(a) == 5);
+    CHECK(!strcmp(mui_textarea_text(a), "ab\ncd") && mui_textarea_caret(a) == 5);
     CHECK(events == 5);
 
     /* arrows, Home, End, and editing in the middle */
-    mg_input_key(MG_KEY_UP);
-    CHECK(mg_textarea_caret(a) == 2);                          /* the same x, on the line above */
-    mg_input_key(MG_KEY_HOME);
-    CHECK(mg_textarea_caret(a) == 0);
-    mg_input_key(MG_KEY_END);
-    CHECK(mg_textarea_caret(a) == 2);
-    mg_input_key(MG_KEY_LEFT);
-    mg_input_key('X');
-    CHECK(!strcmp(mg_textarea_text(a), "aXb\ncd") && mg_textarea_caret(a) == 2);
-    mg_input_key(MG_KEY_DELETE);
-    CHECK(!strcmp(mg_textarea_text(a), "aX\ncd"));
-    mg_input_key(MG_KEY_BACKSPACE);
-    CHECK(!strcmp(mg_textarea_text(a), "a\ncd") && mg_textarea_caret(a) == 1);
-    mg_input_key(MG_KEY_RIGHT);                                /* over the newline */
-    CHECK(mg_textarea_caret(a) == 2);
-    mg_input_key(MG_KEY_DOWN);
-    mg_input_key(MG_KEY_DOWN);
-    CHECK(mg_textarea_caret(a) == 4);                          /* the end of the text */
-    mg_input_key(MG_KEY_UP);
-    mg_input_key(MG_KEY_UP);
-    mg_input_key(MG_KEY_UP);
-    CHECK(mg_textarea_caret(a) == 0);
-    mg_input_key(MG_KEY_BACKSPACE);
-    mg_input_key(MG_KEY_LEFT);
-    CHECK(mg_textarea_caret(a) == 0 && !strcmp(mg_textarea_text(a), "a\ncd"));
+    mui_input_key(MUI_KEY_UP);
+    CHECK(mui_textarea_caret(a) == 2);                         /* the same x, on the line above */
+    mui_input_key(MUI_KEY_HOME);
+    CHECK(mui_textarea_caret(a) == 0);
+    mui_input_key(MUI_KEY_END);
+    CHECK(mui_textarea_caret(a) == 2);
+    mui_input_key(MUI_KEY_LEFT);
+    mui_input_key('X');
+    CHECK(!strcmp(mui_textarea_text(a), "aXb\ncd") && mui_textarea_caret(a) == 2);
+    mui_input_key(MUI_KEY_DELETE);
+    CHECK(!strcmp(mui_textarea_text(a), "aX\ncd"));
+    mui_input_key(MUI_KEY_BACKSPACE);
+    CHECK(!strcmp(mui_textarea_text(a), "a\ncd") && mui_textarea_caret(a) == 1);
+    mui_input_key(MUI_KEY_RIGHT);                              /* over the newline */
+    CHECK(mui_textarea_caret(a) == 2);
+    mui_input_key(MUI_KEY_DOWN);
+    mui_input_key(MUI_KEY_DOWN);
+    CHECK(mui_textarea_caret(a) == 4);                         /* the end of the text */
+    mui_input_key(MUI_KEY_UP);
+    mui_input_key(MUI_KEY_UP);
+    mui_input_key(MUI_KEY_UP);
+    CHECK(mui_textarea_caret(a) == 0);
+    mui_input_key(MUI_KEY_BACKSPACE);
+    mui_input_key(MUI_KEY_LEFT);
+    CHECK(mui_textarea_caret(a) == 0 && !strcmp(mui_textarea_text(a), "a\ncd"));
 
     /* a multi-byte character is one step, and the buffer limit holds */
-    mg_textarea_set(a, "");
-    mg_input_key(0xE9);
-    mg_input_key('z');
-    mg_input_key(MG_KEY_LEFT);
-    CHECK(mg_textarea_caret(a) == 2);
-    mg_input_key(MG_KEY_LEFT);
-    CHECK(mg_textarea_caret(a) == 0);
-    mg_textarea_set_caret(a, 1);                               /* inside a character: moves back */
-    CHECK(mg_textarea_caret(a) == 0);
-    mg_textarea_set(a, "0123456789012345678901234567890123456789012345");
-    CHECK(strlen(mg_textarea_text(a)) == 39);
-    mg_input_key('x');
-    CHECK(strlen(mg_textarea_text(a)) == 39);
+    mui_textarea_set(a, "");
+    mui_input_key(0xE9);
+    mui_input_key('z');
+    mui_input_key(MUI_KEY_LEFT);
+    CHECK(mui_textarea_caret(a) == 2);
+    mui_input_key(MUI_KEY_LEFT);
+    CHECK(mui_textarea_caret(a) == 0);
+    mui_textarea_set_caret(a, 1);                              /* inside a character: moves back */
+    CHECK(mui_textarea_caret(a) == 0);
+    mui_textarea_set(a, "0123456789012345678901234567890123456789012345");
+    CHECK(strlen(mui_textarea_text(a)) == 39);
+    mui_input_key('x');
+    CHECK(strlen(mui_textarea_text(a)) == 39);
 
     /* long text wraps, so the caret goes down a line and the view scrolls with it */
-    mg_textarea_set(a, "the quick brown fox jumps over the lazy dog again");
-    mg_input_key(MG_KEY_HOME);
-    CHECK(mg_textarea_caret(a) > 0);                           /* Home is the start of the last wrapped line */
-    mg_textarea_set_caret(a, 0);
-    mg_refresh();
+    mui_textarea_set(a, "the quick brown fox jumps over the lazy dog again");
+    mui_input_key(MUI_KEY_HOME);
+    CHECK(mui_textarea_caret(a) > 0);                          /* Home is the start of the last wrapped line */
+    mui_textarea_set_caret(a, 0);
+    mui_refresh();
     memset(panel, 0, sizeof panel);
-    mg_refresh();
+    mui_refresh();
     uint32_t top = checksum(panel, sizeof panel);
-    mg_textarea_set_caret(a, (uint16_t)strlen(mg_textarea_text(a)));
+    mui_textarea_set_caret(a, (uint16_t)strlen(mui_textarea_text(a)));
     memset(panel, 0, sizeof panel);
-    mg_refresh();
+    mui_refresh();
     CHECK(checksum(panel, sizeof panel) != top);               /* it scrolled to the caret */
 
     /* wheel and drag scroll, and a tap puts the caret there */
-    mg_textarea_set_caret(a, 0);
-    mg_input_wheel(10, 10, -1);
-    mg_input_wheel(10, 10, 1);
-    mg_input_pointer(10, 10, true);
-    mg_input_pointer(10, 2, true);
-    mg_input_pointer(10, 2, false);
+    mui_textarea_set_caret(a, 0);
+    mui_input_wheel(10, 10, -1);
+    mui_input_wheel(10, 10, 1);
+    mui_input_pointer(10, 10, true);
+    mui_input_pointer(10, 2, true);
+    mui_input_pointer(10, 2, false);
     tap(60, 5);
-    CHECK(mg_textarea_caret(a) <= strlen(mg_textarea_text(a)));
+    CHECK(mui_textarea_caret(a) <= strlen(mui_textarea_text(a)));
 
     /* placeholder, spacing, and bad calls */
-    mg_textarea_set(a, "");
-    mg_textarea_set_placeholder(a, "Type here");
-    mg_refresh();
-#if MG_CFG_TEXT_SPACING
-    mg_textarea_set_spacing(a, 1, 2);
-    mg_refresh();
-    CHECK(mg_text_width(&font_mem, "abc") == mg_text_width(&font_mem, "abc"));
-    mg_textarea_set_spacing(NULL, 1, 1);
+    mui_textarea_set(a, "");
+    mui_textarea_set_placeholder(a, "Type here");
+    mui_refresh();
+#if MUI_CFG_TEXT_SPACING
+    mui_textarea_set_spacing(a, 1, 2);
+    mui_refresh();
+    CHECK(mui_text_width(&font_mem, "abc") == mui_text_width(&font_mem, "abc"));
+    mui_textarea_set_spacing(NULL, 1, 1);
 #endif
-    mg_textarea_set(NULL, "x");
-    mg_textarea_set_caret(NULL, 1);
-    mg_textarea_set_placeholder(NULL, "x");
-    CHECK(mg_textarea_caret(NULL) == 0 && !strcmp(mg_textarea_text(NULL), ""));
-    mg_obj_delete(a);
-    mg_refresh();
-    mg_deinit();
+    mui_textarea_set(NULL, "x");
+    mui_textarea_set_caret(NULL, 1);
+    mui_textarea_set_placeholder(NULL, "x");
+    CHECK(mui_textarea_caret(NULL) == 0 && !strcmp(mui_textarea_text(NULL), ""));
+    mui_obj_delete(a);
+    mui_refresh();
+    mui_deinit();
     CHECK(live_allocs == 0);
 #endif
 }
 
 /* ------------------------------------------------------------------ flex layout */
 
-#if MG_USE_FLEX
+#if MUI_USE_FLEX
 
-static mg_obj_t *item(mg_obj_t *flex, int w, int h)
+static mui_obj_t *item(mui_obj_t *flex, int w, int h)
 {
-    mg_obj_t *c = mg_panel_create(flex);
-    mg_obj_set_size(c, (int16_t)w, (int16_t)h);
+    mui_obj_t *c = mui_panel_create(flex);
+    mui_obj_set_size(c, (int16_t)w, (int16_t)h);
     return c;
 }
 
-static mg_rect_t at(const mg_obj_t *o) { return mg_obj_screen_rect(o); }
+static mui_rect_t at(const mui_obj_t *o) { return mui_obj_screen_rect(o); }
 
-static mg_obj_t *flex_box(mg_flex_dir_t dir, int w, int h)
+static mui_obj_t *flex_box(mui_flex_dir_t dir, int w, int h)
 {
-    mg_obj_t *f = mg_flex_create(mg_screen(), dir);
-    mg_obj_set_pos(f, 0, 0);
-    mg_obj_set_size(f, (int16_t)w, (int16_t)h);
+    mui_obj_t *f = mui_flex_create(mui_screen(), dir);
+    mui_obj_set_pos(f, 0, 0);
+    mui_obj_set_size(f, (int16_t)w, (int16_t)h);
     return f;
 }
 
@@ -2241,205 +2241,205 @@ static void test_flex(void)
     start(16, false, false, 256);
 
     /* a row: children in order, with a gap */
-    mg_obj_t *f = flex_box(MG_FLEX_ROW, 100, 50);
-    mg_flex_set_gap(f, 4);
-    mg_obj_t *a = item(f, 20, 10), *b = item(f, 20, 12), *c = item(f, 20, 14);
-    mg_refresh();
+    mui_obj_t *f = flex_box(MUI_FLEX_ROW, 100, 50);
+    mui_flex_set_gap(f, 4);
+    mui_obj_t *a = item(f, 20, 10), *b = item(f, 20, 12), *c = item(f, 20, 14);
+    mui_refresh();
     CHECK(at(a).x == 0 && at(b).x == 24 && at(c).x == 48);
     CHECK(at(a).y == 0 && at(a).h == 10 && at(c).h == 14);         /* cross: start */
-    mg_refresh();
+    mui_refresh();
     CHECK(at(b).x == 24);                                           /* laying out twice is stable */
 
     /* padding and margins */
-    mg_flex_set_padding(f, 5);
-    mg_flex_item(b, 0, 3, MG_FLEX_SELF_AUTO);
-    mg_refresh();
+    mui_flex_set_padding(f, 5);
+    mui_flex_item(b, 0, 3, MUI_FLEX_SELF_AUTO);
+    mui_refresh();
     CHECK(at(a).x == 5 && at(a).y == 5);
     CHECK(at(b).x == 5 + 20 + 4 + 3 && at(b).y == 5 + 3);
     CHECK(at(c).x == 5 + 20 + 4 + 3 + 20 + 3 + 4);
-    mg_flex_item(b, 0, 0, MG_FLEX_SELF_AUTO);
+    mui_flex_item(b, 0, 0, MUI_FLEX_SELF_AUTO);
 
     /* grow shares the space that is left, with no lost pixels */
-    mg_flex_set_padding(f, 0);
-    mg_flex_item(a, 1, 0, MG_FLEX_SELF_AUTO);
-    mg_flex_item(c, 3, 0, MG_FLEX_SELF_AUTO);
-    mg_refresh();
+    mui_flex_set_padding(f, 0);
+    mui_flex_item(a, 1, 0, MUI_FLEX_SELF_AUTO);
+    mui_flex_item(c, 3, 0, MUI_FLEX_SELF_AUTO);
+    mui_refresh();
     int spare = 100 - (60 + 8);
     CHECK(at(a).w + at(c).w == 40 + spare);
     CHECK(at(a).w == 20 + spare / 4 && at(c).w == 20 + spare - spare / 4);
     CHECK(at(c).x + at(c).w == 100);
     CHECK(at(b).w == 20);
-    mg_flex_item(a, 0, 0, MG_FLEX_SELF_AUTO);
-    mg_flex_item(c, 0, 0, MG_FLEX_SELF_AUTO);
-    mg_obj_set_size(a, 20, 10);                                     /* growing changed the sizes */
-    mg_obj_set_size(c, 20, 14);
+    mui_flex_item(a, 0, 0, MUI_FLEX_SELF_AUTO);
+    mui_flex_item(c, 0, 0, MUI_FLEX_SELF_AUTO);
+    mui_obj_set_size(a, 20, 10);                                    /* growing changed the sizes */
+    mui_obj_set_size(c, 20, 14);
 
     /* justify, when nothing grows */
-    mg_flex_set_gap(f, 0);
-    mg_flex_set_justify(f, MG_FLEX_END);
-    mg_refresh();
+    mui_flex_set_gap(f, 0);
+    mui_flex_set_justify(f, MUI_FLEX_END);
+    mui_refresh();
     CHECK(at(a).x == 40 && at(c).x + at(c).w == 100);
-    mg_flex_set_justify(f, MG_FLEX_CENTER);
-    mg_refresh();
+    mui_flex_set_justify(f, MUI_FLEX_CENTER);
+    mui_refresh();
     CHECK(at(a).x == 20);
-    mg_flex_set_justify(f, MG_FLEX_SPACE_BETWEEN);
-    mg_refresh();
+    mui_flex_set_justify(f, MUI_FLEX_SPACE_BETWEEN);
+    mui_refresh();
     CHECK(at(a).x == 0 && at(b).x == 40 && at(c).x == 80);
-    mg_flex_set_justify(f, MG_FLEX_SPACE_AROUND);
-    mg_refresh();
+    mui_flex_set_justify(f, MUI_FLEX_SPACE_AROUND);
+    mui_refresh();
     CHECK(at(a).x == 40 * 1 / 6 && at(b).x > at(a).x + 20 && at(c).x + 20 <= 100);
-    mg_flex_set_justify(f, MG_FLEX_START);
+    mui_flex_set_justify(f, MUI_FLEX_START);
 
     /* alignment across the main axis, for the container and for one child */
-    mg_flex_set_align(f, MG_FLEX_ALIGN_CENTER);
-    mg_refresh();
+    mui_flex_set_align(f, MUI_FLEX_ALIGN_CENTER);
+    mui_refresh();
     CHECK(at(a).y == 20 && at(b).y == 19 && at(c).y == 18);
-    mg_flex_set_align(f, MG_FLEX_ALIGN_END);
-    mg_refresh();
+    mui_flex_set_align(f, MUI_FLEX_ALIGN_END);
+    mui_refresh();
     CHECK(at(a).y == 40 && at(c).y == 36);
-    mg_flex_set_align(f, MG_FLEX_ALIGN_STRETCH);
-    mg_refresh();
+    mui_flex_set_align(f, MUI_FLEX_ALIGN_STRETCH);
+    mui_refresh();
     CHECK(at(a).h == 50 && at(b).h == 50 && at(a).y == 0);
-    mg_flex_set_align(f, MG_FLEX_ALIGN_START);
-    mg_obj_set_size(a, 20, 10);
-    mg_flex_item(a, 0, 0, MG_FLEX_ALIGN_END);                       /* this child only */
-    mg_refresh();
+    mui_flex_set_align(f, MUI_FLEX_ALIGN_START);
+    mui_obj_set_size(a, 20, 10);
+    mui_flex_item(a, 0, 0, MUI_FLEX_ALIGN_END);                     /* this child only */
+    mui_refresh();
     CHECK(at(a).y == 40 && at(b).y == 0);
-    mg_flex_item(a, 0, 0, MG_FLEX_SELF_AUTO);
+    mui_flex_item(a, 0, 0, MUI_FLEX_SELF_AUTO);
 
     /* a hidden child takes no space, and a deleted one gives its space back */
-    mg_obj_set_hidden(b, true);
-    mg_refresh();
+    mui_obj_set_hidden(b, true);
+    mui_refresh();
     CHECK(at(c).x == 20);
-    mg_obj_set_hidden(b, false);
-    mg_obj_delete(b);
-    mg_refresh();
+    mui_obj_set_hidden(b, false);
+    mui_obj_delete(b);
+    mui_refresh();
     CHECK(at(c).x == 20);
-    mg_obj_delete(f);
+    mui_obj_delete(f);
 
     /* a column works the same way along the other axis */
-    f = flex_box(MG_FLEX_COLUMN, 40, 100);
-    mg_flex_set_gap(f, 2);
+    f = flex_box(MUI_FLEX_COLUMN, 40, 100);
+    mui_flex_set_gap(f, 2);
     a = item(f, 10, 20);
     b = item(f, 12, 30);
-    mg_flex_item(b, 1, 0, MG_FLEX_SELF_AUTO);
-    mg_flex_set_align(f, MG_FLEX_ALIGN_CENTER);
-    mg_refresh();
+    mui_flex_item(b, 1, 0, MUI_FLEX_SELF_AUTO);
+    mui_flex_set_align(f, MUI_FLEX_ALIGN_CENTER);
+    mui_refresh();
     CHECK(at(a).y == 0 && at(b).y == 22 && at(b).h == 100 - 22);
     CHECK(at(a).x == 15 && at(b).x == 14);
-    mg_obj_delete(f);
+    mui_obj_delete(f);
 
-#if MG_CFG_FLEX_WRAP
+#if MUI_CFG_FLEX_WRAP
     /* wrapping starts a new line when a child doesn't fit */
-    f = flex_box(MG_FLEX_ROW, 100, 100);
-    mg_flex_set_gap(f, 5);
-    mg_flex_set_wrap(f, true);
+    f = flex_box(MUI_FLEX_ROW, 100, 100);
+    mui_flex_set_gap(f, 5);
+    mui_flex_set_wrap(f, true);
     a = item(f, 40, 10);
     b = item(f, 40, 20);
     c = item(f, 40, 15);
-    mg_obj_t *d = item(f, 10, 5);
-    mg_refresh();
+    mui_obj_t *d = item(f, 10, 5);
+    mui_refresh();
     CHECK(at(a).y == 0 && at(b).y == 0 && at(b).x == 45);
     CHECK(at(c).y == 20 + 5 && at(c).x == 0);                      /* the line is as tall as its tallest */
     CHECK(at(d).y == 25 && at(d).x == 45);
-    mg_flex_set_wrap(f, false);
-    mg_refresh();
+    mui_flex_set_wrap(f, false);
+    mui_refresh();
     CHECK(at(c).y == 0 && at(c).x == 90);                          /* it overflows instead */
-    mg_obj_delete(f);
+    mui_obj_delete(f);
 #endif
 
-#if MG_CFG_FLEX_AUTOSIZE
+#if MUI_CFG_FLEX_AUTOSIZE
     /* a container can fit its children, and a nested one fits first */
-    f = mg_flex_create(mg_screen(), MG_FLEX_COLUMN);
-    mg_flex_set_autosize(f, true);
-    mg_flex_set_gap(f, 3);
-    mg_flex_set_padding(f, 2);
-    mg_obj_t *row = mg_flex_create(f, MG_FLEX_ROW);
-    mg_flex_set_autosize(row, true);
-    mg_flex_set_gap(row, 1);
+    f = mui_flex_create(mui_screen(), MUI_FLEX_COLUMN);
+    mui_flex_set_autosize(f, true);
+    mui_flex_set_gap(f, 3);
+    mui_flex_set_padding(f, 2);
+    mui_obj_t *row = mui_flex_create(f, MUI_FLEX_ROW);
+    mui_flex_set_autosize(row, true);
+    mui_flex_set_gap(row, 1);
     item(row, 10, 8);
     item(row, 10, 12);
     item(f, 30, 20);
-    mg_refresh();
+    mui_refresh();
     CHECK(at(row).w == 21 && at(row).h == 12);
     CHECK(at(f).w == 30 + 4 && at(f).h == 12 + 3 + 20 + 4);
-    mg_obj_delete(f);
+    mui_obj_delete(f);
 #endif
 
     /* bad calls do nothing */
-    mg_obj_t *panel_obj = mg_panel_create(mg_screen());
-    mg_flex_set_gap(panel_obj, 5);
-    mg_flex_set_justify(NULL, MG_FLEX_END);
-    mg_flex_item(NULL, 1, 1, 1);
-    CHECK(!mg_is_flex(panel_obj) && !mg_is_flex(NULL));
-    mg_refresh();
-    mg_deinit();
+    mui_obj_t *panel_obj = mui_panel_create(mui_screen());
+    mui_flex_set_gap(panel_obj, 5);
+    mui_flex_set_justify(NULL, MUI_FLEX_END);
+    mui_flex_item(NULL, 1, 1, 1);
+    CHECK(!mui_is_flex(panel_obj) && !mui_is_flex(NULL));
+    mui_refresh();
+    mui_deinit();
     CHECK(live_allocs == 0);
 }
 #endif
 
 /* ---------------------------------------------------------- shapes and styles */
 
-static mg_style_t fancy, plain_style;
+static mui_style_t fancy, plain_style;
 
 /* A black background, so that a white panel shows in every pixel format */
 static void shape_start(uint16_t lines, bool dbl)
 {
     start(lines, dbl, false, 256);
-    mg_style()->background = MG_RGB(0, 0, 0);
+    mui_style()->background = MUI_RGB(0, 0, 0);
 }
 
 static void shape_styles(void)
 {
-    plain_style = *mg_style();
+    plain_style = *mui_style();
     fancy = plain_style;
     fancy.radius = 9;
     fancy.border = 2;
-    fancy.border_color = MG_RGB(200, 30, 30);
+    fancy.border_color = MUI_RGB(200, 30, 30);
     fancy.gradient = true;
-    fancy.gradient_to = MG_RGB(20, 60, 140);
+    fancy.gradient_to = MUI_RGB(20, 60, 140);
     fancy.shadow = 5;
     fancy.shadow_dx = 2;
     fancy.shadow_dy = 3;
     fancy.shadow_alpha = 150;
-    fancy.shadow_color = MG_RGB(255, 255, 255);
+    fancy.shadow_color = MUI_RGB(255, 255, 255);
 }
 
 /* A panel with `style` in the middle of the screen, on a gray background */
-static mg_obj_t *shape_scene(const mg_style_t *style, uint8_t opacity)
+static mui_obj_t *shape_scene(const mui_style_t *style, uint8_t opacity)
 {
-    mg_obj_t *p = mg_panel_create(mg_screen());
-    mg_obj_set_pos(p, 30, 20);
-    mg_obj_set_size(p, 60, 40);
-    mg_obj_set_style(p, style);
-    mg_obj_set_opacity(p, opacity);
+    mui_obj_t *p = mui_panel_create(mui_screen());
+    mui_obj_set_pos(p, 30, 20);
+    mui_obj_set_size(p, 60, 40);
+    mui_obj_set_style(p, style);
+    mui_obj_set_opacity(p, opacity);
     return p;
 }
 
-static uint32_t shape_sum(uint16_t lines, bool dbl, const mg_style_t *style, uint8_t opacity)
+static uint32_t shape_sum(uint16_t lines, bool dbl, const mui_style_t *style, uint8_t opacity)
 {
     memset(panel, 0, sizeof panel);
     shape_start(lines, dbl);
     shape_scene(style, opacity);
-    mg_refresh();
+    mui_refresh();
     uint32_t sum = checksum(panel, sizeof panel);
-    mg_deinit();
+    mui_deinit();
     return sum;
 }
 
 static void test_shapes(void)
 {
-    mg_style_t saved_style = *mg_style();      /* the tests change the global style */
+    mui_style_t saved_style = *mui_style();    /* the tests change the global style */
     shape_start(16, false);
     shape_styles();
-    mg_deinit();
+    mui_deinit();
 
     /* banding doesn't change the result, even for shadows that cross a band */
     uint32_t whole = shape_sum(H, false, &fancy, 255);
     CHECK(shape_sum(7, false, &fancy, 255) == whole);
     CHECK(shape_sum(1, true, &fancy, 255) == whole);
     CHECK(whole != shape_sum(H, false, &plain_style, 255));
-#if MG_CFG_SHADOW
+#if MUI_CFG_SHADOW
     fancy.shadow = 0;
     CHECK(shape_sum(H, false, &fancy, 255) != whole);       /* the shadow draws outside the panel */
     fancy.shadow = 5;
@@ -2448,29 +2448,29 @@ static void test_shapes(void)
     /* changing a style on a live object redraws what the shadow covered */
     memset(panel, 0, sizeof panel);
     shape_start(16, false);
-    mg_obj_t *p = shape_scene(&plain_style, 255);
-    mg_refresh();
-    mg_obj_set_style(p, &fancy);
-    mg_refresh();
+    mui_obj_t *p = shape_scene(&plain_style, 255);
+    mui_refresh();
+    mui_obj_set_style(p, &fancy);
+    mui_refresh();
     uint32_t after = checksum(panel, sizeof panel);
-    mg_obj_set_style(p, &plain_style);
-    mg_refresh();
+    mui_obj_set_style(p, &plain_style);
+    mui_refresh();
     uint32_t back = checksum(panel, sizeof panel);
-    mg_deinit();
+    mui_deinit();
     CHECK(after == whole);
     CHECK(back == shape_sum(H, false, &plain_style, 255));  /* no stale shadow is left */
 
     /* opacity: 255 changes nothing, and 0 draws nothing */
     CHECK(shape_sum(H, false, &plain_style, 255) == shape_sum(H, false, &plain_style, 255));
-#if MG_CFG_OPACITY
+#if MUI_CFG_OPACITY
     memset(panel, 0, sizeof panel);
     shape_start(H, false);
-    mg_refresh();
+    mui_refresh();
     uint32_t empty = checksum(panel, sizeof panel);
-    mg_deinit();
+    mui_deinit();
     CHECK(shape_sum(H, false, &fancy, 0) == empty);
     uint32_t half = shape_sum(H, false, &plain_style, 128);
-#if MG_CFG_FORMAT != MG_FMT_MONO1     /* half of white is still white on a 1-bit display */
+#if MUI_CFG_FORMAT != MUI_FMT_MONO1   /* half of white is still white on a 1-bit display */
     CHECK(half != empty && half != shape_sum(H, false, &plain_style, 255));
 #endif
     CHECK(shape_sum(5, true, &plain_style, 128) == half);
@@ -2478,73 +2478,73 @@ static void test_shapes(void)
 
     /* the style is inherited by children, and NULL goes back to the parent's */
     shape_start(16, false);
-    mg_obj_t *a = shape_scene(&fancy, 255), *b = mg_panel_create(a);
-    CHECK(mg_obj_style(b) == &fancy);
-    mg_obj_set_style(b, &plain_style);
-    CHECK(mg_obj_style(b) == &plain_style);
-    mg_obj_set_style(b, NULL);
-    CHECK(mg_obj_style(b) == &fancy);
-    CHECK(mg_obj_style(mg_screen()) == mg_style());
-    mg_obj_set_style(NULL, &fancy);
-    mg_obj_set_opacity(NULL, 5);
-    mg_deinit();
+    mui_obj_t *a = shape_scene(&fancy, 255), *b = mui_panel_create(a);
+    CHECK(mui_obj_style(b) == &fancy);
+    mui_obj_set_style(b, &plain_style);
+    CHECK(mui_obj_style(b) == &plain_style);
+    mui_obj_set_style(b, NULL);
+    CHECK(mui_obj_style(b) == &fancy);
+    CHECK(mui_obj_style(mui_screen()) == mui_style());
+    mui_obj_set_style(NULL, &fancy);
+    mui_obj_set_opacity(NULL, 5);
+    mui_deinit();
 
     /* individual corners: one rounded corner differs from four, and radius 0
      * with no border equals a plain rectangle */
-    mg_style_t one = plain_style, none = plain_style;
-    one.radius = 12; one.corners = MG_CORNER_TL;
+    mui_style_t one = plain_style, none = plain_style;
+    one.radius = 12; one.corners = MUI_CORNER_TL;
     none.radius = 0;
     uint32_t tl = shape_sum(H, false, &one, 255), all = shape_sum(H, false, &plain_style, 255);
-    one.corners = MG_CORNER_TL | MG_CORNER_TR | MG_CORNER_BR | MG_CORNER_BL;
+    one.corners = MUI_CORNER_TL | MUI_CORNER_TR | MUI_CORNER_BR | MUI_CORNER_BL;
     CHECK(tl != shape_sum(H, false, &one, 255));
     CHECK(shape_sum(H, false, &none, 255) != shape_sum(H, false, &one, 255));
     (void)all;
-    *mg_style() = saved_style;
+    *mui_style() = saved_style;
 }
 
 /* ------------------------------------------------- safety: callbacks, types */
 
-static void delete_target(mg_obj_t *o, mg_event_t ev, void *target)
+static void delete_target(mui_obj_t *o, mui_event_t ev, void *target)
 {
     (void)o; (void)ev;
-    mg_obj_delete((mg_obj_t *)target);
+    mui_obj_delete((mui_obj_t *)target);
     events++;
 }
 
-#if MG_USE_BUTTON
+#if MUI_USE_BUTTON
 static bool probe_valid_inside;
-static void probe_delete(mg_obj_t *o, mg_event_t ev, void *user)
+static void probe_delete(mui_obj_t *o, mui_event_t ev, void *user)
 {
     (void)ev; (void)user;
-    mg_obj_delete(o);
-    probe_valid_inside = mg_obj_valid(o);       /* deleted, and still linked until the sweep */
+    mui_obj_delete(o);
+    probe_valid_inside = mui_obj_valid(o);      /* deleted, and still linked until the sweep */
 }
 #endif
 
 static void test_obj_valid(void)
 {
     start(16, true, false, 256);
-    mg_obj_t *panel = mg_panel_create(mg_screen());
-    mg_obj_t *child = mg_panel_create(panel);
-    mg_obj_t fake = { 0 };
-    CHECK(mg_obj_valid(mg_screen()));
-    CHECK(mg_obj_valid(panel) && mg_obj_valid(child));
-    CHECK(!mg_obj_valid(NULL));
-    CHECK(!mg_obj_valid(&fake));                /* not in the tree */
-    CHECK(!mg_obj_valid((const mg_obj_t *)((const char *)panel + 1)));      /* a made-up pointer */
-#if MG_USE_BUTTON
-    mg_obj_t *btn = mg_button_create(mg_screen(), "x");
-    mg_obj_set_callback(btn, probe_delete, NULL);
+    mui_obj_t *panel = mui_panel_create(mui_screen());
+    mui_obj_t *child = mui_panel_create(panel);
+    mui_obj_t fake = { 0 };
+    CHECK(mui_obj_valid(mui_screen()));
+    CHECK(mui_obj_valid(panel) && mui_obj_valid(child));
+    CHECK(!mui_obj_valid(NULL));
+    CHECK(!mui_obj_valid(&fake));               /* not in the tree */
+    CHECK(!mui_obj_valid((const mui_obj_t *)((const char *)panel + 1)));    /* a made-up pointer */
+#if MUI_USE_BUTTON
+    mui_obj_t *btn = mui_button_create(mui_screen(), "x");
+    mui_obj_set_callback(btn, probe_delete, NULL);
     probe_valid_inside = true;
     tap(2, 2);
     CHECK(!probe_valid_inside);                 /* a deleted object is invalid at once */
-    CHECK(!mg_obj_valid(btn));
+    CHECK(!mui_obj_valid(btn));
 #endif
-    mg_obj_delete(panel);
-    CHECK(!mg_obj_valid(panel) && !mg_obj_valid(child));
-    CHECK(mg_obj_valid(mg_screen()));
-    mg_refresh();
-    mg_deinit();
+    mui_obj_delete(panel);
+    CHECK(!mui_obj_valid(panel) && !mui_obj_valid(child));
+    CHECK(mui_obj_valid(mui_screen()));
+    mui_refresh();
+    mui_deinit();
     CHECK(live_allocs == 0);
 }
 
@@ -2553,34 +2553,34 @@ static void test_deferred_delete(void)
     start(16, true, false, 256);
 
     /* a widget that deletes itself from its own callback */
-    mg_obj_t *slider = mg_slider_create(mg_screen(), 0, 100);
-    mg_obj_set_callback(slider, delete_target, slider);
+    mui_obj_t *slider = mui_slider_create(mui_screen(), 0, 100);
+    mui_obj_set_callback(slider, delete_target, slider);
     events = 0;
-    mg_input_pointer(100, 5, true);
-    mg_input_pointer(100, 5, false);
-    CHECK(events >= 1 && !mg_focused());
-    mg_refresh();
+    mui_input_pointer(100, 5, true);
+    mui_input_pointer(100, 5, false);
+    CHECK(events >= 1 && !mui_focused());
+    mui_refresh();
 
     /* a widget that deletes its parent */
-    mg_obj_t *panel_obj = mg_panel_create(mg_screen());
-    mg_obj_t *button = mg_button_create(panel_obj, "x");
-    mg_obj_set_size(panel_obj, 80, 40);
-    mg_obj_set_callback(button, delete_target, panel_obj);
+    mui_obj_t *panel_obj = mui_panel_create(mui_screen());
+    mui_obj_t *button = mui_button_create(panel_obj, "x");
+    mui_obj_set_size(panel_obj, 80, 40);
+    mui_obj_set_callback(button, delete_target, panel_obj);
     events = 0;
     tap(3, 3);
     CHECK(events == 1);
-    mg_refresh();
+    mui_refresh();
 
     /* keys and ticks too */
-    mg_obj_t *b2 = mg_button_create(mg_screen(), "y");
-    mg_obj_set_callback(b2, delete_target, b2);
-    mg_focus(b2);
+    mui_obj_t *b2 = mui_button_create(mui_screen(), "y");
+    mui_obj_set_callback(b2, delete_target, b2);
+    mui_focus(b2);
     events = 0;
-    mg_input_key(MG_KEY_ENTER);
-    CHECK(events == 1 && !mg_focused());
-    mg_tick(10);
-    mg_refresh();
-    mg_deinit();
+    mui_input_key(MUI_KEY_ENTER);
+    CHECK(events == 1 && !mui_focused());
+    mui_tick(10);
+    mui_refresh();
+    mui_deinit();
     CHECK(live_allocs == 0);
 }
 
@@ -2588,36 +2588,36 @@ static void test_type_checks(void)
 {
     static const char *const items[] = { "a", "b" };
     start(16, true, false, 256);
-    mg_obj_t *b = mg_button_create(mg_screen(), "b"), *s = mg_slider_create(mg_screen(), 0, 10);
-    CHECK(mg_is_button(b) && !mg_is_button(s) && mg_is_slider(s) && !mg_is_slider(NULL));
+    mui_obj_t *b = mui_button_create(mui_screen(), "b"), *s = mui_slider_create(mui_screen(), 0, 10);
+    CHECK(mui_is_button(b) && !mui_is_button(s) && mui_is_slider(s) && !mui_is_slider(NULL));
 
     /* every setter ignores an object of the wrong kind */
-    mg_slider_set(b, 5);
-    mg_progress_set(b, 5);
-    mg_toggle_set(b, true);
-    mg_checkbox_set(s, true);
-    mg_radio_select(s);
-    mg_label_set_text(b, "x");
-    mg_label_set_font(b, &font_mem);
-    mg_textfield_set(s, "x");
-    mg_listbox_set_items(b, items, 2);
-    mg_listbox_select(s, 1);
-    mg_combobox_set_items(b, items, 2);
-    mg_combobox_select(s, 1);
-    mg_scrollbar_set_range(b, 10, 5);
-    mg_scrollbar_set(s, 3);
-    mg_scrollview_set_offset(b, 5, 5);
-    mg_scrollview_set_bar(b, s);
-    mg_image_set_tint(s, 0);
-    mg_panel_set_color(b, 0);
-    mg_grid_set_gap(b, 3);
-    mg_button_set_text(s, "x");
-    CHECK(mg_slider_value(b) == 0 && mg_slider_value(s) == 0);
-    CHECK(!mg_toggle_on(b) && !mg_checkbox_checked(s) && !mg_radio_selected(s));
-    CHECK(mg_listbox_selected(s) == -1 && mg_combobox_selected(b) == -1);
-    CHECK(!strcmp(mg_label_text(b), "") && !strcmp(mg_textfield_text(s), ""));
-    mg_refresh();
-    mg_deinit();
+    mui_slider_set(b, 5);
+    mui_progress_set(b, 5);
+    mui_toggle_set(b, true);
+    mui_checkbox_set(s, true);
+    mui_radio_select(s);
+    mui_label_set_text(b, "x");
+    mui_label_set_font(b, &font_mem);
+    mui_textfield_set(s, "x");
+    mui_listbox_set_items(b, items, 2);
+    mui_listbox_select(s, 1);
+    mui_combobox_set_items(b, items, 2);
+    mui_combobox_select(s, 1);
+    mui_scrollbar_set_range(b, 10, 5);
+    mui_scrollbar_set(s, 3);
+    mui_scrollview_set_offset(b, 5, 5);
+    mui_scrollview_set_bar(b, s);
+    mui_image_set_tint(s, 0);
+    mui_panel_set_color(b, 0);
+    mui_grid_set_gap(b, 3);
+    mui_button_set_text(s, "x");
+    CHECK(mui_slider_value(b) == 0 && mui_slider_value(s) == 0);
+    CHECK(!mui_toggle_on(b) && !mui_checkbox_checked(s) && !mui_radio_selected(s));
+    CHECK(mui_listbox_selected(s) == -1 && mui_combobox_selected(b) == -1);
+    CHECK(!strcmp(mui_label_text(b), "") && !strcmp(mui_textfield_text(s), ""));
+    mui_refresh();
+    mui_deinit();
     CHECK(live_allocs == 0);
 }
 
@@ -2626,13 +2626,13 @@ static void test_type_checks(void)
 static uint32_t clock_now;
 static int error_count[8], aborts;
 static uint32_t read_clock(void) { return clock_now; }
-static void on_error(mg_error_t e, void *u) { (void)u; error_count[e]++; }
-static void lost_flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len) { (void)c; (void)a; (void)p; (void)len; }
+static void on_error(mui_error_t e, void *u) { (void)u; error_count[e]++; }
+static void lost_flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len) { (void)c; (void)a; (void)p; (void)len; }
 static void lost_read(void *c, uint32_t a, void *d, uint32_t l) { (void)c; (void)a; (void)d; (void)l; }
 static void spin_idle(void *c) { (void)c; clock_now++; }
 static void count_abort(void *c) { (void)c; aborts++; }
 static bool fail_next;
-static void failing_flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
+static void failing_flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
 {
     (void)c; (void)a; (void)p; (void)len;
     fail_next = true;
@@ -2640,52 +2640,52 @@ static void failing_flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_
 static void failing_idle(void *c)
 {
     (void)c;
-    if (fail_next) { fail_next = false; mg_display_flush_failed(); }
+    if (fail_next) { fail_next = false; mui_display_flush_failed(); }
 }
 
 static void test_timeouts(void)
 {
-    mg_display_t d = { 0 };
+    mui_display_t d = { 0 };
     d.width = W; d.height = H; d.band_lines = 8; d.timeout_ms = 20;
     d.flush = lost_flush; d.idle = spin_idle; d.abort = count_abort;
 
-    mg_set_clock(NULL);
-    CHECK(!mg_init(&d));                                /* a timeout needs a clock */
-    mg_set_clock(read_clock);
-    mg_set_error_handler(on_error, NULL);
+    mui_set_clock(NULL);
+    CHECK(!mui_init(&d));                               /* a timeout needs a clock */
+    mui_set_clock(read_clock);
+    mui_set_error_handler(on_error, NULL);
 
     /* the display never answers: the library gives up, reports and goes on */
-    CHECK(mg_init(&d));
-    mg_style()->font = &font_mem;
+    CHECK(mui_init(&d));
+    mui_style()->font = &font_mem;
     scene(&image_mem);
-    mg_refresh();
-    CHECK(error_count[MG_ERR_DISPLAY_TIMEOUT] > 0 && aborts == error_count[MG_ERR_DISPLAY_TIMEOUT]);
-    mg_deinit();
+    mui_refresh();
+    CHECK(error_count[MUI_ERR_DISPLAY_TIMEOUT] > 0 && aborts == error_count[MUI_ERR_DISPLAY_TIMEOUT]);
+    mui_deinit();
 
     /* the driver reports a failure */
     memset(error_count, 0, sizeof error_count);
     d.timeout_ms = 0; d.flush = failing_flush; d.idle = failing_idle; d.abort = NULL;
-    CHECK(mg_init(&d));
-    mg_style()->font = &font_mem;
+    CHECK(mui_init(&d));
+    mui_style()->font = &font_mem;
     scene(&image_mem);
-    mg_refresh();
-    CHECK(error_count[MG_ERR_DISPLAY_FAILED] > 0 && error_count[MG_ERR_DISPLAY_TIMEOUT] == 0);
-    mg_deinit();
+    mui_refresh();
+    CHECK(error_count[MUI_ERR_DISPLAY_FAILED] > 0 && error_count[MUI_ERR_DISPLAY_TIMEOUT] == 0);
+    mui_deinit();
 
     /* the storage never answers while an image streams in */
     memset(error_count, 0, sizeof error_count);
     aborts = 0;
     d.flush = flush; d.idle = flush_irq;
-    mg_storage_t s = { lost_read, spin_idle, count_abort, NULL, 20 };
-    CHECK(mg_init(&d) && mg_storage_init(&s, 256));
-    mg_style()->font = &font_mem;
+    mui_storage_t s = { lost_read, spin_idle, count_abort, NULL, 20 };
+    CHECK(mui_init(&d) && mui_storage_init(&s, 256));
+    mui_style()->font = &font_mem;
     scene(&image_ext);
-    mg_refresh();
-    CHECK(error_count[MG_ERR_STORAGE_TIMEOUT] > 0 && aborts == error_count[MG_ERR_STORAGE_TIMEOUT]);
-    mg_deinit();
+    mui_refresh();
+    CHECK(error_count[MUI_ERR_STORAGE_TIMEOUT] > 0 && aborts == error_count[MUI_ERR_STORAGE_TIMEOUT]);
+    mui_deinit();
 
-    mg_set_error_handler(NULL, NULL);
-    mg_set_clock(NULL);
+    mui_set_error_handler(NULL, NULL);
+    mui_set_clock(NULL);
     CHECK(live_allocs == 0);
 }
 
@@ -2693,33 +2693,33 @@ static void test_timeouts(void)
 
 static void test_grid_and_style(void)
 {
-    static const int16_t rows[] = { MG_FR(1) }, cols[] = { MG_FR(1) };
+    static const int16_t rows[] = { MUI_FR(1) }, cols[] = { MUI_FR(1) };
 
-    /* a grid made before mg_init follows the screen once it has a size */
-    mg_obj_t *grid = mg_grid_create(mg_screen(), rows, 1, cols, 1);
+    /* a grid made before mui_init follows the screen once it has a size */
+    mui_obj_t *grid = mui_grid_create(mui_screen(), rows, 1, cols, 1);
     start(16, true, false, 256);
-    mg_refresh();
+    mui_refresh();
     CHECK(grid->rect.w == W && grid->rect.h == H);
-    mg_obj_set_size(grid, 50, 50);                      /* an explicit size ends the fill */
-    mg_refresh();
+    mui_obj_set_size(grid, 50, 50);                     /* an explicit size ends the fill */
+    mui_refresh();
     CHECK(grid->rect.w == 50 && grid->rect.h == 50);
 
-    mg_style_dark();
-    CHECK(mg_style()->background != MG_RGB(240, 240, 240) && mg_style()->font == &font_mem);
-    mg_style_mono();
-    CHECK(mg_style()->outline);
-    mg_progress_set(mg_progress_create(mg_screen()), 50);
-    mg_refresh();
-    mg_style_light();
-    CHECK(!mg_style()->outline);
-    mg_deinit();
+    mui_style_dark();
+    CHECK(mui_style()->background != MUI_RGB(240, 240, 240) && mui_style()->font == &font_mem);
+    mui_style_mono();
+    CHECK(mui_style()->outline);
+    mui_progress_set(mui_progress_create(mui_screen()), 50);
+    mui_refresh();
+    mui_style_light();
+    CHECK(!mui_style()->outline);
+    mui_deinit();
     CHECK(live_allocs == 0);
 }
 
 int main(void)
 {
     for (size_t i = 0; i < sizeof assets / sizeof assets[0]; i++) memcpy(ext + assets[i].addr, assets[i].data, *assets[i].size);
-    mg_set_allocator(count_alloc, count_free, NULL);
+    mui_set_allocator(count_alloc, count_free, NULL);
     test_2d();
     test_overlap();
     test_hook_threshold();
@@ -2748,18 +2748,18 @@ int main(void)
     test_text_spacing();
     test_text_lines();
     test_textarea();
-#if MG_USE_FLEX
+#if MUI_USE_FLEX
     test_flex();
 #endif
-#if MG_CFG_ANIM
+#if MUI_CFG_ANIM
     test_easing();
     test_animator();
     test_property_animation();
-#if MG_CFG_STATE_ANIM
+#if MUI_CFG_STATE_ANIM
     test_state_fade();
 #endif
 #endif
-#if MG_CFG_KINETIC
+#if MUI_CFG_KINETIC
     test_kinetic();
 #endif
     test_display_options();

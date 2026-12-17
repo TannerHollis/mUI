@@ -1,7 +1,7 @@
 # Compressed documents
 
-**Status: built.** `mg_rt_load_packed()` reads this format, and
-`rt/tools/mg_rt_pack.c` writes it.
+**Status: built.** `mui_rt_load_packed()` reads this format, and
+`rt/tools/mui_rt_pack.c` writes it.
 
 A compressed document is a runtime document, XML and script text included, that
 a tool has packed to take less space in internal or external memory. The goal
@@ -23,7 +23,7 @@ lower number is better. The decoder sizes are for Cortex-M0+, built with
 | Deflate (a reference, not proposed) | 0.50 in all | not measured | not measured | not measured |
 
 A pre-loaded dictionary of the XML words (1,088 B, built from the names in
-`mg_rt_schema.c`) lowers LZSS with a 4 KB window from 0.64 to 0.47 on single
+`mui_rt_schema.c`) lowers LZSS with a 4 KB window from 0.64 to 0.47 on single
 documents. The dictionary lives in flash, so it costs 1,088 B and pays back only
 above about 6 KB of documents. With a 1 KB window and one large document it
 gains only 5%. The format leaves the dictionary out.
@@ -41,7 +41,7 @@ Use **LZSS with a window of up to 1 KB**.
 - LZ4 is 94 B smaller and, with a long window, compresses a little better. But
   to decode a stream it must remember 64 KB of its own output, or the decoder
   must write the whole document into RAM.
-- The window is temporary. The decoder takes it from the heap, `mg_malloc()`,
+- The window is temporary. The decoder takes it from the heap, `mui_malloc()`,
   and gives it back when the load ends. The static RAM of a firmware doesn't
   grow.
 
@@ -50,9 +50,9 @@ Use **LZSS with a window of up to 1 KB**.
 The loader, with its decoder, checksum, header checks, and the glue that feeds
 the parser, is **1,016 B of flash** on Cortex-M0+ (`arm-none-eabi-gcc` 13.3,
 `-Os`, measured on commit `1f2c541`). The size check `size_ts_packed_m0` links
-`mg_rt_load_packed()` into the test firmware and measures it again on every
+`mui_rt_load_packed()` into the test firmware and measures it again on every
 run. The figure is the difference from `size_ts_m0`: 46,114 B against 45,098 B.
-A firmware that never calls `mg_rt_load_packed()` doesn't link it. The
+A firmware that never calls `mui_rt_load_packed()` doesn't link it. The
 saving is 35% of the documents at the size of the examples, and up to 52% for a
 large document.
 
@@ -70,42 +70,42 @@ in internal flash.
 ## How the runtime reads it
 
 ```c
-mg_rt_doc_t *mg_rt_load_packed(mg_obj_t *parent, const mg_asset_t *asset,
-                               uint32_t size, mg_rt_error_t *error);
+mui_rt_doc_t *mui_rt_load_packed(mui_obj_t *parent, const mui_asset_t *asset,
+                                 uint32_t size, mui_rt_error_t *error);
 ```
 
 The function takes an asset, the same type that the library uses for fonts and
-images, so the packed document can be in internal flash (`MG_ASSET_MEM`) or in
-external storage (`MG_ASSET_EXT`). For external storage the function reads
-through the `mg_storage_t` driver that you gave to `mg_storage_init()`, and it
+images, so the packed document can be in internal flash (`MUI_ASSET_MEM`) or in
+external storage (`MUI_ASSET_EXT`). For external storage the function reads
+through the `mui_storage_t` driver that you gave to `mui_storage_init()`, and it
 waits for each read, so call it from the main loop. `size` is the size of the
 packed data, header included.
 
-The function reads 32 bytes at a time, decodes them, and calls `mg_rt_feed()`
+The function reads 32 bytes at a time, decodes them, and calls `mui_rt_feed()`
 with each piece, so the whole document is never in RAM. The widgets appear as
 their elements arrive, as they do for any streamed document.
 
 - **RAM.** The decoder takes a window of `2^window` bytes, which is 1 KB at the
-  default, from the heap, `mg_malloc()`, and gives it back before the function
+  default, from the heap, `mui_malloc()`, and gives it back before the function
   returns. It also takes a few dozen bytes for its state. A stored document
   needs no window.
 - **A wrong magic.** A document that doesn't start with the magic below loads as
   plain XML, so both kinds can live side by side.
 - **Damaged data.** If the header, the body, or the checksum is wrong, the
   function throws the partial document away, returns NULL, and sets
-  `error->status` to `MG_RT_E_READ`. A document that is packed correctly, but
+  `error->status` to `MUI_RT_E_READ`. A document that is packed correctly, but
   isn't valid XML, gives the XML error as usual.
 - **The script text** still collects in the buffer that the runtime has always
   used, so the RAM at load time is the same as for a plain document, plus the
   window.
 
-The feature has these switches in `mg_rt.h`:
+The feature has these switches in `mui_rt.h`:
 
 | Switch | Default | Meaning |
 |---|---|---|
-| `MG_RT_PACKED` | 1 | Set it to 0 to leave out `mg_rt_load_packed()`. The lean size check sets it to 0. |
-| `MG_RT_PACKED_WINDOW` | 10 | The largest window that the decoder accepts, as a base-2 logarithm. A document that needs a larger window is refused. |
-| `MG_RT_PACKED_MAX` | 262144 | The largest original document that the decoder accepts, in bytes. |
+| `MUI_RT_PACKED` | 1 | Set it to 0 to leave out `mui_rt_load_packed()`. The lean size check sets it to 0. |
+| `MUI_RT_PACKED_WINDOW` | 10 | The largest window that the decoder accepts, as a base-2 logarithm. A document that needs a larger window is refused. |
+| `MUI_RT_PACKED_MAX` | 262144 | The largest original document that the decoder accepts, in bytes. |
 
 ## The format
 
@@ -121,9 +121,9 @@ All numbers are little endian. A packed document is a header and a body.
 | 9 | n | body | The packed bytes. They end where the data ends. |
 
 The header is 9 bytes. A decoder checks the checksum after the last byte, and
-reports `MG_RT_E_READ` if it doesn't match. It refuses a
-document whose `size` is larger than `MG_RT_PACKED_MAX`, or whose `window` is
-larger than `MG_RT_PACKED_WINDOW`.
+reports `MUI_RT_E_READ` if it doesn't match. It refuses a
+document whose `size` is larger than `MUI_RT_PACKED_MAX`, or whose `window` is
+larger than `MUI_RT_PACKED_WINDOW`.
 
 ### The body for method 1, LZSS
 
@@ -152,25 +152,25 @@ and it still has the checksum.
 
 ## The encoder
 
-The reference encoder is `rt/tools/mg_rt_pack.c`, with the header
-`rt/tools/mg_rt_pack.h`. It needs only the C library. A tool such as Studio
+The reference encoder is `rt/tools/mui_rt_pack.c`, with the header
+`rt/tools/mui_rt_pack.h`. It needs only the C library. A tool such as Studio
 links it, or ports it, which is about 50 lines:
 
 ```c
-#include "mg_rt_pack.h"
+#include "mui_rt_pack.h"
 
-size_t cap = mg_rt_pack_bound(size);                 /* the buffer size */
+size_t cap = mui_rt_pack_bound(size);                /* the buffer size */
 uint8_t *out = malloc(cap);
-size_t n = mg_rt_pack(doc, size, out, 10);           /* a window of 1 KB */
+size_t n = mui_rt_pack(doc, size, out, 10);          /* a window of 1 KB */
 /* write out[0..n) as the packed document */
 ```
 
-`mg_rt_pack()` searches the whole window for the longest match, with the
+`mui_rt_pack()` searches the whole window for the longest match, with the
 nearest one winning a tie, and it falls back to method 0 when packing doesn't
 make the document smaller. A smarter encoder can save a few percent, and
 any encoder that follows the format works with the same decoder. An encoder
 must not use a window larger than the device accepts, which is 10 unless the
-firmware sets `MG_RT_PACKED_WINDOW`.
+firmware sets `MUI_RT_PACKED_WINDOW`.
 
 `tests/test_rt_packed.c` checks the encoder against the decoder on the six
 documents in `examples/runtime` and `studio/tests/export`. It covers each

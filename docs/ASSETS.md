@@ -1,6 +1,6 @@
 # Asset formats
 
-This page describes the asset files that `mg_bake` (`tools/mg_bake.c`) writes and that the
+This page describes the asset files that `mui_bake` (`tools/mui_bake.c`) writes and that the
 library reads. Use it if you write your own tool or check assets by hand.
 
 All numbers are little-endian.
@@ -19,7 +19,7 @@ Every asset starts with a 12-byte prefix.
 | 8 | 4 | CRC-32 | Covers the bytes from offset 12 to the end. |
 
 The library rejects a native-format asset whose pixel format or byte order
-doesn't match the build. Call `mg_asset_verify()` to check the size and the CRC
+doesn't match the build. Call `mui_asset_verify()` to check the size and the CRC
 of an asset. It reads the whole asset, so call it at start-up, not each frame.
 
 ## Images
@@ -39,11 +39,11 @@ The image header is 28 bytes, followed by the palette, if any, and the payload.
 
 | Type | Value | Contents |
 |---|---|---|
-| `MG_IMG_NATIVE` | 0 | Pixels in the pixel format of the build. |
-| `MG_IMG_A1`, `A2`, `A4`, `A8` | 1, 2, 4, 8 | A coverage mask that you tint when you draw it. |
-| `MG_IMG_ARGB` | 32 | 32-bit ARGB pixels. |
-| `MG_IMG_NATIVE_A` | 33 | For each row, the native pixels, and then one alpha byte for each pixel. |
-| `MG_IMG_P1`, `P2`, `P4`, `P8` | 0x41, 0x42, 0x44, 0x48 | Palette indexes. The palette has 4-byte `0x00RRGGBB` entries. |
+| `MUI_IMG_NATIVE` | 0 | Pixels in the pixel format of the build. |
+| `MUI_IMG_A1`, `A2`, `A4`, `A8` | 1, 2, 4, 8 | A coverage mask that you tint when you draw it. |
+| `MUI_IMG_ARGB` | 32 | 32-bit ARGB pixels. |
+| `MUI_IMG_NATIVE_A` | 33 | For each row, the native pixels, and then one alpha byte for each pixel. |
+| `MUI_IMG_P1`, `P2`, `P4`, `P8` | 0x41, 0x42, 0x44, 0x48 | Palette indexes. The palette has 4-byte `0x00RRGGBB` entries. |
 
 Rows are padded to whole bytes. Compressed payloads use a PackBits-style
 scheme over the whole payload. A control byte below 128 is followed by
@@ -75,15 +75,15 @@ Kerning entries are sorted by left and then right index.
 
 ## Pack assets for external flash
 
-`mg_bake pack` joins baked `.bin` files into one image for external flash and
+`mui_bake pack` joins baked `.bin` files into one image for external flash and
 writes a header with the address and the size of each asset.
 
 ```
-mg_bake pack <manifest.txt> <out.bin> <out.h> [--align <n>] [--base <addr>]
+mui_bake pack <manifest.txt> <out.bin> <out.h> [--align <n>] [--base <addr>]
 ```
 
 The manifest is a text file with one asset on each line: a name, white space,
-and the path of a `.bin` file that `mg_bake font` or `mg_bake image` wrote.
+and the path of a `.bin` file that `mui_bake font` or `mui_bake image` wrote.
 
 ```
 # name     path
@@ -92,35 +92,35 @@ logo       "C:/Users/John Smith/project/logo.bin"   # a path with a space
 ```
 
 - A name can hold only letters, digits, and underscores. The header names the
-  asset in upper case: `MG_ASSET_LOGO_ADDR` and `MG_ASSET_LOGO_SIZE`.
+  asset in upper case: `MUI_ASSET_LOGO_ADDR` and `MUI_ASSET_LOGO_SIZE`.
 - Put a path that has a space in double quotes. A path without a space works
   with or without quotes. A quoted path can't hold a double quote.
-- A relative path is relative to the folder that you run `mg_bake` in.
+- A relative path is relative to the folder that you run `mui_bake` in.
 - A `#` outside quotes starts a comment. Blank lines are ignored.
 - A line can hold up to 2,046 characters.
 
-If a line is malformed, `mg_bake` stops and names the manifest, the line
+If a line is malformed, `mui_bake` stops and names the manifest, the line
 number, and the problem. For example, an unquoted path with a space gives
 `assets.txt line 3: unexpected text after the path; put a path that has a
 space in double quotes`.
 
 `--align` sets the alignment of each asset in bytes. The default is 4.
 `--base` sets the address of the first byte of the image in flash. The default
-is 0. The header also defines `MG_ASSETS_TOTAL_SIZE`.
+is 0. The header also defines `MUI_ASSETS_TOTAL_SIZE`.
 
 ## Choose features
 
-Each decoder has a switch in `mg_config.h`. Turn off the ones that you don't
-use, and the linker drops their code: `MG_CFG_IMG_ARGB`, `MG_CFG_IMG_PALETTE`,
-`MG_CFG_IMG_ALPHA`, `MG_CFG_IMG_RLE`, and `MG_CFG_FONT_KERNING`.
-`MG_CFG_FONT_RANGES_MAX` sets how many ranges a font can have.
+Each decoder has a switch in `mui_config.h`. Turn off the ones that you don't
+use, and the linker drops their code: `MUI_CFG_IMG_ARGB`, `MUI_CFG_IMG_PALETTE`,
+`MUI_CFG_IMG_ALPHA`, `MUI_CFG_IMG_RLE`, and `MUI_CFG_FONT_KERNING`.
+`MUI_CFG_FONT_RANGES_MAX` sets how many ranges a font can have.
 
 ## Limits
 
 - A native image with alpha, read from external storage, needs a row of pixels
   and alpha to fit in half of the stream buffer.
 - A compressed image decodes one row at a time into a buffer that the library
-  gets from `mg_malloc()`.
+  gets from `mui_malloc()`.
 - A palette in external storage is copied into RAM while the image draws.
 - Indexed and alpha images are drawn in software. The accelerator hooks don't
   cover them.

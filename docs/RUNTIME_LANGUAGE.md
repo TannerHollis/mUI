@@ -83,37 +83,37 @@ while nothing changes, and there is no timer. A binding re-evaluates when:
 - **A script runs, and the expression reads a variable or the `store`.** Any
   variable and any `store` key counts as changed after any script code runs: the
   statements of a script outside any function, a handler (an `onclick` function or
-  an `on` body), a timer function, and `mg_rt_ts_exec()`.
-- **C code calls `mg_rt_changed(obj)`.** The library's setters, such as
-  `mg_slider_set()`, are quiet, so call it after you set a value in C that a
-  binding reads. Call `mg_rt_changed(NULL)` after C code changes a value in the
+  an `on` body), a timer function, and `mui_rt_ts_exec()`.
+- **C code calls `mui_rt_changed(obj)`.** The library's setters, such as
+  `mui_slider_set()`, are quiet, so call it after you set a value in C that a
+  binding reads. Call `mui_rt_changed(NULL)` after C code changes a value in the
   `store`, or removes an element: every binding then runs again.
 - **An animation that a script started on an element that it reads ends.** A
   binding doesn't follow an animation frame by frame. To follow one, bind to the
-  target value, or call `mg_rt_changed()` from a native function.
+  target value, or call `mui_rt_changed()` from a native function.
 
-The engine does this work in `mg_rt_tick()`, in these steps:
+The engine does this work in `mui_rt_tick()`, in these steps:
 
 1. It runs the marked bindings in the order of their slots, which is the order of
    the `bind` statements, and a slot that a dropped binding frees is used first.
 2. A binding that changes an element marks the bindings that read that element.
    They run in the next round.
-3. It repeats until nothing is marked, up to `MG_RT_TS_BIND_PASSES` (8) rounds in
+3. It repeats until nothing is marked, up to `MUI_RT_TS_BIND_PASSES` (8) rounds in
    one tick. Then it drops the bindings that are still marked, and the log says
    "bind: loop dropped". A cycle with one answer, such as `bind a.x = b.y` and
    `bind b.y = a.x`, settles. A cycle without one, such as `a = b + 1` and
    `b = a + 1`, is dropped.
 
 A binding sees the global variables and the elements, and not the locals of a
-function. It can read at most `MG_RT_TS_BIND_DEPS` (3) different elements, or
+function. It can read at most `MUI_RT_TS_BIND_DEPS` (3) different elements, or
 `bind` fails and the log says "bind: too many sources". A binding that fails,
 or whose element is gone, is dropped, and the log says "bind: dropped". A script
 that removes an element drops the bindings that use it at once, before the
 script's next statement, so a new element with the same `id` doesn't inherit
-them. If C code removes an element, call `mg_rt_changed(NULL)` after it. Up to `MG_RT_TS_BINDS` (8) can be live. A page change drops them
+them. If C code removes an element, call `mui_rt_changed(NULL)` after it. Up to `MUI_RT_TS_BINDS` (8) can be live. A page change drops them
 all. Binding the same member again replaces the old binding.
 
-Earlier versions evaluated every binding on a timer, `MG_RT_TS_BIND_MS`. That
+Earlier versions evaluated every binding on a timer, `MUI_RT_TS_BIND_MS`. That
 switch is gone. A firmware that defined it can delete the definition.
 
 An **`on` handler** attaches code to an element without an `onclick` attribute.
@@ -142,7 +142,7 @@ store.volume = 30
 slider.value = store.get("volume", 50)     # 50 if there is no volume yet
 ```
 
-You provide the storage with `mg_rt_ts_set_store()`: a table in RAM, or flash.
+You provide the storage with `mui_rt_ts_set_store()`: a table in RAM, or flash.
 A key that isn't there reads as 0. The store holds numbers only. Without a
 store, the name `store` doesn't exist.
 
@@ -159,13 +159,13 @@ at a time:
 | `TS_METHODS=0` | Methods and templates | 932 B | 0 B |
 | `TS_BIND=0` | `bind` | 1,632 B | 272 B |
 | `TS_ON=0` | `on` | 700 B | 4 B |
-| `MG_RT_TS_STORE=0` | `store` | 252 B | 8 B |
+| `MUI_RT_TS_STORE=0` | `store` | 252 B | 8 B |
 
 With every feature on, the firmware is 45,830 B of flash and 5,076 B of RAM,
 with the core included. With the optional features off, it is 41,594 B and
 4,788 B. That build turns off the four switches in the table, and also sets
-`MG_RT_PROPS_EXTRA=0`, `MG_RT_PACKED=0`, `MG_RT_WATCH=0`, `MG_RT_THEME=0`, and
-`MG_CFG_PANEL_NONE=0`. The test `rt_ts` tests the features, and `size_ts_m0`
+`MUI_RT_PROPS_EXTRA=0`, `MUI_RT_PACKED=0`, `MUI_RT_WATCH=0`, `MUI_RT_THEME=0`, and
+`MUI_CFG_PANEL_NONE=0`. The test `rt_ts` tests the features, and `size_ts_m0`
 and `size_ts_lean_m0` check both sizes against a budget.
 
 ## The script functions
@@ -211,25 +211,25 @@ The properties are `text` (label, button, text field; reading it fills one buffe
 function returns 0 and writes to the log.
 
 A handler is a function that takes the element and the event number. An error in
-a script or a handler is reported through `mg_rt_ts_last_error()` and the log,
+a script or a handler is reported through `mui_rt_ts_last_error()` and the log,
 and doesn't stop the program. Outside `begin()`, `print` writes to the log.
 
 
 ## The table of the script language
 
-`mg_rt_lang.h` describes the script language as plain C data: the keywords, the
+`mui_rt_lang.h` describes the script language as plain C data: the keywords, the
 built-in functions, the element methods, and the events. A tool reads it to
 offer completion and help. Each function and method has parameter names and
 kinds, how many parameters are required, a result kind, a one-line
 description, and a flag for whether the static C export supports it. The
 members of an element are in the [table of tags and properties](RUNTIME_TAGS.md#the-table-of-tags-and-properties), the rows of kind
-`MG_RT_SCHEMA_MEMBER`.
+`MUI_RT_SCHEMA_MEMBER`.
 
 To use it, add `rt/include` to your include path and compile
-`rt/src/mg_rt_lang.c`. Call `mg_rt_lang_keyword_count()` and
-`mg_rt_lang_keyword()`, and the matching functions for functions, methods, and
+`rt/src/mui_rt_lang.c`. Call `mui_rt_lang_keyword_count()` and
+`mui_rt_lang_keyword()`, and the matching functions for functions, methods, and
 events. A test in `test_rt_ts.c` reads the engine's source and checks that
 every keyword, function, and method is in the table, and that the table has
 nothing the engine lacks, so a new builtin fails the build until you add its
-row. Set `MG_RT_LANG` to 0 to leave the table out. A firmware doesn't link the
+row. Set `MUI_RT_LANG` to 0 to leave the table out. A firmware doesn't link the
 table unless it calls it.

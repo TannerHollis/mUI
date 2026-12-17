@@ -49,15 +49,15 @@ Animations, gestures, and effects have switches. What you turn off costs no flas
 Make a button, and say what happens when the user taps it:
 
 ```c
-mg_init(&display);                          /* Your display driver. */
-mg_style()->font = &my_font;                /* Set this before you create widgets. */
+mui_init(&display);                         /* Your display driver. */
+mui_style()->font = &my_font;               /* Set this before you create widgets. */
 
-mg_obj_t *ok = mg_button_create(mg_screen(), "OK");
-mg_obj_set_callback(ok, on_ok, NULL);
+mui_obj_t *ok = mui_button_create(mui_screen(), "OK");
+mui_obj_set_callback(ok, on_ok, NULL);
 
 for (;;) {
-    mg_tick(elapsed_ms());
-    mg_refresh_step();                      /* Draws one strip, and returns. */
+    mui_tick(elapsed_ms());
+    mui_refresh_step();                     /* Draws one strip, and returns. */
 }
 ```
 

@@ -14,7 +14,7 @@ come with them. The rules are few, and most surprises in a user interface come f
 ## Objects and the tree
 
 Everything on the display is an *object*. A *widget* is a kind of object, such as a button or a slider. Each object has one parent, and the root of
-the tree is the *screen*, which `mg_screen()` returns. The following figure shows a small tree.
+the tree is the *screen*, which `mui_screen()` returns. The following figure shows a small tree.
 
 ![The screen has a label, a panel, and a button. The panel has a slider and another label.](figures/04-tree.svg "A tree of objects")
 
@@ -29,12 +29,12 @@ A parent does five things for its children:
 You create a widget with a function that takes the parent, and you keep the pointer that it returns:
 
 ```c
-mg_obj_t *card = mg_panel_create(mg_screen());
-mg_obj_set_pos(card, 10, 10);
-mg_obj_set_size(card, 200, 100);
+mui_obj_t *card = mui_panel_create(mui_screen());
+mui_obj_set_pos(card, 10, 10);
+mui_obj_set_size(card, 200, 100);
 
-mg_obj_t *ok = mg_button_create(card, "OK");    /* inside the panel */
-mg_obj_set_pos(ok, 8, 60);                      /* at (18, 70) on the display */
+mui_obj_t *ok = mui_button_create(card, "OK");  /* inside the panel */
+mui_obj_set_pos(ok, 8, 60);                     /* at (18, 70) on the display */
 ```
 
 ### What an object costs
@@ -59,25 +59,25 @@ An object reports what happened through one callback. The following table lists 
 
 | Event | When it happens |
 | --- | --- |
-| `MG_EV_CLICKED` | The user tapped a button or a row of a list, or chose a button in a dialog. |
-| `MG_EV_CHANGED` | The user changed a value, a state, a selection, or a text. |
-| `MG_EV_SUBMIT` | The user pressed Enter in a text field. |
-| `MG_EV_LONG_PRESS` | A press stayed in place. |
-| `MG_EV_SWIPE` | A quick drag ended. |
-| `MG_EV_PINCH`, `MG_EV_PINCH_END` | Two fingers moved, or one of them lifted. |
+| `MUI_EV_CLICKED` | The user tapped a button or a row of a list, or chose a button in a dialog. |
+| `MUI_EV_CHANGED` | The user changed a value, a state, a selection, or a text. |
+| `MUI_EV_SUBMIT` | The user pressed Enter in a text field. |
+| `MUI_EV_LONG_PRESS` | A press stayed in place. |
+| `MUI_EV_SWIPE` | A quick drag ended. |
+| `MUI_EV_PINCH`, `MUI_EV_PINCH_END` | Two fingers moved, or one of them lifted. |
 
 You install the callback with a pointer of your own, which the library passes back:
 
 ```c
-static void on_ok(mg_obj_t *button, mg_event_t event, void *user)
+static void on_ok(mui_obj_t *button, mui_event_t event, void *user)
 {
-    if (event == MG_EV_CLICKED) save((settings_t *)user);
+    if (event == MUI_EV_CLICKED) save((settings_t *)user);
 }
 
-mg_obj_set_callback(ok, on_ok, &settings);
+mui_obj_set_callback(ok, on_ok, &settings);
 ```
 
-A setter doesn't send an event. When your code calls `mg_slider_set()`, the slider moves, and its callback stays silent. This way, two widgets can
+A setter doesn't send an event. When your code calls `mui_slider_set()`, the slider moves, and its callback stays silent. This way, two widgets can
 update each other without a loop.
 
 ## How input finds its object
@@ -92,8 +92,8 @@ started on a button inside it, and then the button isn't clicked.
 
 **A release** goes to the object that took the press. A button counts it as a click only if the finger is still over it.
 
-**A key** goes to the object that has the focus. If no object handles it, the arrow keys and `MG_KEY_NEXT` and `MG_KEY_PREV` move the
-focus. Report a rotary encoder with `mg_input_encoder()`, and it moves the focus too. A click of the encoder on a slider switches to
+**A key** goes to the object that has the focus. If no object handles it, the arrow keys and `MUI_KEY_NEXT` and `MUI_KEY_PREV` move the
+focus. Report a rotary encoder with `mui_input_encoder()`, and it moves the focus too. A click of the encoder on a slider switches to
 adjusting the value, and the outline becomes double.
 
 **A popup**, such as a dialog or an open combo box, receives input before everything else. A press outside it closes it.
@@ -106,10 +106,10 @@ callback. A panel with a callback can therefore receive swipes that start on the
 You can delete any object from any callback, including the object that the callback belongs to:
 
 ```c
-static void on_close(mg_obj_t *button, mg_event_t event, void *user)
+static void on_close(mui_obj_t *button, mui_event_t event, void *user)
 {
     (void)button;
-    if (event == MG_EV_CLICKED) mg_obj_delete((mg_obj_t *)user);    /* the card that holds the button */
+    if (event == MUI_EV_CLICKED) mui_obj_delete((mui_obj_t *)user); /* the card that holds the button */
 }
 ```
 
@@ -117,24 +117,24 @@ This is safe because deleting has two stages. The library first marks the object
 them from the focus, the press, and the animations. It frees the memory when the outermost event handler has returned, so the widget code that is
 still running never reads freed memory.
 
-After you delete an object, don't use its pointer. If a pointer can come from outside your code, check it with `mg_obj_valid()`. It walks
+After you delete an object, don't use its pointer. If a pointer can come from outside your code, check it with `mui_obj_valid()`. It walks
 the tree to look for the pointer and never reads through it, so a stale value is safe to pass.
 
 ## Type checks
 
-Every widget function checks its object. If you pass a button to `mg_slider_set()`, or `NULL`, nothing happens. A getter returns a
+Every widget function checks its object. If you pass a button to `mui_slider_set()`, or `NULL`, nothing happens. A getter returns a
 default, such as 0 or an empty string. A mistake like that shows up as a widget that doesn't react, not as a crash.
 
-To check a type yourself, call the function for that widget, such as `mg_is_slider()`.
+To check a type yourself, call the function for that widget, such as `mui_is_slider()`.
 
 ## Memory
 
-All memory comes from one allocator. By default that is `malloc` and `free`. To use your own pool, call `mg_set_allocator()` before
-`mg_init()`, and build with `MG_CFG_STDLIB_ALLOC=0` to leave the standard functions out.
+All memory comes from one allocator. By default that is `malloc` and `free`. To use your own pool, call `mui_set_allocator()` before
+`mui_init()`, and build with `MUI_CFG_STDLIB_ALLOC=0` to leave the standard functions out.
 
 The library allocates memory at these times:
 
-- **At the start.** `mg_init()` allocates the band buffers, and `mg_storage_init()` allocates the streaming buffer.
+- **At the start.** `mui_init()` allocates the band buffers, and `mui_storage_init()` allocates the streaming buffer.
 - **When you create a widget**, and when you set a text that the widget copies.
 - **While it draws** some images: a compressed image, a scaled image, or a palette in external storage needs a short-lived buffer.
 
@@ -143,7 +143,7 @@ Any of these can fail, so the rules for a failure are part of the design:
 - A constructor returns `NULL` and leaves nothing behind.
 - A setter keeps the old value.
 - A drawing operation skips the image for that refresh.
-- In each case, the library reports `MG_ERR_NO_MEMORY` to your error handler.
+- In each case, the library reports `MUI_ERR_NO_MEMORY` to your error handler.
 
 A test builds a screen with every widget and makes each allocation fail in turn, so these rules hold for every widget.
 
@@ -157,14 +157,14 @@ context*: your main loop, or one task of a real-time operating system. Callbacks
 
 An interrupt can call four functions, and no others:
 
-- `mg_display_flush_done()` and `mg_display_flush_failed()`
-- `mg_storage_read_done()` and `mg_storage_read_failed()`
+- `mui_display_flush_done()` and `mui_display_flush_failed()`
+- `mui_storage_read_done()` and `mui_storage_read_failed()`
 
 If a touch controller raises an interrupt, store the reading in a variable, and report it from the main loop.
 
 ## Time
 
-The library has no timer of its own. Call `mg_tick()` once for each pass of the main loop with the milliseconds since the last call. It runs the
+The library has no timer of its own. Call `mui_tick()` once for each pass of the main loop with the milliseconds since the last call. It runs the
 animations, the long press, the cursor of a text field, the delay of a tooltip, and flick scrolling.
 
 If you never call it, the library still works, without those effects.
@@ -175,7 +175,7 @@ The header `mui.hpp` wraps the same functions in classes. It has no source file,
 
 ```cpp
 mui::Button ok(mui::screen(), "OK");
-auto on_ok = [](mui::Obj, mg_event_t) { /* ... */ };
+auto on_ok = [](mui::Obj, mui_event_t) { /* ... */ };
 ok.on(on_ok);                               // on_ok must outlive the button.
 ```
 

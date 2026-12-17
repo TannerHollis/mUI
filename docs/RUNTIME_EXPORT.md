@@ -54,7 +54,7 @@ the export's tests check the same text:
 - **Triggers.** A binding runs again when the user changes an element that it
   reads (a change event), when a write to an element that it reads goes through
   the export's script support (the same writes as `el.member = v`, `set()`,
-  `show()`, `hide()`, `enable()`, and `disable()`), when `mg_rt_changed(obj)`
+  `show()`, `hide()`, `enable()`, and `disable()`), when `mui_rt_changed(obj)`
   is called for it, and, if it reads a variable or the `store`, after any script
   code ends. "Script code" is each of these: the statements of a script outside
   any function (the screen's init), an `onclick`, `onchange`, or `onsubmit`
@@ -68,17 +68,17 @@ the export's tests check the same text:
   by member, in both places.
 - **The `store`.** A read of `store.key` or `store.get()` counts as a read of a
   variable. A write by a script is covered by the rule above. Code that writes the
-  storage itself calls `mg_rt_changed(NULL)`, which marks every binding.
+  storage itself calls `mui_rt_changed(NULL)`, which marks every binding.
 - **Removed elements.** A binding holds the element, not its `id`. When a script
   removes an element that a binding uses (as its target or as a source), the
   binding is dropped at once, and the log says "bind: dropped". An element that
   `add` or `append` creates later with the same `id` is a new element, and the
   binding doesn't attach to it. After C code removes an element, call
-  `mg_rt_changed(NULL)`.
-- **One name.** Firmware code that sets a value quietly calls `mg_rt_changed(obj)`
+  `mui_rt_changed(NULL)`.
+- **One name.** Firmware code that sets a value quietly calls `mui_rt_changed(obj)`
   in the runtime and in an export, with the same meaning. The export defines a
   function with that name and signature in its support layer, so the firmware
-  code doesn't change. `mg_rt_changed(NULL)` means that anything may have changed.
+  code doesn't change. `mui_rt_changed(NULL)` means that anything may have changed.
 - **Evaluation.** The marked bindings run in slot order, which is the order of
   the `bind` statements. A binding writes a number only if it changed since the
   last write, and a string only if it differs from the member's current text.
@@ -86,18 +86,18 @@ the export's tests check the same text:
   again while the expression gives the same value, even if something else changed
   the member in the meantime. A write
   marks the bindings that read the written element, and they run in the next
-  round. Rounds repeat until nothing is marked, up to 8 (`MG_RT_TS_BIND_PASSES`)
+  round. Rounds repeat until nothing is marked, up to 8 (`MUI_RT_TS_BIND_PASSES`)
   per tick. Then the bindings that are still marked are dropped, and the log
   says "bind: loop dropped".
-- **Limits.** At most 8 bindings (`MG_RT_TS_BINDS`) are live, and an expression
-  reads at most 3 different elements (`MG_RT_TS_BIND_DEPS`), or the export stops
+- **Limits.** At most 8 bindings (`MUI_RT_TS_BINDS`) are live, and an expression
+  reads at most 3 different elements (`MUI_RT_TS_BIND_DEPS`), or the export stops
   with an error and the runtime logs "bind: too many sources". Binding the same
   member again replaces the old binding. A binding whose element is gone is
   dropped, and the log says "bind: dropped".
-- **When.** The work happens in `mg_rt_tick()` in the runtime, and in the export's
+- **When.** The work happens in `mui_rt_tick()` in the runtime, and in the export's
   `ui_tick()`. Nothing runs between those calls. In one pass of the main loop the
-  order is: animation steps (`mg_tick()`), then the timers, then a pending page
-  change, then the bindings, and then the drawing (`mg_refresh()`). A binding
+  order is: animation steps (`mui_tick()`), then the timers, then a pending page
+  change, then the bindings, and then the drawing (`mui_refresh()`). A binding
   that waits for an animation sees it end in the tick after the animation's last
   step.
 
@@ -114,7 +114,7 @@ export, and the export reports them:
   it. The export has no append, so it skips a `dialog` that isn't `open="true"`
   and warns.
 - **A dialog after an answer.** A dialog deletes itself when the user answers.
-  After that, the runtime and the export agree: `mg_rt_find()` returns NULL
+  After that, the runtime and the export agree: `mui_rt_find()` returns NULL
   for its id, a script's `find()` gives 0, and `get()` on a handle that the
   script kept gives 0 and writes "get: no such element or property" to the
   log. This holds for any element that was deleted.
@@ -125,5 +125,5 @@ runs. It folds each rule into the attributes of the elements, in the order that
 the runtime uses: an attribute on the element beats a class rule, a class rule
 beats a tag rule, and a later rule beats an earlier one. As in the runtime, an
 element takes the last 8 rules that match it, and a rule has at most 8
-declarations (`MG_RT_RULE_DECLS`). The exported code has no rules and no
+declarations (`MUI_RT_RULE_DECLS`). The exported code has no rules and no
 classes.

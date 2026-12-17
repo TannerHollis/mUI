@@ -6,23 +6,23 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mui/mg_rt_ts.h>
+#include <mui/mui_rt_ts.h>
 
 extern const uint8_t test_font[];
-static const mg_font_t font_mem = MG_FONT_MEM(test_font);
+static const mui_font_t font_mem = MUI_FONT_MEM(test_font);
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
 
-static void flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
+static void flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
 {
     (void)c; (void)a; (void)p; (void)len;
-    mg_display_flush_done();
+    mui_display_flush_done();
 }
 
-static const mg_rt_tag_t *const tags[] = {
-    &mg_rt_tag_mui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_toggle,
-    &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_column,
+static const mui_rt_tag_t *const tags[] = {
+    &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_toggle,
+    &mui_rt_tag_slider, &mui_rt_tag_progress, &mui_rt_tag_column,
 };
 
 /* ---------------------------------------------------------------- the firmware */
@@ -45,7 +45,7 @@ static bool store_set(const char *key, int32_t v)
     store_val[store_used++] = v;
     return true;
 }
-static const mg_rt_ts_store_t store = { store_get, store_set };
+static const mui_rt_ts_store_t store = { store_get, store_set };
 
 static int32_t backlight_level = 50;
 static int32_t backlight(const char *arg)
@@ -54,7 +54,7 @@ static int32_t backlight(const char *arg)
     backlight_level = atoi(arg);
     return before;
 }
-static const mg_rt_native_t native_backlight = { "backlight", backlight };
+static const mui_rt_native_t native_backlight = { "backlight", backlight };
 
 static char log_text[256];
 static void on_log(const char *text)
@@ -80,42 +80,42 @@ static const char *pages(const char *name, size_t *len, void *user)
 }
 
 /* Starts an example as the current page, with an empty store and no log */
-static mg_rt_doc_t *start(const char *name)
+static mui_rt_doc_t *start(const char *name)
 {
     store_used = 0;
     log_text[0] = 0;
-    CHECK(mg_rt_navigate(name));
-    mg_rt_tick(0);
-    CHECK(mg_rt_page() != NULL);
-    return mg_rt_page();
+    CHECK(mui_rt_navigate(name));
+    mui_rt_tick(0);
+    CHECK(mui_rt_page() != NULL);
+    return mui_rt_page();
 }
 
-static mg_obj_t *el(const char *id) { return mg_rt_find(mg_rt_page(), id); }
+static mui_obj_t *el(const char *id) { return mui_rt_find(mui_rt_page(), id); }
 
-static void tap(mg_obj_t *o)
+static void tap(mui_obj_t *o)
 {
-    mg_rect_t r = mg_obj_screen_rect(o);
-    mg_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), true);
-    mg_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), false);
+    mui_rect_t r = mui_obj_screen_rect(o);
+    mui_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), true);
+    mui_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), false);
 }
 
 static bool label_is(const char *id, const char *text)
 {
-    mg_obj_t *o = el(id);
-    return o && !strcmp(mg_label_text(o), text);
+    mui_obj_t *o = el(id);
+    return o && !strcmp(mui_label_text(o), text);
 }
 
 /* A number that a script reads, through `call` */
 static int32_t sunk;
 static int32_t sink(const char *arg) { sunk = atoi(arg); return 0; }
-static const mg_rt_native_t native_sink = { "sink", sink };
-static const mg_rt_native_t *const natives2[] = { &native_backlight, &native_sink };
+static const mui_rt_native_t native_sink = { "sink", sink };
+static const mui_rt_native_t *const natives2[] = { &native_backlight, &native_sink };
 static int value_of(const char *expr)
 {
     char src[96];
     snprintf(src, sizeof src, "call(\"sink\", %s)", expr);
     sunk = -9999;
-    if (!mg_rt_ts_exec(src)) return -9999;
+    if (!mui_rt_ts_exec(src)) return -9999;
     return sunk;
 }
 
@@ -135,29 +135,29 @@ static void example_store_counter(void)
     start("store-counter");
     CHECK(label_is("shown", "1"));
     tap(el("next"));                                                      /* goto the other page */
-    mg_rt_tick(0);
+    mui_rt_tick(0);
     CHECK(el("shown") == NULL && el("return") != NULL);
     tap(el("return"));                                                    /* back */
-    mg_rt_tick(0);
+    mui_rt_tick(0);
     CHECK(label_is("shown", "2"));                                        /* the store kept the count */
 }
 
 static void example_slider_bind(void)
 {
-    mg_obj_t *level;
-    mg_rect_t r;
+    mui_obj_t *level;
+    mui_rect_t r;
     start("slider-bind");
     level = el("level");
     CHECK(level != NULL);
-    r = mg_obj_screen_rect(level);
-    mg_input_pointer((int16_t)(r.x + r.w * 3 / 4), (int16_t)(r.y + r.h / 2), true);
-    mg_input_pointer((int16_t)(r.x + r.w * 3 / 4), (int16_t)(r.y + r.h / 2), false);
-    mg_rt_tick(0);
-    CHECK(mg_slider_value(level) > 60);
-    CHECK(value_of("get(find(\"bar\"), \"value\")") == mg_slider_value(level));
+    r = mui_obj_screen_rect(level);
+    mui_input_pointer((int16_t)(r.x + r.w * 3 / 4), (int16_t)(r.y + r.h / 2), true);
+    mui_input_pointer((int16_t)(r.x + r.w * 3 / 4), (int16_t)(r.y + r.h / 2), false);
+    mui_rt_tick(0);
+    CHECK(mui_slider_value(level) > 60);
+    CHECK(value_of("get(find(\"bar\"), \"value\")") == mui_slider_value(level));
     {
         char want[16];
-        snprintf(want, sizeof want, "%d", (int)mg_slider_value(level));
+        snprintf(want, sizeof want, "%d", (int)mui_slider_value(level));
         CHECK(label_is("percent", want));
     }
 }
@@ -165,13 +165,13 @@ static void example_slider_bind(void)
 static void example_timers(void)
 {
     start("timers");
-    mg_rt_tick(1000);
+    mui_rt_tick(1000);
     CHECK(label_is("clock", "1"));
-    mg_rt_tick(1000);
-    mg_rt_tick(1000);
+    mui_rt_tick(1000);
+    mui_rt_tick(1000);
     CHECK(label_is("clock", "3"));
     CHECK(label_is("note", ""));
-    mg_rt_tick(500);                                                      /* 3,500 ms: after() fired */
+    mui_rt_tick(500);                                                     /* 3,500 ms: after() fired */
     CHECK(label_is("note", "Done"));
     CHECK(label_is("clock", "3"));
 }
@@ -181,11 +181,11 @@ static void example_rows(void)
     start("rows");
     tap(el("add"));
     tap(el("add"));
-    mg_rt_tick(0);
+    mui_rt_tick(0);
     CHECK(el("r1") != NULL && el("r2") != NULL);
-    mg_refresh();
+    mui_refresh();
     tap(el("r1"));
-    mg_refresh();
+    mui_refresh();
     CHECK(el("r1") == NULL && el("r2") != NULL);
 }
 
@@ -203,11 +203,11 @@ static void example_on_handlers(void)
 static void example_toggle_details(void)
 {
     start("toggle-details");
-    CHECK(el("details")->flags & MG_F_HIDDEN);
+    CHECK(el("details")->flags & MUI_F_HIDDEN);
     tap(el("sw"));
-    CHECK(!(el("details")->flags & MG_F_HIDDEN));
+    CHECK(!(el("details")->flags & MUI_F_HIDDEN));
     tap(el("sw"));
-    CHECK(el("details")->flags & MG_F_HIDDEN);
+    CHECK(el("details")->flags & MUI_F_HIDDEN);
 }
 
 static void example_animate_pages(void)
@@ -215,15 +215,15 @@ static void example_animate_pages(void)
     start("animate-pages");
     CHECK(el("box")->rect.x == 10);
     tap(el("slide"));
-    mg_tick(150);
+    mui_tick(150);
     CHECK(el("box")->rect.x > 10 && el("box")->rect.x < 100);            /* on its way */
-    mg_tick(200);
+    mui_tick(200);
     CHECK(el("box")->rect.x == 100);
     tap(el("next"));
-    mg_rt_tick(0);
+    mui_rt_tick(0);
     CHECK(el("box") == NULL && el("return") != NULL);                     /* the other page */
     tap(el("return"));
-    mg_rt_tick(0);
+    mui_rt_tick(0);
     CHECK(el("box") != NULL && el("box")->rect.x == 10);                  /* a page starts again */
 }
 
@@ -258,17 +258,17 @@ int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
     static char memory[8 * 1024];
-    mg_display_t d = { 0 };
+    mui_display_t d = { 0 };
 
     d.width = 160; d.height = 120; d.band_lines = 16; d.flush = flush;
-    CHECK(mg_init(&d));
-    mg_style()->font = &font_mem;
-    mg_rt_register(tags, sizeof tags / sizeof tags[0]);
-    mg_rt_set_natives(natives2, 2);
-    mg_rt_set_log(on_log);
-    mg_rt_set_pages(pages, NULL);
-    CHECK(mg_rt_ts_init(memory, sizeof memory));
-    mg_rt_ts_set_store(&store);
+    CHECK(mui_init(&d));
+    mui_style()->font = &font_mem;
+    mui_rt_register(tags, sizeof tags / sizeof tags[0]);
+    mui_rt_set_natives(natives2, 2);
+    mui_rt_set_log(on_log);
+    mui_rt_set_pages(pages, NULL);
+    CHECK(mui_rt_ts_init(memory, sizeof memory));
+    mui_rt_ts_set_store(&store);
 
     example_label_button();
     example_store_counter();

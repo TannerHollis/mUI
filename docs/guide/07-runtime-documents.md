@@ -20,9 +20,9 @@ them build on documents.
 
 The runtime lives in the `rt/` folder of the repository, apart from the core:
 
-- `rt/include/mui/mg_rt.h` is the public header. Add `rt/include` to your include path.
-- `rt/src/` holds the loader (`mg_rt.c`), the tags (`mg_rt_tags.c`), the XML parser (`mg_xml.c`),
-  pages (`mg_rt_nav.c`), and the services that script engines share (`mg_rt_script.c`).
+- `rt/include/mui/mui_rt.h` is the public header. Add `rt/include` to your include path.
+- `rt/src/` holds the loader (`mui_rt.c`), the tags (`mui_rt_tags.c`), the XML parser (`mui_xml.c`),
+  pages (`mui_rt_nav.c`), and the services that script engines share (`mui_rt_script.c`).
 - `rt/ts/` and `rt/sc/` hold the two script engines, which
   [The script language](08-script-language.md) describes.
 
@@ -49,59 +49,59 @@ The following figure shows the path from that text to widgets.
 ![XML text goes through the parser and the loader to a tag object, which creates one widget in the tree, while the document record keeps ids, handlers, and styles](figures/07-xml-to-widgets.svg "From XML text to a widget tree")
 
 > **Key idea:** The runtime creates ordinary core widgets. After the load, a `<slider>` is the same
-> object that `mg_slider_create()` returns, and every core function works on it.
+> object that `mui_slider_create()` returns, and every core function works on it.
 
 ## Choose the tags to link
 
-A tag is a `const mg_rt_tag_t` object. It has a name and up to three functions: `create` makes the
+A tag is a `const mui_rt_tag_t` object. It has a name and up to three functions: `create` makes the
 widget from the attributes, `text` receives the text inside the element, and `member` reads or
 writes a number member that only this tag has, such as `selected` on a tab view.
 
-The library provides one object for each tag, named `mg_rt_tag_` and the tag name:
-`mg_rt_tag_mui`, `mg_rt_tag_panel`, `mg_rt_tag_label`, `mg_rt_tag_button`, `mg_rt_tag_checkbox`,
-`mg_rt_tag_toggle`, `mg_rt_tag_slider`, `mg_rt_tag_progress`, `mg_rt_tag_separator`,
-`mg_rt_tag_textfield`, `mg_rt_tag_image`, `mg_rt_tag_row`, `mg_rt_tag_column`, `mg_rt_tag_grid`,
-`mg_rt_tag_tabview`, `mg_rt_tag_tab`, `mg_rt_tag_keyboard`, and `mg_rt_tag_dialog`. Each object
-exists only if its widget is enabled with the matching `MG_USE_*` switch of the core.
+The library provides one object for each tag, named `mui_rt_tag_` and the tag name:
+`mui_rt_tag_mui`, `mui_rt_tag_panel`, `mui_rt_tag_label`, `mui_rt_tag_button`, `mui_rt_tag_checkbox`,
+`mui_rt_tag_toggle`, `mui_rt_tag_slider`, `mui_rt_tag_progress`, `mui_rt_tag_separator`,
+`mui_rt_tag_textfield`, `mui_rt_tag_image`, `mui_rt_tag_row`, `mui_rt_tag_column`, `mui_rt_tag_grid`,
+`mui_rt_tag_tabview`, `mui_rt_tag_tab`, `mui_rt_tag_keyboard`, and `mui_rt_tag_dialog`. Each object
+exists only if its widget is enabled with the matching `MUI_USE_*` switch of the core.
 
 You pass the runtime a table of the tags that your documents may use. The following code registers
 three tags:
 
 ```c
-static const mg_rt_tag_t *const tags[] = {
-    &mg_rt_tag_mui, &mg_rt_tag_label, &mg_rt_tag_button,
+static const mui_rt_tag_t *const tags[] = {
+    &mui_rt_tag_mui, &mui_rt_tag_label, &mui_rt_tag_button,
 };
-mg_rt_register(tags, 3);
+mui_rt_register(tags, 3);
 ```
 
-The table must stay valid, so make it `static`. To replace the table, call `mg_rt_register()`
-again. An element whose tag isn't in the table stops the load with the status `MG_RT_E_TAG`.
+The table must stay valid, so make it `static`. To replace the table, call `mui_rt_register()`
+again. An element whose tag isn't in the table stops the load with the status `MUI_RT_E_TAG`.
 
 > **Key idea:** A tag object that your code never names is never linked, and neither is its widget.
 > Build with `-ffunction-sections -fdata-sections` and link with `--gc-sections`, or use link-time
 > optimization, to get this effect.
 
-Besides the tags, `mg_rt.h` has one switch for each feature of the runtime. Set a switch to 0 to
+Besides the tags, `mui_rt.h` has one switch for each feature of the runtime. Set a switch to 0 to
 leave the feature out. The following table lists the switches that this chapter uses:
 
 | Switch | What it controls |
 |---|---|
-| `MG_RT_IDS` | `id` attributes and `mg_rt_find()` |
-| `MG_RT_HANDLERS` | `onclick`, `onchange`, and `onsubmit` |
-| `MG_RT_STYLE_ATTRS` | `bg`, `color`, `radius`, `border`, and `shadow` |
-| `MG_RT_CLASSES` | `<style>` rules and `class` attributes |
-| `MG_RT_THEME` | The `theme` attribute on `<mui>` |
-| `MG_RT_PERCENT` | Sizes and positions such as `w="50%"` |
-| `MG_RT_SCRIPTS` | `<script>` elements and the script engine hook |
-| `MG_RT_PAGES` | Named pages, `mg_rt_navigate()`, and `mg_rt_back()` |
-| `MG_RT_XML` | Loading XML text. With 0, the firmware loads only compiled screens. |
+| `MUI_RT_IDS` | `id` attributes and `mui_rt_find()` |
+| `MUI_RT_HANDLERS` | `onclick`, `onchange`, and `onsubmit` |
+| `MUI_RT_STYLE_ATTRS` | `bg`, `color`, `radius`, `border`, and `shadow` |
+| `MUI_RT_CLASSES` | `<style>` rules and `class` attributes |
+| `MUI_RT_THEME` | The `theme` attribute on `<mui>` |
+| `MUI_RT_PERCENT` | Sizes and positions such as `w="50%"` |
+| `MUI_RT_SCRIPTS` | `<script>` elements and the script engine hook |
+| `MUI_RT_PAGES` | Named pages, `mui_rt_navigate()`, and `mui_rt_back()` |
+| `MUI_RT_XML` | Loading XML text. With 0, the firmware loads only compiled screens. |
 
-You can add a tag of your own: fill in a `mg_rt_tag_t` and put it in the table. The helpers
-`mg_rt_attr()`, `mg_rt_attr_int()`, `mg_rt_attr_range()`, `mg_rt_attr_u8()`, `mg_rt_attr_bool()`,
-and `mg_rt_attr_color()` read the attributes inside your `create` function.
+You can add a tag of your own: fill in a `mui_rt_tag_t` and put it in the table. The helpers
+`mui_rt_attr()`, `mui_rt_attr_int()`, `mui_rt_attr_range()`, `mui_rt_attr_u8()`, `mui_rt_attr_bool()`,
+and `mui_rt_attr_color()` read the attributes inside your `create` function.
 
 > **Note:** The root tag had the name `mgui` before the library was renamed. To load documents from
-> that time, register `mg_rt_tag_mgui` next to `mg_rt_tag_mui`.
+> that time, register `mui_rt_tag_mgui` next to `mui_rt_tag_mui`.
 
 ## Write elements and attributes
 
@@ -110,7 +110,7 @@ ones that you use most:
 
 | Attribute | Meaning |
 |---|---|
-| `id` | A name for the element, which `mg_rt_find()` and scripts use. |
+| `id` | A name for the element, which `mui_rt_find()` and scripts use. |
 | `x`, `y`, `w`, `h` | Position and size, relative to the parent: a number of pixels, or a percentage of the parent, such as `50%`. |
 | `hidden`, `disabled` | Booleans. A bare attribute means true. |
 | `opacity` | 0 to 255. |
@@ -134,67 +134,67 @@ Each tag adds attributes of its own, such as `min`, `max`, and `value` on a `sli
 [tags and attributes reference](../RUNTIME_TAGS.md#the-attributes-of-each-tag) has the full table
 for every tag, with defaults and ranges, and
 [Lay out a document](../RUNTIME_TAGS.md#lay-out-a-document) explains the layout tags. That table is
-generated from the schema in `rt/src/mg_rt_schema.c`, and a test fails if the page falls behind
+generated from the schema in `rt/src/mui_rt_schema.c`, and a test fails if the page falls behind
 the code.
 
 ## Load and unload a document
 
-The runtime has three ways to load XML text. All three give the same result: a `mg_rt_doc_t *`
+The runtime has three ways to load XML text. All three give the same result: a `mui_rt_doc_t *`
 that stands for the loaded document. The following code shows them:
 
 ```c
-mg_rt_error_t error;
+mui_rt_error_t error;
 
 /* From memory. */
-mg_rt_doc_t *doc = mg_rt_load(mg_screen(), xml, length, &error);
+mui_rt_doc_t *doc = mui_rt_load(mui_screen(), xml, length, &error);
 
 /* As it arrives, in chunks of any size. Widgets appear as their elements do. */
-mg_rt_load_t *load = mg_rt_begin(mg_screen());
-mg_rt_feed(load, chunk, chunk_length);
-mg_rt_doc_t *doc = mg_rt_end(load, &error);
+mui_rt_load_t *load = mui_rt_begin(mui_screen());
+mui_rt_feed(load, chunk, chunk_length);
+mui_rt_doc_t *doc = mui_rt_end(load, &error);
 
 /* From an asset in flash or in external storage. */
-mg_rt_doc_t *doc = mg_rt_load_asset(mg_screen(), &asset, size, &error);
+mui_rt_doc_t *doc = mui_rt_load_asset(mui_screen(), &asset, size, &error);
 ```
 
 The first argument is the parent object. The runtime makes one container under it, the size of the
-parent, and builds the document inside that container. `mg_rt_root()` returns the container.
+parent, and builds the document inside that container. `mui_rt_root()` returns the container.
 
-- `mg_rt_load()` takes a complete text in memory.
-- `mg_rt_begin()`, `mg_rt_feed()`, and `mg_rt_end()` take the text in pieces, for example from a
-  serial line. `mg_rt_abort()` throws a partial document away.
-- `mg_rt_load_asset()` reads the text from an asset 64 bytes at a time, so a document in external
+- `mui_rt_load()` takes a complete text in memory.
+- `mui_rt_begin()`, `mui_rt_feed()`, and `mui_rt_end()` take the text in pieces, for example from a
+  serial line. `mui_rt_abort()` throws a partial document away.
+- `mui_rt_load_asset()` reads the text from an asset 64 bytes at a time, so a document in external
   flash never sits in RAM whole.
 
 A failed load returns `NULL`, removes every widget that it built, and fills in the
-`mg_rt_error_t`. The following table lists the status values:
+`mui_rt_error_t`. The following table lists the status values:
 
 | Status | Meaning |
 |---|---|
-| `MG_RT_E_XML` | The text isn't well-formed. The field `xml` has the parser's reason. |
-| `MG_RT_E_TAG` | An element that no registered tag handles. |
-| `MG_RT_E_ATTR` | A value that the tag can't use, such as an `image` whose `src` the resolver doesn't know. |
-| `MG_RT_E_MEMORY` | The allocator has no room. |
-| `MG_RT_E_READ` | Storage failed, or a packed document or a compiled screen is damaged. |
-| `MG_RT_E_SCRIPT` | A script failed. The document still loaded, and the function returns it. |
+| `MUI_RT_E_XML` | The text isn't well-formed. The field `xml` has the parser's reason. |
+| `MUI_RT_E_TAG` | An element that no registered tag handles. |
+| `MUI_RT_E_ATTR` | A value that the tag can't use, such as an `image` whose `src` the resolver doesn't know. |
+| `MUI_RT_E_MEMORY` | The allocator has no room. |
+| `MUI_RT_E_READ` | Storage failed, or a packed document or a compiled screen is damaged. |
+| `MUI_RT_E_SCRIPT` | A script failed. The document still loaded, and the function returns it. |
 
-The error also has the `line` of the text and the `tag` of the element. `mg_rt_error_text()` turns
+The error also has the `line` of the text and the `tag` of the element. `mui_rt_error_text()` turns
 an error into a short constant string, such as "unknown element".
 
-To remove a document, call `mg_rt_unload()`. It deletes the widgets and frees everything that the
+To remove a document, call `mui_rt_unload()`. It deletes the widgets and frees everything that the
 runtime allocated for the document.
 
-> **Important:** Call the loaders and `mg_rt_unload()` from the main loop. Don't call
-> `mg_rt_unload()` from an event handler of an element in the same document. To change the page
-> from a handler, use `mg_rt_navigate()`, which waits for the next `mg_rt_tick()`.
+> **Important:** Call the loaders and `mui_rt_unload()` from the main loop. Don't call
+> `mui_rt_unload()` from an event handler of an element in the same document. To change the page
+> from a handler, use `mui_rt_navigate()`, which waits for the next `mui_rt_tick()`.
 
-The runtime has two more loaders, for documents that a tool prepared: `mg_rt_load_packed()` reads a
-compressed document, and `mg_rt_load_screen()` reads a compiled screen with no XML parser. Both
+The runtime has two more loaders, for documents that a tool prepared: `mui_rt_load_packed()` reads a
+compressed document, and `mui_rt_load_screen()` reads a compiled screen with no XML parser. Both
 build the same widgets. [Screens and bundles](09-screens-and-bundles.md) covers them.
 
 ### Show pages by name
 
-An application usually has several documents, one for each page. With `MG_RT_PAGES`, you give the
+An application usually has several documents, one for each page. With `MUI_RT_PAGES`, you give the
 runtime a function that returns the XML of a page by name, and then you ask for pages by name. The
 following code is from the [Runtime guide](../RUNTIME.md#pages):
 
@@ -206,12 +206,12 @@ static const char *pages(const char *name, size_t *len, void *user)
     return NULL;
 }
 
-mg_rt_set_pages(pages, NULL);
-mg_rt_navigate("home");
-for (;;) { mg_tick(ms); mg_rt_tick(ms); mg_refresh(); }
+mui_rt_set_pages(pages, NULL);
+mui_rt_navigate("home");
+for (;;) { mui_tick(ms); mui_rt_tick(ms); mui_refresh(); }
 ```
 
-`mg_rt_navigate()` and `mg_rt_back()` record a request. The next `mg_rt_tick()` loads the new page
+`mui_rt_navigate()` and `mui_rt_back()` record a request. The next `mui_rt_tick()` loads the new page
 and unloads the old one, so a handler can change its own page. If the new page fails to load, the
 runtime loads the old page again and sends the error to the log. In a document,
 `<button goto="settings">` and `<button back>` change the page with no handler.
@@ -222,38 +222,38 @@ An element with an `id` can be found by name. The following code finds the slide
 example and reads its value:
 
 ```c
-mg_obj_t *vol = mg_rt_find(doc, "vol");
+mui_obj_t *vol = mui_rt_find(doc, "vol");
 if (vol) {
     int32_t value;
     const char *text;
-    if (mg_rt_prop_get(vol, "value", &value, &text) == MG_RT_PROP_NUM) { /* value is 4 */ }
+    if (mui_rt_prop_get(vol, "value", &value, &text) == MUI_RT_PROP_NUM) { /* value is 4 */ }
 }
 ```
 
 The following functions work with ids:
 
-- `mg_rt_find(doc, id)` searches one document. It returns `NULL` for an unknown id and for an
+- `mui_rt_find(doc, id)` searches one document. It returns `NULL` for an unknown id and for an
   element that has been deleted.
-- `mg_rt_find_any(id)` searches every loaded document, the newest first.
-- `mg_rt_id(obj)` returns the `id` of an element, or `NULL`.
-- `mg_rt_each_id(doc, fn, user)` calls `fn` for every element that has an `id`.
+- `mui_rt_find_any(id)` searches every loaded document, the newest first.
+- `mui_rt_id(obj)` returns the `id` of an element, or `NULL`.
+- `mui_rt_each_id(doc, fn, user)` calls `fn` for every element that has an `id`.
 
-The object that you get is a core widget, so you can call `mg_slider_set()` or any other core
-function on it. The functions `mg_rt_prop_get()`, `mg_rt_prop_set_num()`, and
-`mg_rt_prop_set_str()` reach the same properties by name: `x`, `y`, `w`, `h`, `hidden`, `enabled`,
+The object that you get is a core widget, so you can call `mui_slider_set()` or any other core
+function on it. The functions `mui_rt_prop_get()`, `mui_rt_prop_set_num()`, and
+`mui_rt_prop_set_str()` reach the same properties by name: `x`, `y`, `w`, `h`, `hidden`, `enabled`,
 `opacity`, `text`, `checked`, and `value`. Script engines use them, and your code can too.
 
-> **Limitation:** The runtime doesn't check that an `id` is unique. `mg_rt_find()` walks a linked
+> **Limitation:** The runtime doesn't check that an `id` is unique. `mui_rt_find()` walks a linked
 > list of the ids, so its time grows with the number of ids in the document.
 
 ### Change a loaded document
 
 C code can add and remove elements after the load:
 
-- `mg_rt_append(parent_id, xml, len, &error)` parses an XML fragment and adds its elements as the
+- `mui_rt_append(parent_id, xml, len, &error)` parses an XML fragment and adds its elements as the
   last children of the element with that `id`. An empty `parent_id` means the root of the newest
-  document. `mg_rt_append_to()` does the same for an object that you hold.
-- `mg_rt_remove(id)` and `mg_rt_remove_obj(obj)` delete an element and everything under it, and
+  document. `mui_rt_append_to()` does the same for an object that you hold.
+- `mui_rt_remove(id)` and `mui_rt_remove_obj(obj)` delete an element and everything under it, and
   forget their ids. They are safe in an event handler. They refuse the root of a document.
 
 A fragment can use any tag, attribute, class, and handler, but not `<script>` or `<style>`. If any
@@ -265,17 +265,17 @@ nothing.
 The attributes `onclick`, `onchange`, and `onsubmit` name a handler. The name is text, and the
 runtime doesn't know what it means. You choose who receives the names:
 
-- **A table of C functions.** `mg_rt_set_handlers()` installs a table of names and callbacks.
-- **A dispatcher.** `mg_rt_set_dispatch()` installs one function that receives the element, the
+- **A table of C functions.** `mui_rt_set_handlers()` installs a table of names and callbacks.
+- **A dispatcher.** `mui_rt_set_dispatch()` installs one function that receives the element, the
   event, and the name for every event. A script engine installs itself here, which is how
   `onclick="on_ok"` reaches a function in a script.
 
 The following code handles the `onclick="on_ok"` of the first example in C:
 
 ```c
-static void on_ok(mg_obj_t *obj, mg_event_t event, void *user) { /* ... */ }
-static const mg_rt_handler_entry_t handlers[] = { { "on_ok", on_ok } };
-mg_rt_set_handlers(handlers, 1);
+static void on_ok(mui_obj_t *obj, mui_event_t event, void *user) { /* ... */ }
+static const mui_rt_handler_entry_t handlers[] = { { "on_ok", on_ok } };
+mui_rt_set_handlers(handlers, 1);
 ```
 
 A handler attribute runs only when its tag sends that event. A `button` sends `click`, and a
@@ -284,7 +284,7 @@ A handler attribute runs only when its tag sends that event. A `button` sends `c
 "sends" in the [tags and attributes reference](../RUNTIME_TAGS.md#the-attributes-of-each-tag) list
 the events of every tag.
 
-To set a handler after the load, call `mg_rt_on(obj, MG_EV_CLICKED, "name")`. The name is copied
+To set a handler after the load, call `mui_rt_on(obj, MUI_EV_CLICKED, "name")`. The name is copied
 and stays with the document.
 
 > **Note:** A name that the handler table doesn't have is ignored without an error. Check the
@@ -297,17 +297,17 @@ runtime doesn't know where they are. You supply them with one function, the reso
 
 ```c
 static const void *resolve(char kind, const char *name, void *user) { /* ... */ }
-mg_rt_set_resolver(resolve, NULL);
+mui_rt_set_resolver(resolve, NULL);
 ```
 
-`kind` is `'f'` for a font or `'i'` for an image. Return a pointer to a `mg_font_t` or a
-`mg_image_t`, or `NULL` if you don't have the name. Set the resolver before you load a document.
+`kind` is `'f'` for a font or `'i'` for an image. Return a pointer to a `mui_font_t` or a
+`mui_image_t`, or `NULL` if you don't have the name. Set the resolver before you load a document.
 
 The two kinds fail in different ways:
 
 - A `font` that the resolver doesn't know leaves the element with its default font, and the load
   goes on.
-- An `image` whose `src` the resolver doesn't know stops the load with `MG_RT_E_ATTR`, because the
+- An `image` whose `src` the resolver doesn't know stops the load with `MUI_RT_E_ATTR`, because the
   widget can't exist without its picture.
 
 The `font` attribute isn't inherited. It sets the font of that element only. For how to make fonts
@@ -327,8 +327,8 @@ result. Each widget draws only some of the style: a `label` uses `color`, and a 
 `bg`. The table of
 [what a tag draws](../RUNTIME_TAGS.md#the-attributes-of-each-tag) lists them.
 
-These attributes need `MG_RT_STYLE_ATTRS` in the runtime and `MG_CFG_OBJ_STYLE` in the core. The
-attributes `border` and `shadow` also need `MG_CFG_BORDER` and `MG_CFG_SHADOW`.
+These attributes need `MUI_RT_STYLE_ATTRS` in the runtime and `MUI_CFG_OBJ_STYLE` in the core. The
+attributes `border` and `shadow` also need `MUI_CFG_BORDER` and `MUI_CFG_SHADOW`.
 
 ### Style rules and classes
 
@@ -364,7 +364,7 @@ The **Delete** button gets `radius` 12 from its own attribute, `bg` red from `.d
 > elements before it.
 
 A rule that the runtime can't read is skipped, and the load goes on. This is not CSS: there are no
-combined selectors, no `#id` selectors, and no properties besides the six. `MG_RT_CLASSES` set to 0
+combined selectors, no `#id` selectors, and no properties besides the six. `MUI_RT_CLASSES` set to 0
 leaves the feature out.
 
 ### Themes
@@ -377,8 +377,8 @@ The `theme` attribute on `<mui>` sets the style of the whole display when the do
 </mui>
 ```
 
-The names are `light`, `dark`, `mono`, `mui-light`, and `mui-dark`. They call `mg_style_light()`,
-`mg_style_dark()`, `mg_style_mono()`, `mg_style_mui_light()`, and `mg_style_mui_dark()`, which
+The names are `light`, `dark`, `mono`, `mui-light`, and `mui-dark`. They call `mui_style_light()`,
+`mui_style_dark()`, `mui_style_mono()`, `mui_style_mui_light()`, and `mui_style_mui_dark()`, which
 [Widgets and style](06-widgets-and-style.md) describes.
 
 A document with no `theme`, or with a name that the runtime doesn't know, keeps the current style.
@@ -386,7 +386,7 @@ So a theme stays when you go to a page that doesn't name one, and a document fro
 still loads. The test `tests/test_rt_theme.c` checks all five names for XML text, packed documents,
 compiled screens, and bundles.
 
-`MG_RT_THEME` set to 0 leaves the feature out. The documents still load, and the attribute does
+`MUI_RT_THEME` set to 0 leaves the feature out. The documents still load, and the attribute does
 nothing.
 
 ### Worked example: from text to widgets
@@ -394,15 +394,15 @@ nothing.
 This example follows the first document of this chapter through the runtime, on a display that is
 320 pixels wide and 240 pixels high.
 
-1. The firmware registers six tags: `mg_rt_tag_mui`, `mg_rt_tag_panel`, `mg_rt_tag_label`,
-   `mg_rt_tag_button`, `mg_rt_tag_checkbox`, and `mg_rt_tag_slider`. It installs the handler table
-   with `on_ok`, and it calls `mg_rt_load(mg_screen(), xml, length, &error)`.
-2. `mg_rt_load()` allocates the load state and the document record, and it creates the document's
+1. The firmware registers six tags: `mui_rt_tag_mui`, `mui_rt_tag_panel`, `mui_rt_tag_label`,
+   `mui_rt_tag_button`, `mui_rt_tag_checkbox`, and `mui_rt_tag_slider`. It installs the handler table
+   with `on_ok`, and it calls `mui_rt_load(mui_screen(), xml, length, &error)`.
+2. `mui_rt_load()` allocates the load state and the document record, and it creates the document's
    container, 320 by 240, under the screen.
-3. The parser reports the start of `<mui>`. The loader finds `mg_rt_tag_mui` in the table and calls
+3. The parser reports the start of `<mui>`. The loader finds `mui_rt_tag_mui` in the table and calls
    its `create`, which makes an invisible container that fills its parent.
 4. The parser reports the start of `<panel>` with seven attributes. The tag's `create` calls
-   `mg_panel_create()`. Then the loader applies the common attributes: `x` and `y` are 10, `w` is
+   `mui_panel_create()`. Then the loader applies the common attributes: `x` and `y` are 10, `w` is
    50% of the parent's 320 pixels, which is 160, and `h` is 80. It adds `card` to the list of ids.
    Because the element has `bg` and `radius`, the loader allocates one style block, copies the
    inherited style into it, sets the radius to 6, and gives the panel the color `#223344`.
@@ -413,19 +413,19 @@ This example follows the first document of this chapter through the runtime, on 
 6. The `<button>` arrives in the same way. For `onclick="on_ok"`, the loader allocates a handler
    record with the name `on_ok` and sets the runtime's own callback on the button.
 7. The `<checkbox>` has its text in an attribute. An attribute value is valid only during the call,
-   and the checkbox keeps the pointer that it gets, so the tag copies the text with `mg_rt_keep()`.
+   and the checkbox keeps the pointer that it gets, so the tag copies the text with `mui_rt_keep()`.
    The copy lives as long as the document. The bare `checked` attribute is true.
 8. The `<slider>` is a child of `<mui>`, after the panel ends. Its `create` reads `min` 0 and `max`
    10, makes the slider, and sets the value 4.
-9. `mg_rt_end()` frees the load state and returns the document. The tree now has the container,
+9. `mui_rt_end()` frees the load state and returns the document. The tree now has the container,
    the root, the panel with three children, and the slider.
 
-After the load, `mg_rt_find(doc, "vol")` returns the slider. When the user presses **OK**, the
+After the load, `mui_rt_find(doc, "vol")` returns the slider. When the user presses **OK**, the
 button calls the runtime's callback, which looks up `on_ok` in your table and calls it with the
 button.
 
-If the firmware had not registered `mg_rt_tag_checkbox`, the load would stop at step 7. The runtime
-would delete the panel, the label, and the button, return `NULL`, and report `MG_RT_E_TAG` with the
+If the firmware had not registered `mui_rt_tag_checkbox`, the load would stop at step 7. The runtime
+would delete the panel, the label, and the button, return `NULL`, and report `MUI_RT_E_TAG` with the
 tag `checkbox` and the line 5.
 
 > **Try it:** The demo in `examples/runtime` has two pages, `home.xml` and `settings.xml`. Build the
@@ -437,7 +437,7 @@ tag `checkbox` and the line 5.
 A document can carry code in a `<script>` element. The runtime collects the scripts while it parses
 and runs them in document order after the whole document has loaded, so a script can use any
 element, wherever it sits. A script that fails doesn't stop the others or the document: the load
-succeeds, and `error.status` is `MG_RT_E_SCRIPT`.
+succeeds, and `error.status` is `MUI_RT_E_SCRIPT`.
 
 The runtime knows no language itself. It hands each script to a script engine, and it gives every
 engine the same services: timers, the log, pages, and the functions that read and write properties
@@ -451,12 +451,12 @@ widgets.
 - **While it loads.** The load state holds the parser and its fixed buffers. The
   [Runtime guide](../RUNTIME.md#memory) gives about 1 KB, which the runtime frees when the load
   ends. A script or a style sheet is collected in a buffer that grows by doubling, up to
-  `MG_RT_SCRIPT_MAX`, and that buffer is freed too.
+  `MUI_RT_SCRIPT_MAX`, and that buffer is freed too.
 - **While it is loaded.** Besides the widgets, the document keeps a small record, one block for
   each `id`, one for each element that has a handler, one for each element that has a style
   attribute or a matching rule, one for each style rule, and one for each text that a tag kept
-  with `mg_rt_keep()`.
-- **After you unload it.** `mg_rt_unload()` frees all of it.
+  with `mui_rt_keep()`.
+- **After you unload it.** `mui_rt_unload()` frees all of it.
 
 > **Limitation:** What an added element needs for its style, handlers, and text stays with its
 > document until you unload the document, even after you remove the element. A page that adds and
@@ -479,18 +479,18 @@ change when you build:
 
 | Limit | Default | Switch |
 |---|---|---|
-| A tag with its attribute names and values | 384 bytes | `MG_XML_BUF_MAX` |
-| Attributes on one element | 16 | `MG_XML_ATTR_MAX` |
-| Depth of nested elements | 16 | `MG_XML_DEPTH_MAX` |
-| Text inside one element | 255 bytes, and the rest is dropped | `MG_RT_TEXT_MAX` |
-| One script or style sheet | 8,192 bytes | `MG_RT_SCRIPT_MAX` |
-| Declarations in one style rule | 8 | `MG_RT_RULE_DECLS` |
-| Rows or columns in one `<grid>` | 16 | `MG_RT_GRID_TRACKS` |
-| Page name | 23 bytes | `MG_RT_PAGE_NAME` |
-| Pages that `mg_rt_back()` can return to | 4 | `MG_RT_NAV_DEPTH` |
+| A tag with its attribute names and values | 384 bytes | `MUI_XML_BUF_MAX` |
+| Attributes on one element | 16 | `MUI_XML_ATTR_MAX` |
+| Depth of nested elements | 16 | `MUI_XML_DEPTH_MAX` |
+| Text inside one element | 255 bytes, and the rest is dropped | `MUI_RT_TEXT_MAX` |
+| One script or style sheet | 8,192 bytes | `MUI_RT_SCRIPT_MAX` |
+| Declarations in one style rule | 8 | `MUI_RT_RULE_DECLS` |
+| Rows or columns in one `<grid>` | 16 | `MUI_RT_GRID_TRACKS` |
+| Page name | 23 bytes | `MUI_RT_PAGE_NAME` |
+| Pages that `mui_rt_back()` can return to | 4 | `MUI_RT_NAV_DEPTH` |
 
-A document that breaks one of the first three limits fails to load with `MG_RT_E_XML`. A script
-that is too long fails the load with `MG_RT_E_MEMORY`.
+A document that breaks one of the first three limits fails to load with `MUI_RT_E_XML`. A script
+that is too long fails the load with `MUI_RT_E_MEMORY`.
 
 Style rules have a few fixed sizes that no switch changes: a selector holds at most 23 bytes, a
 property name 13, and a value 23. A rule or a declaration that is longer is skipped. For one
@@ -504,12 +504,12 @@ The following points are about what is tested, not about sizes:
 - Firmware with the runtime is compiled and measured for Cortex-M0 and Cortex-M0+. It has not run
   on a physical board.
 - The runtime starts no threads. Loading, handlers, and scripts all run in the main context, in
-  your calls to the loaders, to `mg_rt_tick()`, and to the input functions.
+  your calls to the loaders, to `mui_rt_tick()`, and to the input functions.
 
 ## What to remember
 
 - A document is XML with the root `<mui>`. Each element becomes one ordinary core widget, and the
-  firmware links only the tags that it registers with `mg_rt_register()`.
+  firmware links only the tags that it registers with `mui_rt_register()`.
 - A load either returns a document or removes everything that it built and reports the status, the
   line, and the element.
 - The document names its handlers, fonts, and images. Your code supplies them with a handler table

@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <mui/mg_rt_sc.h>
+#include <mui/mui_rt_sc.h>
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
@@ -13,13 +13,13 @@ static void read_async(void *ctx, uint32_t addr, void *dst, uint32_t len)
 {
     (void)ctx;
     memcpy(dst, flash + addr, len);
-    mg_storage_read_done();
+    mui_storage_read_done();
 }
 
-static void flush(void *ctx, const mg_rect_t *area, const uint8_t *pixels, uint32_t len)
+static void flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len)
 {
     (void)ctx; (void)area; (void)pixels; (void)len;
-    mg_display_flush_done();
+    mui_display_flush_done();
 }
 
 static char logged[512];
@@ -29,22 +29,22 @@ static void log_line(const char *text)
 }
 
 static int32_t beeps;
-static mg_sc_value_t board_beep(mg_sc_vm_t *vm, const mg_sc_value_t *args, void *user)
+static mui_sc_value_t board_beep(mui_sc_vm_t *vm, const mui_sc_value_t *args, void *user)
 {
     (void)vm; (void)user;
     beeps += args[0].i;
-    mg_sc_value_t r = { 0 };
+    mui_sc_value_t r = { 0 };
     return r;
 }
-static const mg_sc_board_t beep = { "beep", "vi", board_beep };
-static const mg_sc_board_t *const boards[] = { &beep };
+static const mui_sc_board_t beep = { "beep", "vi", board_beep };
+static const mui_sc_board_t *const boards[] = { &beep };
 
 static const char home[] =
     "<mui><label id=\"status\">-</label><button id=\"ok\" onclick=\"on_ok\">OK</button>"
     "<column id=\"list\"></column><button id=\"go\" onclick=\"on_go\">Go</button>"
     "<button id=\"wait\" onclick=\"on_wait\">Wait</button><button id=\"grow\" onclick=\"on_grow\">Grow</button>"
     "<button id=\"next\" goto=\"other\">Next</button><button id=\"bad\" onclick=\"nothing\">Bad</button>"
-    "<script type=\"mgs\">// compiled into the bundle</script></mui>";
+    "<script type=\"muis\">// compiled into the bundle</script></mui>";
 static const char other[] = "<mui><label id=\"total\">-</label><button id=\"back\" back=\"\">Back</button>"
     "<slider id=\"level\"/><label id=\"echo\">-</label><progress id=\"meter\"/>"
     "<button id=\"more\" onclick=\"on_more\">+</button></mui>";
@@ -80,39 +80,39 @@ static const char other_script[] =
 
 static void click(const char *id)
 {
-    mg_obj_t *o = mg_rt_page() ? mg_rt_find(mg_rt_page(), id) : NULL;
+    mui_obj_t *o = mui_rt_page() ? mui_rt_find(mui_rt_page(), id) : NULL;
     CHECK(o && o->cb);
-    if (o && o->cb) o->cb(o, MG_EV_CLICKED, o->user);
-    mg_rt_tick(1);
+    if (o && o->cb) o->cb(o, MUI_EV_CLICKED, o->user);
+    mui_rt_tick(1);
 }
 
 static const char *text(const char *id)
 {
-    mg_obj_t *o = mg_rt_page() ? mg_rt_find(mg_rt_page(), id) : NULL;
+    mui_obj_t *o = mui_rt_page() ? mui_rt_find(mui_rt_page(), id) : NULL;
     const char *t = "";
     int32_t n;
-    if (o) mg_rt_prop_get(o, "text", &n, &t);
+    if (o) mui_rt_prop_get(o, "text", &n, &t);
     return t;
 }
 
-static void play(const mg_bundle_t *bundle)
+static void play(const mui_bundle_t *bundle)
 {
     static uint32_t memory[1024];
-    mg_rt_sc_config_t config;
+    mui_rt_sc_config_t config;
     memset(&config, 0, sizeof config);
     config.memory = memory;
     config.memory_size = sizeof memory;
 
     beeps = 0;
     logged[0] = 0;
-    CHECK(mg_rt_set_bundle(bundle));
-    CHECK(mg_rt_sc_start(bundle, &config) == MG_SC_E_BOARD && !mg_rt_sc_vm());     /* the firmware lacks `beep` */
+    CHECK(mui_rt_set_bundle(bundle));
+    CHECK(mui_rt_sc_start(bundle, &config) == MUI_SC_E_BOARD && !mui_rt_sc_vm());  /* the firmware lacks `beep` */
     config.boards = boards;
     config.board_count = 1;
-    CHECK(mg_rt_sc_start(bundle, &config) == MG_SC_OK && mg_rt_sc_vm());
+    CHECK(mui_rt_sc_start(bundle, &config) == MUI_SC_OK && mui_rt_sc_vm());
 
-    CHECK(mg_rt_navigate("home"));
-    mg_rt_tick(1);
+    CHECK(mui_rt_navigate("home"));
+    mui_rt_tick(1);
     click("ok");
     CHECK(!strcmp(text("status"), "once") && beeps == 1);
     click("ok");
@@ -120,7 +120,7 @@ static void play(const mg_bundle_t *bundle)
     click("bad");                                           /* logged, and nothing else */
     CHECK(strstr(logged, "nothing: no such function"));
     click("next");
-    CHECK(mg_rt_page() && mg_rt_find(mg_rt_page(), "total"));
+    CHECK(mui_rt_page() && mui_rt_find(mui_rt_page(), "total"));
     click("back");
     click("ok");                                            /* the screen starts again, the root doesn't */
     CHECK(!strcmp(text("status"), "once") && beeps == 6);
@@ -131,101 +131,101 @@ static void play(const mg_bundle_t *bundle)
     logged[0] = 0;
     click("row");                                           /* an element that a script added */
     CHECK(!strcmp(logged, "Row;1;") || (printf("%s\n", logged), 0));
-    CHECK(!mg_rt_find(mg_rt_page(), "row"));
+    CHECK(!mui_rt_find(mui_rt_page(), "row"));
 
     logged[0] = 0;
     click("wait");
-    for (int i = 0; i < 60; i++) mg_rt_tick(1);
+    for (int i = 0; i < 60; i++) mui_rt_tick(1);
     CHECK(!strcmp(logged, "later;1;") || (printf("%s\n", logged), 0));
     CHECK(!strcmp(text("status"), "ticked"));
 
     logged[0] = 0;
     click("go");
-    CHECK(mg_rt_page() && mg_rt_find(mg_rt_page(), "total"));
+    CHECK(mui_rt_page() && mui_rt_find(mui_rt_page(), "total"));
     CHECK(strstr(logged, ";1;") && !strstr(logged, "no such"));
 
     int32_t n = 0;
     const char *s;
-    mg_obj_t *level = mg_rt_find(mg_rt_page(), "level"), *meter = mg_rt_find(mg_rt_page(), "meter");
+    mui_obj_t *level = mui_rt_find(mui_rt_page(), "level"), *meter = mui_rt_find(mui_rt_page(), "meter");
     CHECK(level && meter);
-    mg_rt_tick(1);
-    mg_rt_prop_get(meter, "value", &n, &s);
+    mui_rt_tick(1);
+    mui_rt_prop_get(meter, "value", &n, &s);
     CHECK(!strcmp(text("echo"), "low") && n == 1);
-    mg_rt_prop_set_num(level, "value", 80);
-    mg_rt_changed(level);                                  /* as the runtime says when the user drags it */
-    mg_rt_tick(1);
-    mg_rt_prop_get(meter, "value", &n, &s);
+    mui_rt_prop_set_num(level, "value", 80);
+    mui_rt_changed(level);                                 /* as the runtime says when the user drags it */
+    mui_rt_tick(1);
+    mui_rt_prop_get(meter, "value", &n, &s);
     CHECK(!strcmp(text("echo"), "high") && n == 41);
     click("more");
-    mg_rt_prop_get(meter, "value", &n, &s);
+    mui_rt_prop_get(meter, "value", &n, &s);
     CHECK(n == 42);
 
-    mg_rt_unload(mg_rt_page());
-    mg_rt_sc_stop();
-    CHECK(!mg_rt_sc_vm());
+    mui_rt_unload(mui_rt_page());
+    mui_rt_sc_stop();
+    CHECK(!mui_rt_sc_vm());
 }
 
 int main(void)
 {
-    mg_display_t d = { 0 };
+    mui_display_t d = { 0 };
     d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
-    CHECK(mg_init(&d));
-    static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mui, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_column,
-        &mg_rt_tag_slider, &mg_rt_tag_progress };
-    mg_rt_register(tags, 6);
-    mg_rt_set_log(log_line);
+    CHECK(mui_init(&d));
+    static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_column,
+        &mui_rt_tag_slider, &mui_rt_tag_progress };
+    mui_rt_register(tags, 6);
+    mui_rt_set_log(log_line);
 
-    static const mg_sc_element_t elements[] = {
+    static const mui_sc_element_t elements[] = {
         { "status", "label", 1 }, { "ok", "button", 1 }, { "next", "button", 1 }, { "bad", "button", 1 },
         { "total", "label", 2 }, { "back", "button", 2 },
         { "level", "slider", 2 }, { "echo", "label", 2 }, { "meter", "progress", 2 }, { "more", "button", 2 },
         { "list", "column", 1 }, { "go", "button", 1 }, { "wait", "button", 1 }, { "grow", "button", 1 },
     };
-    const mg_sc_source_t units[] = {
+    const mui_sc_source_t units[] = {
         { "global", root, sizeof root - 1, 1, 0, NULL },
         { "home", home_script, sizeof home_script - 1, 1, 1, "home" },
         { "other", other_script, sizeof other_script - 1, 1, 2, "other" },
         { "more", more_script, sizeof more_script - 1, 1, 1, "home" },
     };
     static const char decl[] = "board void beep(int times);";
-    const mg_sc_source_t board = { "board", decl, sizeof decl - 1, 1, 0, NULL };
-    mg_sc_input_t in = { 0 };
+    const mui_sc_source_t board = { "board", decl, sizeof decl - 1, 1, 0, NULL };
+    mui_sc_input_t in = { 0 };
     in.units = units;
     in.unit_count = 4;
     in.board = &board;
     in.elements = elements;
     in.element_count = sizeof elements / sizeof elements[0];
-    mg_sc_result_t r;
-    CHECK(mg_sc_compile(&in, &r));
+    mui_sc_result_t r;
+    CHECK(mui_sc_compile(&in, &r));
     for (size_t i = 0; i < r.diag_count; i++) printf("%d:%d %s\n", r.diags[i].line, r.diags[i].column, r.diags[i].message);
     if (!r.image) return 1;
 
-    const mg_bundle_item_t items[] = {
-        { "home", MG_BUNDLE_XML, MG_SECTION_SCREENS, home, sizeof home - 1, 1 },
-        { "other", MG_BUNDLE_XML, MG_SECTION_SCREENS, other, sizeof other - 1, 2 },
-        { "main", MG_BUNDLE_SCRIPT, MG_SECTION_SCRIPTS, r.image, (uint32_t)r.size, 0 },
+    const mui_bundle_item_t items[] = {
+        { "home", MUI_BUNDLE_XML, MUI_SECTION_SCREENS, home, sizeof home - 1, 1 },
+        { "other", MUI_BUNDLE_XML, MUI_SECTION_SCREENS, other, sizeof other - 1, 2 },
+        { "main", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS, r.image, (uint32_t)r.size, 0 },
     };
-    mg_bundle_image_t img;
-    CHECK(mg_bundle_write(items, 3, NULL, &img) && img.file_size <= sizeof flash);
-    mg_sc_result_free(&r);
+    mui_bundle_image_t img;
+    CHECK(mui_bundle_write(items, 3, NULL, &img) && img.file_size <= sizeof flash);
+    mui_sc_result_free(&r);
     if (!img.file || img.file_size > sizeof flash) return 1;
     memcpy(flash, img.file, img.file_size);
 
-    static mg_bundle_t memory_bundle, external_bundle;
+    static mui_bundle_t memory_bundle, external_bundle;
     static uint32_t mapped[4096];                           /* aligned, as flash is */
     memcpy(mapped, img.file, img.file_size);
-    mg_asset_t file = MG_ASSET_MEM((const uint8_t *)mapped);
-    CHECK(mg_bundle_open(&memory_bundle, &file));
-    CHECK(mg_bundle_screen(&memory_bundle, "other") == 2 && mg_bundle_screen(&memory_bundle, "absent") == 0);
+    mui_asset_t file = MUI_ASSET_MEM((const uint8_t *)mapped);
+    CHECK(mui_bundle_open(&memory_bundle, &file));
+    CHECK(mui_bundle_screen(&memory_bundle, "other") == 2 && mui_bundle_screen(&memory_bundle, "absent") == 0);
     play(&memory_bundle);
 
-    static const mg_storage_t storage = { read_async, NULL, NULL, NULL, 0 };
-    CHECK(mg_storage_init(&storage, 512));
-    mg_asset_t external = MG_ASSET_EXT(0);
-    CHECK(mg_bundle_open(&external_bundle, &external));
+    static const mui_storage_t storage = { read_async, NULL, NULL, NULL, 0 };
+    CHECK(mui_storage_init(&storage, 512));
+    mui_asset_t external = MUI_ASSET_EXT(0);
+    CHECK(mui_bundle_open(&external_bundle, &external));
     play(&external_bundle);
 
-    mg_bundle_free(&img);
+    mui_bundle_free(&img);
     printf(failures ? "rt_sc: %d failures\n" : "rt_sc: all passed\n", failures);
     return failures != 0;
 }

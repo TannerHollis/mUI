@@ -7,7 +7,7 @@
 <text x="165" y="54.5" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">mUI Studio</text>
 <text x="165" y="69" font-size="10.3" fill="#5f6368" text-anchor="middle">draw screens, write scripts</text>
 <rect x="40" y="112" width="250" height="50" rx="6" fill="#f1f3f4" stroke="#5f6368" stroke-width="1.3"/>
-<text x="165" y="134.5" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">mg_bake and the bundle tools</text>
+<text x="165" y="134.5" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">mui_bake and the bundle tools</text>
 <text x="165" y="149" font-size="10.3" fill="#5f6368" text-anchor="middle">fonts, images, screens, scripts</text>
 <rect x="40" y="192" width="250" height="50" rx="6" fill="#f1f3f4" stroke="#5f6368" stroke-width="1.3"/>
 <text x="165" y="214.5" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">Simulator and tests</text>

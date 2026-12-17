@@ -20,21 +20,21 @@ Each document is a page: the firmware gives the runtime a function that returns
 the XML of a page by name, and then it shows the first page.
 
 ```c
-mg_rt_register(tags, tag_count);              /* the tags that your documents use */
-mg_rt_ts_init(memory, sizeof memory);         /* the script engine and its memory */
-mg_rt_set_pages(get_page, NULL);              /* returns the XML of a page by name */
-mg_rt_navigate("label-button");               /* the page to show first */
+mui_rt_register(tags, tag_count);             /* the tags that your documents use */
+mui_rt_ts_init(memory, sizeof memory);        /* the script engine and its memory */
+mui_rt_set_pages(get_page, NULL);             /* returns the XML of a page by name */
+mui_rt_navigate("label-button");              /* the page to show first */
 
 for (;;) {                                    /* the main loop */
-    mg_tick(ms);                              /* animations */
-    mg_rt_tick(ms);                           /* timers, page changes, and bindings */
-    mg_refresh();                             /* drawing */
+    mui_tick(ms);                             /* animations */
+    mui_rt_tick(ms);                          /* timers, page changes, and bindings */
+    mui_refresh();                            /* drawing */
 }
 ```
 
 Examples that use `call` or `store` need two more things. The first is a native
-function that the script can call, with `mg_rt_set_natives()`. The second is a
-storage hook, with `mg_rt_ts_set_store()`. See [Runtime guide](RUNTIME.md).
+function that the script can call, with `mui_rt_set_natives()`. The second is a
+storage hook, with `mui_rt_ts_set_store()`. See [Runtime guide](RUNTIME.md).
 
 Each example says where it works. **Runtime and export** means that it works in
 the runtime and in the C that Studio exports. **Runtime only** means that the
@@ -141,7 +141,7 @@ What you see:
 
 `every(ms, "function")` calls a function again and again. `after(ms, "function")`
 calls it once. Both give the name of the function as text. The time passes in
-`mg_rt_tick()`, and a timer runs at most once per call, so call it often.
+`mui_rt_tick()`, and a timer runs at most once per call, so call it often.
 
 Works in: runtime and export.
 
@@ -203,7 +203,7 @@ What you see:
 A page unloads when you leave it, and its variables go with it. The `store`
 belongs to your firmware, so its values stay. A key that the store doesn't have
 yet reads 0, so `store.visits + 1` counts from 1. This example needs a store
-hook, which you set with `mg_rt_ts_set_store()`. The page `goto` and `back`
+hook, which you set with `mui_rt_ts_set_store()`. The page `goto` and `back`
 attributes need no script.
 
 Works in: runtime and export.
@@ -353,7 +353,7 @@ What you see:
 ## Call your C code with `call`
 
 `call("name", argument)` runs a native function that your firmware registered
-with `mg_rt_set_natives()`. A native takes a text argument and returns an
+with `mui_rt_set_natives()`. A native takes a text argument and returns an
 `int32_t`, which the script gets as the value of the call. In this example, the
 firmware registers `backlight`, which sets the level and returns the old one.
 
@@ -364,7 +364,7 @@ static int32_t backlight(const char *arg)
     level = atoi(arg);
     return before;
 }
-static const mg_rt_native_t native_backlight = { "backlight", backlight };
+static const mui_rt_native_t native_backlight = { "backlight", backlight };
 ```
 
 Works in: runtime and export.
@@ -396,7 +396,7 @@ A script doesn't crash when it names an element that isn't there. `find("id")`
 returns 0 for a missing element, and you can test for it. A function such as
 `set()` that gets 0 writes a line to the log and returns. A bare name that
 isn't a variable or an element stops the handler, and the log says why. The log
-is the function that you give to `mg_rt_set_log()`.
+is the function that you give to `mui_rt_set_log()`.
 
 Works in: runtime only. The text of the log lines comes from the runtime, and
 an export reports errors its own way.

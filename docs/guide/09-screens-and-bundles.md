@@ -26,11 +26,11 @@ The following table compares the three forms.
 
 | Form | What is stored | Loader | Switch | Needs the XML parser |
 |---|---|---|---|---|
-| Plain document | The XML text | `mg_rt_load()`, `mg_rt_feed()`, `mg_rt_load_asset()` | `MG_RT_XML` | Yes |
-| Packed document | The XML text, compressed with LZSS | `mg_rt_load_packed()` | `MG_RT_PACKED` | Yes |
-| Compiled screen | Records of what the parser reports | `mg_rt_load_screen()` | `MG_RT_BINARY` | No |
+| Plain document | The XML text | `mui_rt_load()`, `mui_rt_feed()`, `mui_rt_load_asset()` | `MUI_RT_XML` | Yes |
+| Packed document | The XML text, compressed with LZSS | `mui_rt_load_packed()` | `MUI_RT_PACKED` | Yes |
+| Compiled screen | Records of what the parser reports | `mui_rt_load_screen()` | `MUI_RT_BINARY` | No |
 
-All three switches are in `rt/include/mui/mg_rt.h`, and all three are 1 by default. The linker
+All three switches are in `rt/include/mui/mui_rt.h`, and all three are 1 by default. The linker
 drops a loader that your firmware never calls, if you link with section garbage collection.
 
 > **Key idea:** Every form produces the same widgets. The loaders differ only in how the elements
@@ -43,7 +43,7 @@ drops a loader that your firmware never calls, if you link with section garbage 
 A plain document is the XML file, byte for byte. [Runtime documents](07-runtime-documents.md)
 describes the tags and the loaders. This chapter needs only two facts about them:
 
-- `mg_rt_load()` takes text that is in memory. `mg_rt_load_asset()` takes an `mg_asset_t`, so the
+- `mui_rt_load()` takes text that is in memory. `mui_rt_load_asset()` takes an `mui_asset_t`, so the
   text can be in external storage, and the function reads it in pieces that fit in a small buffer.
 - The parser works on a stream. The whole document is never in RAM, wherever it is stored.
 
@@ -53,7 +53,7 @@ A packed document is a plain document that a tool compressed. The goal is space.
 hide the content.
 
 The method is LZSS with a window of up to 1 KB. The decoder is small, and it works on a stream, so
-a document in external storage still never sits in RAM whole. `mg_rt_load_packed()` reads 32 bytes
+a document in external storage still never sits in RAM whole. `mui_rt_load_packed()` reads 32 bytes
 at a time, decodes them, and gives each piece to the same parser that reads a plain document.
 
 The following table lists what packing saves and what it costs. The numbers come from
@@ -67,29 +67,29 @@ The following table lists what packing saves and what it costs. The numbers come
 | Static RAM | None |
 | Break-even point | About 2.9 KB of documents |
 
-The loader takes the window with `mg_malloc()` and gives it back before the function returns.
+The loader takes the window with `mui_malloc()` and gives it back before the function returns.
 The size check `size_ts_packed_m0` in `tests/CMakeLists.txt` links the loader into a test firmware
 and fails if the firmware grows past its budget of 46,200 bytes.
 
 A packed document starts with the two bytes `MZ`. A document that doesn't start with them loads as
-plain XML, so one call to `mg_rt_load_packed()` reads both kinds. The 9-byte header also holds a
+plain XML, so one call to `mui_rt_load_packed()` reads both kinds. The 9-byte header also holds a
 CRC-16 of the original text. If the header, the body, or the checksum is wrong, the function
-discards the partial document, returns `NULL`, and sets the status to `MG_RT_E_READ`.
+discards the partial document, returns `NULL`, and sets the status to `MUI_RT_E_READ`.
 
-The following snippet packs a document on the PC. The encoder is `rt/tools/mg_rt_pack.c`, and it
+The following snippet packs a document on the PC. The encoder is `rt/tools/mui_rt_pack.c`, and it
 needs only the C library.
 
 ```c
-#include "mg_rt_pack.h"
+#include "mui_rt_pack.h"
 
-size_t cap = mg_rt_pack_bound(size);                 /* the buffer size */
+size_t cap = mui_rt_pack_bound(size);                /* the buffer size */
 uint8_t *out = malloc(cap);
-size_t n = mg_rt_pack(doc, size, out, 10);           /* a window of 1 KB */
+size_t n = mui_rt_pack(doc, size, out, 10);          /* a window of 1 KB */
 ```
 
 The last argument is the base-2 logarithm of the window, from 8 to 12. A device refuses a document
-whose window is larger than `MG_RT_PACKED_WINDOW`, which is 10 by default. If packing doesn't
-make a document smaller, `mg_rt_pack()` stores it uncompressed, with the header and the checksum.
+whose window is larger than `MUI_RT_PACKED_WINDOW`, which is 10 by default. If packing doesn't
+make a document smaller, `mui_rt_pack()` stores it uncompressed, with the header and the checksum.
 
 > **Limitation:** A small document can grow. The header is 9 bytes, and a short text repeats
 > little. Pack documents only when the total is well above the break-even point. mUI Studio
@@ -98,15 +98,15 @@ make a document smaller, `mg_rt_pack()` stores it uncompressed, with the header 
 ## Compiled screens
 
 A compiled screen is what the XML parser reports, saved as records. The device reads the records
-and calls the same tag functions, so it needs no parser. `mg_bundle_compile_screen()` in
-`rt/tools/mg_screen_write.c` writes a compiled screen on the PC, and `mg_rt_load_screen()` in
-`rt/src/mg_rt.c` loads it on the device.
+and calls the same tag functions, so it needs no parser. `mui_bundle_compile_screen()` in
+`rt/tools/mui_screen_write.c` writes a compiled screen on the PC, and `mui_rt_load_screen()` in
+`rt/src/mui_rt.c` loads it on the device.
 
 The following table shows the layout. All numbers are little-endian.
 
 | Part | Contents |
 |---|---|
-| Header, 16 bytes | The magic `MGV1`, the version 1, 3 spare bytes, the file size, and a CRC-32 of the records |
+| Header, 16 bytes | The magic `MUV1`, the version 1, 3 spare bytes, the file size, and a CRC-32 of the records |
 | Record | 1 byte of kind, 2 bytes of length, and the data |
 
 There are three kinds of record, which the following table lists.
@@ -114,7 +114,7 @@ There are three kinds of record, which the following table lists.
 | Kind | Meaning | Data |
 |---|---|---|
 | 1 | Element start | The attribute count, the tag, and then each attribute name and value. Each string ends with a zero byte. |
-| 2 | Text | Text, in pieces of up to `MG_XML_TEXT_MAX` bytes, which is 64 by default |
+| 2 | Text | Text, in pieces of up to `MUI_XML_TEXT_MAX` bytes, which is 64 by default |
 | 3 | Element end | None |
 
 Keep the following properties in mind:
@@ -125,36 +125,36 @@ Keep the following properties in mind:
   and text that is only white space are not stored. Your own tags, `<style>` rules, and
   `<script>` elements are stored like any other element.
 - **The loader keeps nothing whole.** It reads one record at a time into a buffer on the stack of
-  `MG_XML_BUF_MAX + 1` bytes, which is 385 by default.
+  `MUI_XML_BUF_MAX + 1` bytes, which is 385 by default.
 - **The loader checks the data.** It checks every length, the nesting depth against
-  `MG_XML_DEPTH_MAX`, and the attribute count against `MG_XML_ATTR_MAX`. It checks the CRC before
-  any script runs. Damaged data gives `MG_RT_E_READ`, and the partial screen is discarded.
+  `MUI_XML_DEPTH_MAX`, and the attribute count against `MUI_XML_ATTR_MAX`. It checks the CRC before
+  any script runs. Damaged data gives `MUI_RT_E_READ`, and the partial screen is discarded.
 - **A wrong screen fails in the same way.** An unknown tag or a bad attribute value gives the same
   error from a compiled screen as from the XML.
 
 > **Important:** The writer uses the limits of the parser. Build the tool that compiles your
-> screens and your firmware with the same `MG_XML_BUF_MAX`, `MG_XML_ATTR_MAX`, and
-> `MG_XML_DEPTH_MAX`. mUI Studio compiles with the defaults, so don't set lower limits on the
+> screens and your firmware with the same `MUI_XML_BUF_MAX`, `MUI_XML_ATTR_MAX`, and
+> `MUI_XML_DEPTH_MAX`. mUI Studio compiles with the defaults, so don't set lower limits on the
 > board.
 
 ### Leave out the XML parser
 
-To build firmware that loads only compiled screens, set `MG_RT_XML` to 0. The parser and every
-function that takes XML text then don't exist: `mg_rt_load()`, `mg_rt_feed()`,
-`mg_rt_load_asset()`, `mg_rt_load_packed()`, `mg_rt_append()`, `mg_rt_append_to()`, and
-`mg_rt_set_pages()`. `MG_RT_PACKED` becomes 0 too, because a packed document is XML text.
+To build firmware that loads only compiled screens, set `MUI_RT_XML` to 0. The parser and every
+function that takes XML text then don't exist: `mui_rt_load()`, `mui_rt_feed()`,
+`mui_rt_load_asset()`, `mui_rt_load_packed()`, `mui_rt_append()`, `mui_rt_append_to()`, and
+`mui_rt_set_pages()`. `MUI_RT_PACKED` becomes 0 too, because a packed document is XML text.
 
-The test `rt_screen_noxml` builds the runtime with `MG_RT_XML=0` and runs `tests/test_rt_screen.c`
+The test `rt_screen_noxml` builds the runtime with `MUI_RT_XML=0` and runs `tests/test_rt_screen.c`
 against it. mUI Studio's test `bundle_run_xml0` does the same for a bundle with scripts.
 
-> **Limitation:** With `MG_RT_XML` set to 0, a script can't add elements from XML text. In the
+> **Limitation:** With `MUI_RT_XML` set to 0, a script can't add elements from XML text. In the
 > typed script language, a call that appends XML stops the script with an error. This guide
 > can't give the flash that the parser takes, because the repository has no size check for a
 > firmware without it.
 
 ### Worked example: one screen in each form
 
-The screen is `studio/tests/mgs/main.xml`: three buttons, a label, a slider, and a script of 8
+The screen is `studio/tests/muis/main.xml`: three buttons, a label, a slider, and a script of 8
 lines. It has 661 bytes. The following listing shows its first lines.
 
 ```xml
@@ -169,8 +169,8 @@ each form.
 | Form | `main.xml` | `plain.xml` | Where the number comes from |
 |---|---|---|---|
 | Plain document | 661 bytes | 92 bytes | The files |
-| Packed document, 1 KB window | 410 bytes | 99 bytes | The algorithm of `mg_rt_pack()`, run on the files for this guide |
-| Compiled screen | 609 bytes | 94 bytes | The entry sizes in the bundle that Studio builds from `studio/tests/mgs` |
+| Packed document, 1 KB window | 410 bytes | 99 bytes | The algorithm of `mui_rt_pack()`, run on the files for this guide |
+| Compiled screen | 609 bytes | 94 bytes | The entry sizes in the bundle that Studio builds from `studio/tests/muis` |
 
 The table shows three things:
 
@@ -198,8 +198,8 @@ that has seven attributes:
 
 A bundle holds the screens of a project, their scripts, and other assets. The runtime finds each
 entry by name. A bundle needs no filesystem: you give the runtime one address, in memory or in
-external storage. The header is `rt/include/mui/mg_bundle.h`, the reader is
-`rt/src/mg_rt_bundle.c`, and the writer is `rt/tools/mg_bundle_write.c`.
+external storage. The header is `rt/include/mui/mui_bundle.h`, the reader is
+`rt/src/mui_rt_bundle.c`, and the writer is `rt/tools/mui_bundle_write.c`.
 
 The following figure shows a bundle in one file and the same bundle split into one file for each
 section.
@@ -210,28 +210,28 @@ The following table lists the parts. All numbers are little-endian.
 
 | Part | Contents |
 |---|---|
-| Header, 32 bytes | The magic `MGB1`, the version 2, the section count, the entry count, a CRC-32, the file size, and the offset of each of the four sections |
+| Header, 32 bytes | The magic `MUB1`, the version 2, the section count, the entry count, a CRC-32, the file size, and the offset of each of the four sections |
 | Table, 16 bytes for each entry | The hash of the name, the offset in its section, the size, the kind, the section, and the screen number |
 | Sections | Screens, scripts, fonts, and images, in this order |
 
-An entry has one of six kinds: `MG_BUNDLE_XML` (a screen as XML text, plain or packed),
-`MG_BUNDLE_SCREEN` (a compiled screen), `MG_BUNDLE_SCRIPT`, `MG_BUNDLE_FONT`, `MG_BUNDLE_IMAGE`,
-and `MG_BUNDLE_DATA`. One name can have one entry of each kind.
+An entry has one of six kinds: `MUI_BUNDLE_XML` (a screen as XML text, plain or packed),
+`MUI_BUNDLE_SCREEN` (a compiled screen), `MUI_BUNDLE_SCRIPT`, `MUI_BUNDLE_FONT`, `MUI_BUNDLE_IMAGE`,
+and `MUI_BUNDLE_DATA`. One name can have one entry of each kind.
 
 Keep the following properties in mind:
 
 - **The device keeps no names.** The table stores a 32-bit FNV-1a hash of each name. The table is
-  sorted by hash and then by kind, and `mg_bundle_find()` searches it with a binary search.
+  sorted by hash and then by kind, and `mui_bundle_find()` searches it with a binary search.
 - **The table takes no RAM.** The reader keeps no copy. It reads one 16-byte entry at a time.
 - **The CRC covers the table, not the data.** It covers the header after the CRC field and all
   entries. A compiled screen and a packed document have a check of their own, and
-  `mg_asset_verify()` checks a font or an image. A screen that is plain XML text has no check.
-- **Two names can't share a hash and a kind.** `mg_bundle_write()` refuses them and asks you to
+  `mui_asset_verify()` checks a font or an image. A screen that is plain XML text has no check.
+- **Two names can't share a hash and a kind.** `mui_bundle_write()` refuses them and asks you to
   rename one.
 
 ### Write a bundle
 
-`mg_bundle_write()` runs on the PC. You give it a list of items, and it lays them out. The
+`mui_bundle_write()` runs on the PC. You give it a list of items, and it lays them out. The
 following snippet, adapted from `tests/test_rt_screen.c`, compiles a screen and writes a bundle
 with one entry.
 
@@ -239,14 +239,14 @@ with one entry.
 uint8_t *h;
 uint32_t hs;
 char why[96];
-mg_bundle_compile_screen(home, sizeof home - 1, &h, &hs, why);
+mui_bundle_compile_screen(home, sizeof home - 1, &h, &hs, why);
 
-const mg_bundle_item_t items[] = {
-    { "home", MG_BUNDLE_SCREEN, MG_SECTION_SCREENS, h, hs, 1 },
+const mui_bundle_item_t items[] = {
+    { "home", MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, h, hs, 1 },
 };
-mg_bundle_image_t img;
-mg_bundle_write(items, 1, NULL, &img);      /* NULL: every section starts on a multiple of 4 */
-/* img.file and img.file_size are the bundle. Free it with mg_bundle_free(&img). */
+mui_bundle_image_t img;
+mui_bundle_write(items, 1, NULL, &img);     /* NULL: every section starts on a multiple of 4 */
+/* img.file and img.file_size are the bundle. Free it with mui_bundle_free(&img). */
 ```
 
 The last field of an item is the screen number that the scripts of that screen had when they
@@ -267,39 +267,39 @@ project. [The three outputs](10-three-outputs.md) lists the files that Studio wr
 
 ### Open a bundle on the device
 
-For a bundle in one file, call `mg_bundle_open()` with the place where the file starts. Then give
-the bundle to the runtime with `mg_rt_set_bundle()`. The following snippet shows both calls.
+For a bundle in one file, call `mui_bundle_open()` with the place where the file starts. Then give
+the bundle to the runtime with `mui_rt_set_bundle()`. The following snippet shows both calls.
 
 ```c
-static mg_bundle_t ui;                      /* must stay valid */
-mg_asset_t file = MG_ASSET_EXT(0);          /* or MG_ASSET_MEM(pointer) */
-if (mg_bundle_open(&ui, &file) && mg_rt_set_bundle(&ui)) mg_rt_navigate("home");
+static mui_bundle_t ui;                     /* must stay valid */
+mui_asset_t file = MUI_ASSET_EXT(0);        /* or MUI_ASSET_MEM(pointer) */
+if (mui_bundle_open(&ui, &file) && mui_rt_set_bundle(&ui)) mui_rt_navigate("home");
 ```
 
-`mg_bundle_open()` reads the header, checks that each section lies inside the file, fills the
-`mg_bundle_t` descriptor, and checks the CRC of the table. `mg_rt_set_bundle()` checks the CRC
-again and makes `mg_rt_navigate()` load screens from the bundle. Pass `NULL` to remove the bundle.
+`mui_bundle_open()` reads the header, checks that each section lies inside the file, fills the
+`mui_bundle_t` descriptor, and checks the CRC of the table. `mui_rt_set_bundle()` checks the CRC
+again and makes `mui_rt_navigate()` load screens from the bundle. Pass `NULL` to remove the bundle.
 
-For external storage, call `mg_storage_init()` with your driver first. The bundle functions read
+For external storage, call `mui_storage_init()` with your driver first. The bundle functions read
 through that driver and wait for each read, so call them from the main loop.
 [Port mUI to your board](12-porting.md) describes the driver.
 
-To get an entry yourself, call `mg_bundle_find()`. It gives you an `mg_asset_t` and a size:
+To get an entry yourself, call `mui_bundle_find()`. It gives you an `mui_asset_t` and a size:
 
 ```c
-mg_asset_t font;
+mui_asset_t font;
 uint32_t size;
-if (mg_bundle_find(&ui, "ui_font", MG_BUNDLE_FONT, &font, &size)) { /* ... */ }
+if (mui_bundle_find(&ui, "ui_font", MUI_BUNDLE_FONT, &font, &size)) { /* ... */ }
 ```
 
 > **Limitation:** The runtime doesn't look up fonts and images in the bundle by itself. A document
 > names a font or an image, and the runtime asks the resolver that you set with
-> `mg_rt_set_resolver()`. Your resolver gets the asset with `mg_bundle_find()`.
+> `mui_rt_set_resolver()`. Your resolver gets the asset with `mui_bundle_find()`.
 
 ### Split a bundle into one file for each section
 
-`mg_bundle_write()` also gives the table and each section on their own, in `table` and
-`section[]` of the `mg_bundle_image_t`. You can then put each part in a different memory. For
+`mui_bundle_write()` also gives the table and each section on their own, in `table` and
+`section[]` of the `mui_bundle_image_t`. You can then put each part in a different memory. For
 example, the table and the screens go in internal flash, and the fonts and images go in SPI
 flash.
 
@@ -308,18 +308,18 @@ descriptor is the `bin/ui_bundle.c` that Studio wrote for the split bundle of it
 with comments added. Every part is in an external memory named `qspi`.
 
 ```c
-const mg_bundle_t mui_ui = {
-    MG_ASSET_EXT(0x90000000u),              /* the header and the table */
+const mui_bundle_t mui_ui = {
+    MUI_ASSET_EXT(0x90000000u),             /* the header and the table */
     {
-        MG_ASSET_EXT(0x90001000u),          /* screens */
-        MG_ASSET_EXT(0),                    /* scripts: this project has none */
-        MG_ASSET_EXT(0x90004000u),          /* fonts */
-        MG_ASSET_EXT(0x90009000u),          /* images */
+        MUI_ASSET_EXT(0x90001000u),         /* screens */
+        MUI_ASSET_EXT(0),                   /* scripts: this project has none */
+        MUI_ASSET_EXT(0x90004000u),         /* fonts */
+        MUI_ASSET_EXT(0x90009000u),         /* images */
     },
 };
 ```
 
-Give the descriptor to `mg_rt_set_bundle()` directly. Don't call `mg_bundle_open()` for a split
+Give the descriptor to `mui_rt_set_bundle()` directly. Don't call `mui_bundle_open()` for a split
 bundle: the header of a split table holds no section offsets.
 
 ### Place a bundle in memory
@@ -328,15 +328,15 @@ A bundle can live in three kinds of place. The following table shows what you wr
 
 | Where the bundle is | How you name it | What you provide |
 |---|---|---|
-| A `const` array in the firmware | `MG_ASSET_MEM(array)` | Nothing |
-| Memory-mapped flash, programmed from a `.bin` file | `MG_ASSET_MEM((const uint8_t *)address)` | Nothing |
-| Storage that the CPU can't address, such as SPI flash | `MG_ASSET_EXT(address)` | An `mg_storage_t` driver with a `read_async` function |
+| A `const` array in the firmware | `MUI_ASSET_MEM(array)` | Nothing |
+| Memory-mapped flash, programmed from a `.bin` file | `MUI_ASSET_MEM((const uint8_t *)address)` | Nothing |
+| Storage that the CPU can't address, such as SPI flash | `MUI_ASSET_EXT(address)` | An `mui_storage_t` driver with a `read_async` function |
 
 Studio writes the bundle in two ways on every build, and you use one of them:
 
 - **`.bin` files** in `bundle/bin`, with a header `ui_bundle.h` that has the address and size of
   each file. You program the files into flash.
-- **C arrays** in `bundle/c/mui_bundle.c`. Each array has a macro that is empty unless you define
+- **C arrays** in `bundle/c/ui_bundle_data.c`. Each array has a macro that is empty unless you define
   it, so you can place the array with your linker.
 
 The following lines show how the C file declares one array. The union makes the array start on a
@@ -360,35 +360,35 @@ To place that array, define the macro when you compile the file, for example wit
 
 ## Pages and navigation
 
-A page is a named screen that the runtime can switch to. The code is `rt/src/mg_rt_nav.c`, and the
-switch `MG_RT_PAGES` turns it on, which is the default.
+A page is a named screen that the runtime can switch to. The code is `rt/src/mui_rt_nav.c`, and the
+switch `MUI_RT_PAGES` turns it on, which is the default.
 
 The runtime gets a page from one of two sources:
 
-- A bundle, which you set with `mg_rt_set_bundle()`. The runtime looks here first. If a name has
+- A bundle, which you set with `mui_rt_set_bundle()`. The runtime looks here first. If a name has
   both a compiled entry and an XML entry, the runtime loads the compiled one.
-- A function that returns XML text for a name, which you set with `mg_rt_set_pages()`. The
-  runtime asks it for a name that the bundle doesn't have. It exists only when `MG_RT_XML` is 1.
+- A function that returns XML text for a name, which you set with `mui_rt_set_pages()`. The
+  runtime asks it for a name that the bundle doesn't have. It exists only when `MUI_RT_XML` is 1.
 
 The following table lists the functions.
 
 | Function | What it does |
 |---|---|
-| `mg_rt_navigate(name)` | Asks to show a page. Returns false if there is no page source, or if the name is empty or too long. |
-| `mg_rt_back()` | Asks to return to the previous page. Returns false if there is none. |
-| `mg_rt_poll()` | Applies a pending change now. `mg_rt_tick()` calls it for you. |
-| `mg_rt_page()` | Returns the document of the page that shows now, or `NULL`. |
-| `mg_rt_set_page_parent(obj)` | Sets the object that pages load into. The default is `mg_screen()`. |
+| `mui_rt_navigate(name)` | Asks to show a page. Returns false if there is no page source, or if the name is empty or too long. |
+| `mui_rt_back()` | Asks to return to the previous page. Returns false if there is none. |
+| `mui_rt_poll()` | Applies a pending change now. `mui_rt_tick()` calls it for you. |
+| `mui_rt_page()` | Returns the document of the page that shows now, or `NULL`. |
+| `mui_rt_set_page_parent(obj)` | Sets the object that pages load into. The default is `mui_screen()`. |
 
-`mg_rt_navigate()` only records the request. The change happens in the next `mg_rt_tick()`, so an
+`mui_rt_navigate()` only records the request. The change happens in the next `mui_rt_tick()`, so an
 event handler or a script can ask to leave its own page. The following lines, adapted from
 `tests/test_bundle.c`, show the pattern.
 
 ```c
-mg_rt_set_bundle(&ui);
-mg_rt_navigate("home");
-mg_rt_poll();                               /* or the next mg_rt_tick() */
-mg_obj_t *go = mg_rt_find(mg_rt_page(), "go");
+mui_rt_set_bundle(&ui);
+mui_rt_navigate("home");
+mui_rt_poll();                              /* or the next mui_rt_tick() */
+mui_obj_t *go = mui_rt_find(mui_rt_page(), "go");
 ```
 
 When the runtime applies a change, it does these steps in order:
@@ -405,33 +405,33 @@ Keep these rules in mind:
   must hold both.
 - **A page that fails to load doesn't replace the old one.** The old page's scripts were already
   reset, so the runtime loads the old page again and then removes the first copy.
-- **The back stack is short.** It holds `MG_RT_NAV_DEPTH` names, which is 4 by default. When it is
+- **The back stack is short.** It holds `MUI_RT_NAV_DEPTH` names, which is 4 by default. When it is
   full, the runtime forgets the oldest name.
-- **A page name is short.** `MG_RT_PAGE_NAME` is 24 bytes with the final zero, so a name has at
+- **A page name is short.** `MUI_RT_PAGE_NAME` is 24 bytes with the final zero, so a name has at
   most 23 bytes.
 - **A button can change the page with no script.** Write `<button goto="settings">` or
   `<button back>`.
 
-`mg_rt_navigate()` returns true for a name that no source has, because it doesn't look the page
-up until the next tick. Read `mg_rt_page()` after the tick to see what shows.
+`mui_rt_navigate()` returns true for a name that no source has, because it doesn't look the page
+up until the next tick. Read `mui_rt_page()` after the tick to see what shows.
 
 ## Script scopes
 
 A bundle runs scripts in the typed script language, which [The script
 language](08-script-language.md) describes. A host tool compiles all the scripts of a project
 into one image of bytecode. The image is one bundle entry with the name `main` and the kind
-`MG_BUNDLE_SCRIPT`.
+`MUI_BUNDLE_SCRIPT`.
 
 A project has two levels of script:
 
-- **The global script.** One file, `global.mgs`, that every screen shares. The code and some
+- **The global script.** One file, `global.muis`, that every screen shares. The code and some
   documents call it the root script.
-- **Screen scripts.** The `<script type="mgs">` elements of a screen. A screen can have several,
+- **Screen scripts.** The `<script type="muis">` elements of a screen. A screen can have several,
   and they share one scope.
 
 Each screen that has a script gets a number from 1 to 255 when the scripts compile. The table
-entry of the screen stores that number, and `mg_bundle_screen()` reads it. When a page shows, the
-engine calls `mg_sc_enter()` with the number, which makes that screen's functions and variables
+entry of the screen stores that number, and `mui_bundle_screen()` reads it. When a page shows, the
+engine calls `mui_sc_enter()` with the number, which makes that screen's functions and variables
 the current ones. In the test project, `main` is 1, `second` is 2, and `plain`, which has no
 script of its own, is 0.
 
@@ -448,7 +448,7 @@ The compiler and the VM apply these rules:
 
 - A screen sees the functions and variables of the global script. The scripts of one screen share
   a scope. A screen with no script of its own still reaches the global functions, so
-  `onclick="shared"` in `plain.xml` runs `shared()` from `global.mgs`.
+  `onclick="shared"` in `plain.xml` runs `shared()` from `global.muis`.
 - A screen variable with the name of a global variable hides it, and the compiler gives a
   warning.
 - `static` in the global script has no effect, and the compiler gives a warning.
@@ -456,7 +456,7 @@ The compiler and the VM apply these rules:
   event that the firmware raises, both run, and the global one runs first.
 - A page change stops every timer, including a timer that the global script started.
 
-The firmware test `studio/tests/mgs/bundle_harness.c` shows the first two rows of the table. The
+The firmware test `studio/tests/muis/bundle_harness.c` shows the first two rows of the table. The
 global variable `presses` is 1 after one click on the `main` screen. On the `second` screen, the
 handler reports `1000 + visits + presses`, and the test reads 1002 and then 1003: `visits`
 started at 0 on that screen, and `presses` kept its value from the other screen.
@@ -471,19 +471,19 @@ following snippet, adapted from the same test, starts the scripts of a bundle.
 
 ```c
 static uint32_t memory[512];                /* 2,048 bytes, aligned to 4 */
-mg_rt_sc_config_t config;
+mui_rt_sc_config_t config;
 memset(&config, 0, sizeof config);
 config.memory = memory;
 config.memory_size = sizeof memory;
 config.boards = board_api_table;            /* from the generated board_api.c */
 config.board_count = BOARD_API_COUNT;
 
-mg_rt_set_bundle(&mui_ui);
-if (mg_rt_sc_start(&mui_ui, &config) == MG_SC_OK) mg_rt_navigate(MUI_SCREEN_MAIN);
+mui_rt_set_bundle(&mui_ui);
+if (mui_rt_sc_start(&mui_ui, &config) == MUI_SC_OK) mui_rt_navigate(MUI_SCREEN_MAIN);
 ```
 
-Call `mg_rt_sc_start()` after `mg_rt_set_bundle()` and before the first `mg_rt_navigate()`. To use
-it, build `rt/sc/mg_rt_sc.c` and `rt/sc/mg_sc_vm.c` into your firmware.
+Call `mui_rt_sc_start()` after `mui_rt_set_bundle()` and before the first `mui_rt_navigate()`. To use
+it, build `rt/sc/mui_rt_sc.c` and `rt/sc/mui_sc_vm.c` into your firmware.
 
 The block holds the following parts:
 
@@ -496,20 +496,20 @@ The block holds the following parts:
 The last part exists because the VM runs code from memory that the CPU can address. The image is
 split into a first part, with the tables and the global script's code, and then the code of each
 screen. If the image is in memory, the VM runs it in place and copies nothing. If the image is in
-external storage, `mg_rt_sc_start()` copies the first part into your block, and each page change
+external storage, `mui_rt_sc_start()` copies the first part into your block, and each page change
 reads the code of the new screen into the buffer. The buffer has the size of the largest screen's
 code.
 
-`mg_rt_sc_start()` returns a status that you must check. The following table lists the ones that
+`mui_rt_sc_start()` returns a status that you must check. The following table lists the ones that
 concern a bundle.
 
 | Status | Meaning | What to do |
 |---|---|---|
-| `MG_SC_OK` | The scripts are ready. | Navigate to the first page. |
-| `MG_SC_E_NAME` | The bundle has no script entry. | Nothing, if your screens have no typed scripts. |
-| `MG_SC_E_MEMORY` | The block is too small. | Give a larger block. |
-| `MG_SC_E_BOARD` | The scripts were compiled for other `board` functions than the firmware has. | Don't show the bundle. |
-| `MG_SC_E_IMAGE` | The image is damaged, or another version made it. | Don't show the bundle. |
+| `MUI_SC_OK` | The scripts are ready. | Navigate to the first page. |
+| `MUI_SC_E_NAME` | The bundle has no script entry. | Nothing, if your screens have no typed scripts. |
+| `MUI_SC_E_MEMORY` | The block is too small. | Give a larger block. |
+| `MUI_SC_E_BOARD` | The scripts were compiled for other `board` functions than the firmware has. | Don't show the bundle. |
+| `MUI_SC_E_IMAGE` | The image is damaged, or another version made it. | Don't show the bundle. |
 
 > **Important:** The runtime doesn't unload a bundle whose scripts it refused. Its screens still
 > load, without scripts. Your firmware decides what to show instead.
@@ -539,14 +539,14 @@ generated arrays as plain `uint8_t` arrays, and Studio writes them as unions.
 
 - A screen has three stored forms. A packed document saves about a third of the space and costs
   1,016 bytes of flash and 1 KB of heap while it loads. A compiled screen saves little space, and
-  it lets you leave out the XML parser with `MG_RT_XML=0`.
+  it lets you leave out the XML parser with `MUI_RT_XML=0`.
 - A bundle is a header, a table of hashed names, and four sections. It takes no RAM for its
   table, it needs no filesystem, and it can be one file or one file for each section.
-- `mg_rt_navigate()` asks for a page and `mg_rt_tick()` applies the change. The new page loads
+- `mui_rt_navigate()` asks for a page and `mui_rt_tick()` applies the change. The new page loads
   before the old one unloads, and a page that fails to load leaves the old one in place.
 - Global variables live as long as the VM, and plain screen variables start again each time the
   screen loads. All of them come from the one block of memory that you give to
-  `mg_rt_sc_start()`.
+  `mui_rt_sc_start()`.
 
 Next, [The three outputs](10-three-outputs.md) explains what mUI Studio writes for C code, for
 runtime documents, and for a bundle, and how to choose among them.

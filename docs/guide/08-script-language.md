@@ -24,10 +24,10 @@ The following table compares the two languages.
 | | TinyScript | The typed language |
 |---|---|---|
 | Looks like | A small scripting language: `var`, `func`, no types | C: `int`, `float`, `struct`, `;` and braces |
-| Source | A `<script type="tinyscript">` element in a document | `.mgs` files and `<script type="mgs">` elements of a screen |
+| Source | A `<script type="tinyscript">` element in a document | `.muis` files and `<script type="muis">` elements of a screen |
 | Translated | On the device, from the source text, when the page loads | On your PC, by a compiler, into one image of bytecode |
-| Runs in | An interpreter, `rt/ts/tinyscript.c` | A virtual machine (VM), `rt/sc/mg_sc_vm.c` |
-| Binding to the runtime | `rt/ts/mg_rt_ts.c`, started with `mg_rt_ts_init()` | `rt/sc/mg_rt_sc.c`, started with `mg_rt_sc_start()` |
+| Runs in | An interpreter, `rt/ts/tinyscript.c` | A virtual machine (VM), `rt/sc/mui_sc_vm.c` |
+| Binding to the runtime | `rt/ts/mui_rt_ts.c`, started with `mui_rt_ts_init()` | `rt/sc/mui_rt_sc.c`, started with `mui_rt_sc_start()` |
 | Values | Integers, and string literals | `int`, `float`, `bool`, `char`, arrays, structs, pointers |
 | Errors appear | When the script runs | When the compiler runs, for types and names |
 | Calls into C | `call("name", argument)`: one string in, one number out | `board` functions with typed parameters |
@@ -39,7 +39,7 @@ The following figure shows where each language is translated.
 ![TinyScript source travels in the document and is interpreted on the device, and the typed language is compiled on a PC into an image that a VM runs or into plain C](figures/08-two-script-paths.svg "The two script paths")
 
 The runtime itself knows no language. It has one slot for a script engine, which
-`mg_rt_set_script_engine()` fills, and one dispatcher for handler names. Each language installs
+`mui_rt_set_script_engine()` fills, and one dispatcher for handler names. Each language installs
 itself in both. That has three effects:
 
 - A firmware uses one of the two languages. Starting the second engine replaces the first.
@@ -47,7 +47,7 @@ itself in both. That has three effects:
   functions that read and write element properties by name. So a timer or a page change behaves the
   same in both.
 - Each engine skips or refuses the other's scripts. The TinyScript engine ignores a script whose
-  `type` isn't `tinyscript` or `ts`. The VM's engine accepts only the type `mgs`, and it reports any
+  `type` isn't `tinyscript` or `ts`. The VM's engine accepts only the type `muis`, and it reports any
   other type as a failed script.
 
 > **Key idea:** TinyScript is interpreted from source on the device. The typed language is compiled
@@ -63,7 +63,7 @@ tests, not against that proposal.
 
 ### Start the engine
 
-The engine builds by default. In your own build, compile `rt/ts/mg_rt_ts.c` and
+The engine builds by default. In your own build, compile `rt/ts/mui_rt_ts.c` and
 `rt/ts/tinyscript.c`, and pass `-DMUI_RT_TS=OFF` to CMake to leave it out. Give the engine one
 block of memory, as the following code from the [Runtime guide](../RUNTIME.md#build-the-engine)
 shows:
@@ -72,9 +72,9 @@ shows:
 static char memory[2048];
 int main(void)
 {
-    /* ... mg_init(), mg_rt_register() ... */
-    mg_rt_ts_init(memory, sizeof memory);
-    mg_rt_load_asset(mg_screen(), &page, page_size, &error);
+    /* ... mui_init(), mui_rt_register() ... */
+    mui_rt_ts_init(memory, sizeof memory);
+    mui_rt_load_asset(mui_screen(), &page, page_size, &error);
 }
 ```
 
@@ -154,8 +154,8 @@ bind percent.text = level.value
 ```
 
 When the user drags the slider `level`, the progress bar and the label follow it. The engine tracks
-which elements each binding reads, and it does the work in `mg_rt_tick()`. If your C code changes a
-value that a binding reads, call `mg_rt_changed()` to tell the engine. The rules, and the limits on
+which elements each binding reads, and it does the work in `mui_rt_tick()`. If your C code changes a
+value that a binding reads, call `mui_rt_changed()` to tell the engine. The rules, and the limits on
 bindings that feed each other, are in the
 [script language reference](../RUNTIME_LANGUAGE.md#methods-templates-bindings-handlers-and-the-store).
 
@@ -171,7 +171,7 @@ store.visits = visits
 shown.text = visits
 ```
 
-The firmware provides the storage with `mg_rt_ts_set_store()`: a `get` and a `set` function, which
+The firmware provides the storage with `mui_rt_ts_set_store()`: a `get` and a `set` function, which
 keep the numbers in RAM or in flash. A key that isn't there reads as 0, and
 `store.get("count", 0)` gives another default. Without a store, the name `store` doesn't exist.
 
@@ -192,10 +192,10 @@ every(1000, "tick")
 
 Timers belong to the runtime, not to the language, so the following rules hold for both languages:
 
-- Time passes in `mg_rt_tick()`. Call it once per loop with the milliseconds since the last call.
-- A timer fires at most once per call, and it doesn't catch up. Call `mg_rt_tick()` at least twice
+- Time passes in `mui_rt_tick()`. Call it once per loop with the milliseconds since the last call.
+- A timer fires at most once per call, and it doesn't catch up. Call `mui_rt_tick()` at least twice
   as often as your shortest timer period.
-- At most `MG_RT_TIMER_MAX` timers run at one time, 8 by default. The call returns 0 when no timer
+- At most `MUI_RT_TIMER_MAX` timers run at one time, 8 by default. The call returns 0 when no timer
   is free.
 - Every timer stops when a new page loads, and when the last document unloads.
 
@@ -240,10 +240,10 @@ static int32_t backlight(const char *arg)
     level = atoi(arg);
     return before;
 }
-static const mg_rt_native_t native_backlight = { "backlight", backlight };
+static const mui_rt_native_t native_backlight = { "backlight", backlight };
 ```
 
-The firmware passes a table of pointers to such objects to `mg_rt_set_natives()`. The script then
+The firmware passes a table of pointers to such objects to `mui_rt_set_natives()`. The script then
 calls it:
 
 ```
@@ -263,21 +263,21 @@ list.
 
 A project in the typed language has three kinds of source:
 
-- **The root script**, which Studio keeps in `global.mgs`: variables and functions that every
+- **The root script**, which Studio keeps in `global.muis`: variables and functions that every
   screen sees.
-- **The board file**, `board.mgs`: declarations of the functions that your firmware provides and of
+- **The board file**, `board.muis`: declarations of the functions that your firmware provides and of
   the events that it raises.
-- **The scripts of each screen**: `<script type="mgs">` elements in the screen's XML. A screen can
+- **The scripts of each screen**: `<script type="muis">` elements in the screen's XML. A screen can
   have several, and they share one scope.
 
-The following screen is `studio/tests/mgs/main.xml`, shortened by two buttons:
+The following screen is `studio/tests/muis/main.xml`, shortened by two buttons:
 
 ```xml
 <mui>
   <button id="go" x="10" y="10" w="80" h="30" text="Go" onclick="pressed"/>
   <label id="status" x="10" y="50">-</label>
   <slider id="level" x="10" y="90" w="100" h="20" min="0" max="100" value="5"/>
-  <script type="mgs"><![CDATA[
+  <script type="muis"><![CDATA[
 void pressed(button *who) {
     presses++;
     status->text = "pressed";
@@ -293,11 +293,11 @@ The names `presses` and `total()` come from the root script, and `report` and `a
 the board file of the same test:
 
 ```c
-// global.mgs
+// global.muis
 int presses;
 int total() { return 100; }
 
-// board.mgs
+// board.muis
 board void report(int value);
 event void alarm_raised(int code);
 ```
@@ -308,18 +308,18 @@ are no loose statements that run when the page loads.
 
 ### Compile and run
 
-The compiler is `rt/sc/mg_sc_compile.c`. It is portable C that uses `malloc()`, and it runs on your
-PC: inside mUI Studio, or in a tool that calls `mg_sc_compile()`. The device never compiles
+The compiler is `rt/sc/mui_sc_compile.c`. It is portable C that uses `malloc()`, and it runs on your
+PC: inside mUI Studio, or in a tool that calls `mui_sc_compile()`. The device never compiles
 anything.
 
 1. The compiler takes the root script, the board file, the scripts of every screen, and a list of
-   the elements of each screen: `id`, tag, and screen number. `mg_sc_elements_from_xml()` makes
+   the elements of each screen: `id`, tag, and screen number. `mui_sc_elements_from_xml()` makes
    that list from a screen's XML.
 2. It reports the errors, each with a line, a column, and a length, or it writes one image of
    bytecode for the whole project.
 3. A tool puts the image into the bundle as the entry `main` of the kind script.
    [Screens and bundles](09-screens-and-bundles.md) explains the bundle.
-4. On the device, `mg_rt_sc_start()` finds the image in the bundle, checks it, and connects the VM
+4. On the device, `mui_rt_sc_start()` finds the image in the bundle, checks it, and connects the VM
    to the runtime.
 
 The following code starts the VM. It is from
@@ -328,26 +328,26 @@ same calls:
 
 ```c
 static uint32_t script_memory[1024];
-mg_rt_sc_config_t scripts = {
+mui_rt_sc_config_t scripts = {
     .memory = script_memory, .memory_size = sizeof script_memory,
     .boards = board_api_table, .board_count = BOARD_API_COUNT,
 };
-mg_rt_set_bundle(&ui);
-if (mg_rt_sc_start(&ui, &scripts) == MG_SC_E_BOARD) {
+mui_rt_set_bundle(&ui);
+if (mui_rt_sc_start(&ui, &scripts) == MUI_SC_E_BOARD) {
     /* The bundle is for other board functions: don't show it. */
 }
-mg_rt_navigate("home");
+mui_rt_navigate("home");
 ```
 
-In your build, compile `rt/sc/mg_rt_sc.c` and `rt/sc/mg_sc_vm.c`, and add `rt/sc` to the include
+In your build, compile `rt/sc/mui_rt_sc.c` and `rt/sc/mui_sc_vm.c`, and add `rt/sc` to the include
 path. The VM allocates nothing. The one block that you give it holds the variables of the root
 script and of every screen, and then the local variables of the functions that run.
 
-When a page loads, the runtime meets the `<script type="mgs">` element and hands it to the engine.
+When a page loads, the runtime meets the `<script type="muis">` element and hands it to the engine.
 The engine does nothing with the text, because the code is in the image already.
 
 > **Note:** In the runtime, the typed language works only with a bundle, because
-> `mg_rt_sc_start()` reads the image from the bundle and matches each page name to a screen
+> `mui_rt_sc_start()` reads the image from the bundle and matches each page name to a screen
 > number there.
 
 ### Use elements and their members
@@ -403,7 +403,7 @@ bind meter->value = level->value / 2 + count;
 While the screen shows, the runtime runs the screen's bindings after a script runs and when the
 user changes an element that a binding read. A binding writes its member only when the value of
 its expression differs from the last one. If your C code changes an element, call
-`mg_rt_changed()`.
+`mui_rt_changed()`.
 
 This engine doesn't track which values each binding reads, as TinyScript does. It runs all the
 bindings of the screen, up to 4 rounds in one tick, so keep the expressions cheap.
@@ -419,7 +419,7 @@ Where a variable is declared decides how long it lives. The following table list
 | `static int x` in a screen's script, or in a function | As long as the VM |
 | `persist int x` | Across power-off, through your `load` and `save` hooks |
 
-A `persist` variable replaces the `store` of TinyScript. You give `mg_rt_sc_start()` two hooks,
+A `persist` variable replaces the `store` of TinyScript. You give `mui_rt_sc_start()` two hooks,
 `load` and `save`, which keep bytes under a 32-bit key. The VM loads the values when it starts, and
 it saves a value after a call returns, only if the value changed. The test `tests/test_sc.c` checks
 this with `persist int level = 5;`.
@@ -454,7 +454,7 @@ removes everything inside it. `add` and `append` return `false` if the XML is wr
 
 > **Limitation:** The text that `add` makes holds at most 255 bytes, and nothing escapes the
 > values, so a value that holds a quote breaks the XML. `add` and `append` parse XML on the device,
-> so they need a firmware with `MG_RT_XML` set to 1.
+> so they need a firmware with `MUI_RT_XML` set to 1.
 
 ### Change the page
 
@@ -465,7 +465,7 @@ TinyScript.
 ### Call the firmware through the board interface
 
 The board file declares both directions with full types. The following lines are from
-`tests/board.mgs`:
+`tests/board.muis`:
 
 ```c
 board int   adc_read(int channel);
@@ -475,30 +475,30 @@ board void  serial_number(char out[]);
 event void  temperature_changed(float celsius);
 ```
 
-The tool `mg_board_api board.mgs outdir` writes `board_api.h` and `board_api.c` from that file:
+The tool `mui_board_api board.muis outdir` writes `board_api.h` and `board_api.c` from that file:
 
 - For each `board` function, the header declares a C function that you write, such as
   `int32_t board_adc_read(int32_t channel)`. An array reaches C as a pointer and a length.
 - For each `event`, it defines a function that you call from the main context, such as
-  `board_raise_temperature_changed(vm, 21.0f)`. Get the VM from `mg_rt_sc_vm()`. The call returns
+  `board_raise_temperature_changed(vm, 21.0f)`. Get the VM from `mui_rt_sc_vm()`. The call returns
   `false` if no script has a function of that name, or if the function traps.
-- `board_api_table` and `BOARD_API_COUNT` go into the configuration of `mg_rt_sc_start()`.
+- `board_api_table` and `BOARD_API_COUNT` go into the configuration of `mui_rt_sc_start()`.
 
 The image records the name and the types of every `board` function that the scripts use. If the
-firmware's table lacks one, or has it with other types, `mg_rt_sc_start()` returns
-`MG_SC_E_BOARD`, and no script runs. A mismatch fails once, at the start, and not later in a call.
+firmware's table lacks one, or has it with other types, `mui_rt_sc_start()` returns
+`MUI_SC_E_BOARD`, and no script runs. A mismatch fails once, at the start, and not later in a call.
 
 ### Export the scripts as C
 
 The same compiler can write the scripts as plain C, for a firmware with no VM and no image.
-`mg_sc_emit_c()` writes `mgs_scripts.h` and `mgs_scripts.c`, and the tool `mg_sc_export` calls it.
+`mui_sc_emit_c()` writes `muis_scripts.h` and `muis_scripts.c`, and the tool `mui_sc_export` calls it.
 The test `sc_export` runs one program in the VM and as exported C and checks that both print the
 same. The exported C has no step limit. [The three outputs](10-three-outputs.md) explains when to use
 it.
 
 ## How a script is kept from stopping the device
 
-Both languages run in the main context, inside your calls to the loaders, to `mg_rt_tick()`, and
+Both languages run in the main context, inside your calls to the loaders, to `mui_rt_tick()`, and
 to the input functions. Neither starts a thread, and neither can call C that you didn't offer it.
 Each one ends a faulty script and returns to your loop. The following table compares what they do:
 
@@ -510,14 +510,14 @@ Each one ends a faulty script and returns to your loop. The following table comp
 | A missing or removed element | An error, written to the log. `find()` returns 0. | A trap. `find()` returns `NULL`. |
 | A wrong member for the tag | An error when the script runs. | A compile error. |
 | A loop that never ends | The error "stopped" after `TS_LOOP_LIMIT` laps of a `while`, 5,000 by default. | A trap after `step_limit` instructions in one call, 1,000,000 by default. |
-| Recursion too deep | No limit is documented. | A trap, at `MG_SC_DEPTH` calls, 16 by default, or when the memory block is full. |
-| A text that is too long | `begin()` collects at most `MG_RT_TS_TEXT` bytes, 96 by default. | `strcpy`, `strcat`, and `format` cut the text and keep the final zero. |
+| Recursion too deep | No limit is documented. | A trap, at `MUI_SC_DEPTH` calls, 16 by default, or when the memory block is full. |
+| A text that is too long | `begin()` collects at most `MUI_RT_TS_TEXT` bytes, 96 by default. | `strcpy`, `strcat`, and `format` cut the text and keep the final zero. |
 | Damaged code | Doesn't apply: the source is text. | The image has a CRC, and the VM checks every jump and address. |
 
 A trap stops the current call, sends the function name, the reason, and the source line to the log,
 and leaves the VM ready for the next call. The screen keeps running, and variables that the call
 already changed stay changed. A TinyScript error does the same for the current script or handler,
-and `mg_rt_ts_last_error()` returns its text. Set the log function with `mg_rt_set_log()` to see
+and `mui_rt_ts_last_error()` returns its text. Set the log function with `mui_rt_set_log()` to see
 both.
 
 > **Important:** The checks protect against mistakes and damage. The design page says plainly that
@@ -535,7 +535,7 @@ table, which the following list sums up:
 - `TS_METHODS=0` removes methods and templates and saves 932 B of flash.
 - `TS_BIND=0` removes `bind` and saves 1,632 B of flash and 272 B of RAM.
 - `TS_ON=0` removes `on` and saves 700 B of flash.
-- `MG_RT_TS_STORE=0` removes `store` and saves 252 B of flash.
+- `MUI_RT_TS_STORE=0` removes `store` and saves 252 B of flash.
 
 Those savings were measured at an older commit, `1f2c541`. The whole test firmware, a Cortex-M0+
 build with the core, the runtime, two tags, and the engine, measures 45,830 B of flash and 5,076 B
@@ -543,18 +543,18 @@ of RAM at commit `7811247`. With the four switches and some optional features of
 measures 41,594 B and 4,788 B. The tests `size_ts_m0` and `size_ts_lean_m0` compile that firmware
 and check both sizes against a budget.
 
-The runtime switches matter too: `MG_RT_TIMERS=0` removes the timers, `MG_RT_PAGES=0` removes
-navigation, and `MG_RT_XML=0` removes the parser, after which `append` and templates fail.
+The runtime switches matter too: `MUI_RT_TIMERS=0` removes the timers, `MUI_RT_PAGES=0` removes
+navigation, and `MUI_RT_XML=0` removes the parser, after which `append` and templates fail.
 
 ### The typed language
 
 The typed language has fewer switches, because the compiler does the optional work on your PC:
 
-- `MG_SC_FLOAT=0` removes the `float` type and the soft-float code from the VM.
-- `MG_SC_DEPTH` (16) and `MG_SC_STACK` (48) set the depth of calls and the size of the value stack.
-  The value stack is part of the `mg_sc_vm_t` structure, so its size is RAM that the VM always
+- `MUI_SC_FLOAT=0` removes the `float` type and the soft-float code from the VM.
+- `MUI_SC_DEPTH` (16) and `MUI_SC_STACK` (48) set the depth of calls and the size of the value stack.
+  The value stack is part of the `mui_sc_vm_t` structure, so its size is RAM that the VM always
   takes.
-- The runtime switches `MG_RT_TIMERS`, `MG_RT_XML`, and the core switch `MG_CFG_ANIM` remove the
+- The runtime switches `MUI_RT_TIMERS`, `MUI_RT_XML`, and the core switch `MUI_CFG_ANIM` remove the
   host side of timers, of `add` and `append`, and of `animate`. A script that uses a removed
   feature traps.
 
@@ -592,7 +592,7 @@ The following points are not done or not tested, and they can decide the choice:
 - Nothing here has run on a physical board. The tests run on a PC.
 - The typed language needs a bundle in the runtime, and a compile step in mUI Studio or in a tool of
   your own. The repository has no stand-alone command that compiles scripts to an image:
-  `mg_sc_export` writes C, and `mg_board_api` writes the board glue.
+  `mui_sc_export` writes C, and `mui_board_api` writes the board glue.
 - The design page lists what the typed language leaves out: the preprocessor, `union`, `typedef`,
   `enum`, function pointers, `goto`, `unsigned`, `double`, `sizeof`, pointer arithmetic, and heap
   allocation. Arrays of arrays take two constant sizes at most.

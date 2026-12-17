@@ -2,9 +2,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "mg_sc.h"
-#include "mg_sc_xml.h"
-#include "mgs_scripts.h"
+#include "mui_sc.h"
+#include "mui_sc_xml.h"
+#include "muis_scripts.h"
 #include "board_api.h"     /* the VM's glue, generated: both headers in one file */
 
 static int failures;
@@ -23,8 +23,8 @@ static char status[64];
 static uint32_t saved[4];
 static int saves;
 
-void mgs_print(const char *text) { put("", text); }
-bool mgs_element_get(const char *id, const char *property, int32_t *number, const char **text)
+void muis_print(const char *text) { put("", text); }
+bool muis_element_get(const char *id, const char *property, int32_t *number, const char **text)
 {
     if (!strcmp(id, "level") && !strcmp(property, "value")) *number = level;
     else if (!strcmp(id, "go") && !strcmp(property, "hidden")) *number = hidden;
@@ -32,7 +32,7 @@ bool mgs_element_get(const char *id, const char *property, int32_t *number, cons
     else return false;
     return true;
 }
-bool mgs_element_set(const char *id, const char *property, int32_t number, const char *text)
+bool muis_element_set(const char *id, const char *property, int32_t number, const char *text)
 {
     put("set ", id);
     if (!strcmp(property, "x")) return true;
@@ -43,8 +43,8 @@ bool mgs_element_set(const char *id, const char *property, int32_t number, const
     (void)property;
     return true;
 }
-bool mgs_load(uint32_t key, void *data, uint32_t size) { (void)key; (void)data; (void)size; return false; }
-void mgs_save(uint32_t key, const void *data, uint32_t size) { (void)key; if (size == 4) memcpy(saved, data, 4); saves++; }
+bool muis_load(uint32_t key, void *data, uint32_t size) { (void)key; (void)data; (void)size; return false; }
+void muis_save(uint32_t key, const void *data, uint32_t size) { (void)key; if (size == 4) memcpy(saved, data, 4); saves++; }
 
 void board_read_all(int32_t *out, size_t out_len) { for (size_t i = 0; i < out_len; i++) out[i] = (int32_t)(40 + i); }
 float board_scale(float value, bool twice, char unit) { return twice && unit == 'x' ? value * 2 : value; }
@@ -53,26 +53,26 @@ void board_note(const char *text, size_t text_len) { (void)text_len; put("note "
 void board_log_cell(const board_Cell_t *c) { put("cell ", c ? c->tag : "none"); }
 void board_log_cells(const board_Cell_t *all, size_t n) { char t[32]; snprintf(t, sizeof t, "%u %s", (unsigned)n, all[2].tag); put("cells ", t); }
 
-bool mgs_system(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result)
+bool muis_system(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result)
 {
     char line[96];
     snprintf(line, sizeof line, "%u %ld %ld %s %s", what, (long)numbers[0], (long)numbers[1], texts[0], texts[1]);
     put("sys ", line);
-    if (what == MGS_SYS_FIND) *result = !strcmp(texts[0], "level");
-    else if (what == MGS_SYS_IS) *result = numbers[0] == 8;      /* only `value` */
+    if (what == MUIS_SYS_FIND) *result = !strcmp(texts[0], "level");
+    else if (what == MUIS_SYS_IS) *result = numbers[0] == 8;     /* only `value` */
     else *result = 1;
     return true;
 }
 static bool vm_system(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result, void *u)
 {
     (void)u;
-    return mgs_system(what, numbers, texts, result);
+    return muis_system(what, numbers, texts, result);
 }
 
-static void vm_print(const char *t, void *u) { (void)u; mgs_print(t); }
-static bool vm_get(const char *id, const char *p, int32_t *n, const char **t, void *u) { (void)u; return mgs_element_get(id, p, n, t); }
-static bool vm_set(const char *id, const char *p, int32_t n, const char *t, void *u) { (void)u; return mgs_element_set(id, p, n, t); }
-static void vm_save(uint32_t k, const void *d, uint32_t s, void *u) { (void)u; mgs_save(k, d, s); }
+static void vm_print(const char *t, void *u) { (void)u; muis_print(t); }
+static bool vm_get(const char *id, const char *p, int32_t *n, const char **t, void *u) { (void)u; return muis_element_get(id, p, n, t); }
+static bool vm_set(const char *id, const char *p, int32_t n, const char *t, void *u) { (void)u; return muis_element_set(id, p, n, t); }
+static void vm_save(uint32_t k, const void *d, uint32_t s, void *u) { (void)u; muis_save(k, d, s); }
 
 static char *slurp(const char *name, size_t *len)
 {
@@ -91,31 +91,31 @@ static char *slurp(const char *name, size_t *len)
 
 int main(void)
 {
-    mg_sc_source_t units[2] = { { "global", NULL, 0, 1, 0, NULL }, { "home", NULL, 0, 1, 1, NULL } };
-    mg_sc_source_t board = { "board", NULL, 0, 1, 0, NULL };
-    units[0].text = slurp("global.mgs", &units[0].len);
-    units[1].text = slurp("home.mgs", &units[1].len);
+    mui_sc_source_t units[2] = { { "global", NULL, 0, 1, 0, NULL }, { "home", NULL, 0, 1, 1, NULL } };
+    mui_sc_source_t board = { "board", NULL, 0, 1, 0, NULL };
+    units[0].text = slurp("global.muis", &units[0].len);
+    units[1].text = slurp("home.muis", &units[1].len);
     units[1].screen_name = "home";
-    board.text = slurp("board.mgs", &board.len);
+    board.text = slurp("board.muis", &board.len);
     size_t xml_len;
     const char *xml = slurp("home.xml", &xml_len);
-    mg_sc_elements_t elements;
+    mui_sc_elements_t elements;
     memset(&elements, 0, sizeof elements);
-    CHECK(mg_sc_elements_from_xml(xml, xml_len, 1, &elements));
-    mg_sc_input_t in;
+    CHECK(mui_sc_elements_from_xml(xml, xml_len, 1, &elements));
+    mui_sc_input_t in;
     memset(&in, 0, sizeof in);
     in.units = units;
     in.unit_count = 2;
     in.board = &board;
     in.elements = elements.list;
     in.element_count = elements.count;
-    mg_sc_result_t r;
-    CHECK(mg_sc_compile(&in, &r));
+    mui_sc_result_t r;
+    CHECK(mui_sc_compile(&in, &r));
     for (size_t i = 0; i < r.diag_count; i++) printf("%d %d:%d %s\n", r.diags[i].unit, r.diags[i].line, r.diags[i].column, r.diags[i].message);
     if (!r.image) return 1;
 
     static uint32_t memory[1024];
-    mg_sc_hooks_t hooks;
+    mui_sc_hooks_t hooks;
     memset(&hooks, 0, sizeof hooks);
     hooks.print = vm_print;
     hooks.get = vm_get;
@@ -126,37 +126,37 @@ int main(void)
     /* the same steps, twice: the VM's log, then the C's */
     static char got_signature[64];
     static char from_vm[sizeof logged];
-    mg_sc_vm_t vm;
-    CHECK(mg_sc_init(&vm, r.image, r.size, memory, sizeof memory, board_api_table, BOARD_API_COUNT, &hooks) == MG_SC_OK);
-    CHECK(mg_sc_call(&vm, "main", "v", NULL, NULL) == MG_SC_OK);
-    CHECK(mg_sc_enter(&vm, 1) == MG_SC_OK);
-    CHECK(mg_sc_call(&vm, "main", "v", NULL, NULL) == MG_SC_OK);        /* the root's, then the screen's */
-    mg_sc_value_t args[2] = { { 3 }, { 'z' } };
-    CHECK(mg_sc_call(&vm, "bump", "vic", args, NULL) == MG_SC_OK);
-    mg_sc_value_t self;
-    CHECK(mg_sc_element(&vm, "go", &self));
-    CHECK(mg_sc_call(&vm, "on_go", "ve", &self, NULL) == MG_SC_OK);
-    static const mg_sc_status_t traps[] = { MG_SC_E_INDEX, MG_SC_E_DIVIDE, MG_SC_E_STACK };
+    mui_sc_vm_t vm;
+    CHECK(mui_sc_init(&vm, r.image, r.size, memory, sizeof memory, board_api_table, BOARD_API_COUNT, &hooks) == MUI_SC_OK);
+    CHECK(mui_sc_call(&vm, "main", "v", NULL, NULL) == MUI_SC_OK);
+    CHECK(mui_sc_enter(&vm, 1) == MUI_SC_OK);
+    CHECK(mui_sc_call(&vm, "main", "v", NULL, NULL) == MUI_SC_OK);      /* the root's, then the screen's */
+    mui_sc_value_t args[2] = { { 3 }, { 'z' } };
+    CHECK(mui_sc_call(&vm, "bump", "vic", args, NULL) == MUI_SC_OK);
+    mui_sc_value_t self;
+    CHECK(mui_sc_element(&vm, "go", &self));
+    CHECK(mui_sc_call(&vm, "on_go", "ve", &self, NULL) == MUI_SC_OK);
+    static const mui_sc_status_t traps[] = { MUI_SC_E_INDEX, MUI_SC_E_DIVIDE, MUI_SC_E_STACK };
     for (int why = 1; why <= 3; why++) {
-        mg_sc_value_t w = { why };
-        CHECK(mg_sc_call(&vm, "stop", "vi", &w, NULL) == traps[why - 1]);
+        mui_sc_value_t w = { why };
+        CHECK(mui_sc_call(&vm, "stop", "vi", &w, NULL) == traps[why - 1]);
     }
-    CHECK(mg_sc_enter(&vm, 1) == MG_SC_OK);
-    CHECK(mg_sc_call(&vm, "bump", "vic", args, NULL) == MG_SC_OK);      /* the screen's variables started again */
-    CHECK(mg_sc_call(&vm, "sys_calls", "v", NULL, NULL) == MG_SC_OK);
-    CHECK(mg_sc_call(&vm, "structs", "v", NULL, NULL) == MG_SC_OK);
+    CHECK(mui_sc_enter(&vm, 1) == MUI_SC_OK);
+    CHECK(mui_sc_call(&vm, "bump", "vic", args, NULL) == MUI_SC_OK);    /* the screen's variables started again */
+    CHECK(mui_sc_call(&vm, "sys_calls", "v", NULL, NULL) == MUI_SC_OK);
+    CHECK(mui_sc_call(&vm, "structs", "v", NULL, NULL) == MUI_SC_OK);
     board_Cell_t cell = { "raw", { 0, 0 }, 9 };
     static const int32_t nums[] = { 10, 20 };
-    CHECK(mg_sc_signature(&vm, "got") != NULL);
-    snprintf(got_signature, sizeof got_signature, "%s", mg_sc_signature(&vm, "got"));
+    CHECK(mui_sc_signature(&vm, "got") != NULL);
+    snprintf(got_signature, sizeof got_signature, "%s", mui_sc_signature(&vm, "got"));
     CHECK(board_raise_got(&vm, &cell, nums, 2, 3));
     CHECK(board_raise_got(&vm, NULL, nums, 2, 4));
     /* the first run writes, the second has nothing new for the number, and a new value writes again */
-    CHECK(mg_sc_bindings(&vm) == MG_SC_OK && level == 6 && !strcmp(status, "bound"));
+    CHECK(mui_sc_bindings(&vm) == MUI_SC_OK && level == 6 && !strcmp(status, "bound"));
     level = 0;
-    CHECK(mg_sc_bindings(&vm) == MG_SC_OK && level == 0);
-    CHECK(mg_sc_call(&vm, "rebind", "v", NULL, NULL) == MG_SC_OK);
-    CHECK(mg_sc_bindings(&vm) == MG_SC_OK && level == 9);
+    CHECK(mui_sc_bindings(&vm) == MUI_SC_OK && level == 0);
+    CHECK(mui_sc_call(&vm, "rebind", "v", NULL, NULL) == MUI_SC_OK);
+    CHECK(mui_sc_bindings(&vm) == MUI_SC_OK && level == 9);
     memcpy(from_vm, logged, sizeof logged);
     uint32_t vm_saved = saved[0];
     int vm_saves = saves;
@@ -164,32 +164,32 @@ int main(void)
     logged[0] = status[0] = 0;
     level = hidden = saves = 0;
     saved[0] = 0;
-    CHECK(mgs_init());
-    CHECK(mgs_call("main", "v", NULL));
-    CHECK(mgs_enter(1));
-    CHECK(mgs_call("main", "v", NULL));
+    CHECK(muis_init());
+    CHECK(muis_call("main", "v", NULL));
+    CHECK(muis_enter(1));
+    CHECK(muis_call("main", "v", NULL));
     int32_t plain[2] = { 3, 'z' };
-    CHECK(mgs_call("bump", "vic", plain));
-    int32_t go = mgs_element("go");
-    CHECK(go >= 0 && mgs_element("an_id_that_is_much_too_long_to_keep") < 0);
-    CHECK(mgs_call("on_go", "ve", &go));
-    static const mgs_trap_t c_traps[] = { MGS_E_INDEX, MGS_E_DIVIDE, MGS_E_STACK };
+    CHECK(muis_call("bump", "vic", plain));
+    int32_t go = muis_element("go");
+    CHECK(go >= 0 && muis_element("an_id_that_is_much_too_long_to_keep") < 0);
+    CHECK(muis_call("on_go", "ve", &go));
+    static const muis_trap_t c_traps[] = { MUIS_E_INDEX, MUIS_E_DIVIDE, MUIS_E_STACK };
     for (int32_t why = 1; why <= 3; why++)
-        CHECK(!mgs_call("stop", "vi", &why) && mgs_fault == c_traps[why - 1] && mgs_fault_line);
-    CHECK(mgs_enter(1));
-    CHECK(mgs_call("bump", "vic", plain));
-    CHECK(mgs_call("sys_calls", "v", NULL));
-    CHECK(mgs_call("structs", "v", NULL));
+        CHECK(!muis_call("stop", "vi", &why) && muis_fault == c_traps[why - 1] && muis_fault_line);
+    CHECK(muis_enter(1));
+    CHECK(muis_call("bump", "vic", plain));
+    CHECK(muis_call("sys_calls", "v", NULL));
+    CHECK(muis_call("structs", "v", NULL));
     const int32_t k3 = 3, k4 = 4;
-    mgs_data_t data[2] = { { &cell, 1 }, { nums, 2 } };
-    CHECK(mgs_event("got", got_signature, &k3, data));
+    muis_data_t data[2] = { { &cell, 1 }, { nums, 2 } };
+    CHECK(muis_event("got", got_signature, &k3, data));
     data[0].data = NULL;
-    CHECK(mgs_event("got", got_signature, &k4, data));
-    CHECK(mgs_bind() && level == 6 && !strcmp(status, "bound"));
+    CHECK(muis_event("got", got_signature, &k4, data));
+    CHECK(muis_bind() && level == 6 && !strcmp(status, "bound"));
     level = 0;
-    CHECK(mgs_bind() && level == 0);
-    CHECK(mgs_call("rebind", "v", NULL) && mgs_bind() && level == 9);
-    CHECK(!mgs_call("bump", "vi", plain) && !mgs_call("absent", "v", NULL));
+    CHECK(muis_bind() && level == 0);
+    CHECK(muis_call("rebind", "v", NULL) && muis_bind() && level == 9);
+    CHECK(!muis_call("bump", "vi", plain) && !muis_call("absent", "v", NULL));
 
     CHECK(!strcmp(from_vm, logged));
     if (strcmp(from_vm, logged)) printf("VM: %s\nC:  %s\n", from_vm, logged);
@@ -199,8 +199,8 @@ int main(void)
     CHECK(strstr(logged, ";ab;5;1.5;50;1;set status;"));
     CHECK(strstr(logged, ";raw;9;2;23;cell raw;cells 3 ab;2;24;cell none;cells 3 ab;"));
     CHECK(vm_saved == 12 && saved[0] == 12 && vm_saves == 2 && saves == 2);
-    mg_sc_result_free(&r);
-    mg_sc_elements_free(&elements);
+    mui_sc_result_free(&r);
+    mui_sc_elements_free(&elements);
     printf(failures ? "sc_export: %d failures\n" : "sc_export: all passed\n", failures);
     return failures != 0;
 }

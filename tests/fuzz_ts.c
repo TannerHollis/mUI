@@ -6,10 +6,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mui/mg_rt_ts.h>
+#include <mui/mui_rt_ts.h>
 
 extern const uint8_t test_font[];
-static const mg_font_t font_mem = MG_FONT_MEM(test_font);
+static const mui_font_t font_mem = MUI_FONT_MEM(test_font);
 
 #define W 120
 #define H 90
@@ -19,20 +19,20 @@ static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
 
 static void *count_alloc(size_t n, void *c) { (void)c; live++; return malloc(n); }
 static void count_free(void *p, void *c) { (void)c; if (p) live--; free(p); }
-static void flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
+static void flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
 {
     (void)c; (void)a; (void)p; (void)len;
-    mg_display_flush_done();
+    mui_display_flush_done();
 }
 
-static const mg_rt_tag_t *const tags[] = {
-    &mg_rt_tag_mui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
-    &mg_rt_tag_toggle, &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_textfield,
+static const mui_rt_tag_t *const tags[] = {
+    &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_checkbox,
+    &mui_rt_tag_toggle, &mui_rt_tag_slider, &mui_rt_tag_progress, &mui_rt_tag_textfield,
 };
 
 static int32_t native_one(const char *arg) { return (int32_t)strlen(arg); }
-static const mg_rt_native_t native = { "one", native_one };
-static const mg_rt_native_t *const natives[] = { &native };
+static const mui_rt_native_t native = { "one", native_one };
+static const mui_rt_native_t *const natives[] = { &native };
 
 static int32_t values[4];
 static char names[4][16];
@@ -53,7 +53,7 @@ static bool store_set(const char *key, int32_t v)
     }
     return false;
 }
-static const mg_rt_ts_store_t store = { store_get, store_set };
+static const mui_rt_ts_store_t store = { store_get, store_set };
 
 /* Uses every part of the language, so that a mutation lands in all of it */
 static const char seed_script[] =
@@ -96,8 +96,8 @@ static const char tail[] = "]]></script></mui>";
 
 static void tap(int x, int y)
 {
-    mg_input_pointer((int16_t)x, (int16_t)y, true);
-    mg_input_pointer((int16_t)x, (int16_t)y, false);
+    mui_input_pointer((int16_t)x, (int16_t)y, true);
+    mui_input_pointer((int16_t)x, (int16_t)y, false);
 }
 
 int main(int argc, char **argv)
@@ -105,24 +105,24 @@ int main(int argc, char **argv)
     static char memory[3 * 1024];
     uint32_t seed = argc > 1 ? (uint32_t)atoi(argv[1]) : 1;
     int iters = argc > 2 ? atoi(argv[2]) : 2000;
-    mg_display_t d = { 0 };
+    mui_display_t d = { 0 };
     int base, ran = 0, loaded = 0;
 
     rng = seed * 2654435761u + 12345u;
-    mg_set_allocator(count_alloc, count_free, NULL);
+    mui_set_allocator(count_alloc, count_free, NULL);
     d.width = W; d.height = H; d.band_lines = 16; d.flush = flush;
-    if (!mg_init(&d)) return 1;
-    mg_style()->font = &font_mem;
-    mg_rt_register(tags, sizeof tags / sizeof tags[0]);
-    mg_rt_set_natives(natives, 1);
+    if (!mui_init(&d)) return 1;
+    mui_style()->font = &font_mem;
+    mui_rt_register(tags, sizeof tags / sizeof tags[0]);
+    mui_rt_set_natives(natives, 1);
     base = live;
 
     for (int it = 0; it < iters; it++) {
         char script[sizeof seed_script + 160];
         char xml[sizeof head + sizeof script + sizeof tail];
         size_t len = sizeof seed_script - 1;
-        mg_rt_error_t err;
-        mg_rt_doc_t *doc;
+        mui_rt_error_t err;
+        mui_rt_doc_t *doc;
 
         memcpy(script, seed_script, len);
         for (int m = (int)(rnd() % 5); m >= 0; m--) {
@@ -155,32 +155,32 @@ int main(int argc, char **argv)
         }
         script[len] = 0;
 
-        if (mg_rt_ts_init(memory, sizeof memory)) {
-            mg_rt_ts_set_store(&store);
+        if (mui_rt_ts_init(memory, sizeof memory)) {
+            mui_rt_ts_set_store(&store);
             snprintf(xml, sizeof xml, "%s%s%s", head, script, tail);
-            doc = mg_rt_load(mg_screen(), xml, strlen(xml), &err);
+            doc = mui_rt_load(mui_screen(), xml, strlen(xml), &err);
             if (doc) {
                 loaded++;
-                mg_refresh();
+                mui_refresh();
                 tap(5, 30);
                 tap(52, 30);
                 tap(5, 55);
-                mg_rt_tick(60);
-                mg_tick(40);
+                mui_rt_tick(60);
+                mui_tick(40);
                 tap(5, 30);
-                mg_rt_tick(200);
-                mg_refresh();
-                mg_rt_unload(doc);
+                mui_rt_tick(200);
+                mui_refresh();
+                mui_rt_unload(doc);
             }
-            mg_rt_ts_exec(script);                          /* the same text, with no document */
-            mg_rt_ts_deinit();
+            mui_rt_ts_exec(script);                         /* the same text, with no document */
+            mui_rt_ts_deinit();
             ran++;
         }
-        mg_rt_timer_cancel_all();
-        mg_refresh();
+        mui_rt_timer_cancel_all();
+        mui_refresh();
         if (live != base) { printf("leak at iteration %d: %d blocks\n", it, live - base); return 1; }
     }
-    mg_deinit();
+    mui_deinit();
     printf("fuzz_ts seed %u: %d runs, %d documents loaded\n", (unsigned)seed, ran, loaded);
     return live == 0 ? 0 : 1;
 }
