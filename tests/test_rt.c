@@ -153,7 +153,8 @@ static const mui_rt_tag_t *const all_tags[] = {
     &mui_rt_tag_toggle, &mui_rt_tag_slider, &mui_rt_tag_progress, &mui_rt_tag_separator,
     &mui_rt_tag_textfield, &mui_rt_tag_row, &mui_rt_tag_column, &mui_rt_tag_grid,
     &mui_rt_tag_tabview, &mui_rt_tag_tab, &mui_rt_tag_keyboard, &mui_rt_tag_dialog,
-    &mui_rt_tag_scrollview, &mui_rt_tag_listbox,
+    &mui_rt_tag_scrollview, &mui_rt_tag_listbox, &mui_rt_tag_combobox, &mui_rt_tag_roller, &mui_rt_tag_radio,
+    &mui_rt_tag_textarea, &mui_rt_tag_arc, &mui_rt_tag_spinner,
 };
 
 static void start(void)
@@ -571,6 +572,21 @@ static void test_schema_attributes(void)
     CHECK(scanned > 40);                                    /* the scan really found them */
 }
 
+#if MUI_USE_TEXTAREA
+/* a text area needs a font to load its text */
+static void test_textarea(void)
+{
+    static const char xml[] = "<mui><textarea id=\"t\" capacity=\"4\" text=\"hello\"/></mui>";
+    mui_rt_error_t err;
+    start();
+    mui_rt_doc_t *doc = mui_rt_load(mui_screen(), xml, sizeof xml - 1, &err);
+    CHECK(doc);
+    if (!doc) return;
+    CHECK(!strcmp(mui_textarea_text(mui_rt_find(doc, "t")), "hel"));
+    mui_rt_unload(doc);
+}
+#endif
+
 /* Every member in the table works on its widget, so a tool can trust the table */
 static void test_schema(void)
 {
@@ -631,6 +647,9 @@ int main(void)
     test_widget_tags();
 #endif
     test_schema();
+#if MUI_USE_TEXTAREA
+    test_textarea();
+#endif
     test_schema_attributes();
     if (failures) { printf("%d failure(s)\n", failures); return 1; }
     puts("all runtime tests passed");

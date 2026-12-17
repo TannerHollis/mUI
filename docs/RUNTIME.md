@@ -169,8 +169,20 @@ that the user scrolls and picks. `|` separates the items, up to
 `<scrollview>` holds elements that the user drags. Place them with `x` and `y`,
 or put a `row` or a `column` inside.
 
-Register `mui_rt_tag_listbox` and `mui_rt_tag_scrollview` to use them. A
-firmware that doesn't register a tag doesn't link its widget.
+`<combobox>` and `<roller>` take the same `items` and `selected`.
+
+### Other controls
+
+| Element | Attributes | Script member |
+|---|---|---|
+| `radio` | `text`, `group` (a number), `checked` | `checked`. Writing 0 does nothing. |
+| `arc` | `min`, `max`, `value`, `width`, `readonly` | `value` |
+| `textarea` | `capacity`, `text` | None. Read the text from C with `mui_textarea_text()`. |
+| `spinner` | `period`, in milliseconds | None |
+
+Register the tag of each element that your documents use, such as
+`mui_rt_tag_listbox`. A firmware that doesn't register a tag doesn't link its
+widget.
 
 ### Themes
 

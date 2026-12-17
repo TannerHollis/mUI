@@ -64,7 +64,7 @@ bool mui_rt_prop_set_num(mui_obj_t *o, const char *n, int32_t v)
 #if MUI_USE_TOGGLE
         if (mui_is_toggle(o)) { mui_toggle_set(o, v != 0); return true; }
 #endif
-        return false;
+        goto other;                    /* another tag's widget, such as a radio or an arc */
     } else if (!strcmp(n, "value")) {
 #if MUI_USE_SLIDER
         if (mui_is_slider(o)) { mui_slider_set(o, (int16_t)v); return true; }
@@ -72,9 +72,11 @@ bool mui_rt_prop_set_num(mui_obj_t *o, const char *n, int32_t v)
 #if MUI_USE_PROGRESS
         if (mui_is_progress(o)) { mui_progress_set(o, (int16_t)v); return true; }
 #endif
-        return false;
+        goto other;                    /* another tag's widget, such as a radio or an arc */
     } else {
-        int32_t value = v;
+        int32_t value;
+    other:
+        value = v;
         return mui_rt_member(o, n, true, &value);
     }
     return true;

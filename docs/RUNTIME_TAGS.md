@@ -280,6 +280,60 @@ parent. A percentage of `opacity` is a percentage of 255.
 | `change` | sends | | | | |
 | `click` | sends | | | | |
 
+### `combobox`
+
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `items` | attribute | text |  |  |  |
+| `selected` | attribute | number | `-1` | `-1..31` |  |
+| `selected` | member | number |  |  |  |
+| `change` | sends | | | | |
+
+### `roller`
+
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `items` | attribute | text |  |  |  |
+| `selected` | attribute | number | `0` | `0..31` |  |
+| `selected` | member | number |  |  |  |
+| `change` | sends | | | | |
+
+### `radio`
+
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `text` | attribute | text |  |  |  |
+| `group` | attribute | number | `0` | `0..255` |  |
+| `checked` | attribute | boolean | `false` |  |  |
+| `checked` | member | boolean |  |  |  |
+| `change` | sends | | | | |
+
+### `textarea`
+
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `capacity` | attribute | number | `128` | `1..4095` |  |
+| `text` | attribute | text |  |  |  |
+| `change` | sends | | | | |
+
+### `arc`
+
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `min` | attribute | number | `0` | `-32768..32767` |  |
+| `max` | attribute | number | `100` | `-32768..32767` |  |
+| `value` | attribute | number | `min` | `min..max` |  |
+| `width` | attribute | number |  | `0..255` |  |
+| `readonly` | attribute | boolean | `false` |  |  |
+| `value` | member | number |  |  |  |
+| `change` | sends | | | | |
+
+### `spinner`
+
+| Name | Kind | Type | Default | Range | Notes |
+|---|---|---|---|---|---|
+| `period` | attribute | number | `1000` | `1..65535` |  |
+
 ### `mui`
 
 | Name | Kind | Type | Default | Range | Notes |

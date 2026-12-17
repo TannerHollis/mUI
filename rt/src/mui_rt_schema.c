@@ -63,6 +63,16 @@ static const mui_rt_schema_row_t rows[] = {
     A("tab", "title", TEXT, NULL),
     A("listbox", "items", TEXT, NULL), AX("listbox", "selected", NUMBER, NULL, "-1", "-1..31"),
     M("listbox", "selected", NUMBER),
+    A("combobox", "items", TEXT, NULL), AX("combobox", "selected", NUMBER, NULL, "-1", "-1..31"),
+    M("combobox", "selected", NUMBER),
+    A("roller", "items", TEXT, NULL), AX("roller", "selected", NUMBER, NULL, "0", "0..31"), M("roller", "selected", NUMBER),
+    A("radio", "text", TEXT, NULL), AX("radio", "group", NUMBER, NULL, "0", "0..255"),
+    AX("radio", "checked", BOOL, NULL, "false", NULL), M("radio", "checked", BOOL),
+    AX("textarea", "capacity", NUMBER, NULL, "128", "1..4095"), A("textarea", "text", TEXT, NULL),
+    AX("arc", "min", NUMBER, NULL, "0", "-32768..32767"), AX("arc", "max", NUMBER, NULL, "100", "-32768..32767"),
+    AX("arc", "value", NUMBER, NULL, "min", "min..max"), AX("arc", "width", NUMBER, NULL, "", "0..255"),
+    AX("arc", "readonly", BOOL, NULL, "false", NULL), M("arc", "value", NUMBER),
+    AX("spinner", "period", NUMBER, NULL, "1000", "1..65535"),
     A("mui", "theme", CHOICE, "light,dark,mono,mui-light,mui-dark"),
     A("dialog", "title", TEXT, NULL), A("dialog", "message", TEXT, NULL),
     AX("dialog", "buttons", TEXT, NULL, "OK", NULL), AX("dialog", "open", BOOL, NULL, "false", NULL),
@@ -72,6 +82,7 @@ static const mui_rt_schema_row_t rows[] = {
     S("button", "click"), S("checkbox", "change"), S("toggle", "change"), S("slider", "change"),
     S("textfield", "change"), S("textfield", "submit"), S("tabview", "change"), S("dialog", "click"),
     S("listbox", "change"), S("listbox", "click"),
+    S("combobox", "change"), S("roller", "change"), S("radio", "change"), S("textarea", "change"), S("arc", "change"),
     /* The element `style` holds rules, as in `.danger { bg: red }`. A selector is a
      * tag name or `.class`, and the properties are the style attributes. */
     R("bg", COLOR), R("color", COLOR), R("radius", NUMBER), R("border", NUMBER),
@@ -92,7 +103,8 @@ int mui_rt_schema_has_tag(const char *name)
 {
     static const char *const tags[] = {
         "mui", "panel", "label", "button", "checkbox", "toggle", "slider", "progress", "separator",
-        "textfield", "image", "row", "column", "grid", "tabview", "tab", "keyboard", "dialog", "scrollview", "listbox", "style", "script",
+        "textfield", "image", "row", "column", "grid", "tabview", "tab", "keyboard", "dialog", "scrollview", "listbox", "combobox", "roller",
+        "radio", "textarea", "arc", "spinner", "style", "script",
     };
     for (size_t i = 0; name && i < sizeof tags / sizeof tags[0]; i++)
         if (!strcmp(tags[i], name)) return 1;

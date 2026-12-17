@@ -70,7 +70,7 @@ typedef struct mui_rt_doc mui_rt_doc_t;
 #define MUI_RT_THEME 1              /* `theme` on `<mui>`, which sets the style of the display. */
 #endif
 #ifndef MUI_RT_ITEMS_MAX
-#define MUI_RT_ITEMS_MAX 32         /* The items of one `listbox`. It is stack while the list loads. */
+#define MUI_RT_ITEMS_MAX 32         /* The items of one `listbox`, `combobox`, or `roller`. It is stack while the list loads. */
 #endif
 #ifndef MUI_RT_TIMERS
 #define MUI_RT_TIMERS 1             /* Script timers. Needs `MUI_RT_SCRIPTS`. */
@@ -181,7 +181,8 @@ extern const mui_rt_tag_t mui_rt_tag_mui, mui_rt_tag_panel, mui_rt_tag_label, mu
     mui_rt_tag_checkbox, mui_rt_tag_toggle, mui_rt_tag_slider, mui_rt_tag_progress, mui_rt_tag_separator,
     mui_rt_tag_textfield, mui_rt_tag_image, mui_rt_tag_row, mui_rt_tag_column, mui_rt_tag_grid,
     mui_rt_tag_tabview, mui_rt_tag_tab, mui_rt_tag_keyboard, mui_rt_tag_dialog, mui_rt_tag_scrollview,
-    mui_rt_tag_listbox;
+    mui_rt_tag_listbox, mui_rt_tag_radio, mui_rt_tag_combobox, mui_rt_tag_textarea, mui_rt_tag_roller,
+    mui_rt_tag_arc, mui_rt_tag_spinner;
 
 /* The root tag under its old name, `mgui`. Register it next to `mui_rt_tag_mui`
  * if your device loads documents that were written before the library was

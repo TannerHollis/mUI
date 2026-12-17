@@ -155,6 +155,44 @@ int main(void)
     free(image);
 #endif
 
+#if MUI_USE_COMBOBOX && MUI_USE_ROLLER && MUI_USE_RADIO && MUI_USE_ARC && MUI_USE_SPINNER
+    static const mui_rt_tag_t *const rest[] = { &mui_rt_tag_mui, &mui_rt_tag_combobox, &mui_rt_tag_roller,
+        &mui_rt_tag_radio, &mui_rt_tag_arc, &mui_rt_tag_spinner };
+    mui_rt_register(rest, 6);
+    static const char controls[] = "<mui><combobox id=\"c\" items=\"a|b\" selected=\"1\"/><roller id=\"r\" items=\"a|b|c\"/>"
+        "<radio id=\"x\" text=\"X\" group=\"2\" checked=\"true\"/><radio id=\"y\" text=\"Y\" group=\"2\"/>"
+        "<arc id=\"a\" min=\"10\" max=\"20\" value=\"15\"/><spinner id=\"s\"/></mui>";
+    uint8_t *built = NULL;
+    uint32_t built_size = 0;
+    char reason[96];
+    CHECK(mui_bundle_compile_screen(controls, sizeof controls - 1, &built, &built_size, reason));
+    if (!built) return 1;
+    mui_asset_t from = MUI_ASSET_MEM(built);
+    mui_rt_error_t bad;
+    for (int how = 0; how < 1 + MUI_RT_XML; how++) {
+        mui_rt_doc_t *doc = NULL;
+#if MUI_RT_XML
+        if (how) doc = mui_rt_load(mui_screen(), controls, sizeof controls - 1, &bad);
+#endif
+        if (!how) doc = mui_rt_load_screen(mui_screen(), &from, built_size, &bad);
+        CHECK(doc);
+        if (!doc) continue;
+        int32_t n = 0;
+        const char *t;
+#define READS(id, prop, want) CHECK(mui_rt_prop_get(mui_rt_find(doc, id), prop, &n, &t) == MUI_RT_PROP_NUM && n == (want))
+#define WRITES(id, prop, value) CHECK(mui_rt_prop_set_num(mui_rt_find(doc, id), prop, value))
+        READS("c", "selected", 1); WRITES("c", "selected", 0); READS("c", "selected", 0);
+        READS("r", "selected", 0); WRITES("r", "selected", 2); READS("r", "selected", 2);
+        WRITES("r", "selected", 100000); READS("r", "selected", 2);
+        READS("x", "checked", 1); WRITES("y", "checked", 1); READS("x", "checked", 0); READS("y", "checked", 1);
+        READS("a", "value", 15); WRITES("a", "value", 100000); READS("a", "value", 20);
+        CHECK(mui_is_spinner(mui_rt_find(doc, "s")));
+        mui_refresh();
+        mui_rt_unload(doc);
+    }
+    free(built);
+#endif
+
     printf(failures ? "rt_theme: %d failures\n" : "rt_theme: all passed\n", failures);
     return failures != 0;
 }
