@@ -24,18 +24,12 @@ subset.
 a function, an `if`, or a `while`.
 
 The subset also has `bind` (with the rules under "Bindings in an export"
-below), `append`, `remove`, and the methods `add`, `remove`, and `clear`.
+below), `remove`, and the methods `add`, `remove`, and `clear`.
 
 **Runtime only.** A static export builds each template as a function when it
 compiles, and it can't build one while the program runs. These limits remain, and
 the export reports each one as an error when it builds:
 
-- **A template that the script builds at run time.** `add` and `append` need the
-  markup as a text in the script. `var row = {<label/>}` followed by `list.add(row)`
-  doesn't export.
-- **`$1` to `$9` slots in `add()`.** The export fills no slot. Put the changing
-  part in a variable, and set it after the `add`.
-- **A `dialog` in a template.** A template can't add a dialog.
 - **`on` for a `dialog`.** The runtime refuses it too. Name a function in the
   `onchoice` attribute.
 - **Layout attributes on the top-level elements of a template.** `grow`, `margin`,
@@ -72,7 +66,7 @@ the export's tests check the same text:
 - **Removed elements.** A binding holds the element, not its `id`. When a script
   removes an element that a binding uses (as its target or as a source), the
   binding is dropped at once, and the log says "bind: dropped". An element that
-  `add` or `append` creates later with the same `id` is a new element, and the
+  `add` creates later with the same `id` is a new element, and the
   binding doesn't attach to it. After C code removes an element, call
   `mui_rt_changed(NULL)`.
 - **One name.** Firmware code that sets a value quietly calls `mui_rt_changed(obj)`
@@ -110,8 +104,7 @@ export, and the export reports them:
 - **Array length.** The runtime accepts any expression as the length of an
   array, as in `array a[n + 1]`. The export needs a number that it can read
   when it builds, such as `array a[8]`.
-- **Closed dialogs.** The runtime can open a closed dialog later, by appending
-  it. The export has no append, so it skips a `dialog` that isn't `open="true"`
+- **Closed dialogs.** The export skips a `dialog` that isn't `open="true"`
   and warns.
 - **A dialog after an answer.** A dialog deletes itself when the user answers.
   After that, the runtime and the export agree: `mui_rt_find()` returns NULL

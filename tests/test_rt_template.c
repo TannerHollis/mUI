@@ -17,7 +17,7 @@ static void flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
     mui_display_flush_done();
 }
 
-static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button };
+static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_dialog };
 
 int main(void)
 {
@@ -31,7 +31,7 @@ int main(void)
     d.width = 128; d.height = 128; d.band_lines = 8; d.flush = flush;
     mui_set_allocator(count_alloc, count_free, NULL);
     CHECK(mui_init(&d));
-    mui_rt_register(tags, 4);
+    mui_rt_register(tags, sizeof tags / sizeof tags[0]);
     CHECK(mui_bundle_compile_screen(row_text, sizeof row_text - 1, &row, &row_size, why));
     CHECK(mui_bundle_compile_screen(two_text, sizeof two_text - 1, &two, &two_size, why));
     if (!row || !two) return 1;
@@ -58,6 +58,19 @@ int main(void)
     CHECK(live == before);                              /* a failure changes nothing */
     CHECK(mui_rt_remove_obj(a));
     CHECK(!mui_rt_part(a, "title") && mui_rt_part(b, "title") == tb);
+
+    /* a script opens a dialog by adding a template that holds an open one */
+    static const char ask_text[] = "<mui><dialog title=\"Sure?\" open=\"true\" buttons=\"No,Yes\"/></mui>";
+    uint8_t *ask;
+    uint32_t ask_size;
+    CHECK(mui_bundle_compile_screen(ask_text, sizeof ask_text - 1, &ask, &ask_size, why));
+    const mui_rt_template_t asks[] = { { "Ask", ask, ask_size } };
+    mui_rt_set_templates(asks, 1);
+    mui_obj_t *dialog = mui_rt_add(list, "Ask");
+    CHECK(dialog && mui_obj_valid(dialog) && !(dialog->flags & MUI_F_HIDDEN));
+    mui_refresh();
+    CHECK(mui_rt_remove_obj(dialog));
+    free(ask);
 
     mui_rt_unload(doc);
     mui_refresh();

@@ -232,12 +232,13 @@ run. All screens' variables take RAM all the time.
 
 ## Effects
 
-- `append()` and `mui_rt_append()` still read markup on the board, so the parser
-  is in a firmware that calls them.
+- A board never parses markup, so `mui_xml.c` is for the PC tools only.
 - `mui_rt_set_pages()` returns compiled screens that you keep yourself. A bundle
   uses `mui_rt_set_bundle()`.
-- Templates that a script adds (`list->add(row)`) need compiled templates in
-  the screen. This isn't designed yet.
+- A template that a script adds is a compiled screen with one element, stored in
+  the bundle as `MUI_BUNDLE_TEMPLATE`. A firmware without a bundle gives its
+  templates to `mui_rt_set_templates()`. A copy's `id` is `#` and a number, and
+  its parts are `#<number>.<id>`, so ids never clash.
 - The C export keeps working from the same screen files.
 - Compression of compiled screens isn't planned.
 

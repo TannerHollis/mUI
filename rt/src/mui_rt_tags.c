@@ -289,7 +289,7 @@ void mui_rt_set_preview(bool on) { g_preview = on; }
 
 /* A dialog is a popup on the screen that deletes itself when the user answers,
  * so a closed dialog is a hidden, empty label that keeps the id. A script opens
- * a dialog by appending a `<dialog open="true">` element. */
+ * a dialog by adding a template that holds a `<dialog open="true">`. */
 static mui_obj_t *create_dialog(mui_obj_t *parent, const mui_rt_attrs_t *a)
 {
     const char *list = mui_rt_attr(a, "buttons");

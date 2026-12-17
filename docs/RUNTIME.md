@@ -271,22 +271,27 @@ Don't call into the engine from an interrupt.
 
 ### Add and remove elements
 
-A script builds new elements from markup, so every tag, attribute, class and
-handler works in them:
+To add elements while the program runs, design a template: a screen with one
+element. You give it a name, such as `Row`, and a script adds copies of it. A
+device never reads markup.
 
 ```
 func add_row(who, event) {
-  begin()
-  print {<button id="row}, n, {" onclick="pick">Row }, n, {</button>}
-  append("list", text())
-  n = n + 1
+  var r = list.add(Row)
+  r.title.text = "Pump"
 }
-func drop(who, event) { remove(who) }
+func drop(who, event) { who.copy.remove() }
 ```
 
-A fragment can't contain `<script>` or `<style>`. If any part of it fails, the
-fragment adds nothing. From C, call `mui_rt_append()` and `mui_rt_remove()`.
-You can call `remove()` from the element's own handler.
+Each copy has its own part names, so `r.title` is the `title` of that copy. In a
+handler, `who.copy` is the copy that `who` is in. A button with
+`onclick="drop"` inside the template therefore deletes its own row.
+
+A bundle carries its templates. A firmware without a bundle gives the compiled
+templates to `mui_rt_set_templates()`. From C, call `mui_rt_add()`,
+`mui_rt_part()`, and `mui_rt_remove_obj()`. A template can't contain `<script>`
+or `<style>`. Put its functions in the screen's script, and its styles in
+attributes.
 
 What an element needs for its style, handlers and text stays with its document
 until you unload it, so a page that adds and removes elements all day grows

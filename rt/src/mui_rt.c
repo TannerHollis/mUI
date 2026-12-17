@@ -438,6 +438,8 @@ struct mui_rt_load {
     uint8_t depth;
     mui_obj_t *base;            /* where top-level elements go; NULL means the document root */
     bool fragment;              /* true when adding a copy to a loaded document */
+    mui_obj_t *made;            /* the element of the template being copied */
+    uint8_t made_count;
     uint16_t copy;              /* the number of a template's copy, or 0 */
     uint16_t text_len;
     char text[MUI_RT_TEXT_MAX];
@@ -833,6 +835,10 @@ static bool on_start(void *user, const char *name, const mui_xml_attr_t *attrs, 
     mui_obj_t *obj = tag->create(parent, &a);
     g_creating = NULL;
     if (!obj) return set_error(L, MUI_RT_E_ATTR, name);
+    if (L->copy && L->depth == 1) {     /* a popup, such as a dialog, isn't under `parent` */
+        L->made = obj;
+        L->made_count++;
+    }
     uint8_t fixed;
 #if MUI_RT_CLASSES
     L->cur_tag = name;
@@ -1067,9 +1073,14 @@ const char *mui_rt_error_text(const mui_rt_error_t *e)
 /* Returns the loaded document that holds `o`, or NULL */
 static mui_rt_doc_t *owner_of(const mui_obj_t *o)
 {
+    const mui_obj_t *top = o;
+    while (top && top->parent && top->parent->parent) top = top->parent;     /* the child of the screen */
     for (; o; o = o->parent)
         for (mui_rt_doc_t *d = g_live; d; d = d->live_next)
             if (d->root == o) return d;
+    for (mui_rt_doc_t *d = g_live; d; d = d->live_next)         /* a popup is outside the tree */
+        for (const own_blk_t *own = d->owned; own; own = own->next)
+            if (own->obj == top) return d;
     return NULL;
 }
 
@@ -1152,9 +1163,12 @@ mui_obj_t *mui_rt_add(mui_obj_t *parent, const char *name)
     mui_obj_t *before = last_child(parent);
 
     bool ok = screen_read(L, &asset, size) && !L->depth && !L->error.status;
-    mui_obj_t *first = before ? before->next : parent->child, *copy = first;
-    ok = ok && copy && !copy->next && add_id(doc, copy, L->copy, "");     /* one element */
+    mui_obj_t *copy = L->made;
+    ok = ok && L->made_count == 1 && add_id(doc, copy, L->copy, "");     /* one element */
     if (!ok) {
+        mui_obj_t *first = before ? before->next : parent->child;
+        /* a popup, such as a dialog, isn't among the children */
+        if (copy && mui_obj_valid(copy) && copy->parent != parent) mui_obj_delete(copy);
         for (mui_obj_t *c = first, *next; c; c = next) {
             next = c->next;
             purge_ids(doc, c);

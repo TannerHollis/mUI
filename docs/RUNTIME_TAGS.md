@@ -438,8 +438,8 @@ Three more tags need their widget, `MUI_USE_TABVIEW`, `MUI_USE_DIALOG`, or
   list separated by commas, such as `buttons="Cancel,Save"`. At most 6 buttons
   fit, and the default is `OK`. A dialog is a popup that deletes itself when the
   user answers, so a dialog is closed when the document loads. It opens when it
-  has `open="true"`. A script opens one by adding it with
-  `append("", "<dialog open=\"true\" .../>")`. The `onchoice` handler runs
+  has `open="true"`. A script opens one by adding a template that holds
+  it, for example `list.add(Confirm)`. The `onchoice` handler runs
   when the user answers. Inside it, `who.choice` is the number of the button,
   starting at 0, and -1 means that the user pressed Esc. A dialog belongs to the
   page that opened it, so it closes when that page unloads, for example when you

@@ -75,7 +75,7 @@ The compiler doesn't read screen markup. You give it a list of `{id, tag, screen
 | `cancel(timer)` | `true` if the timer was running. |
 | `navigate("name")`, `back()` | Changes the screen after the handler returns. `false` if there is no screen to go to. |
 | `find("id")` | The element, or `NULL`. The `id` holds at most 31 bytes. |
-| `e->append(text)` | Adds elements inside `e`. `false` if the markup is wrong. |
+| `e->add(Row)` | Adds a copy of the template `Row` inside `e`. `NULL` if it can't. |
 | `e->remove()`, `e->clear()` | Removes `e`, or everything inside `e`. |
 | `e->animate("x", to, ms)` | Changes a member over time. |
 | `event_source()` | The element where the current click or change started, or `NULL` if it has no `id`, or if a timer or the firmware called you. |
@@ -108,15 +108,32 @@ values:
 
 Don't use `dst` as one of its own values, because `format` empties it first.
 
-`e->add("...", values)` formats in the same way, and appends the result inside
-`e` as markup. This is how you add rows:
+### Add copies of templates
+
+A template is a screen with one element. You design it in Studio, and its name,
+such as `Row`, is a type in every script:
 
 ```c
-list->add("<label id='row%d' text='%s'/>", count, name);
+void add_pump(button *self) {
+  Row *r = list->add(Row);
+  r->title->text = "Pump";
+}
 ```
 
-The text holds at most 255 bytes. If it doesn't fit, or a value breaks the markup,
-`add` returns `false`. Nothing escapes the values.
+The compiler checks the template name and every part name, so a misspelled name
+fails the build. A part is the element with that `id` in the template, and each
+copy has its own parts. `r->remove()` deletes a copy.
+
+A template can have a script of its own. It holds functions only, and a part's
+`id` there names that part of the copy where the event started. The template's
+name means that copy, so this function deletes the row whose button was tapped:
+
+```c
+void delete_row(button *self) { Row.remove(); }
+```
+
+A pointer to a copy lives in a local variable or a parameter. To reach the parts
+through a parameter, type it `Row *`.
 
 ### Keep a member up to date with `bind`
 
@@ -484,7 +501,6 @@ cost is 0.4 to 0.7 KB of flash. Fonts and images can join the bundle later.
 |---|---|
 | Documents | Every `<script type="tinyscript">` needs a rewrite. Automatic conversion isn't reliable, because TinyScript has no types. The layout markup doesn't change. |
 | `store` | Replaced by `persist`. Saved values don't carry over unless you write a migration. |
-| Templates | `list->add(row, ...)` needs typed arguments in place of `$1` to `$9`. The design of templates is still open. |
 | Handlers | `onclick="f"` stays. The signature of `f` becomes `void f(button *self)`, or no parameter. |
 | Natives | `mui_rt_native_t` goes. Board declarations replace it. |
 | Studio | The script editor, completion, checks, parser, and C generator for TinyScript (`Script*`, `Ts*` in `studio/src/core`) need replacements. It needs a form for the board file. |

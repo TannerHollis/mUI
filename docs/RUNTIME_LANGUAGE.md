@@ -40,17 +40,20 @@ func bump(by) {
 
 ## Methods, templates, bindings, handlers, and the store
 
-An element has methods, and `add` builds new elements from a template. In a
-template, `$1` to `$9` stand for the arguments, and `$$` is a dollar sign:
+An element has methods, and `add` adds a copy of a template. A template is a
+screen with one element that you design outside the script:
 
 ```
-var row = {<button id="r$1" class="danger" onclick="on_del">Delete item $1</button>}
 func on_add(who, event) {
-  n = n + 1
-  items.add(row, n)
+  var r = items.add(Row)
+  r.title.text = "Pump"
 }
-func on_del(who, event) { who.remove() }
+func on_del(who, event) { who.copy.remove() }
 ```
+
+`add` returns the copy. `r.title` is the part of the copy whose `id` in the
+template is `title`, and `who.copy` is the copy that `who` is in. A part whose
+`id` is the name of a property, such as `text`, is hidden by the property.
 
 | Method | Does |
 |---|---|
@@ -58,7 +61,7 @@ func on_del(who, event) { who.remove() }
 | `enable()`, `disable()` | Sets `enabled` to 1 or 0. |
 | `remove()` | Deletes the element and everything under it. |
 | `clear()` | Deletes everything under the element. |
-| `add(template, a, b, c)` | Adds the elements of the filled-in template. Returns 1, or 0 if the markup is wrong. |
+| `add(Row)` | Adds a copy of the template `Row` as the last child. Returns the copy, or 0 if there is no such template. |
 | `animate("property", to, ms, ease)` | Animates `x`, `y`, `w`, `h`, or `opacity`. `ease` is optional: `"linear"`, `"in"`, `"out"`, `"inout"`, `"overshoot"`, or `"bounce"`. |
 
 A **binding** says that a member follows an expression. You write it once, and
@@ -193,7 +196,6 @@ later, so don't keep an element in a variable across a `remove()`.
 | `set(element, "property", value)` | Sets a property, like `element.property = value`. |
 | `find("id")` | Returns an element, or 0. |
 | `animate(element, "property", to, ms)` | Animates `"x"`, `"y"`, `"w"`, `"h"`, or `"opacity"`. |
-| `append("parentId", text)` | Adds the elements of a markup fragment to an element. An empty `parentId` means the root of the newest page. |
 | `remove(element)` | Deletes an element and everything under it. `element.remove()` does the same. |
 | `navigate("page")` | Shows another page after the handler returns. |
 | `back()` | Returns to the previous page. |
