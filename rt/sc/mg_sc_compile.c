@@ -417,7 +417,7 @@ static bool reserved(const tok_t *t)
     static const char *const words[] = {
         "if", "else", "while", "for", "do", "break", "continue", "return", "static", "persist", "const", "board",
         "event", "struct", "switch", "case", "default", "true", "false", "print", "len", "strlen", "strcmp",
-        "strcpy", "strcat",
+        "strcpy", "strcat", "after", "every", "cancel", "navigate", "back", "find", "NULL",
     };
     for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
         if (tok_is(t, words[i])) return true;
@@ -555,11 +555,78 @@ static val_t array_arg(comp_t *c, const char *what, bool writes)
     return v;
 }
 
+static void sys(comp_t *c, mg_sc_sys_t what) { op(c, OP_SYS); u8(c, what); }
+
+static val_t null_element(void)
+{
+    val_t v = value(T_ELEM);
+    v.literal = true;           /* it fits every kind of element */
+    return v;
+}
+
+static void string_arg(comp_t *c, const char *what)
+{
+    const tok_t *at = cur(c);
+    if (array_arg(c, what, false).t.base != T_CHAR) fail(c, at, "%s needs a string", what);
+}
+
+static void int_arg(comp_t *c)
+{
+    const tok_t *at = cur(c);
+    coerce(c, at, load(c, at, expression(c)), T_INT);
+}
+
+/* The handler of a timer: the name of a function that takes nothing */
+static void handler_arg(comp_t *c)
+{
+    const tok_t *t = cur(c);
+    func_t *f = t->kind == TK_NAME ? find_func(c, t) : NULL;
+    if (!f || f->board || f->ret != T_VOID || f->nparams) fail(c, t, "a timer needs a `void` function with no parameters");
+    if (t->len > 23) fail(c, t, "the name of a timer's function holds at most 23 bytes");
+    advance(c);
+    push(c, (int32_t)name_add(c, t->s, (size_t)t->len));
+}
+
+/* The functions that the host carries out */
+static val_t host_function(comp_t *c, const tok_t *name)
+{
+    val_t r = value(T_BOOL);
+    if (c->constant) fail(c, name, "the first value of a static can't call a function");
+    if (tok_is(name, "after") || tok_is(name, "every")) {
+        int_arg(c);
+        expect(c, ",");
+        handler_arg(c);
+        sys(c, tok_is(name, "after") ? MG_SC_SYS_AFTER : MG_SC_SYS_EVERY);
+        r = value(T_INT);
+    } else if (tok_is(name, "cancel")) {
+        int_arg(c);
+        sys(c, MG_SC_SYS_CANCEL);
+    } else if (tok_is(name, "navigate")) {
+        string_arg(c, "`navigate`");
+        sys(c, MG_SC_SYS_NAVIGATE);
+    } else if (tok_is(name, "back")) {
+        sys(c, MG_SC_SYS_BACK);
+    } else {
+        /* each `find` keeps the `id` that it found in a place of its own */
+        if (c->globals > MAX_GLOBALS - MG_SC_ID) fail(c, name, "the variables are too large");
+        address(c, false, c->globals);
+        c->globals += MG_SC_ID;
+        string_arg(c, "`find`");
+        sys(c, MG_SC_SYS_FIND);
+        r = value(T_ELEM);
+    }
+    expect(c, ")");
+    return r;
+}
+
 static val_t builtin(comp_t *c, const tok_t *name)
 {
     expect(c, "(");
     const tok_t *at = cur(c);
     val_t r = value(T_VOID);
+    if (tok_is(name, "after") || tok_is(name, "every") || tok_is(name, "cancel") || tok_is(name, "navigate") ||
+        tok_is(name, "back") || tok_is(name, "find"))
+        return host_function(c, name);
     if (tok_is(name, "print")) {
         val_t v = expression(c);
         if (v.kind == V_ARRAY) {
@@ -608,7 +675,7 @@ static val_t call(comp_t *c, const tok_t *name)
             if (v.t.is_const && !p.is_const) fail(c, at, "this array is read-only, and the parameter isn't `const`");
         } else {
             v = load(c, at, v);
-            if (p.base == T_ELEM && v.t.base == T_ELEM && p.tag && v.t.tag != p.tag)
+            if (p.base == T_ELEM && v.t.base == T_ELEM && p.tag && v.t.tag != p.tag && !v.literal)
                 fail(c, at, "expected a `%s`", tags[p.tag]);
             coerce(c, at, v, p.base);
         }
@@ -672,8 +739,10 @@ static val_t primary(comp_t *c)
         return string_literal(c, t);
     case TK_NAME:
         if (eat(c, "true") || eat(c, "false")) { push(c, tok_is(t, "true")); return value(T_BOOL); }
+        if (eat(c, "NULL")) { push(c, -1); return null_element(); }
         if (tok_is(t, "print") || tok_is(t, "len") || tok_is(t, "strlen") || tok_is(t, "strcmp") || tok_is(t, "strcpy") ||
-            tok_is(t, "strcat")) {
+            tok_is(t, "strcat") || tok_is(t, "after") || tok_is(t, "every") || tok_is(t, "cancel") ||
+            tok_is(t, "navigate") || tok_is(t, "back") || tok_is(t, "find")) {
             advance(c);
             return builtin(c, t);
         }
@@ -738,12 +807,44 @@ static val_t read_member(comp_t *c, const tok_t *at, uint8_t prop)
     return v;
 }
 
+static bool is_method(const tok_t *t)
+{
+    return tok_is(t, "remove") || tok_is(t, "clear") || tok_is(t, "append") || tok_is(t, "animate");
+}
+
+/* `element->name(...)`, with the element on the stack */
+static val_t method(comp_t *c, const tok_t *name)
+{
+    expect(c, "(");
+    if (tok_is(name, "remove")) {
+        sys(c, MG_SC_SYS_REMOVE);
+    } else if (tok_is(name, "clear")) {
+        sys(c, MG_SC_SYS_CLEAR);
+    } else if (tok_is(name, "append")) {
+        string_arg(c, "`append`");
+        sys(c, MG_SC_SYS_APPEND);
+    } else {
+        string_arg(c, "`animate`");
+        expect(c, ",");
+        int_arg(c);
+        expect(c, ",");
+        int_arg(c);
+        sys(c, MG_SC_SYS_ANIMATE);
+    }
+    expect(c, ")");
+    return value(T_BOOL);
+}
+
 /* `element.name`: leaves it for an assignment, or reads it */
 static val_t member(comp_t *c, const tok_t *at, val_t element)
 {
     uint8_t tag = element.t.tag;
     load(c, at, element);
     const tok_t *name = cur(c);
+    if (name->kind == TK_NAME && is_method(name) && tok_is(&c->tok[c->pos + 1], "(")) {
+        advance(c);
+        return method(c, name);
+    }
     uint8_t prop = 0;
     while (prop < PR_COUNT && !tok_is(name, props[prop])) prop++;
     if (name->kind != TK_NAME || prop == PR_COUNT || !has_member(tag, prop))
@@ -810,6 +911,26 @@ static val_t unary(comp_t *c)
     } else if (is(c, "++") || is(c, "--")) {
         advance(c);
         r = step_by_one(c, t, unary(c), t->s[0] == '-', false);
+    } else if (is(c, "(") && c->tok[c->pos + 1].kind == TK_NAME && tok_is(&c->tok[c->pos + 2], "*") &&
+               tok_is(&c->tok[c->pos + 3], ")") &&
+               tag_of(c->tok[c->pos + 1].s, (size_t)c->tok[c->pos + 1].len) < TAGS) {
+        advance(c);
+        const tok_t *tag_name = advance(c);
+        uint8_t tag = tag_of(tag_name->s, (size_t)tag_name->len);
+        advance(c);
+        advance(c);
+        r = load(c, t, unary(c));
+        if (r.t.base != T_ELEM) fail(c, t, "only an element can be cast to an element type");
+        /* NULL unless the element has the member that sets this kind apart */
+        static const uint8_t apart[] = { PR_VALUE, PR_CHECKED, PR_SELECTED, PR_TEXT };
+        for (size_t i = 0; tag && i < sizeof apart; i++)
+            if (has_member(tag, apart[i])) {
+                push(c, apart[i]);
+                sys(c, MG_SC_SYS_IS);
+                break;
+            }
+        r = value(T_ELEM);
+        r.t.tag = tag;
     } else if (is(c, "(") && type_word(&c->tok[c->pos + 1]) > 0) {
         advance(c);
         uint8_t to = (uint8_t)type_word(advance(c));
@@ -847,6 +968,13 @@ static const binop_t binops[] = {
 static val_t apply(comp_t *c, const tok_t *at, const binop_t *b, val_t l, val_t r)
 {
     bool compare = b->prec == 6 || b->prec == 7;
+    if (l.t.base == T_ELEM || r.t.base == T_ELEM) {
+        /* one element can be written two ways, so only `NULL` compares */
+        if (b->prec != 6 || l.t.base != r.t.base || !(l.literal || r.literal))
+            fail(c, at, "an element can only be compared with `NULL`, by `==` or `!=`");
+        op(c, b->iop);
+        return value(T_BOOL);
+    }
     not_element(c, at, l);
     not_element(c, at, r);
     if (l.t.base == T_FLOAT || r.t.base == T_FLOAT) {

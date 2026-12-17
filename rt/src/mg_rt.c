@@ -1054,7 +1054,9 @@ const char *mg_rt_error_text(const mg_rt_error_t *e)
 {
     switch (e->status) {
     case MG_RT_OK: return "ok";
+#if MG_RT_XML
     case MG_RT_E_XML: return mg_xml_error_text(e->xml);
+#endif
     case MG_RT_E_TAG: return "unknown element";
     case MG_RT_E_MEMORY: return "out of memory";
     case MG_RT_E_ATTR: return "an attribute is missing or not usable";

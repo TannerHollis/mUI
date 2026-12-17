@@ -8,7 +8,7 @@
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
 
-static uint8_t flash[8192];
+static uint8_t flash[16384];
 static void read_async(void *ctx, uint32_t addr, void *dst, uint32_t len)
 {
     (void)ctx;
@@ -41,6 +41,8 @@ static const mg_sc_board_t *const boards[] = { &beep };
 
 static const char home[] =
     "<mgui><label id=\"status\">-</label><button id=\"ok\" onclick=\"on_ok\">OK</button>"
+    "<column id=\"list\"></column><button id=\"go\" onclick=\"on_go\">Go</button>"
+    "<button id=\"wait\" onclick=\"on_wait\">Wait</button><button id=\"grow\" onclick=\"on_grow\">Grow</button>"
     "<button id=\"next\" goto=\"other\">Next</button><button id=\"bad\" onclick=\"nothing\">Bad</button>"
     "<script type=\"mgs\">// compiled into the bundle</script></mgui>";
 static const char other[] = "<mgui><label id=\"total\">-</label><button id=\"back\" back=\"\">Back</button></mgui>";
@@ -49,6 +51,24 @@ static const char root[] = "int clicks = 0;\nvoid seen(void) { clicks += 1; beep
 static const char home_script[] =
     "int here = 0;\n"
     "void on_ok(button *self) { seen(); here += 1; self->text = \"Again\"; if (here > 1) status.text = \"twice\"; else status.text = \"once\"; }\n";
+static const char more_script[] =\
+    "int ticks = 0;\n"
+    "int timer = 0;\n"
+    "void tick(void) { ticks += 1; if (ticks == 3) { print(cancel(timer)); status.text = \"ticked\"; } }\n"
+    "void later(void) { print(\"later\"); }\n"
+    "void on_wait(void) { ticks = 0; timer = every(10, tick); after(5, later); }\n"
+    "void on_row(button *self) { print(self.text); self->remove(); print(find(\"row\") == NULL); }\n"
+    "void on_grow(void) {\n"
+    "  print(find(\"row\") == NULL);\n"
+    "  print(list->append(\"<button id='row' onclick='on_row'>R</button>\"));\n"
+    "  print(find(\"row\") != NULL);\n"
+    "  find(\"row\").text = \"Row\";\n"
+    "  print((label *)find(\"row\") != NULL);\n"
+    "  print((slider *)find(\"row\") == NULL);\n"
+    "  print(list->append(\"<nonsense\"));\n"
+    "  list->animate(\"x\", 4, 0);\n"
+    "}\n"
+    "void on_go(void) { print(back()); print(navigate(\"other\")); }\n";
 static const char other_script[] = "void on_back(void) { beep(100); }\n";
 
 static void click(const char *id)
@@ -98,6 +118,25 @@ static void play(const mg_bundle_t *bundle)
     click("ok");                                            /* the screen starts again, the root doesn't */
     CHECK(!strcmp(text("status"), "once") && beeps == 6);
 
+    logged[0] = 0;
+    click("grow");
+    CHECK(!strcmp(logged, "1;1;1;1;1;0;") || (printf("%s\n", logged), 0));
+    logged[0] = 0;
+    click("row");                                           /* an element that a script added */
+    CHECK(!strcmp(logged, "Row;1;") || (printf("%s\n", logged), 0));
+    CHECK(!mg_rt_find(mg_rt_page(), "row"));
+
+    logged[0] = 0;
+    click("wait");
+    for (int i = 0; i < 60; i++) mg_rt_tick(1);
+    CHECK(!strcmp(logged, "later;1;") || (printf("%s\n", logged), 0));
+    CHECK(!strcmp(text("status"), "ticked"));
+
+    logged[0] = 0;
+    click("go");
+    CHECK(mg_rt_page() && mg_rt_find(mg_rt_page(), "total"));
+    CHECK(strstr(logged, ";1;") && !strstr(logged, "no such"));
+
     mg_rt_unload(mg_rt_page());
     mg_rt_sc_stop();
     CHECK(!mg_rt_sc_vm());
@@ -108,24 +147,26 @@ int main(void)
     mg_display_t d = { 0 };
     d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
     CHECK(mg_init(&d));
-    static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mgui, &mg_rt_tag_label, &mg_rt_tag_button };
-    mg_rt_register(tags, 3);
+    static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mgui, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_column };
+    mg_rt_register(tags, 4);
     mg_rt_set_log(log_line);
 
     static const mg_sc_element_t elements[] = {
         { "status", "label", 1 }, { "ok", "button", 1 }, { "next", "button", 1 }, { "bad", "button", 1 },
         { "total", "label", 2 }, { "back", "button", 2 },
+        { "list", "column", 1 }, { "go", "button", 1 }, { "wait", "button", 1 }, { "grow", "button", 1 },
     };
     const mg_sc_source_t units[] = {
         { "global", root, sizeof root - 1, 1, 0, NULL },
         { "home", home_script, sizeof home_script - 1, 1, 1, "home" },
         { "other", other_script, sizeof other_script - 1, 1, 2, "other" },
+        { "more", more_script, sizeof more_script - 1, 1, 1, "home" },
     };
     static const char decl[] = "board void beep(int times);";
     const mg_sc_source_t board = { "board", decl, sizeof decl - 1, 1, 0, NULL };
     mg_sc_input_t in = { 0 };
     in.units = units;
-    in.unit_count = 3;
+    in.unit_count = 4;
     in.board = &board;
     in.elements = elements;
     in.element_count = sizeof elements / sizeof elements[0];
@@ -146,7 +187,7 @@ int main(void)
     memcpy(flash, img.file, img.file_size);
 
     static mg_bundle_t memory_bundle, external_bundle;
-    static uint32_t mapped[2048];                           /* aligned, as flash is */
+    static uint32_t mapped[4096];                           /* aligned, as flash is */
     memcpy(mapped, img.file, img.file_size);
     mg_asset_t file = MG_ASSET_MEM((const uint8_t *)mapped);
     CHECK(mg_bundle_open(&memory_bundle, &file));

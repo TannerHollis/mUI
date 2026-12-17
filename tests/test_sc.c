@@ -55,7 +55,7 @@ static mg_sc_value_t board_fill(mg_sc_vm_t *vm, const mg_sc_value_t *a, void *u)
 
 static const mg_sc_board_t add_fn = { "add", "iii", board_add }, fill_fn = { "fill", "vi[", board_fill };
 static const mg_sc_board_t *const boards[] = { &add_fn, &fill_fn };
-static const mg_sc_hooks_t hooks = { load, save, print, NULL, 100000, NULL, NULL, 0, NULL, NULL };
+static const mg_sc_hooks_t hooks = { load, save, print, NULL, 100000, NULL, NULL, 0, NULL, NULL, NULL };
 
 static bool compile(const char *src, mg_sc_result_t *r)
 {
@@ -473,7 +473,7 @@ static void test_elements(void)
     CHECK(mg_sc_call(&vm, "main", "v", NULL, NULL) == MG_SC_OK);
     CHECK(el[1].value == 10 && el[1].hidden == 1 && !strcmp(el[0].text, "ten") && !strcmp(out, "ten 10 "));
     mg_sc_value_t self;
-    CHECK(!mg_sc_element(&vm, "absent", &self));
+    CHECK(!mg_sc_element(&vm, "an_id_that_is_much_too_long_to_keep", &self));
     CHECK(mg_sc_element(&vm, "level", &self));
     CHECK(mg_sc_signature(&vm, "on_change") && !strcmp(mg_sc_signature(&vm, "on_change"), "ve"));
     CHECK(!mg_sc_signature(&vm, "absent"));

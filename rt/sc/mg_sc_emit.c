@@ -84,13 +84,23 @@ static unsigned operand_size(uint8_t op)
     switch (op) {
     case OP_LINE: case OP_PUSH32: case OP_ADDG32:
         return op == OP_LINE ? 2 : 4;
-    case OP_PUSH8: case OP_INDEX: case OP_ALLOCA: case OP_EGET: case OP_ESET: return 1;
+    case OP_PUSH8: case OP_INDEX: case OP_ALLOCA: case OP_EGET: case OP_ESET: case OP_SYS: return 1;
     case OP_ADDG: case OP_ADDL: case OP_LDREF: case OP_STREF: case OP_MARK: case OP_RESET:
     case OP_JMP: case OP_JZ: case OP_JNZ: case OP_CALL: return 2;
     case OP_BOARD: return 3;
     case OP_STRINIT: return 10;
     default: return 0;
     }
+}
+
+static const char *const sys_args[MG_SC_SYS_COUNT] = MG_SC_SYS_ARGS;
+
+/* The stack cells that the arguments of an `OP_SYS` take */
+static int sys_cells(unsigned what)
+{
+    int n = 0;
+    for (const char *k = sys_args[what] + 1; *k; k++) n += *k == 's' ? 2 : 1;
+    return n;
 }
 
 static bool returns(const emit_t *e, unsigned func) { return name_at(e, rd32(e->funcs + func * MG_SC_FUNC + 4))[0] != 'v'; }
@@ -110,6 +120,7 @@ static int effect(const emit_t *e, const uint8_t *at)
     case OP_FGT: case OP_FGE: case OP_PRINTI: case OP_PRINTF: return -1;
     case OP_STRCMP: case OP_ESETS: case OP_EGETS: return -3;
     case OP_STRCPY: case OP_STRCAT: return -4;
+    case OP_SYS:    return (sys_args[at[1]][0] != 'v' ? 1 : 0) - sys_cells(at[1]);
     case OP_CALL: {
         unsigned f = rd16(at + 1);
         return (returns(e, f) ? 1 : 0) - (int)e->funcs[f * MG_SC_FUNC + 14];
@@ -236,6 +247,15 @@ static void instruction(emit_t *e, const segment_t *seg, uint32_t pc, int d)
     case OP_ESET:   out(t, "    s%d = eset_(s%d, %u, s%d);\n", a, a, u, b); break;
     case OP_EGETS:  out(t, "    egets_(s%d, s%d, s%d);\n", d - 3, a, b); break;
     case OP_ESETS:  out(t, "    esets_(s%d, s%d, s%d);\n", d - 3, a, b); break;
+    case OP_SYS: {
+        int n = sys_cells(u), first = d - n;
+        str(t, "    {\n        int32_t c_[] = { 0");
+        for (int i = 0; i < n; i++) out(t, ", s%d", first + i);
+        str(t, " };\n        ");
+        if (sys_args[u][0] != 'v') out(t, "s%d = ", first);
+        out(t, "sys_(%uu, c_ + 1);\n    }\n", u);
+        break;
+    }
     default:        t->failed = true; break;
     }
 }
@@ -392,11 +412,38 @@ static const char print_code[] =
     "    const uint8_t *p = at_(a, (uint32_t)cap);\n    uint32_t n = length_(p, (uint32_t)cap);\n    char t[96];\n"
     "    if (n >= sizeof t) n = sizeof t - 1;\n    memcpy(t, p, n);\n    t[n] = 0;\n    mgs_print(t);\n}\n\n";
 
+/* Only for a script that asks its host for something: it does what `OP_SYS` does in the VM */
+static const char sys_code[] =
+    "static MGS_UNUSED int32_t sys_(unsigned what, const int32_t *v)\n{\n"
+    "    static const char *const args[] = MGS_SYS_ARGS;\n"
+    "    const char *k, *texts[2] = { \"\", \"\" };\n"
+    "    int32_t numbers[2] = { 0, 0 }, result = 0;\n    const int32_t first = v[0];\n"
+    "    uint8_t *keep = NULL;\n    int nt = 0, nn = 0, null = 0;\n"
+    "    for (k = args[what] + 1; *k; k++, v++) {\n"
+    "        if (*k == 'i') numbers[nn++] = *v;\n"
+    "        else if (*k == 'f') texts[nt++] = (const char *)g_names + *v;\n"
+    "        else if (*k == 'e') { if (*v == -1) null = 1; texts[nt++] = *v == -1 ? \"\" : id_(*v); }\n"
+    "        else if (*k == 'a') keep = at_(*v, 32);\n"
+    "        else {\n"
+    "            const uint8_t *p = at_(v[0], (uint32_t)v[1]);\n"
+    "            if (!memchr(p, 0, (uint32_t)v[1])) trap_(MGS_E_INDEX);\n"
+    "            texts[nt++] = (const char *)p;\n            v++;\n        }\n    }\n"
+    "    if (!(what == MGS_SYS_IS && null)) {\n"
+    "        if (keep && strlen(texts[0]) >= 32) result = 0;\n"
+    "        else if (!mgs_system(what, numbers, texts, &result)) trap_(MGS_E_ELEMENT);\n    }\n"
+    "    if (what == MGS_SYS_FIND) {\n"
+    "        if (!result) return -1;\n        memmove(keep, texts[0], strlen(texts[0]) + 1);\n"
+    "        return 0x40000000 + (int32_t)(keep - g_memory.b);\n    }\n"
+    "    if (what == MGS_SYS_IS) return result ? first : -1;\n"
+    "    return result;\n}\n\n";
+
 /* Only for a script that uses elements */
 static const char element_code[] =
     "static const char *const g_property[] = { \"x\", \"y\", \"w\", \"h\", \"hidden\", \"enabled\", \"opacity\", \"checked\",\n"
     "                                          \"value\", \"selected\", \"text\" };\n"
     "static MGS_UNUSED const char *id_(int32_t off)\n{\n"
+    "    if (off == 0x20000000) return g_self;\n"
+    "    if (off >= 0x40000000) return (const char *)at_(off - 0x40000000, 32);\n"
     "    if ((uint32_t)off >= sizeof g_names) trap_(MGS_E_ELEMENT);\n    return (const char *)g_names + off;\n}\n"
     "static MGS_UNUSED int32_t eget_(int32_t e, int p)\n{\n"
     "    int32_t n = 0;\n    const char *text = NULL;\n"
@@ -453,13 +500,14 @@ static bool board_prototypes(const mg_sc_source_t *board, text_t *t)
 static void program(emit_t *e)
 {
     text_t *t = &e->c;
-    bool prints = false, elements = false, loads = e->npersists != 0;
+    bool prints = false, elements = false, asks = false, loads = e->npersists != 0;
     for (unsigned i = 0; i <= e->nscreens; i++) {
         segment_t seg = segment(e, i ? e->screens[(i - 1) * MG_SC_SCREEN] : 0);
         for (uint32_t pc = 0; pc < seg.size; pc += 1 + operand_size(seg.code[pc])) {
             uint8_t op = seg.code[pc];
             if (op == OP_PRINTI || op == OP_PRINTF || op == OP_PRINTS) prints = true;
             if (op == OP_EGET || op == OP_ESET || op == OP_EGETS || op == OP_ESETS) elements = true;
+            if (op == OP_SYS) asks = elements = true;
         }
     }
     out(t, "#define MGS_GLOBALS %uu\n", (unsigned)((e->globals + 3u) & ~3u));
@@ -476,7 +524,9 @@ static void program(emit_t *e)
         bytes(t, name, e->image + rd32(p + 4) + rd32(p + 8), rd32(p + 12));
     }
     if (prints) str(t, print_code);
+    str(t, "static char g_self[32];\n");
     if (elements) str(t, element_code);
+    if (asks) str(t, sys_code);
     for (uint32_t i = 0; i < e->nfuncs; i++) { prototype(e, i); str(t, ";\n"); }
     str(t, "\n");
     for (uint32_t i = 0; i < e->nfuncs; i++) function(e, i);
@@ -530,20 +580,29 @@ static void program(emit_t *e)
     str(t, "    save_();\n    g_running = 0;\n    return found;\n}\n\n"
            "int32_t mgs_element(const char *id)\n{\n"
            "    for (size_t off = 0; off < sizeof g_names; off += strlen((const char *)g_names + off) + 1)\n"
-           "        if (!strcmp((const char *)g_names + off, id)) return (int32_t)off;\n    return -1;\n}\n");
+           "        if (!strcmp((const char *)g_names + off, id)) return (int32_t)off;\n"
+           "    if (strlen(id) >= sizeof g_self) return -1;\n    strcpy(g_self, id);\n    return 0x20000000;\n}\n");
 }
 
 /* What the firmware writes for this program */
 static bool header(emit_t *e, const mg_sc_source_t *board, text_t *h)
 {
     str(h, header_top);
+    static const char *const sys_name[MG_SC_SYS_COUNT] = { "AFTER", "EVERY", "CANCEL", "NAVIGATE", "BACK", "REMOVE",
+                                                           "CLEAR", "APPEND", "ANIMATE", "FIND", "IS" };
+    str(h, "/* What `mgs_system()` is asked, as `mg_sc_sys_t` says. */\nenum {");
+    for (int i = 0; i < MG_SC_SYS_COUNT; i++) out(h, " MGS_SYS_%s,", sys_name[i]);
+    str(h, " };\n#define MGS_SYS_ARGS {");
+    for (int i = 0; i < MG_SC_SYS_COUNT; i++) out(h, " \"%s\",", sys_args[i]);
+    str(h, " }\n\n");
     if (board && e->nboards && !board_prototypes(board, h)) return false;
     str(h, "\n/* You write the ones that your scripts use. */\n"
            "void mgs_print(const char *text);\n"
            "bool mgs_element_get(const char *id, const char *property, int32_t *number, const char **text);\n"
            "bool mgs_element_set(const char *id, const char *property, int32_t number, const char *text);\n"
            "bool mgs_load(uint32_t key, void *data, uint32_t size);\n"
-           "void mgs_save(uint32_t key, const void *data, uint32_t size);\n\n"
+           "void mgs_save(uint32_t key, const void *data, uint32_t size);\n"
+           "bool mgs_system(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result);\n\n"
            "#ifdef __cplusplus\n}\n#endif\n#endif\n");
     return !h->failed;
 }

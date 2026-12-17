@@ -3,3 +3,12 @@ void bump(int by, char mark) { visits += by; print(visits); print((int)mark); pr
 void on_go(button *self) { self->hidden = !self.hidden; status.text = "go"; level.value += 2;
   char copy[8]; strcpy(copy, status.text); print(copy); print(level.value); print(self.hidden); }
 void main(void) { total += 1; print(total); }
+void later(void) { print("later"); }
+void sys_calls(void) {
+  print(after(5, later)); print(every(-1, later)); print(cancel(7));
+  print(navigate("next")); print(back());
+  print(find("level") != NULL); print(find("nobody") == NULL);
+  find("level").value = 9; print(find("level").value);
+  print((slider *)find("level") != NULL); print((checkbox *)find("level") == NULL);
+  status->remove(); status->clear(); status->append("<label/>"); status->animate("x", 3, 100);
+}

@@ -23,7 +23,7 @@
 #ifndef MG_SC_BC_H
 #define MG_SC_BC_H
 
-#define MG_SC_VERSION 4
+#define MG_SC_VERSION 5
 #define MG_SC_HEADER  40
 #define MG_SC_SCREEN  20
 #define MG_SC_FUNC    16
@@ -75,7 +75,14 @@ enum {
     OP_ESET,        /* u8 property: element, number -> number */
     OP_EGETS,       /* element, address, capacity: copies the text there */
     OP_ESETS,       /* element, address, capacity: sets the text */
+    OP_SYS,         /* u8 `mg_sc_sys_t`: the arguments of `MG_SC_SYS_ARGS` -> a result, if any */
 };
+
+/* For each `mg_sc_sys_t`: the result, then the arguments. `v`, `b`, `i`, and `e`
+ * are as in a function signature. An argument `s` is a string, address and
+ * length; `f` is a function name, as an offset in the names; `a` is the address
+ * of the `MG_SC_ID` bytes that keep the `id` that `find` found. */
+#define MG_SC_SYS_ARGS { "iif", "iif", "bi", "bs", "b", "be", "be", "bes", "besii", "eas", "eei" }
 
 /* The properties of an element, in the order of the operand of `OP_EGET` */
 enum { PR_X, PR_Y, PR_W, PR_H, PR_HIDDEN, PR_ENABLED, PR_OPACITY, PR_CHECKED, PR_VALUE, PR_SELECTED, PR_TEXT, PR_COUNT };

@@ -182,6 +182,25 @@ typedef struct {
     mg_sc_value_t (*fn)(mg_sc_vm_t *vm, const mg_sc_value_t *args, void *user);
 } mg_sc_board_t;
 
+/* The most bytes of an `id` that `find()` takes, with the final zero. */
+#define MG_SC_ID 32
+
+/* What a script asks of its host, besides reading and writing elements. */
+typedef enum {
+    MG_SC_SYS_AFTER,        /* texts: handler; numbers: ms. Result: the timer, or 0. */
+    MG_SC_SYS_EVERY,        /* As `MG_SC_SYS_AFTER`, again and again. */
+    MG_SC_SYS_CANCEL,       /* numbers: timer. Result: 1 if it was running. */
+    MG_SC_SYS_NAVIGATE,     /* texts: screen. Result: 1 if it's accepted. */
+    MG_SC_SYS_BACK,         /* Result: 1 if there is a screen to go back to. */
+    MG_SC_SYS_REMOVE,       /* texts: id. Result: 1 if it's removed. */
+    MG_SC_SYS_CLEAR,        /* texts: id. Removes its children. */
+    MG_SC_SYS_APPEND,       /* texts: id, XML. Result: 1 if it's added. */
+    MG_SC_SYS_ANIMATE,      /* texts: id, property; numbers: target, ms. */
+    MG_SC_SYS_FIND,         /* texts: id. Result: 1 if there is such an element. */
+    MG_SC_SYS_IS,           /* texts: id; numbers: property index. Result: 1 if the element has it. */
+    MG_SC_SYS_COUNT
+} mg_sc_sys_t;
+
 /* The hooks are all optional. `save` and `load` keep `persist` variables, and
  * `load` returns false if it has no value of this size under the key. */
 typedef struct {
@@ -206,6 +225,11 @@ typedef struct {
      * such element or it lacks the property: the script then traps. */
     bool (*get)(const char *id, const char *property, int32_t *number, const char **text, void *user);
     bool (*set)(const char *id, const char *property, int32_t number, const char *text, void *user);
+    /* `what` is a `mg_sc_sys_t`, which says what `numbers` and `texts` hold. The
+     * texts are valid only during the call. Put the answer in `result`, which
+     * starts at 0. Return false if there is no such element, or the host can't
+     * do this at all: the script then traps. */
+    bool (*sys)(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result, void *user);
 } mg_sc_hooks_t;
 
 struct mg_sc_vm {
@@ -224,6 +248,7 @@ struct mg_sc_vm {
     uint16_t sp;
     uint8_t depth;
     uint8_t screen;             /* The screen that `mg_sc_enter()` chose, or 0. */
+    char self_id[MG_SC_ID];     /* The `id` of `mg_sc_element()` for one that the image doesn't name. */
     mg_sc_status_t status;
     uint32_t fault_at;          /* The code offset of the last trap. */
     uint16_t fault_line;        /* The source line of the last trap, or 0. */
@@ -264,9 +289,11 @@ mg_sc_status_t mg_sc_call(mg_sc_vm_t *vm, const char *name, const char *signatur
  * from the main context. */
 const char *mg_sc_signature(const mg_sc_vm_t *vm, const char *name);
 
-/* The value that stands for an element in an `e` argument. Returns false if the
- * image doesn't know the `id`. Call it from the main context. */
-bool mg_sc_element(const mg_sc_vm_t *vm, const char *id, mg_sc_value_t *value);
+/* The value that stands for an element in an `e` argument. For an `id` that the
+ * image doesn't name, as of an element that a script added, it keeps the `id`
+ * in `vm`, until the next such call. Returns false if the `id` is longer than
+ * `MG_SC_ID - 1` bytes. Call it from the main context. */
+bool mg_sc_element(mg_sc_vm_t *vm, const char *id, mg_sc_value_t *value);
 
 /* Reads an array argument of a `board` function: `args` points at its two
  * values. Returns the elements and their count, or NULL if they aren't inside

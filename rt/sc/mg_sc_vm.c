@@ -93,6 +93,22 @@ static uint32_t str_len(const uint8_t *p, uint32_t cap)
 }
 
 static const char *const prop_name[PR_COUNT] = MG_SC_PROP_NAMES;
+static const char *const sys_args[MG_SC_SYS_COUNT] = MG_SC_SYS_ARGS;
+
+/* An element is -1 for `NULL`, an offset in the names, or one of these */
+#define EL_FOUND 0x40000000     /* plus the address of the `id` that `find` kept */
+#define EL_SELF  0x20000000     /* `vm->self_id` */
+
+static const char *id_of(mg_sc_vm_t *vm, int32_t element)
+{
+    if (element == -1) return "";
+    if (element == EL_SELF) return vm->self_id;
+    if (element >= 0 && (element & EL_FOUND)) {
+        const uint8_t *p = at(vm, (uint32_t)(element - EL_FOUND), MG_SC_ID);
+        return p && memchr(p, 0, MG_SC_ID) ? (const char *)p : "";
+    }
+    return name_at(vm, (uint32_t)element);
+}
 
 static mg_sc_status_t run(mg_sc_vm_t *vm, unsigned func)
 {
@@ -350,7 +366,7 @@ enter:
             unsigned prop = U8, used = op == OP_ESET ? 2u : 1u;
             NEED(used);
             if (prop >= PR_TEXT) TRAP(MG_SC_E_CODE);
-            const char *id = name_at(vm, (uint32_t)s[sp - used]), *text = NULL;
+            const char *id = id_of(vm, s[sp - used]), *text = NULL;
             int32_t n = op == OP_ESET ? s[sp - 1] : 0;
             if (op == OP_ESET ? !vm->hooks.set || !vm->hooks.set(id, prop_name[prop], n, NULL, vm->hooks.user)
                               : !vm->hooks.get || !vm->hooks.get(id, prop_name[prop], &n, &text, vm->hooks.user))
@@ -363,7 +379,7 @@ enter:
             NEED(3);
             uint32_t cap = (uint32_t)s[sp - 1];
             MEM(s[sp - 2], cap);
-            const char *id = name_at(vm, (uint32_t)s[sp - 3]), *text = NULL;
+            const char *id = id_of(vm, s[sp - 3]), *text = NULL;
             int32_t n = 0;
             sp -= 3;
             if (op == OP_EGETS) {
@@ -381,6 +397,45 @@ enter:
                 if (!vm->hooks.set || !vm->hooks.set(id, prop_name[PR_TEXT], 0, copy, vm->hooks.user))
                     TRAP(MG_SC_E_ELEMENT);
             }
+            break;
+        }
+        case OP_SYS: {
+            OPERAND(1);
+            unsigned what = U8;
+            if (what >= MG_SC_SYS_COUNT) TRAP(MG_SC_E_CODE);
+            const char *args = sys_args[what], *texts[2] = { "", "" };
+            unsigned cells = 0, nt = 0, nn = 0;
+            for (const char *k = args + 1; *k; k++) cells += *k == 's' ? 2u : 1u;
+            NEED(cells);
+            sp -= cells;
+            const int32_t *v = s + sp;
+            int32_t numbers[2] = { 0, 0 }, result = 0;
+            uint8_t *keep = NULL;
+            bool null = false;
+            for (const char *k = args + 1; *k; k++, v++) {
+                if (*k == 'i') numbers[nn++] = *v;
+                else if (*k == 'f') texts[nt++] = name_at(vm, (uint32_t)*v);
+                else if (*k == 'e') { null = null || *v == -1; texts[nt++] = id_of(vm, *v); }
+                else if (*k == 'a') { MEM(*v, MG_SC_ID); keep = p; }
+                else {                                          /* a string needs its final zero */
+                    MEM(v[0], v[1]);
+                    if (!memchr(p, 0, (uint32_t)v[1])) TRAP(MG_SC_E_INDEX);
+                    texts[nt++] = (const char *)p;
+                    v++;
+                }
+            }
+            if (!(what == MG_SC_SYS_IS && null)) {
+                if (keep && strlen(texts[0]) >= MG_SC_ID) result = 0;
+                else if (!vm->hooks.sys || !vm->hooks.sys(what, numbers, texts, &result, vm->hooks.user))
+                    TRAP(MG_SC_E_ELEMENT);
+            }
+            if (what == MG_SC_SYS_FIND) {
+                if (result) { memmove(keep, texts[0], strlen(texts[0]) + 1); result = EL_FOUND + (int32_t)(keep - vm->mem); }
+                else result = -1;
+            } else if (what == MG_SC_SYS_IS) {
+                result = result ? s[sp] : -1;
+            }
+            if (args[0] != 'v') PUSH(result);
             break;
         }
         default:
@@ -498,7 +553,7 @@ const char *mg_sc_signature(const mg_sc_vm_t *vm, const char *name)
     return found;
 }
 
-bool mg_sc_element(const mg_sc_vm_t *vm, const char *id, mg_sc_value_t *value)
+bool mg_sc_element(mg_sc_vm_t *vm, const char *id, mg_sc_value_t *value)
 {
     uint32_t size = vm->nfuncs ? rd32(vm->image + 20) : 0;
     for (uint32_t off = 0; off < size; off += (uint32_t)strlen(name_at(vm, off)) + 1u)
@@ -506,7 +561,10 @@ bool mg_sc_element(const mg_sc_vm_t *vm, const char *id, mg_sc_value_t *value)
             value->i = (int32_t)off;
             return true;
         }
-    return false;
+    if (strlen(id) >= MG_SC_ID) return false;
+    strcpy(vm->self_id, id);
+    value->i = EL_SELF;
+    return true;
 }
 
 uint32_t mg_sc_resident_size(const uint8_t *header)

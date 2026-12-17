@@ -70,6 +70,71 @@ static bool set(const char *id, const char *property, int32_t number, const char
     return text ? mg_rt_prop_set_str(o, property, text) : mg_rt_prop_set_num(o, property, number);
 }
 
+static bool sys(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result, void *user)
+{
+    (void)user;
+    switch (what) {
+#if MG_RT_TIMERS
+    case MG_SC_SYS_AFTER:
+    case MG_SC_SYS_EVERY:
+        if (numbers[0] >= 0) *result = mg_rt_timer_start((uint32_t)numbers[0], what == MG_SC_SYS_EVERY, texts[0]);
+        return true;
+    case MG_SC_SYS_CANCEL:
+        *result = mg_rt_timer_cancel((int)numbers[0]);
+        return true;
+#endif
+    case MG_SC_SYS_NAVIGATE:
+        *result = mg_rt_navigate(texts[0]);
+        return true;
+    case MG_SC_SYS_BACK:
+        *result = mg_rt_back();
+        return true;
+    case MG_SC_SYS_FIND:
+        *result = element(texts[0]) != NULL;
+        return true;
+    default:
+        break;
+    }
+    mg_obj_t *o = element(texts[0]);
+    if (!o) return false;
+    switch (what) {
+    case MG_SC_SYS_REMOVE:
+        *result = mg_rt_remove_obj(o);
+        return true;
+    case MG_SC_SYS_CLEAR:
+        for (mg_obj_t *c = o->child, *next; c; c = next) {
+            next = c->next;
+            mg_rt_remove_obj(c);
+        }
+        *result = 1;
+        return true;
+#if MG_RT_XML
+    case MG_SC_SYS_APPEND: {
+        mg_rt_error_t error;
+        *result = mg_rt_append_to(o, texts[1], strlen(texts[1]), &error);
+        return true;
+    }
+#endif
+#if MG_CFG_ANIM
+    case MG_SC_SYS_ANIMATE:
+        if (numbers[1] < 0 || numbers[1] > 65535) return false;
+        *result = mg_rt_prop_animate(o, texts[1], numbers[0], (uint16_t)numbers[1], NULL);
+        return true;
+#endif
+    case MG_SC_SYS_IS: {
+        static const char *const names[] = { "x", "y", "w", "h", "hidden", "enabled", "opacity", "checked", "value",
+                                             "selected", "text" };
+        int32_t n;
+        const char *text;
+        if ((uint32_t)numbers[0] >= sizeof names / sizeof names[0]) return false;
+        *result = mg_rt_prop_get(o, names[numbers[0]], &n, &text) != MG_RT_PROP_NONE;
+        return true;
+    }
+    default:
+        return false;               /* this firmware leaves it out */
+    }
+}
+
 static void print(const char *text, void *user)
 {
     (void)user;
@@ -126,6 +191,7 @@ mg_sc_status_t mg_rt_sc_start(const mg_bundle_t *bundle, const mg_rt_sc_config_t
     hooks.print = print;
     hooks.get = get;
     hooks.set = set;
+    hooks.sys = sys;
 
     const uint8_t *image = g_image.mem;
     uint8_t *memory = (uint8_t *)config->memory;

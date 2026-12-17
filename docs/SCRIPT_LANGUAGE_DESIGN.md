@@ -21,7 +21,8 @@ TinyScript still works as before.
 | `print()`, and a check of functions against `event` declarations | |
 | All errors of a source, with line, column, and length, and `mg_sc_symbols()` for editor completion | |
 | The C export, `mg_sc_emit_c()`, which translates the bytecode, so it behaves as the VM does but has no step limit | |
-| Element members by `id`, and handlers that take the element | `bind`, `find()`, timers, and navigation from a script |
+| Element members by `id`, and handlers that take the element | `bind` |
+| Timers, navigation, `find()`, element casts, `NULL`, and the element methods | |
 
 The VM, linked alone for a Cortex-M0+ (GCC 13, `-Os`, `newlib-nano`), adds
 about 11.7 KB of flash with `float`, soft-float code included, and about
@@ -65,6 +66,29 @@ The compiler doesn't read XML. You give it a list of `{id, tag, screen}`, which
 - The runtime binding, `mg_rt_sc.h`, gives the VM the elements of the current
   screen and calls the handlers. See
   [Run the scripts](SCREEN_BUNDLE_DESIGN.md#run-the-scripts).
+
+### Timers, navigation, and elements
+
+| Call | Result |
+|---|---|
+| `after(ms, f)`, `every(ms, f)` | Runs `void f(void)` once, or again and again. Returns the timer as an `int`, or 0 if no timer is free. The name of `f` holds at most 23 bytes. |
+| `cancel(timer)` | `true` if the timer was running. |
+| `navigate("name")`, `back()` | Changes the screen after the handler returns. `false` if there is no screen to go to. |
+| `find("id")` | The element, or `NULL`. The `id` holds at most 31 bytes. |
+| `e->append(xml)` | Adds elements inside `e`. `false` if the XML is wrong. It needs `MG_RT_XML`. |
+| `e->remove()`, `e->clear()` | Removes `e`, or everything inside `e`. |
+| `e->animate("x", to, ms)` | Changes a member over time. |
+
+An element can be compared only with `NULL`. A cast such as `(slider *)e` gives
+`NULL` if `e` doesn't have the member that sets a slider apart, `value`. So the
+cast doesn't tell a slider from a progress bar.
+
+The result of `find()` stays valid until the same `find()` in the source runs
+again. A timer keeps running after you leave its screen, so cancel it first, or
+use a function of the root script.
+
+In the C export, these calls go to one function that you write,
+`mgs_system()`. The header lists what it receives.
 
 ## The language
 

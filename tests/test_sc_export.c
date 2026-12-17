@@ -77,6 +77,22 @@ static mg_sc_value_t vm_note(mg_sc_vm_t *vm, const mg_sc_value_t *a, void *u)
 static const mg_sc_board_t b1 = { "read_all", "vi[", vm_read_all }, b2 = { "scale", "ffbc", vm_scale }, b3 = { "note", "vc[", vm_note };
 static const mg_sc_board_t *const boards[] = { &b1, &b2, &b3 };
 
+bool mgs_system(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result)
+{
+    char line[96];
+    snprintf(line, sizeof line, "%u %ld %ld %s %s", what, (long)numbers[0], (long)numbers[1], texts[0], texts[1]);
+    put("sys ", line);
+    if (what == MGS_SYS_FIND) *result = !strcmp(texts[0], "level");
+    else if (what == MGS_SYS_IS) *result = numbers[0] == 8;      /* only `value` */
+    else *result = 1;
+    return true;
+}
+static bool vm_system(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result, void *u)
+{
+    (void)u;
+    return mgs_system(what, numbers, texts, result);
+}
+
 static void vm_print(const char *t, void *u) { (void)u; mgs_print(t); }
 static bool vm_get(const char *id, const char *p, int32_t *n, const char **t, void *u) { (void)u; return mgs_element_get(id, p, n, t); }
 static bool vm_set(const char *id, const char *p, int32_t n, const char *t, void *u) { (void)u; return mgs_element_set(id, p, n, t); }
@@ -129,6 +145,7 @@ int main(void)
     hooks.get = vm_get;
     hooks.set = vm_set;
     hooks.save = vm_save;
+    hooks.sys = vm_system;
 
     /* the same steps, twice: the VM's log, then the C's */
     static char from_vm[sizeof logged];
@@ -149,6 +166,7 @@ int main(void)
     }
     CHECK(mg_sc_enter(&vm, 1) == MG_SC_OK);
     CHECK(mg_sc_call(&vm, "bump", "vic", args, NULL) == MG_SC_OK);      /* the screen's variables started again */
+    CHECK(mg_sc_call(&vm, "sys_calls", "v", NULL, NULL) == MG_SC_OK);
     memcpy(from_vm, logged, sizeof logged);
     uint32_t vm_saved = saved[0];
     int vm_saves = saves;
@@ -163,13 +181,14 @@ int main(void)
     int32_t plain[2] = { 3, 'z' };
     CHECK(mgs_call("bump", "vic", plain));
     int32_t go = mgs_element("go");
-    CHECK(go >= 0 && mgs_element("absent") < 0);
+    CHECK(go >= 0 && mgs_element("an_id_that_is_much_too_long_to_keep") < 0);
     CHECK(mgs_call("on_go", "ve", &go));
     static const mgs_trap_t c_traps[] = { MGS_E_INDEX, MGS_E_DIVIDE, MGS_E_STACK };
     for (int32_t why = 1; why <= 3; why++)
         CHECK(!mgs_call("stop", "vi", &why) && mgs_fault == c_traps[why - 1] && mgs_fault_line);
     CHECK(mgs_enter(1));
     CHECK(mgs_call("bump", "vic", plain));
+    CHECK(mgs_call("sys_calls", "v", NULL));
     CHECK(!mgs_call("bump", "vi", plain) && !mgs_call("absent", "v", NULL));
 
     CHECK(!strcmp(from_vm, logged));
