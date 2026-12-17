@@ -442,6 +442,7 @@ static bool reserved(const tok_t *t)
         "if", "else", "while", "for", "do", "break", "continue", "return", "static", "persist", "const", "board",
         "event", "struct", "switch", "case", "default", "true", "false", "print", "len", "parse_int", "strlen", "strcmp",
         "strcpy", "strcat", "after", "every", "cancel", "navigate", "back", "find", "event_source", "event_stop", "NULL", "format", "bind",
+        "asset", "asset_size", "asset_read", "asset_text", "asset_u8", "asset_i8", "asset_u16", "asset_i16", "asset_i32",
     };
     for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
         if (tok_is(t, words[i])) return true;
@@ -839,6 +840,89 @@ static void format_text(comp_t *c, uint32_t slot)
     if (is(c, ",")) fail(c, cur(c), "there are more values than `%%` in the format");
 }
 
+/* `asset("name")`: the name is in quotes, so that a tool can check it and list it */
+static val_t asset_find(comp_t *c)
+{
+    const tok_t *t = cur(c);
+    if (t->kind != TK_STRING || memchr(t->s, '\\', (size_t)t->len)) fail(c, t, "`asset` needs a name in quotes");
+    advance(c);
+    const char *s = t->s + 1;
+    size_t n = (size_t)t->len - 2;
+    bool known = !c->in->assets;
+    for (size_t i = 0; !known && i < c->in->asset_count; i++)
+        known = strlen(c->in->assets[i]) == n && !memcmp(c->in->assets[i], s, n);
+    if (!known) fail(c, t, "there is no data asset `%.*s`", (int)n, s);
+    push(c, (int32_t)name_add(c, s, n));
+    op(c, OP_ASSET);
+    u8(c, AS_FIND);
+    u16(c, 0);
+    return value(T_INT);
+}
+
+/* The array, variable, or struct that `asset_read` fills. Leaves its address and count. */
+static uint32_t asset_target(comp_t *c)
+{
+    const tok_t *at = cur(c);
+    val_t v = expression(c);
+    bool pointer = v.kind != V_ARRAY && v.t.base == T_PTR;
+    uint8_t base = pointer ? v.t.to : v.t.base;
+    if ((v.kind != V_ARRAY && v.kind != V_LVALUE && !pointer) || base == T_VOID || base == T_ELEM || base >= T_PTR)
+        fail(c, at, "`asset_read` fills a variable, a struct, or an array of numbers or structs");
+    if (v.t.is_const) fail(c, at, "`asset_read` writes it, and this one is read-only");
+    type_t of = v.t;
+    of.base = base;
+    if (pointer) load(c, at, v);
+    if (v.kind != V_ARRAY) push(c, 1);
+    return size_of(c, of);
+}
+
+static val_t asset_function(comp_t *c, const tok_t *name)
+{
+    static const struct { const char *name; uint8_t size; } get[] = {
+        { "asset_u8", 1 }, { "asset_i8", 9 }, { "asset_u16", 2 }, { "asset_i16", 10 }, { "asset_i32", 4 } };
+    if (c->constant) fail(c, name, "the first value of a static can't call a function");
+    if (tok_is(name, "asset")) {
+        val_t r = asset_find(c);
+        expect(c, ")");
+        return r;
+    }
+    int_arg(c);                                     /* the handle */
+    unsigned what = AS_SIZE, size = 0;
+    if (!tok_is(name, "asset_size")) {
+        expect(c, ",");
+        int_arg(c);                                 /* the offset */
+        if (tok_is(name, "asset_read")) {
+            expect(c, ",");
+            what = AS_READ;
+            size = asset_target(c);
+        } else if (tok_is(name, "asset_text")) {
+            expect(c, ",");
+            const tok_t *at = cur(c);
+            if (array_arg(c, "`asset_text`", true).t.base != T_CHAR) fail(c, at, "`asset_text` needs a char array");
+            what = AS_TEXT;
+            size = 1;
+        } else {
+            what = AS_GET;
+            for (size_t i = 0; i < sizeof get / sizeof get[0]; i++)
+                if (tok_is(name, get[i].name)) size = get[i].size;
+        }
+    }
+    op(c, OP_ASSET);
+    u8(c, what);
+    u16(c, size);
+    expect(c, ")");
+    return value(T_INT);
+}
+
+static bool is_asset_name(const tok_t *t)
+{
+    static const char *const names[] = { "asset", "asset_size", "asset_read", "asset_text", "asset_u8", "asset_i8",
+                                         "asset_u16", "asset_i16", "asset_i32" };
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+        if (tok_is(t, names[i])) return true;
+    return false;
+}
+
 static val_t builtin(comp_t *c, const tok_t *name)
 {
     expect(c, "(");
@@ -848,6 +932,7 @@ static val_t builtin(comp_t *c, const tok_t *name)
         tok_is(name, "back") || tok_is(name, "find") ||
         tok_is(name, "event_source") || tok_is(name, "event_stop"))
         return host_function(c, name);
+    if (is_asset_name(name)) return asset_function(c, name);
     if (tok_is(name, "format")) {
         if (!c->f) fail(c, name, "`format` belongs in a function");
         uint32_t slot = take_frame(c, name, 8);
@@ -979,7 +1064,8 @@ static val_t primary(comp_t *c)
         if (eat(c, "NULL")) { push(c, MUI_SC_NULL); return null_element(); }
         if (tok_is(t, "print") || tok_is(t, "len") || tok_is(t, "parse_int") || tok_is(t, "strlen") || tok_is(t, "strcmp") || tok_is(t, "strcpy") ||
             tok_is(t, "strcat") || tok_is(t, "after") || tok_is(t, "every") || tok_is(t, "cancel") ||
-            tok_is(t, "navigate") || tok_is(t, "back") || tok_is(t, "find") || tok_is(t, "event_source") || tok_is(t, "event_stop") || tok_is(t, "format")) {
+            tok_is(t, "navigate") || tok_is(t, "back") || tok_is(t, "find") || tok_is(t, "event_source") || tok_is(t, "event_stop") || tok_is(t, "format") ||
+            is_asset_name(t)) {
             advance(c);
             return builtin(c, t);
         }

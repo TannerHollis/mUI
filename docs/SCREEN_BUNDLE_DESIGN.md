@@ -38,9 +38,9 @@ needed. All numbers are little-endian.
 
 | Part | Contents |
 |---|---|
-| Header, 32 bytes | Magic `MUB1`, version 2, section count, entry count, CRC, file size, and where each of the four sections starts |
+| Header, 36 bytes | Magic `MUB1`, version 3, section count, entry count, CRC, file size, and where each of the five sections starts |
 | Table, 16 bytes each | Name hash, offset in its section, size, kind, section, 2 spare bytes. Sorted by hash, then kind. |
-| Sections | Screens, scripts, fonts, images. Each starts on the alignment that you choose, at least 4 bytes. |
+| Sections | Screens, scripts, fonts, images, data. Each starts on the alignment that you choose, at least 4 bytes. The CRC-32 of each data asset follows its bytes. |
 
 ```c
 mui_bundle_t ui;

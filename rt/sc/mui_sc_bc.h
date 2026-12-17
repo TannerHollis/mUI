@@ -24,7 +24,7 @@
 #ifndef MUI_SC_BC_H
 #define MUI_SC_BC_H
 
-#define MUI_SC_VERSION 6
+#define MUI_SC_VERSION 7
 #define MUI_SC_HEADER 40
 #define MUI_SC_SCREEN 20
 #define MUI_SC_FUNC   16
@@ -81,6 +81,10 @@ enum {
     OP_FMT,         /* u8 kind, u8 width or decimals: array, value -> appends the number to the string */
     OP_COPY,        /* u16 bytes: to, from -> to. Copies a struct. */
     OP_INDEXW,      /* u16 element size: as `OP_INDEX`, for an array of structs */
+    OP_ASSET,       /* u8 `AS_*`, u16 size. `AS_FIND`: name -> handle. `AS_SIZE`: handle -> bytes.
+                     * `AS_GET`: handle, offset -> value; `size` is the width, plus 8 if signed.
+                     * `AS_READ`: handle, offset, to, count -> count; `size` is that of an element.
+                     * `AS_TEXT`: handle, offset, to, capacity -> bytes */
 };
 
 /* For each `mui_sc_sys_t`: the result, then the arguments. `v`, `b`, `i`, and `e`
@@ -88,6 +92,8 @@ enum {
  * length; `f` is a function name, as an offset in the names; `a` is the address
  * of the `MUI_SC_ID` bytes that keep the `id` that `find` found. */
 #define MUI_SC_SYS_ARGS { "iif", "iif", "bi", "bs", "b", "be", "be", "bes", "besii", "eas", "eei", "ea", "v" }
+
+enum { AS_FIND, AS_SIZE, AS_GET, AS_READ, AS_TEXT };
 
 /* `NULL`, as a pointer or an element. No address is this far, also after the
  * offset of a field is added to it. */

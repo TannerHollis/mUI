@@ -388,6 +388,59 @@ XML would. Set `MUI_RT_XML` to 0 to leave the parser out of your firmware. For
 the format and the functions that go with it, see
 [Compiled screens, the bundle, and script scopes](SCREEN_BUNDLE_DESIGN.md#the-compiled-screen).
 
+## Data assets
+
+A data asset is a file of your project, such as a calibration table or a text,
+that scripts and C code read by name. The runtime doesn't interpret its bytes.
+
+In a bundle, add each file as a `MUI_BUNDLE_DATA` entry in the
+`MUI_SECTION_DATA` section. You can put that section in external storage and
+leave the rest in internal memory. Without a bundle, give a list:
+
+```c
+static const mui_rt_asset_entry_t files[] = { { "cal", MUI_ASSET_MEM(cal), 64 } };
+mui_rt_assets_list(files, 1);
+```
+
+A script of the `muis` language reads an asset through a handle:
+
+| Call | Result |
+|---|---|
+| `asset("name")` | The handle, or 0 if there is no such asset. The name is in quotes. |
+| `asset_size(h)` | The size in bytes, or -1 for a bad handle |
+| `asset_read(h, offset, to)` | Fills a variable, a struct, or an array. Returns the number of whole values or structs that it read. |
+| `asset_text(h, offset, text)` | Fills a `char` array and ends it with a zero. Returns the number of bytes. |
+| `asset_u8`, `asset_i8`, `asset_u16`, `asset_i16`, `asset_i32` | The number at an offset, or 0 if it isn't all inside the asset |
+
+A read never stops a script. Past the end, at a negative offset, or with a bad
+handle, `asset_read()` returns 0 and leaves the rest of its target as it was.
+Numbers are little-endian. A struct takes the bytes as they are, so lay out the
+file as the script lays out the struct: each field starts on a multiple of its
+size, which is 1 byte for `char` and `bool`, and 4 bytes for `int` and `float`.
+
+A read blocks until the data arrives, also from external storage, so read large
+files in parts. If storage fails or times out, the bytes are zero, and the
+library reports the error as it does for an image.
+
+```c
+static int gain[8];
+void load() {
+    int h = asset("cal");
+    if (asset_read(h, 0, gain) < len(gain)) status->text = "no calibration";
+}
+```
+
+In C, `mui_rt_asset()` gives the handle of a name, and `mui_rt_asset_at()` says
+where the asset is, to read with `mui_asset_read()`. A script can pass a handle
+to a `board` function. `mui_rt_asset_verify()` checks a whole asset against its
+CRC. The declarations are in `mui/mui_rt_assets.h`. Build
+`rt/src/mui_rt_assets.c` with the runtime. To leave the calls out of the
+`muis` engine, define `MUI_SC_ASSETS=0`.
+
+In the plain C export, you write `muis_asset_find()`, `muis_asset_size()`, and
+`muis_asset_read()`, which `muis_scripts.h` declares. TinyScript has no asset
+calls.
+
 ## Run the demo
 
 `examples/runtime` has two pages, `home.xml` and `settings.xml`, that use

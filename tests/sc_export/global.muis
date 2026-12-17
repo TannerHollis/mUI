@@ -30,3 +30,14 @@ void stop(int why) {
   if (why == 2) print(1 / (why - 2));
   if (why == 3) stop(why);
 }
+
+struct rec { int a; char c; bool b; };
+void assets(void) {
+  int h = asset("cal"); print(h); print(asset_size(h)); print(asset_size(9)); print(asset("none"));
+  print(asset_u8(h, 3)); print(asset_i8(h, 3)); print(asset_u16(h, 2)); print(asset_i16(h, 2)); print(asset_i32(h, 4));
+  print(asset_u8(h, -1)); print(asset_i32(h, 10));
+  int n; print(asset_read(h, 4, n)); print(n);
+  int v[4]; v[2] = 7; print(asset_read(h, 4, v)); print(v[0]); print(v[2]);
+  char t[4]; print(asset_text(h, 8, t)); print(t); print(asset_text(h, 99, t)); print(strlen(t));
+  struct rec r[2]; print(asset_read(h, 4, r)); print(r[0].a); print(asset_read(0, 0, v));
+}

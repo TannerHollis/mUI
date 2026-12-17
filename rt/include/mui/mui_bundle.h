@@ -22,7 +22,8 @@ enum {
 };
 
 /* The blocks that you can place in memory on their own. */
-enum { MUI_SECTION_SCREENS, MUI_SECTION_SCRIPTS, MUI_SECTION_FONTS, MUI_SECTION_IMAGES, MUI_BUNDLE_SECTIONS };
+enum { MUI_SECTION_SCREENS, MUI_SECTION_SCRIPTS, MUI_SECTION_FONTS, MUI_SECTION_IMAGES, MUI_SECTION_DATA,
+       MUI_BUNDLE_SECTIONS };
 
 /* A bundle is one file by default: the header, the table, and then the sections.
  * `mui_bundle_open()` fills this from the file. For a bundle that you split into
@@ -49,6 +50,18 @@ bool mui_bundle_check(const mui_bundle_t *bundle);
 /* Finds the entry of a name and a kind. Returns false if there is none. It reads
  * from storage, so call it from the main loop. */
 bool mui_bundle_find(const mui_bundle_t *bundle, const char *name, uint8_t kind, mui_asset_t *out, uint32_t *size);
+
+/* The place of the entry of a name and a kind in the table, or -1 if there is
+ * none. It reads from storage, so call it from the main loop. */
+int32_t mui_bundle_index(const mui_bundle_t *bundle, const char *name, uint8_t kind);
+
+/* As `mui_bundle_find()`, for the entry at a place in the table. Returns false
+ * if there is no such entry, or if it has another kind. It reads from storage,
+ * so call it from the main loop. */
+bool mui_bundle_at(const mui_bundle_t *bundle, int32_t index, uint8_t kind, mui_asset_t *out, uint32_t *size);
+
+/* Adds `len` bytes to a CRC-32. Start with 0xFFFFFFFF, and invert the result. */
+uint32_t mui_bundle_crc(uint32_t crc, const void *data, uint32_t len);
 
 /* The number that the scripts know a screen by, from its XML entry, or 0 if the
  * screen has none. It reads from storage, so call it from the main loop. */
@@ -102,6 +115,12 @@ bool mui_bundle_compile_screen(const char *xml, size_t len, uint8_t **out, uint3
 bool mui_bundle_write(const mui_bundle_item_t *items, size_t count, const uint32_t align[MUI_BUNDLE_SECTIONS],
                       mui_bundle_image_t *out);
 void mui_bundle_free(mui_bundle_image_t *out);
+
+/* The CRC-32 that follows a data asset. `mui_bundle_write()` appends it to each
+ * `MUI_BUNDLE_DATA` item, little-endian, and leaves it out of the entry's size.
+ * A tool that writes a data asset as a C array appends it too, so that
+ * `mui_rt_asset_verify()` works. */
+uint32_t mui_bundle_data_crc(const void *data, uint32_t size);
 
 #ifdef __cplusplus
 }

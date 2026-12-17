@@ -36,13 +36,23 @@ static void seal(uint8_t *table, uint32_t size)
     le32(table + 8, ~crc);
 }
 
+uint32_t mui_bundle_data_crc(const void *data, uint32_t size)
+{
+    uint32_t crc = 0xFFFFFFFFu;
+    for (const uint8_t *p = (const uint8_t *)data; size; size--) {
+        crc ^= *p++;
+        for (int bit = 0; bit < 8; bit++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    }
+    return ~crc;
+}
+
 bool mui_bundle_write(const mui_bundle_item_t *items, size_t count, const uint32_t align[MUI_BUNDLE_SECTIONS],
                       mui_bundle_image_t *out)
 {
     memset(out, 0, sizeof *out);
     if (count > 65535u) { snprintf(out->error, sizeof out->error, "too many entries"); return false; }
     sorted_t *s = (sorted_t *)malloc((count ? count : 1) * sizeof *s);
-    out->table_size = (uint32_t)(32 + count * 16);
+    out->table_size = (uint32_t)(36 + count * 16);
     out->table = (uint8_t *)calloc(1, out->table_size);
     if (!s || !out->table) goto memory;
     for (size_t i = 0; i < count; i++) {
@@ -62,14 +72,16 @@ bool mui_bundle_write(const mui_bundle_item_t *items, size_t count, const uint32
             goto fail;
         }
         uint32_t at = (out->section_size[it->section] + 3u) & ~3u;
-        if (it->size > 0x7FFFFFFFu - at) { snprintf(out->error, sizeof out->error, "a section is too large"); goto fail; }
-        uint8_t *grown = (uint8_t *)realloc(out->section[it->section], (size_t)at + it->size + 1);
+        uint32_t tail = it->kind == MUI_BUNDLE_DATA ? 4u : 0u;     /* its CRC */
+        if (at > 0x7FFFFFF0u || it->size > 0x7FFFFFF0u - at) { snprintf(out->error, sizeof out->error, "a section is too large"); goto fail; }
+        uint8_t *grown = (uint8_t *)realloc(out->section[it->section], (size_t)at + it->size + tail + 1);
         if (!grown) goto memory;
         out->section[it->section] = grown;
         memset(grown + out->section_size[it->section], 0, at - out->section_size[it->section]);
         if (it->size) memcpy(grown + at, it->data, it->size);
-        out->section_size[it->section] = at + it->size;
-        uint8_t *e = out->table + 32 + i * 16;
+        if (tail) le32(grown + at + it->size, mui_bundle_data_crc(it->data, it->size));
+        out->section_size[it->section] = at + it->size + tail;
+        uint8_t *e = out->table + 36 + i * 16;
         le32(e, s[i].hash);
         le32(e + 4, at);
         le32(e + 8, it->size);
@@ -78,7 +90,7 @@ bool mui_bundle_write(const mui_bundle_item_t *items, size_t count, const uint32
         e[14] = it->screen;
     }
     memcpy(out->table, "MUB1", 4);
-    out->table[4] = 2;
+    out->table[4] = 3;
     out->table[5] = MUI_BUNDLE_SECTIONS;
     out->table[6] = (uint8_t)count;
     out->table[7] = (uint8_t)(count >> 8);

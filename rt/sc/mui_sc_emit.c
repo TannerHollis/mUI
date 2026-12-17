@@ -16,6 +16,7 @@ typedef struct {
     const uint8_t *image, *funcs, *boards, *persists, *screens, *code, *names;
     uint32_t nfuncs, nboards, npersists, nscreens, globals, code_size, lit_size, names_size;
     text_t c;
+    bool assets;                /* a script reads one */
 } emit_t;
 
 static uint32_t rd16(const uint8_t *p) { return (uint32_t)(p[0] | (p[1] << 8)); }
@@ -87,7 +88,7 @@ static unsigned operand_size(uint8_t op)
     case OP_PUSH8: case OP_INDEX: case OP_ALLOCA: case OP_EGET: case OP_ESET: case OP_SYS: return 1;
     case OP_ADDG: case OP_ADDL: case OP_LDREF: case OP_STREF: case OP_MARK: case OP_RESET:
     case OP_JMP: case OP_JZ: case OP_JNZ: case OP_CALL: return 2;
-    case OP_BOARD: return 3;
+    case OP_BOARD: case OP_ASSET: return 3;
     case OP_FMT: case OP_COPY: case OP_INDEXW: return 2;
     case OP_STRINIT: return 10;
     default: return 0;
@@ -122,6 +123,7 @@ static int effect(const emit_t *e, const uint8_t *at)
     case OP_FGT: case OP_FGE: case OP_PRINTI: case OP_PRINTF: return -1;
     case OP_STRCMP: case OP_ESETS: case OP_EGETS: case OP_FMT: return -3;
     case OP_STRCPY: case OP_STRCAT: return -4;
+    case OP_ASSET:  return at[1] == AS_GET ? -1 : at[1] >= AS_READ ? -3 : 0;
     case OP_SYS:    return (sys_args[at[1]][0] != 'v' ? 1 : 0) - sys_cells(at[1]);
     case OP_CALL: {
         unsigned f = rd16(at + 1);
@@ -265,6 +267,15 @@ static void instruction(emit_t *e, const segment_t *seg, uint32_t pc, int d)
     case OP_EGETS:  out(t, "    egets_(s%d, s%d, s%d);\n", d - 3, a, b); break;
     case OP_ESETS:  out(t, "    esets_(s%d, s%d, s%d);\n", d - 3, a, b); break;
     case OP_FMT:    out(t, "    format_(s%d, s%d, s%d, %u, %u);\n", d - 3, a, b, (unsigned)at[1], (unsigned)at[2]); break;
+    case OP_ASSET: {
+        unsigned size = rd16(at + 2);
+        if (at[1] == AS_FIND) out(t, "    s%d = muis_asset_find((const char *)g_names + s%d);\n", b, b);
+        else if (at[1] == AS_SIZE) out(t, "    s%d = muis_asset_size(s%d);\n", b, b);
+        else if (at[1] == AS_GET) out(t, "    s%d = aget_(s%d, s%d, %u);\n", a, a, b, size);
+        else if (at[1] == AS_READ) out(t, "    s%d = aread_(s%d, s%d, s%d, s%d, %u);\n", d - 4, d - 4, d - 3, a, b, size);
+        else out(t, "    s%d = atext_(s%d, s%d, s%d, s%d);\n", d - 4, d - 4, d - 3, a, b);
+        break;
+    }
     case OP_SYS: {
         int n = sys_cells(u), first = d - n;
         str(t, "    {\n        int32_t c_[] = { 0");
@@ -497,6 +508,27 @@ static const char sys_code[] =
     "    if (what == MUIS_SYS_IS) return result ? *start : INT32_MIN;\n"
     "    return result;\n}\n\n";
 
+/* Only for a script that reads assets: it does what `OP_ASSET` does in the VM */
+static const char asset_code[] =
+    "static uint32_t aleft_(int32_t h, int32_t off)\n{\n"
+    "    const int32_t total = muis_asset_size(h);\n"
+    "    return total >= 0 && off >= 0 && off <= total ? (uint32_t)(total - off) : 0;\n}\n"
+    "static MUIS_UNUSED int32_t aget_(int32_t h, int32_t off, unsigned size)\n{\n"
+    "    uint8_t b[4] = { 0, 0, 0, 0 };\n    const unsigned width = size & 7u;\n    uint32_t v;\n"
+    "    if (aleft_(h, off) < width || !muis_asset_read(h, (uint32_t)off, b, width)) return 0;\n"
+    "    v = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);\n"
+    "    if (size & 8u) return width == 1 ? (int32_t)(int8_t)b[0] : (int32_t)(int16_t)v;\n"
+    "    return (int32_t)v;\n}\n"
+    "static MUIS_UNUSED int32_t aread_(int32_t h, int32_t off, int32_t to, int32_t count, uint32_t size)\n{\n"
+    "    const uint32_t left = aleft_(h, off), n = (uint32_t)count;\n    uint32_t got;\n    uint8_t *d;\n"
+    "    if (n > sizeof g_memory.b / size) trap_(MUIS_E_INDEX);\n    d = at_(to, n * size);\n"
+    "    got = left / size < n ? left / size : n;\n"
+    "    if (got && !muis_asset_read(h, (uint32_t)off, d, got * size)) got = 0;\n    return (int32_t)got;\n}\n"
+    "static MUIS_UNUSED int32_t atext_(int32_t h, int32_t off, int32_t to, int32_t cap)\n{\n"
+    "    const uint32_t left = aleft_(h, off), n = (uint32_t)cap;\n    uint32_t got;\n    uint8_t *d = at_(to, n);\n"
+    "    if (!n) return 0;\n    got = left < n - 1 ? left : n - 1;\n"
+    "    if (got && !muis_asset_read(h, (uint32_t)off, d, got)) got = 0;\n    d[got] = 0;\n    return (int32_t)got;\n}\n\n";
+
 /* Only for a script that uses elements */
 static const char element_code[] =
     "static const char *const g_property[] = { \"x\", \"y\", \"w\", \"h\", \"hidden\", \"enabled\", \"opacity\", \"checked\",\n"
@@ -568,6 +600,7 @@ static void program(emit_t *e)
 {
     text_t *t = &e->c;
     bool prints = false, elements = false, asks = false, formats = false, loads = e->npersists != 0;
+    bool assets = false;
     for (unsigned i = 0; i <= e->nscreens; i++) {
         segment_t seg = segment(e, i ? e->screens[(i - 1) * MUI_SC_SCREEN] : 0);
         for (uint32_t pc = 0; pc < seg.size; pc += 1 + operand_size(seg.code[pc])) {
@@ -576,6 +609,7 @@ static void program(emit_t *e)
             if (op == OP_EGET || op == OP_ESET || op == OP_EGETS || op == OP_ESETS) elements = true;
             if (op == OP_SYS) asks = elements = true;
             if (op == OP_FMT) formats = true;
+            if (op == OP_ASSET) assets = true;
         }
     }
     out(t, "#define MUIS_GLOBALS %uu\n", (unsigned)((e->globals + 3u) & ~3u));
@@ -596,6 +630,8 @@ static void program(emit_t *e)
     if (elements) str(t, element_code);
     if (asks) str(t, sys_code);
     if (formats) str(t, format_code);
+    if (assets) str(t, asset_code);
+    e->assets = assets;
     for (uint32_t i = 0; i < e->nfuncs; i++) { prototype(e, i); str(t, ";\n"); }
     str(t, "\n");
     for (uint32_t i = 0; i < e->nfuncs; i++) function(e, i);
@@ -708,6 +744,12 @@ static bool header(emit_t *e, const mui_sc_source_t *board, text_t *h)
     for (int i = 0; i < MUI_SC_SYS_COUNT; i++) out(h, " \"%s\",", sys_args[i]);
     str(h, " }\n\n");
     if (board && e->nboards && !board_prototypes(board, h)) return false;
+    if (e->assets)
+        str(h, "\n/* Your data assets. Find returns a handle, or 0, and size the bytes, or -1 for a\n"
+               " * bad handle. Read gets `len` bytes at `offset`, which are inside the asset. */\n"
+               "int32_t muis_asset_find(const char *name);\n"
+               "int32_t muis_asset_size(int32_t handle);\n"
+               "bool muis_asset_read(int32_t handle, uint32_t offset, void *data, uint32_t len);\n");
     str(h, "\n/* You write the ones that your scripts use. */\n"
            "void muis_print(const char *text);\n"
            "bool muis_element_get(const char *id, const char *property, int32_t *number, const char **text);\n"

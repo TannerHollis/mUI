@@ -59,6 +59,10 @@ typedef struct {
     bool check_only;                /* Report errors, and make no image. */
     const mui_sc_element_t *elements;
     size_t element_count;
+    /* The names of the data assets, so that `asset()` with another name fails.
+     * NULL accepts every name. */
+    const char *const *assets;
+    size_t asset_count;
 } mui_sc_input_t;
 
 #define MUI_SC_UNIT_BOARD (-1)
@@ -163,6 +167,12 @@ typedef enum {
     MUI_SC_E_ELEMENT        /* The element is gone, lacks the member, or there are no element hooks. */
 } mui_sc_status_t;
 
+/* Set to 0 to leave the asset calls out of the VM and the engine. A script that
+ * uses one then traps with `MUI_SC_E_CODE`. */
+#ifndef MUI_SC_ASSETS
+#define MUI_SC_ASSETS 1
+#endif
+
 /* The most bytes of an element's text that a script reads or writes, with the final zero. */
 #define MUI_SC_TEXT 64
 
@@ -235,6 +245,13 @@ typedef struct {
      * starts at 0. Return false if there is no such element, or the host can't
      * do this at all: the script then traps. */
     bool (*sys)(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result, void *user);
+    /* The data assets, for `asset()` and the calls that read one. Without them,
+     * a script finds no asset. `asset_find` returns a handle, or 0.
+     * `asset_size` returns the bytes, or -1 for a bad handle. `asset_read` reads
+     * `len` bytes at `offset`, which are inside the asset. */
+    int32_t (*asset_find)(const char *name, void *user);
+    int32_t (*asset_size)(int32_t handle, void *user);
+    bool (*asset_read)(int32_t handle, uint32_t offset, void *data, uint32_t len, void *user);
 } mui_sc_hooks_t;
 
 struct mui_sc_vm {

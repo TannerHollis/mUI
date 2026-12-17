@@ -69,6 +69,20 @@ static bool vm_system(unsigned what, const int32_t *numbers, const char *const *
     return muis_system(what, numbers, texts, result);
 }
 
+/* one data asset, "cal" */
+static const uint8_t cal[] = { 0x34, 0x12, 0xFE, 0xFF, 0x78, 0x56, 0x34, 0x12, 'h', 'e', 'l', 'l', 'o' };
+int32_t muis_asset_find(const char *name) { return strcmp(name, "cal") ? 0 : 1; }
+int32_t muis_asset_size(int32_t h) { return h == 1 ? (int32_t)sizeof cal : -1; }
+bool muis_asset_read(int32_t h, uint32_t offset, void *data, uint32_t len)
+{
+    if (h != 1 || offset > sizeof cal || len > sizeof cal - offset) return false;
+    memcpy(data, cal + offset, len);
+    return true;
+}
+static int32_t vm_find(const char *n, void *u) { (void)u; return muis_asset_find(n); }
+static int32_t vm_size(int32_t h, void *u) { (void)u; return muis_asset_size(h); }
+static bool vm_read(int32_t h, uint32_t o, void *d, uint32_t n, void *u) { (void)u; return muis_asset_read(h, o, d, n); }
+
 static void vm_print(const char *t, void *u) { (void)u; muis_print(t); }
 static bool vm_get(const char *id, const char *p, int32_t *n, const char **t, void *u) { (void)u; return muis_element_get(id, p, n, t); }
 static bool vm_set(const char *id, const char *p, int32_t n, const char *t, void *u) { (void)u; return muis_element_set(id, p, n, t); }
@@ -122,6 +136,9 @@ int main(void)
     hooks.set = vm_set;
     hooks.save = vm_save;
     hooks.sys = vm_system;
+    hooks.asset_find = vm_find;
+    hooks.asset_size = vm_size;
+    hooks.asset_read = vm_read;
 
     /* the same steps, twice: the VM's log, then the C's */
     static char got_signature[64];
@@ -145,6 +162,7 @@ int main(void)
     CHECK(mui_sc_call(&vm, "bump", "vic", args, NULL) == MUI_SC_OK);    /* the screen's variables started again */
     CHECK(mui_sc_call(&vm, "sys_calls", "v", NULL, NULL) == MUI_SC_OK);
     CHECK(mui_sc_call(&vm, "structs", "v", NULL, NULL) == MUI_SC_OK);
+    CHECK(mui_sc_call(&vm, "assets", "v", NULL, NULL) == MUI_SC_OK);
     board_Cell_t cell = { "raw", { 0, 0 }, 9 };
     static const int32_t nums[] = { 10, 20 };
     CHECK(mui_sc_signature(&vm, "got") != NULL);
@@ -180,6 +198,7 @@ int main(void)
     CHECK(muis_call("bump", "vic", plain));
     CHECK(muis_call("sys_calls", "v", NULL));
     CHECK(muis_call("structs", "v", NULL));
+    CHECK(muis_call("assets", "v", NULL));
     const int32_t k3 = 3, k4 = 4;
     muis_data_t data[2] = { { &cell, 1 }, { nums, 2 } };
     CHECK(muis_event("got", got_signature, &k3, data));

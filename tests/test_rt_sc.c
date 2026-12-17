@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include <mui/mui_rt_sc.h>
+#include <mui/mui_rt_assets.h>
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
@@ -59,7 +60,8 @@ static const char taps_script[] =
     "void on_quiet(void) { print(\"quiet\"); event_stop(); }\n"
     "void on_box(void) { label *from = (label *)event_source(); if (from == NULL) print(\"-\"); else print(from->text); }\n";
 
-static const char root[] = "int clicks = 0;\nvoid seen(void) { clicks += 1; beep(clicks); }\n";
+static const char root[] = "int peek() { return asset_u16(asset(\"cal\"), 0); }\n"
+    "int clicks = 0;\nvoid seen(void) { clicks += 1; beep(clicks); }\n";
 static const char home_script[] =
     "int here = 0;\n"
     "void on_ok(button *self) { seen(); here += 1; self->text = \"Again\"; if (here > 1) status.text = \"twice\"; else status.text = \"once\"; }\n";
@@ -131,6 +133,9 @@ static void play(const mui_bundle_t *bundle)
     config.boards = boards;
     config.board_count = 1;
     CHECK(mui_rt_sc_start(bundle, &config) == MUI_SC_OK && mui_rt_sc_vm());
+    mui_sc_value_t got = { 0 };
+    CHECK(mui_rt_asset_verify(mui_rt_asset("cal")));       /* the engine gave the bundle */
+    CHECK(mui_sc_call(mui_rt_sc_vm(), "peek", "i", NULL, &got) == MUI_SC_OK && got.i == 0x1234);
 
     CHECK(mui_rt_navigate("home"));
     mui_rt_tick(1);
@@ -232,6 +237,7 @@ int main(void)
         { "taps", taps_script, sizeof taps_script - 1, 1, 3, "taps" },
     };
     static const char decl[] = "board void beep(int times);";
+    static const uint8_t cal[] = { 0x34, 0x12 };
     const mui_sc_source_t board = { "board", decl, sizeof decl - 1, 1, 0, NULL };
     mui_sc_input_t in = { 0 };
     in.units = units;
@@ -249,9 +255,10 @@ int main(void)
         { "other", MUI_BUNDLE_XML, MUI_SECTION_SCREENS, other, sizeof other - 1, 2 },
         { "taps", MUI_BUNDLE_XML, MUI_SECTION_SCREENS, taps, sizeof taps - 1, 3 },
         { "main", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS, r.image, (uint32_t)r.size, 0 },
+        { "cal", MUI_BUNDLE_DATA, MUI_SECTION_DATA, cal, sizeof cal, 0 },
     };
     mui_bundle_image_t img;
-    CHECK(mui_bundle_write(items, 4, NULL, &img) && img.file_size <= sizeof flash);
+    CHECK(mui_bundle_write(items, 5, NULL, &img) && img.file_size <= sizeof flash);
     mui_sc_result_free(&r);
     if (!img.file || img.file_size > sizeof flash) return 1;
     memcpy(flash, img.file, img.file_size);

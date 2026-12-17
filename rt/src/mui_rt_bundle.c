@@ -3,7 +3,7 @@
 
 #include "mui/mui_bundle.h"
 
-#define HEADER 32
+#define HEADER 36
 #define ENTRY  16
 
 static uint32_t rd32(const uint8_t *p)
@@ -18,11 +18,20 @@ uint32_t mui_bundle_hash(const char *name)
     return h;
 }
 
+uint32_t mui_bundle_crc(uint32_t crc, const void *data, uint32_t len)
+{
+    for (const uint8_t *p = (const uint8_t *)data; len; len--) {
+        crc ^= *p++;
+        for (int bit = 0; bit < 8; bit++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    }
+    return crc;
+}
+
 /* The number of entries, or -1 if this isn't a bundle */
 static int32_t header(const mui_bundle_t *b, uint8_t h[HEADER])
 {
     mui_asset_read(&b->table, 0, h, HEADER);
-    if (memcmp(h, "MUB1", 4) || h[4] != 2 || h[5] != MUI_BUNDLE_SECTIONS) return -1;
+    if (memcmp(h, "MUB1", 4) || h[4] != 3 || h[5] != MUI_BUNDLE_SECTIONS) return -1;
     return (int32_t)(h[6] | (h[7] << 8));
 }
 
@@ -53,16 +62,13 @@ bool mui_bundle_check(const mui_bundle_t *bundle)
     for (uint32_t at = 12; at < end; at += ENTRY) {
         uint32_t len = end - at < ENTRY ? end - at : ENTRY;
         mui_asset_read(&bundle->table, at, chunk, len);
-        for (uint32_t k = 0; k < len; k++) {
-            crc ^= chunk[k];
-            for (int bit = 0; bit < 8; bit++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
-        }
+        crc = mui_bundle_crc(crc, chunk, len);
     }
     return ~crc == rd32(h + 8);
 }
 
-/* Reads the entry of a name and a kind into `e` */
-static bool lookup(const mui_bundle_t *bundle, const char *name, uint8_t kind, uint8_t e[ENTRY])
+/* Reads the entry of a name and a kind into `e`. Returns its place, or -1. */
+static int32_t lookup(const mui_bundle_t *bundle, const char *name, uint8_t kind, uint8_t e[ENTRY])
 {
     uint8_t h[HEADER];
     int32_t lo = 0, hi = header(bundle, h);
@@ -73,15 +79,29 @@ static bool lookup(const mui_bundle_t *bundle, const char *name, uint8_t kind, u
         uint32_t hash = rd32(e);
         if (hash < want || (hash == want && e[12] < kind)) lo = mid + 1;
         else if (hash > want || e[12] > kind) hi = mid;
-        else return true;
+        else return mid;
     }
-    return false;
+    return -1;
 }
 
 bool mui_bundle_find(const mui_bundle_t *bundle, const char *name, uint8_t kind, mui_asset_t *out, uint32_t *size)
 {
     uint8_t e[ENTRY];
-    if (!lookup(bundle, name, kind, e) || e[13] >= MUI_BUNDLE_SECTIONS) return false;
+    return mui_bundle_at(bundle, lookup(bundle, name, kind, e), kind, out, size);
+}
+
+int32_t mui_bundle_index(const mui_bundle_t *bundle, const char *name, uint8_t kind)
+{
+    uint8_t e[ENTRY];
+    return lookup(bundle, name, kind, e);
+}
+
+bool mui_bundle_at(const mui_bundle_t *bundle, int32_t index, uint8_t kind, mui_asset_t *out, uint32_t *size)
+{
+    uint8_t h[HEADER], e[ENTRY];
+    if (index < 0 || index >= header(bundle, h)) return false;
+    mui_asset_read(&bundle->table, HEADER + (uint32_t)index * ENTRY, e, ENTRY);
+    if (e[12] != kind || e[13] >= MUI_BUNDLE_SECTIONS) return false;
     const mui_asset_t *s = &bundle->section[e[13]];
     out->mem = s->mem ? s->mem + rd32(e + 4) : NULL;
     out->addr = s->mem ? 0 : s->addr + rd32(e + 4);
@@ -92,7 +112,7 @@ bool mui_bundle_find(const mui_bundle_t *bundle, const char *name, uint8_t kind,
 uint8_t mui_bundle_screen(const mui_bundle_t *bundle, const char *name)
 {
     uint8_t e[ENTRY];
-    return lookup(bundle, name, MUI_BUNDLE_SCREEN, e) || lookup(bundle, name, MUI_BUNDLE_XML, e) ? e[14] : 0;
+    return lookup(bundle, name, MUI_BUNDLE_SCREEN, e) >= 0 || lookup(bundle, name, MUI_BUNDLE_XML, e) >= 0 ? e[14] : 0;
 }
 
 #if MUI_RT_PAGES

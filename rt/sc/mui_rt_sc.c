@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "mui/mui_rt_sc.h"
+#include "mui/mui_rt_assets.h"
 
 #if MUI_RT_SCRIPTS && MUI_RT_HANDLERS && MUI_RT_IDS && MUI_RT_PAGES
 
@@ -177,6 +178,32 @@ static bool read_image(uint32_t offset, void *data, uint32_t size, void *user)
     return true;
 }
 
+#if MUI_SC_ASSETS
+static int32_t asset_find(const char *name, void *user)
+{
+    (void)user;
+    return mui_rt_asset(name);
+}
+
+static int32_t asset_size(int32_t handle, void *user)
+{
+    (void)user;
+    mui_asset_t a;
+    uint32_t size;
+    return mui_rt_asset_at(handle, &a, &size) && size <= INT32_MAX ? (int32_t)size : -1;
+}
+
+static bool asset_read(int32_t handle, uint32_t offset, void *data, uint32_t len, void *user)
+{
+    (void)user;
+    mui_asset_t a;
+    uint32_t size;
+    if (!mui_rt_asset_at(handle, &a, &size)) return false;
+    mui_asset_read(&a, offset, data, len);
+    return true;
+}
+#endif
+
 /* The `<script>` of a screen is in the image already */
 static bool engine_run(void *user, const char *type, const char *source, mui_rt_doc_t *doc)
 {
@@ -246,6 +273,12 @@ mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_conf
     hooks.get = get;
     hooks.set = set;
     hooks.sys = sys;
+#if MUI_SC_ASSETS
+    hooks.asset_find = asset_find;
+    hooks.asset_size = asset_size;
+    hooks.asset_read = asset_read;
+    mui_rt_assets_bundle(bundle);
+#endif
 
     const uint8_t *image = g_image.mem;
     uint8_t *memory = (uint8_t *)config->memory;

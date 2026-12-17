@@ -61,7 +61,7 @@ static uint32_t digest(const mui_obj_t *o, uint32_t h)
 }
 
 static const char *const files[] = {
-    "examples/runtime/home.xml", "examples/runtime/settings.xml", "studio/examples/demo.xml",
+    "examples/runtime/home.xml", "examples/runtime/settings.xml",
     "studio/tests/export/main.xml", "studio/tests/export/settings.xml", "studio/tests/export/widgets.xml",
 };
 

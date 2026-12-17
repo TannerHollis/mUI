@@ -63,7 +63,7 @@ int main(void)
     };
     mui_bundle_image_t img;
     CHECK(mui_bundle_write(items, 3, NULL, &img));
-    CHECK(img.table_size == 32 + 3 * 16 && img.section_size[MUI_SECTION_SCRIPTS] == 5 && !img.section[MUI_SECTION_FONTS]);
+    CHECK(img.table_size == 36 + 3 * 16 && img.section_size[MUI_SECTION_SCRIPTS] == 5 && !img.section[MUI_SECTION_FONTS]);
     if (!img.table) return 1;
 
     start();
@@ -86,7 +86,7 @@ int main(void)
     mui_bundle_t ext = { MUI_ASSET_EXT(16), { MUI_ASSET_EXT(256), { img.section[1], 0 } } };
     navigate(&ext);
 
-    flash[16 + 32] ^= 1;                        /* a damaged table is refused */
+    flash[36 + 16] ^= 1;                        /* a damaged table is refused */
     CHECK(!mui_bundle_check(&ext) && !mui_rt_set_bundle(&ext));
     CHECK(mui_rt_set_bundle(NULL) && !mui_rt_navigate("home"));    /* no source of pages any more */
     /* one file, in memory and behind one read function */
@@ -110,7 +110,7 @@ int main(void)
     const mui_bundle_item_t twice[] = { items[0], items[0] };
     CHECK(!mui_bundle_write(twice, 2, NULL, &img) && strstr(img.error, "rename"));
     mui_bundle_free(&img);
-    CHECK(mui_bundle_write(NULL, 0, NULL, &img) && img.table_size == 32 && img.file_size == 32);
+    CHECK(mui_bundle_write(NULL, 0, NULL, &img) && img.table_size == 36 && img.file_size == 36);
     mui_bundle_free(&img);
     const uint32_t align[MUI_BUNDLE_SECTIONS] = { 4, 256, 0, 0 };
     CHECK(mui_bundle_write(items, 3, align, &img) && img.section_offset[MUI_SECTION_SCRIPTS] % 256 == 0);

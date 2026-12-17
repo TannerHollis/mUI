@@ -492,6 +492,55 @@ enter:
             p[start + len] = 0;
             break;
         }
+#if MUI_SC_ASSETS
+        case OP_ASSET: {
+            OPERAND(3);
+            unsigned what = code[pc - 3], size = U16;
+            if (what == AS_FIND) {
+                NEED(1);
+                const char *name = name_at(vm, (uint32_t)s[sp - 1]);
+                s[sp - 1] = vm->hooks.asset_find ? vm->hooks.asset_find(name, vm->hooks.user) : 0;
+                break;
+            }
+            unsigned cells = what == AS_SIZE ? 1u : what == AS_GET ? 2u : 4u;
+            NEED(cells);
+            int32_t *a = s + sp - cells;
+            int32_t total = vm->hooks.asset_size ? vm->hooks.asset_size(a[0], vm->hooks.user) : -1;
+            if (what == AS_SIZE) { a[0] = total; break; }
+            /* the bytes of the asset from the offset on, and none for a bad handle or offset */
+            uint32_t offset = (uint32_t)a[1];
+            uint32_t left = total >= 0 && a[1] >= 0 && a[1] <= total ? (uint32_t)(total - a[1]) : 0;
+            if (what == AS_GET) {
+                uint8_t b[4] = { 0, 0, 0, 0 };
+                unsigned width = size & 7u;
+                if (width > 4u) TRAP(MUI_SC_E_CODE);
+                bool got = left >= width && vm->hooks.asset_read &&
+                           vm->hooks.asset_read(a[0], offset, b, width, vm->hooks.user);
+                uint32_t value = got ? rd32(b) : 0;
+                if (got && (size & 8u)) value = width == 1 ? (uint32_t)(int32_t)(int8_t)b[0]
+                                                           : (uint32_t)(int32_t)(int16_t)rd16(b);
+                sp -= 1;
+                a[0] = (int32_t)value;
+                break;
+            }
+            uint32_t count = (uint32_t)a[3], bytes, result;
+            if (!size || count > vm->mem_size / size) TRAP(MUI_SC_E_INDEX);
+            MEM(a[2], count * size);
+            if (what == AS_TEXT) {
+                bytes = !count ? 0 : left < count - 1 ? left : count - 1;
+                result = bytes;
+            } else {
+                result = left / size < count ? left / size : count;
+                bytes = result * size;
+            }
+            if (bytes && !(vm->hooks.asset_read && vm->hooks.asset_read(a[0], offset, p, bytes, vm->hooks.user)))
+                bytes = result = 0;
+            if (what == AS_TEXT && count) p[bytes] = 0;
+            sp -= 3;
+            a[0] = (int32_t)result;
+            break;
+        }
+#endif
         case OP_SYS: {
             OPERAND(1);
             unsigned what = U8;
