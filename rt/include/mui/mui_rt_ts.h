@@ -34,11 +34,13 @@
  *   show(), hide(), enable(), disable()
  *   remove()                  Deletes the element and everything under it.
  *   clear()                   Deletes everything under the element.
- *   add(template, a, b, c)    Adds the elements of a markup template. `$1` to `$9`
- *                             in the template become the arguments, numbers or
- *                             strings, and `$$` is a dollar sign.
+ *   add(Row)                  Adds a copy of the template `Row` as the last
+ *                             child, and returns it, or 0.
  *   animate("prop", to, ms, ease)  `ease` is optional.
- * A template is a string value: `var row = {<label id="r$1">Row $1</label>}`.
+ * You design a template as a screen with one element, not in the script. Reach
+ * an element of a copy by its `id` there: `r.title.text = "Pump"`. In a
+ * handler, `who.copy` is the copy that `who` is in, so `who.copy.remove()`
+ * deletes a row from its own button.
  *
  * `bind box.w = slider.value * 2` keeps the expression. The engine evaluates it
  * again when an element that it reads changes (the user changed it, a script
@@ -65,8 +67,6 @@
  *                             Returns 1, or 0 if the element lacks the property.
  *   find("id")                Returns the handle of an element, or 0.
  *   animate(h, "prop", to, ms)  Animates "x", "y", "w", "h", or "opacity".
- *   append("parent", text)     Adds the elements that the markup describes to
- *                             the element with this id. Returns 1 or 0.
  *   remove(h)                 Deletes an element.
  *   navigate("page")          Shows a page. `back()` returns to the last one.
  *   after(ms, "function")     Calls `function()` once. Returns a timer id.

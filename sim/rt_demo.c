@@ -55,6 +55,22 @@ static const void *page_source(const char *name, size_t *len, void *user)
     return screen;
 }
 
+/* The templates that the pages add copies of. A bundle would hold them. */
+static mui_rt_template_t templates[] = { { "Item", NULL, 0 } };
+
+static bool load_templates(void)
+{
+    size_t len;
+    const void *data = page_source("item", &len, NULL);
+    void *copy = data ? malloc(len) : NULL;     /* `page_source()` reuses its buffer */
+    if (!copy) return false;
+    memcpy(copy, data, len);
+    templates[0].data = copy;
+    templates[0].size = (uint32_t)len;
+    mui_rt_set_templates(templates, 1);
+    return true;
+}
+
 static int32_t native_beep(const char *arg)
 {
     printf("beep %s\n", arg);
@@ -122,6 +138,7 @@ int main(int argc, char **argv)
     mui_rt_set_log(on_log);
     if (!mui_rt_ts_init(ts_memory, sizeof ts_memory)) return 1;
     mui_rt_ts_set_store(&store);
+    if (!load_templates()) { fprintf(stderr, "can't load %s/item.screen\n", pages_dir); return 1; }
     mui_rt_navigate("home");
     frame(0);
     if (!mui_rt_page()) { fprintf(stderr, "can't load %s/home.screen\n", pages_dir); return 1; }

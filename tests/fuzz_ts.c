@@ -60,7 +60,7 @@ static const mui_rt_ts_store_t store = { store_get, store_set };
 static const char seed_script[] =
     "var n = 0\n"
     "array a[4] = 1, 2, 3\n"
-    "var row = {<label id=\"r$1\">Row $1: $2</label>}\n"
+    "var row = 0\n"
     "title.text = \"Hi\"\n"
     "bind echo.text = title.text\n"
     "bind box.w = vol.value * 10 + 20\n"
@@ -68,7 +68,8 @@ static const char seed_script[] =
     "func on_ok(who, e) {\n"
     "  n = n + 1\n"
     "  a[n % 4] = a[(n + 1) % 4] + a[-1]\n"
-    "  box.add(row, n, \"x\")\n"
+    "  row = box.add(Card)\n"
+    "  row.title.text = \"x\"\n"
     "  who.y = who.y + 1\n"
     "  if n > 3 { box.clear() } elseif n = 2 { vol.hide() } else { vol.show() }\n"
     "  begin()\n"
@@ -84,7 +85,7 @@ static const char seed_script[] =
 
 static const char *const bits[] = {
     "(", ")", "{", "}", "[", "]", ".", ",", "\"", "$1", "$", "-1", "0", "9999999999", "bind ", "on ",
-    "array ", "func ", "if ", "while ", "return ", "store.", "title.", "box.", "vol.", "who.", "find(", "append(",
+    "array ", "func ", "if ", "while ", "return ", "store.", "title.", "box.", "vol.", "who.", "find(", "add(Card)", ".title", ".copy",
     "remove(", "navigate(", "text()", "begin()", "x", "=", "+", "*", "/", "%", "<<", "\n", ";", "<", "&", "]]>",
 };
 
@@ -94,6 +95,19 @@ static const char head[] =
     "<slider id=\"vol\" x=\"2\" y=\"50\" w=\"60\" h=\"10\" min=\"0\" max=\"10\" value=\"3\"/>"
     "<panel id=\"box\" x=\"70\" y=\"2\" w=\"40\" h=\"80\"/><script type=\"tinyscript\"><![CDATA[";
 static const char tail[] = "]]></script></mui>";
+
+static void load_templates(void)
+{
+    static const char card[] = "<mui><panel w=\"20\" h=\"10\"><label id=\"title\">-</label></panel></mui>";
+    static mui_rt_template_t one = { "Card", NULL, 0 };
+    uint8_t *screen;
+    uint32_t size = 0;
+    char why[96];
+    if (!mui_bundle_compile_screen(card, sizeof card - 1, &screen, &size, why)) exit(2);
+    one.data = screen;                      /* kept until the program ends */
+    one.size = size;
+    mui_rt_set_templates(&one, 1);
+}
 
 static void tap(int x, int y)
 {
@@ -115,6 +129,7 @@ int main(int argc, char **argv)
     if (!mui_init(&d)) return 1;
     mui_style()->font = &font_mem;
     mui_rt_register(tags, sizeof tags / sizeof tags[0]);
+    load_templates();
     mui_rt_set_natives(natives, 1);
     base = live;
 

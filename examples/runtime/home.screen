@@ -1,7 +1,6 @@
 <mui>
   <style>
     .primary { bg: #2563eb; color: white; radius: 6 }
-    .danger  { bg: #b91c1c; color: white; radius: 6 }
     .muted   { color: #9ca3af }
   </style>
 
@@ -26,7 +25,6 @@
     var n = store.get("count", 0)           # the counter outlives a page change
     var secs = 0
     var rows = 0
-    var row = {<button id="r$1" class="danger" onclick="on_del">Delete item $1</button>}
 
     count.text = n
     bind bar.value = vol.value              # the progress bar follows the slider
@@ -40,7 +38,10 @@
     func tick() { secs = secs + 1 }
     func on_add(who, ev) {
       rows = rows + 1
-      items.add(row, rows)
+      var item = items.add(Item)             # item.screen, a template
+      begin()
+      print "Delete item ", rows
+      item.text = text()
     }
     func on_del(who, ev) { who.remove() }
 

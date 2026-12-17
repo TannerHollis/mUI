@@ -260,7 +260,7 @@ static void test_runtime_errors(void)
     start();
     int before = live;
     CHECK(!load_text(mui_screen(), "<mui><bogus/></mui>", strlen("<mui><bogus/></mui>"), &err) && err.status == MUI_RT_E_TAG && !strcmp(err.tag, "bogus"));
-    CHECK(!load_text(mui_screen(), "<mui><label>x</mui>", strlen("<mui><label>x</mui>"), &err) && err.status == MUI_RT_E_XML);
+    CHECK(!load_text(mui_screen(), "<mui><label>x</mui>", strlen("<mui><label>x</mui>"), &err));    /* the build refuses it */
     CHECK(!load_text(mui_screen(), "<mui><slider min=\"5\" max=\"1\"/></mui>", strlen("<mui><slider min=\"5\" max=\"1\"/></mui>"), &err) && err.status == MUI_RT_E_ATTR);
     CHECK(mui_rt_error_text(&err)[0] != 0);
     CHECK(live == before);              /* a failed load frees everything */

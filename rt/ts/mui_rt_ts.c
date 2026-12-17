@@ -191,15 +191,6 @@ static Val fn_text(Val u0, Val u1, Val u2, Val u3)
     return (Val)g_text;
 }
 
-static Val fn_append(Val parent, Val markup, Val u2, Val u3)
-{
-    const char *id = str_of(parent), *text = str_of(markup);
-    mui_rt_error_t err;
-    (void)u2; (void)u3;
-    if (!id || !text) return fail("append: needs an id and screen text");
-    return mui_rt_append(id, text, strlen(text), &err) ? 1 : fail("append: the text or the parent is wrong");
-}
-
 static Val fn_remove(Val h, Val u1, Val u2, Val u3)
 {
     mui_obj_t *o = object_for(h);
@@ -277,58 +268,6 @@ static Val fn_log(Val v, Val u1, Val u2, Val u3)
     mui_rt_log(text);
     return 0;
 }
-
-/* ----------------------------------------------------------------------- templates
- * A template is a string with $1 to $9 where values go, and $$ for a dollar. */
-
-#if TS_METHODS
-static size_t expand(const char *tpl, const Val *a, int n, char *out)
-{
-    size_t len = 0;
-    for (; *tpl; tpl++) {
-        if (*tpl == '$' && tpl[1] == '$') {
-            if (out) out[len] = '$';
-            len++;
-            tpl++;
-        } else if (*tpl == '$' && tpl[1] >= '1' && tpl[1] <= '9') {
-            int i = tpl[1] - '1';
-            tpl++;
-            if (i < n) {
-                char number[12];
-                const char *s = str_of(a[i]);
-                size_t l;
-                if (!s) { snprintf(number, sizeof number, "%d", (int)a[i]); s = number; }
-                l = strlen(s);
-                if (out) memcpy(out + len, s, l);
-                len += l;
-            }
-        } else {
-            if (out) out[len] = *tpl;
-            len++;
-        }
-    }
-    if (out) out[len] = 0;
-    return len;
-}
-
-/* element.add(template, a, b, c): fills the template, and adds the result */
-static bool add_fragment(mui_obj_t *o, const Val *a, int n)
-{
-    const char *tpl = n > 0 ? str_of(a[0]) : NULL;
-    mui_rt_error_t err;
-    size_t len;
-    char *buf;
-    bool ok;
-    if (!tpl) return false;
-    len = expand(tpl, a + 1, n - 1, NULL);
-    buf = (char *)mui_malloc(len + 1);
-    if (!buf) return false;
-    expand(tpl, a + 1, n - 1, buf);
-    ok = mui_rt_append_to(o, buf, len, &err);
-    mui_free(buf);
-    return ok;
-}
-#endif
 
 /* ----------------------------------------------------------------------- the store */
 
@@ -525,6 +464,11 @@ static int host_resolve(const char *name, Val *out)
 #endif
     o = mui_rt_find_any(name);
     if (o) *out = handle_for(o);
+    else if (mui_rt_has_template(name)) {           /* so that `list.add(Row)` needs no quotes */
+        snprintf(g_read, sizeof g_read, "%s", name);
+        *out = (Val)g_read;
+        return 1;
+    }
     return o != NULL;
 }
 
@@ -551,7 +495,13 @@ static int host_get(Val v, const char *member, Val *out)
         snprintf(g_read, sizeof g_read, "%s", str);
         *out = (Val)g_read;
         return TS_ERR_OK;
-    default: return TS_ERR_MEMBER;
+    default: {
+        /* `who.copy` is the copy of a template that `who` is in, and `copy.title` a part of it */
+        mui_obj_t *other = strcmp(member, "copy") ? mui_rt_part(o, member) : mui_rt_copy_of(o);
+        if (!other) return TS_ERR_MEMBER;
+        *out = handle_for(other);
+        return TS_ERR_OK;
+    }
     }
 }
 
@@ -592,7 +542,11 @@ static int host_call(Val v, const char *m, int n, const Val *a, Val *out)
         }
         TOUCH_ALL();
     } else if (!strcmp(m, "add")) {
-        *out = add_fragment(o, a, n);
+        /* list.add(Row): the new copy, or 0 */
+        const char *which = n == 1 ? str_of(a[0]) : NULL;
+        mui_obj_t *copy = which ? mui_rt_add(o, which) : NULL;
+        if (!copy) mui_rt_log("add: no such template");
+        *out = copy ? handle_for(copy) : 0;
     } else if (!strcmp(m, "animate")) {
 #if MUI_CFG_ANIM
         const char *prop = n >= 3 ? str_of(a[0]) : NULL;
@@ -714,7 +668,7 @@ static bool setup(void)
         { "get", CFUNC(2), (Val)fn_get }, { "set", CFUNC(3), (Val)fn_set },
         { "find", CFUNC(1), (Val)fn_find },
         { "begin", CFUNC(0), (Val)fn_begin }, { "text", CFUNC(0), (Val)fn_text },
-        { "append", CFUNC(2), (Val)fn_append }, { "remove", CFUNC(1), (Val)fn_remove },
+        { "remove", CFUNC(1), (Val)fn_remove },
         { "call", CFUNC(2), (Val)fn_call }, { "log", CFUNC(1), (Val)fn_log },
 #if MUI_RT_PAGES
         { "navigate", CFUNC(1), (Val)fn_navigate }, { "back", CFUNC(0), (Val)fn_back },

@@ -2,11 +2,13 @@
   <button id="add" x="10" y="5" onclick="on_add">Add a row</button>
   <column id="list" x="10" y="30" w="140" h="80" gap="2"/>
   <script type="tinyscript"><![CDATA[
-    var row = {<button id="r$1" onclick="on_del">Row $1 (tap to delete)</button>}
     var n = 0
     func on_add(who, event) {
       n = n + 1
-      list.add(row, n)
+      var r = list.add(Row)
+      begin()
+      print "Row ", n, " (tap to delete)"
+      r.text = text()
     }
     func on_del(who, event) {
       who.remove()

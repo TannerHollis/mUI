@@ -15,7 +15,7 @@ static inline mui_rt_doc_t *load_text(mui_obj_t *parent, const char *text, size_
     uint32_t size = 0;
     char why[96];
     if (!mui_bundle_compile_screen(text, len, &screen, &size, why)) {
-        if (error) { memset(error, 0, sizeof *error); error->status = MUI_RT_E_XML; }
+        if (error) memset(error, 0, sizeof *error);     /* the build reports this, not the runtime */
         return NULL;
     }
     const mui_asset_t asset = MUI_ASSET_MEM(screen);

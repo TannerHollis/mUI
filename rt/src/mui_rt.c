@@ -437,7 +437,7 @@ struct mui_rt_load {
     frame_t stack[MUI_XML_DEPTH_MAX];
     uint8_t depth;
     mui_obj_t *base;            /* where top-level elements go; NULL means the document root */
-    bool fragment;              /* true when appending to a loaded document */
+    bool fragment;              /* true when adding a copy to a loaded document */
     uint16_t copy;              /* the number of a template's copy, or 0 */
     uint16_t text_len;
     char text[MUI_RT_TEXT_MAX];
@@ -807,7 +807,7 @@ static bool on_start(void *user, const char *name, const mui_xml_attr_t *attrs, 
 #if MUI_RT_CLASSES
     is_style = !strcmp(name, "style");
 #endif
-    if ((is_script || is_style) && L->fragment) return set_error(L, MUI_RT_E_TAG, name);  /* not in a fragment */
+    if ((is_script || is_style) && L->fragment) return set_error(L, MUI_RT_E_TAG, name);  /* not in a template */
     if (is_script || is_style) {
         const char *type = mui_rt_attr(&a, "type");
         copy_str(L->script_type, type && *type ? type : "micropython", sizeof L->script_type);
@@ -1053,7 +1053,6 @@ const char *mui_rt_error_text(const mui_rt_error_t *e)
 {
     switch (e->status) {
     case MUI_RT_OK: return "ok";
-    case MUI_RT_E_XML: return mui_xml_error_text(e->xml);
     case MUI_RT_E_TAG: return "unknown element";
     case MUI_RT_E_MEMORY: return "out of memory";
     case MUI_RT_E_ATTR: return "an attribute is missing or not usable";
@@ -1093,62 +1092,6 @@ static mui_obj_t *last_child(const mui_obj_t *o)
     return c;
 }
 
-bool mui_rt_append(const char *parent_id, const char *text, size_t len, mui_rt_error_t *error)
-{
-    mui_obj_t *parent = NULL;
-    if (parent_id && *parent_id) parent = mui_rt_find_any(parent_id);
-    else if (g_live) parent = g_live->root;
-    return mui_rt_append_to(parent, text, len, error);
-}
-
-bool mui_rt_append_to(mui_obj_t *parent, const char *text, size_t len, mui_rt_error_t *error)
-{
-    mui_rt_error_t scratch;
-    if (!error) error = &scratch;
-    memset(error, 0, sizeof *error);
-    mui_rt_doc_t *doc = owner_of(parent);
-    if (!doc) { error->status = MUI_RT_E_ATTR; copy_str(error->tag, "parent", sizeof error->tag); return false; }
-
-    struct { struct mui_rt_load load; mui_xml_t xml; } *block = mui_malloc(sizeof *block);
-    if (!block) { error->status = MUI_RT_E_MEMORY; return false; }
-    memset(block, 0, sizeof *block);
-    struct mui_rt_load *L = &block->load;
-    mui_xml_t *parser = &block->xml;
-    L->doc = doc;
-    L->base = parent;
-    L->fragment = true;
-    mui_xml_init(parser, &k_handler, L);
-    mui_obj_t *before = last_child(parent);
-
-    bool ok = mui_xml_feed(parser, text, len) && mui_xml_finish(parser);
-    if (!ok && !L->error.status) {
-        L->error.status = MUI_RT_E_XML;
-        L->error.xml = parser->error;
-        L->error.line = parser->line;
-    }
-    if (L->error.status) {
-        /* Take back what the fragment added, so that a failure changes nothing */
-        mui_obj_t *c = before ? before->next : parent->child;
-        while (c) {
-            mui_obj_t *next = c->next;
-#if MUI_RT_IDS
-            purge_ids(doc, c);
-#endif
-            mui_obj_delete(c);
-            c = next;
-        }
-        ok = false;
-    } else {
-        mui_obj_invalidate(parent);
-    }
-    *error = L->error;
-#if MUI_RT_SCRIPTS || MUI_RT_CLASSES
-    mui_free(L->script);
-#endif
-    mui_free(block);
-    return ok;
-}
-
 /* ---------------------------------------------------------------- templates */
 
 #if MUI_RT_IDS
@@ -1178,6 +1121,13 @@ static bool template_find(const char *name, mui_asset_t *asset, uint32_t *size)
             return true;
         }
     return g_bundle_template && g_bundle_template(name, asset, size);
+}
+
+bool mui_rt_has_template(const char *name)
+{
+    mui_asset_t asset;
+    uint32_t size;
+    return name && template_find(name, &asset, &size);
 }
 
 mui_obj_t *mui_rt_add(mui_obj_t *parent, const char *name)

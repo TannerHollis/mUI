@@ -786,6 +786,11 @@ ParseMemberStmt(Val base)
     Val val;
     int err = ParseMemberName(name);
     if (err != TS_ERR_OK) return err;
+    while (curToken == '.' && host && host->get) {      // mUI: a.b.member
+        err = host->get(base, name, &base);
+        if (err == TS_ERR_OK) err = ParseMemberName(name);
+        if (err != TS_ERR_OK) return err;
+    }
 #if TS_METHODS
     if (curToken == '(' && host && host->call) {
         Val args[MAX_BUILTIN_PARAMS];
@@ -1247,6 +1252,7 @@ ParseArrayDef(int saveStrings)
     if (err != TS_ERR_OK) {
         return err;
     }
+    if (len < 0 || len >= arena_size / (int)sizeof(Val)) return OutOfMem();    // mUI: a negative or huge length
     len++;
     if ( (intptr_t)symptr >= (intptr_t)(valptr - len)) {        
         return OutOfMem();

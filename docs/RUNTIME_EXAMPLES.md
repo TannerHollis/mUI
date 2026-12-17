@@ -277,15 +277,22 @@ What you see:
 
 ## Add and delete rows with a template
 
-A template is text in braces. `$1` to `$9` hold the values that you pass to
-`add()`. The method `list.add(row, n)` builds the element in `list`, and
-`who.remove()` deletes the element that sent the event. An element that you
-create has its own handlers, because the template names them.
+A template is a screen with one element. You design it once, in Studio or in a
+file of its own, and the firmware or the bundle gives it a name, here `Row`.
+`list.add(Row)` adds a copy to `list` and returns it, so the script can set its
+text. `who.remove()` deletes the element that sent the event. A copy has the
+handlers that its template names.
 
-Works in: runtime only, because of the `$1` slot. The export fills no slot in
-`add()`, so a script that exports puts the changing part in a variable and sets
-it after the `add`. Everything else in this example, `add` with a template,
-`remove()`, and a handler that the template names, exports.
+The template:
+
+<!-- snippet:row -->
+```html
+<mui>
+  <button onclick="on_del">Row</button>
+</mui>
+```
+
+The screen:
 
 <!-- snippet:rows -->
 ```html
@@ -293,11 +300,13 @@ it after the `add`. Everything else in this example, `add` with a template,
   <button id="add" x="10" y="5" onclick="on_add">Add a row</button>
   <column id="list" x="10" y="30" w="140" h="80" gap="2"/>
   <script type="tinyscript"><![CDATA[
-    var row = {<button id="r$1" onclick="on_del">Row $1 (tap to delete)</button>}
     var n = 0
     func on_add(who, event) {
       n = n + 1
-      list.add(row, n)
+      var r = list.add(Row)
+      begin()
+      print "Row ", n, " (tap to delete)"
+      r.text = text()
     }
     func on_del(who, event) {
       who.remove()

@@ -108,6 +108,28 @@ static const char app[] =
     "]]></script>\n"
     "</mui>\n";
 
+/* The templates, compiled as a build does. The copies are reached through variables. */
+static void load_templates(void)
+{
+    static const char *const names[] = { "Card", "One", "Seven" };
+    static const char *const text[] = {
+        "<mui><panel w=\"40\" h=\"20\"><label id=\"title\">-</label><button id=\"del\" onclick=\"drop\">x</button></panel></mui>",
+        "<mui><label x=\"1\">t</label></mui>",
+        "<mui><label x=\"7\">t</label></mui>",
+    };
+    static mui_rt_template_t list[3];
+    for (int i = 0; i < 3; i++) {
+        uint8_t *screen;
+        uint32_t size = 0;
+        char why[96];
+        CHECK(mui_bundle_compile_screen(text[i], strlen(text[i]), &screen, &size, why));
+        list[i].name = names[i];
+        list[i].data = screen;              /* kept until the program ends */
+        list[i].size = size;
+    }
+    mui_rt_set_templates(list, 3);
+}
+
 static const char *page_text(const char *name, size_t *len, void *user)
 {
     static const char home[] =
@@ -282,6 +304,7 @@ int main(void)
     mui_rt_register(tags, sizeof tags / sizeof tags[0]);
     mui_rt_set_natives(natives, 3);
     mui_rt_set_log(on_log);
+    load_templates();
     CHECK(mui_rt_ts_init(memory, sizeof memory));
 
     /* a script runs after the load, and every id is a variable that holds a handle */
@@ -352,6 +375,8 @@ int main(void)
     CHECK(!mui_rt_ts_exec("var z = a[4]"));                               /* out of bounds */
     CHECK(strstr(mui_rt_ts_last_error(), "bounds"));
     CHECK(!mui_rt_ts_exec("array b[2]\nb(1) = 3"));                      /* the old form is gone */
+    CHECK(!mui_rt_ts_exec("array n[-14]"));                              /* a negative length writes nothing */
+    CHECK(!mui_rt_ts_exec("array h[2000000000]"));
     CHECK(mui_rt_ts_exec("func sum(v) { array v\nreturn v[0] + v[1] }"));
     CHECK(value_of("sum(a)") == 31);
 
@@ -377,31 +402,41 @@ int main(void)
     CHECK(title->rect.x == 5);
     CHECK(mui_rt_ts_exec("title.y = 5"));
 
-    /* methods, and templates that fill in $1 to $9 */
+    /* methods, and copies of templates */
     mui_obj_t *box = mui_rt_find(doc, "box");
-    CHECK(mui_rt_ts_exec("var row = {<label id=\"r$1\">Row $1: $2</label>}"));
-    CHECK(mui_rt_ts_exec("box.add(row, 7, \"seven\")"));
-    CHECK(mui_rt_find(doc, "r7") && !strcmp(mui_label_text(mui_rt_find(doc, "r7")), "Row 7: seven"));
-    CHECK(value_of("box.add(row, 8, 9)") == 1);
-    CHECK(mui_rt_find(doc, "r8") && !strcmp(mui_label_text(mui_rt_find(doc, "r8")), "Row 8: 9"));
-    CHECK(mui_rt_ts_exec("var cost = {<label id=\"c1\">Cost $$$1</label>}\nbox.add(cost, 5)"));
-    CHECK(!strcmp(mui_label_text(mui_rt_find(doc, "c1")), "Cost $5"));     /* $$ is a dollar */
-    CHECK(value_of("box.add({<bogus/>})") == 0);                          /* a bad fragment adds nothing */
-    CHECK(mui_rt_ts_exec("r7.hide()"));
-    CHECK(mui_rt_find(doc, "r7")->flags & MUI_F_HIDDEN);
-    CHECK(mui_rt_ts_exec("r7.show()"));
-    CHECK(!(mui_rt_find(doc, "r7")->flags & MUI_F_HIDDEN));
-    CHECK(mui_rt_ts_exec("r8.disable()"));
-    CHECK(mui_rt_find(doc, "r8")->flags & MUI_F_DISABLED);
-    CHECK(mui_rt_ts_exec("r8.enable()"));
-    CHECK(!(mui_rt_find(doc, "r8")->flags & MUI_F_DISABLED));
+    CHECK(mui_rt_ts_exec("var a = box.add(Card)\nvar b = box.add(\"Card\")"));
+    mui_obj_t *first = box->child, *second = first ? first->next : NULL;
+    CHECK(first && second && !second->next);
+    CHECK(mui_rt_ts_exec("a.title.text = \"A\"\nb.title.text = a.title.text\nb.title.x = 3"));   /* two levels */
+    CHECK(!strcmp(mui_label_text(mui_rt_part(first, "title")), "A"));
+    CHECK(!strcmp(mui_label_text(mui_rt_part(second, "title")), "A") && mui_rt_part(second, "title")->rect.x == 3);
+    CHECK(value_of("a.del.copy.title.x") == 0);                          /* `copy` is the copy that an element is in */
+    CHECK(!mui_rt_ts_exec("a.nothing.text = \"x\""));                     /* no such part */
+    CHECK(!mui_rt_ts_exec("var q = title.copy"));                        /* not in a copy */
+    CHECK(value_of("box.add(\"Absent\")") == 0);
+    CHECK(!mui_rt_ts_exec("box.add(Absent)"));                            /* no such name */
+
+    /* a copy's button removes its own copy */
+    CHECK(mui_rt_ts_exec("func drop(who, e) { who.copy.remove() }"));
+    mui_obj_t *del = mui_rt_part(second, "del");
+    CHECK(del && del->cb);
+    if (del && del->cb) del->cb(del, MUI_EV_CLICKED, del->user);
+    mui_rt_tick(0);
+    CHECK(box->child == first && !first->next);
+
+    CHECK(mui_rt_ts_exec("a.hide()"));
+    CHECK(first->flags & MUI_F_HIDDEN);
+    CHECK(mui_rt_ts_exec("a.show()"));
+    CHECK(!(first->flags & MUI_F_HIDDEN));
+    CHECK(mui_rt_ts_exec("a.disable()"));
+    CHECK(first->flags & MUI_F_DISABLED);
+    CHECK(mui_rt_ts_exec("a.enable()"));
+    CHECK(!(first->flags & MUI_F_DISABLED));
     CHECK(mui_rt_ts_exec("vol.animate(\"x\", 70, 100)"));
     mui_tick(100);
     CHECK(vol->rect.x == 70);
-    CHECK(mui_rt_ts_exec("r8.remove()"));
-    CHECK(mui_rt_find(doc, "r8") == NULL && mui_rt_find(doc, "r7") != NULL);
+    CHECK(mui_rt_ts_exec("a.remove()\nbox.add(Card)"));
     CHECK(mui_rt_ts_exec("box.clear()"));
-    CHECK(mui_rt_find(doc, "r7") == NULL && mui_rt_find(doc, "c1") == NULL);
     mui_refresh();
     CHECK(box->child == NULL);
     CHECK(!mui_rt_ts_exec("title.nothing()"));                            /* no such method */
@@ -493,10 +528,10 @@ int main(void)
     mui_rt_ts_set_store(NULL);                                            /* the later tests start without a store */
 
     /* an element that a script removes ends the bindings that read it, and a new element with the same id doesn't inherit them */
-    CHECK(mui_rt_ts_exec("append(\"\", {<label id=\"tmp\" x=\"1\">t</label>})\nbind box.y = tmp.x + 50"));
+    CHECK(mui_rt_ts_exec("var tmp = box.add(One)\nbind box.y = tmp.x + 50"));
     CHECK(box->rect.y == 51);
     log_text[0] = 0;
-    CHECK(mui_rt_ts_exec("tmp.remove()\nappend(\"\", {<label id=\"tmp\" x=\"7\">t</label>})"));
+    CHECK(mui_rt_ts_exec("tmp.remove()\ntmp = box.add(Seven)"));
     CHECK(strstr(log_text, "bind: dropped"));                             /* at once, not at the next tick */
     mui_rt_tick(0);
     CHECK(box->rect.y == 51);                                             /* the new element's x is 7, and the binding is gone */
@@ -553,16 +588,17 @@ int main(void)
     CHECK(mui_rt_ts_exec("animate(vol, \"x\", 50, 100)"));
     mui_tick(100);
     CHECK(mui_rt_find(doc, "vol")->rect.x == 50);
-    CHECK(mui_rt_ts_exec("begin()\nprint {<label id=\"n}, 1, {\">item }, 1, {</label>}\nvar made = append(\"box\", text())"));
-    CHECK(value_of("made") == 1);
-    mui_obj_t *item = mui_rt_find(doc, "n1");
-    CHECK(item && !strcmp(mui_label_text(item), "item 1"));
-    CHECK(value_of("get(find(\"n1\"), \"w\") > 0") == 1);
-    CHECK(mui_rt_ts_exec("set(find(\"n1\"), \"text\", \"changed\")"));
-    CHECK(!strcmp(mui_label_text(mui_rt_find(doc, "n1")), "changed"));
-    CHECK(mui_rt_ts_exec("remove(find(\"n1\"))"));
-    CHECK(mui_rt_find(doc, "n1") == NULL);
-    CHECK(value_of("append(\"nowhere\", \"<label/>\")") == 0);
+    CHECK(mui_rt_ts_exec("var made = box.add(Card)\nbegin()\nprint \"item \", 1\nmade.title.text = text()"));
+    mui_obj_t *item = box->child;
+    while (item && item->next) item = item->next;
+    CHECK(item && !strcmp(mui_label_text(mui_rt_part(item, "title")), "item 1"));
+    CHECK(value_of("get(made, \"w\") > 0") == 1);
+    CHECK(mui_rt_ts_exec("set(made.title, \"text\", \"changed\")"));
+    CHECK(!strcmp(mui_label_text(mui_rt_part(item, "title")), "changed"));
+    CHECK(mui_rt_ts_exec("remove(made)"));
+    mui_refresh();
+    CHECK(mui_rt_ts_exec("var gone = 0"));
+    CHECK(!mui_rt_ts_exec("made.hide()"));                                /* the handle of a removed copy */
     CHECK(value_of("set(title, \"hidden\", 1)") == 1);
     CHECK(mui_rt_find(doc, "title")->flags & MUI_F_HIDDEN);
     CHECK(value_of("set(title, \"checked\", 1)") == 0);                 /* a label has no such property */

@@ -184,15 +184,28 @@ static void example_timers(void)
 
 static void example_rows(void)
 {
+    size_t len;
+    static uint8_t row[512];
+    const void *data = pages("row", &len, NULL);
+    CHECK(data && len <= sizeof row);
+    if (!data || len > sizeof row) return;
+    memcpy(row, data, len);                     /* `pages()` reuses its buffer */
+    static mui_rt_template_t templates[] = { { "Row", row, 0 } };
+    templates[0].size = (uint32_t)len;
+    mui_rt_set_templates(templates, 1);
+
     start("rows");
     tap(el("add"));
     tap(el("add"));
     mui_rt_tick(0);
-    CHECK(el("r1") != NULL && el("r2") != NULL);
+    mui_obj_t *list = el("list"), *first = list ? list->child : NULL;
+    CHECK(first && first->next && !strcmp(mui_button_text(first->next), "Row 2 (tap to delete)"));
+    if (!first || !first->next) return;
     mui_refresh();
-    tap(el("r1"));
+    tap(first);
     mui_refresh();
-    CHECK(el("r1") == NULL && el("r2") != NULL);
+    CHECK(list->child && !list->child->next && !strcmp(mui_button_text(list->child), "Row 2 (tap to delete)"));
+    mui_rt_set_templates(NULL, 0);
 }
 
 static void example_on_handlers(void)

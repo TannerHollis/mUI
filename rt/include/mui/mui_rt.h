@@ -88,7 +88,6 @@ typedef struct mui_rt_doc mui_rt_doc_t;
 
 typedef enum {
     MUI_RT_OK,
-    MUI_RT_E_XML,                   /* The markup isn't well-formed. See `mui_rt_error_t.xml`. */
     MUI_RT_E_TAG,                   /* An element that no registered tag handles. */
     MUI_RT_E_MEMORY,
     MUI_RT_E_ATTR,                  /* A value that the tag can't use. */
@@ -98,7 +97,6 @@ typedef enum {
 
 typedef struct {
     mui_rt_status_t status;
-    mui_xml_error_t xml;
     uint16_t line;
     char tag[24];                   /* The element involved, cut short if it is long. */
 } mui_rt_error_t;
@@ -327,24 +325,6 @@ void mui_rt_timers_run(uint32_t ms);         /* `mui_rt_tick()` calls this. */
 
 #endif
 
-
-/* -------------------------------------------------- changing a document */
-
-/* Adds the elements of a fragment of screen text as the last children of the
- * element `parent_id`. An empty `parent_id` means the root of the newest
- * document. The fragment can use any tag, attribute, class, and handler, but
- * not `<script>` or `<style>`. If the fragment fails, nothing is added, and
- * `error` says why. Returns false on failure.
- *
- * What an element needs for its style, handlers, and text stays with its
- * document until you unload it. An app that adds and removes elements all day
- * grows by a few dozen bytes each time, so reuse elements where you can. */
-bool mui_rt_append(const char *parent_id, const char *text, size_t len, mui_rt_error_t *error);
-
-/* Does what `mui_rt_append()` does, for an element that you hold, whether or not
- * it has an `id`. */
-bool mui_rt_append_to(mui_obj_t *parent, const char *text, size_t len, mui_rt_error_t *error);
-
 #if MUI_RT_IDS
 /* -------------------------------------------------------------- templates */
 
@@ -372,6 +352,9 @@ mui_obj_t *mui_rt_part(const mui_obj_t *copy, const char *name);
 /* The copy that `obj` is in, or is, or NULL. In a handler, use it on the object
  * to reach the other parts of the same copy. */
 mui_obj_t *mui_rt_copy_of(const mui_obj_t *obj);
+
+/* True if `mui_rt_add()` knows this template. */
+bool mui_rt_has_template(const char *name);
 
 /* For `mui_rt_set_bundle()`. */
 void mui_rt_set_template_source(bool (*source)(const char *, mui_asset_t *, uint32_t *));
