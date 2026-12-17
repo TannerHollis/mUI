@@ -65,7 +65,7 @@ The guide uses the following styles:
 | Style | Meaning | Example |
 | --- | --- | --- |
 | **Bold** | Text in the user interface | Click **Build Resources**. |
-| `Code` | Names of functions, files, tags, and options | `mui_refresh()`, `main.xml`, `<slider>` |
+| `Code` | Names of functions, files, tags, and options | `mui_refresh()`, `main.c`, `<slider>` |
 | *Italic* | A term where it's defined | A *band* is a strip of rows. |
 
 Names that start with `mui_` or `MUI_` belong to the library. Names that start with `muis_` belong to scripts that mUI Studio

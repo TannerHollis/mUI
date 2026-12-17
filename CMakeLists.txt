@@ -24,8 +24,8 @@ endfunction()
 
 mui_add_library(mui ${MUI_FORMAT})
 
-# The runtime layer: an XML parser and a widget builder on top of the core. Link
-# it only into products that serve documents.
+# The runtime layer: builds widgets from screens at run time, on top of the core.
+# Link it only into products that load screens.
 file(GLOB MUI_RT_SOURCES CONFIGURE_DEPENDS rt/src/*.c)
 function(mui_add_rt name core)
     add_library(${name} STATIC ${MUI_RT_SOURCES})
