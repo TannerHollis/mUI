@@ -1,0 +1,3 @@
+<mui>
+  <button onclick="on_del">Row</button>
+</mui>

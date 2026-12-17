@@ -1,0 +1,3 @@
+<mui>
+  <button bg="#b91c1c" color="white" radius="6" onclick="on_del">Delete item</button>
+</mui>
