@@ -1,0 +1,191 @@
+# The core
+
+The core keeps a tree of objects, turns input into events, and remembers what changed. This chapter explains those ideas and the rules that
+come with them. The rules are few, and most surprises in a user interface come from breaking one.
+
+> **In this chapter:** You learn the following:
+>
+> - How objects form a tree, and what a parent does for its children.
+> - How a touch or a key finds the widget that handles it.
+> - Why you can delete an object from its own callback.
+> - Where memory comes from, and what happens when it runs out.
+> - Which functions an interrupt can call.
+
+## Objects and the tree
+
+Everything on the display is an *object*. A *widget* is a kind of object, such as a button or a slider. Each object has one parent, and the root of
+the tree is the *screen*, which `mg_screen()` returns. The following figure shows a small tree.
+
+![The screen has a label, a panel, and a button. The panel has a slider and another label.](figures/04-tree.svg "A tree of objects")
+
+A parent does five things for its children:
+
+- **Position.** A child's position is relative to its parent. When you move a panel, its contents move with it.
+- **Clipping.** A child never draws outside its parent.
+- **Order.** The parent draws first. Among children, the one that you created last is on top.
+- **Style and opacity.** A child uses the nearest style that a parent set, and it fades with its parent.
+- **Lifetime.** When you delete a parent, its children go too.
+
+You create a widget with a function that takes the parent, and you keep the pointer that it returns:
+
+```c
+mg_obj_t *card = mg_panel_create(mg_screen());
+mg_obj_set_pos(card, 10, 10);
+mg_obj_set_size(card, 200, 100);
+
+mg_obj_t *ok = mg_button_create(card, "OK");    /* inside the panel */
+mg_obj_set_pos(ok, 8, 60);                      /* at (18, 70) on the display */
+```
+
+### What an object costs
+
+On a Cortex-M0 with every feature on, the part that all objects share is 48 bytes. Without styles for each object, opacity, and color
+fades, it is 40 bytes. Each widget adds its own fields, such as the value of a slider, and the copy of its text.
+
+## Retained drawing
+
+You don't draw. You describe what is on the screen once, and change it later. The library keeps the description and draws from it
+whenever it needs to. This design is called a *retained* user interface.
+
+Each setter compares or stores the new value, and marks the object's rectangle as changed. The next refresh draws the changed areas. If
+you set ten values between two refreshes, the library draws the result once.
+
+> **Key idea:** A setter is cheap, because it stores a value and marks an area. The cost comes later, and it depends on the size of the
+> area.
+
+## Events
+
+An object reports what happened through one callback. The following table lists the events.
+
+| Event | When it happens |
+| --- | --- |
+| `MG_EV_CLICKED` | The user tapped a button or a row of a list, or chose a button in a dialog. |
+| `MG_EV_CHANGED` | The user changed a value, a state, a selection, or a text. |
+| `MG_EV_SUBMIT` | The user pressed Enter in a text field. |
+| `MG_EV_LONG_PRESS` | A press stayed in place. |
+| `MG_EV_SWIPE` | A quick drag ended. |
+| `MG_EV_PINCH`, `MG_EV_PINCH_END` | Two fingers moved, or one of them lifted. |
+
+You install the callback with a pointer of your own, which the library passes back:
+
+```c
+static void on_ok(mg_obj_t *button, mg_event_t event, void *user)
+{
+    if (event == MG_EV_CLICKED) save((settings_t *)user);
+}
+
+mg_obj_set_callback(ok, on_ok, &settings);
+```
+
+A setter doesn't send an event. When your code calls `mg_slider_set()`, the slider moves, and its callback stays silent. This way, two widgets can
+update each other without a loop.
+
+## How input finds its object
+
+You report input in raw form, and the library decides who gets it.
+
+**A press** goes to the object under the finger: the deepest one in the tree, and the top one if several overlap. If that object doesn't
+handle a press, its parent gets a chance, and so on up to the screen. For this reason, a drag that starts on a label can still scroll the view around it.
+
+**A drag** stays with the object that took the press, even when the finger leaves it. A scroll view is the exception. It can take over a drag that
+started on a button inside it, and then the button isn't clicked.
+
+**A release** goes to the object that took the press. A button counts it as a click only if the finger is still over it.
+
+**A key** goes to the object that has the focus. If no object handles it, the arrow keys and `MG_KEY_NEXT` and `MG_KEY_PREV` move the
+focus. Report a rotary encoder with `mg_input_encoder()`, and it moves the focus too. A click of the encoder on a slider switches to
+adjusting the value, and the outline becomes double.
+
+**A popup**, such as a dialog or an open combo box, receives input before everything else. A press outside it closes it.
+
+**Gestures** climb the tree in a different way: a long press, a swipe, or a pinch goes to the nearest object, from the finger up, that has a
+callback. A panel with a callback can therefore receive swipes that start on the labels inside it.
+
+## Delete objects
+
+You can delete any object from any callback, including the object that the callback belongs to:
+
+```c
+static void on_close(mg_obj_t *button, mg_event_t event, void *user)
+{
+    (void)button;
+    if (event == MG_EV_CLICKED) mg_obj_delete((mg_obj_t *)user);    /* the card that holds the button */
+}
+```
+
+This is safe because deleting has two stages. The library first marks the object and its children as deleted, which hides them and removes
+them from the focus, the press, and the animations. It frees the memory when the outermost event handler has returned, so the widget code that is
+still running never reads freed memory.
+
+After you delete an object, don't use its pointer. If a pointer can come from outside your code, check it with `mg_obj_valid()`. It walks
+the tree to look for the pointer and never reads through it, so a stale value is safe to pass.
+
+## Type checks
+
+Every widget function checks its object. If you pass a button to `mg_slider_set()`, or `NULL`, nothing happens. A getter returns a
+default, such as 0 or an empty string. A mistake like that shows up as a widget that doesn't react, not as a crash.
+
+To check a type yourself, call the function for that widget, such as `mg_is_slider()`.
+
+## Memory
+
+All memory comes from one allocator. By default that is `malloc` and `free`. To use your own pool, call `mg_set_allocator()` before
+`mg_init()`, and build with `MG_CFG_STDLIB_ALLOC=0` to leave the standard functions out.
+
+The library allocates memory at these times:
+
+- **At the start.** `mg_init()` allocates the band buffers, and `mg_storage_init()` allocates the streaming buffer.
+- **When you create a widget**, and when you set a text that the widget copies.
+- **While it draws** some images: a compressed image, a scaled image, or a palette in external storage needs a short-lived buffer.
+
+Any of these can fail, so the rules for a failure are part of the design:
+
+- A constructor returns `NULL` and leaves nothing behind.
+- A setter keeps the old value.
+- A drawing operation skips the image for that refresh.
+- In each case, the library reports `MG_ERR_NO_MEMORY` to your error handler.
+
+A test builds a screen with every widget and makes each allocation fail in turn, so these rules hold for every widget.
+
+> **Important:** Some widgets keep a pointer to your text instead of a copy: the text of a checkbox, a radio button, and a tooltip, and the items of a
+> list box, a combo box, and a roller. Those strings must live as long as the widget. The comments in `mui.h` say which functions keep a pointer.
+
+## One caller
+
+The library has one global instance, and it isn't reentrant. Call every function from one place, which the documentation calls the *main
+context*: your main loop, or one task of a real-time operating system. Callbacks run there too.
+
+An interrupt can call four functions, and no others:
+
+- `mg_display_flush_done()` and `mg_display_flush_failed()`
+- `mg_storage_read_done()` and `mg_storage_read_failed()`
+
+If a touch controller raises an interrupt, store the reading in a variable, and report it from the main loop.
+
+## Time
+
+The library has no timer of its own. Call `mg_tick()` once for each pass of the main loop with the milliseconds since the last call. It runs the
+animations, the long press, the cursor of a text field, the delay of a tooltip, and flick scrolling.
+
+If you never call it, the library still works, without those effects.
+
+## The C++ wrapper
+
+The header `mui.hpp` wraps the same functions in classes. It has no source file, and it uses no heap, exceptions, or standard containers:
+
+```cpp
+mui::Button ok(mui::screen(), "OK");
+auto on_ok = [](mui::Obj, mg_event_t) { /* ... */ };
+ok.on(on_ok);                               // on_ok must outlive the button.
+```
+
+A wrapper object is a handle, like a pointer. When it goes out of scope, the widget stays. To delete the widget, call `remove()`.
+
+## What to remember
+
+- Objects form a tree, and a parent positions, clips, styles, and deletes its children.
+- Setters store and mark. They don't draw, and they don't send events.
+- You can delete any object from any callback.
+- Call the library from one place. Only the four functions that report the end of a transfer are safe in an interrupt.
+
+Next, [Rendering](05-rendering.md) follows a changed area to the display.

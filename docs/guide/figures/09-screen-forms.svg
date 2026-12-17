@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="330" viewBox="0 0 660 330" font-family="Segoe UI, sans-serif">
+  <title>The forms of one screen</title>
+  <desc>One XML file on the PC becomes a plain document, a packed document, or a compiled screen. Each form has its own loader on the device, and all three loaders build the same widgets.</desc>
+  <defs>
+    <marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#5f6368"/>
+    </marker>
+  </defs>
+
+  <text x="20" y="22" font-size="10.3" fill="#5f6368">ON THE PC</text>
+  <text x="250" y="22" font-size="10.3" fill="#5f6368">IN FLASH OR EXTERNAL STORAGE</text>
+  <text x="480" y="22" font-size="10.3" fill="#5f6368">LOADER ON THE DEVICE</text>
+
+  <!-- source -->
+  <rect x="20" y="130" width="150" height="62" rx="6" fill="#f1f3f4" stroke="#5f6368"/>
+  <text x="95" y="156" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">main.xml</text>
+  <text x="95" y="174" font-size="10.3" fill="#5f6368" text-anchor="middle">XML text, 661 bytes</text>
+
+  <!-- plain -->
+  <rect x="250" y="36" width="170" height="62" rx="6" fill="#e8f0fe" stroke="#1a73e8"/>
+  <text x="335" y="62" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Plain document</text>
+  <text x="335" y="80" font-size="10.3" fill="#5f6368" text-anchor="middle">The same text, 661 bytes</text>
+
+  <!-- packed -->
+  <rect x="250" y="130" width="170" height="62" rx="6" fill="#fef7e0" stroke="#f9ab00"/>
+  <text x="335" y="156" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Packed document</text>
+  <text x="335" y="174" font-size="10.3" fill="#5f6368" text-anchor="middle">LZSS, 410 bytes</text>
+
+  <!-- compiled -->
+  <rect x="250" y="224" width="170" height="62" rx="6" fill="#e6f4ea" stroke="#188038"/>
+  <text x="335" y="250" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Compiled screen</text>
+  <text x="335" y="268" font-size="10.3" fill="#5f6368" text-anchor="middle">Records, 609 bytes</text>
+
+  <!-- loaders -->
+  <rect x="480" y="36" width="160" height="62" rx="6" fill="#e8f0fe" stroke="#1a73e8"/>
+  <text x="560" y="58" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">mg_rt_load()</text>
+  <text x="560" y="76" font-size="10.3" fill="#5f6368" text-anchor="middle">XML parser</text>
+  <text x="560" y="90" font-size="10.3" fill="#5f6368" text-anchor="middle">MG_RT_XML</text>
+
+  <rect x="480" y="130" width="160" height="62" rx="6" fill="#fef7e0" stroke="#f9ab00"/>
+  <text x="560" y="152" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">mg_rt_load_packed()</text>
+  <text x="560" y="170" font-size="10.3" fill="#5f6368" text-anchor="middle">Decoder, then the XML parser</text>
+  <text x="560" y="184" font-size="10.3" fill="#5f6368" text-anchor="middle">MG_RT_PACKED</text>
+
+  <rect x="480" y="224" width="160" height="62" rx="6" fill="#e6f4ea" stroke="#188038"/>
+  <text x="560" y="246" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">mg_rt_load_screen()</text>
+  <text x="560" y="264" font-size="10.3" fill="#5f6368" text-anchor="middle">No parser</text>
+  <text x="560" y="278" font-size="10.3" fill="#5f6368" text-anchor="middle">MG_RT_BINARY</text>
+
+  <!-- arrows from source -->
+  <path d="M170,150 C210,150 210,67 248,67" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
+  <path d="M170,161 L248,161" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
+  <path d="M170,172 C210,172 210,255 248,255" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
+  <text x="178" y="100" font-size="10.3" fill="#5f6368">copy</text>
+  <text x="176" y="154" font-size="10.3" fill="#5f6368">mg_rt_pack()</text>
+  <text x="150" y="238" font-size="10.3" fill="#5f6368">mg_bundle_</text>
+  <text x="150" y="251" font-size="10.3" fill="#5f6368">compile_screen()</text>
+
+  <!-- arrows to loaders -->
+  <path d="M420,67 L478,67" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
+  <path d="M420,161 L478,161" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
+  <path d="M420,255 L478,255" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
+
+  <text x="330" y="316" font-size="10.3" fill="#5f6368" text-anchor="middle">All three loaders call the same tag functions, so they build the same widget tree.</text>
+</svg>

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 300" width="660" font-family="Segoe UI, sans-serif">
+<rect width="660" height="300" fill="#ffffff"/>
+<rect x="230" y="110" width="200" height="80" rx="6" fill="#e6f4ea" stroke="#188038" stroke-width="1.3"/>
+<text x="330" y="147.5" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">mUI</text>
+<text x="330" y="162" font-size="10.3" fill="#5f6368" text-anchor="middle">one instance, main context</text>
+<rect x="20" y="20" width="170" height="50" rx="6" fill="#fef7e0" stroke="#f9ab00" stroke-width="1.3"/>
+<text x="105" y="42.5" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">flush()</text>
+<text x="105" y="57" font-size="10.3" fill="#5f6368" text-anchor="middle">send one band</text>
+<rect x="20" y="125" width="170" height="50" rx="6" fill="#fef7e0" stroke="#f9ab00" stroke-width="1.3"/>
+<text x="105" y="147.5" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">read_async()</text>
+<text x="105" y="162" font-size="10.3" fill="#5f6368" text-anchor="middle">read from flash (optional)</text>
+<rect x="20" y="230" width="170" height="50" rx="6" fill="#fef7e0" stroke="#f9ab00" stroke-width="1.3"/>
+<text x="105" y="252.5" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">2D hooks</text>
+<text x="105" y="267" font-size="10.3" fill="#5f6368" text-anchor="middle">fill, copy, blend (optional)</text>
+<rect x="470" y="20" width="170" height="50" rx="6" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
+<text x="555" y="42.5" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">mg_input_pointer()</text>
+<text x="555" y="57" font-size="10.3" fill="#5f6368" text-anchor="middle">touch, mouse, keys, encoder</text>
+<rect x="470" y="125" width="170" height="50" rx="6" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
+<text x="555" y="147.5" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">mg_tick()</text>
+<text x="555" y="162" font-size="10.3" fill="#5f6368" text-anchor="middle">elapsed milliseconds</text>
+<rect x="470" y="230" width="170" height="50" rx="6" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
+<text x="555" y="252.5" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">mg_refresh_step()</text>
+<text x="555" y="267" font-size="10.3" fill="#5f6368" text-anchor="middle">draw what changed</text>
+<path d="M230.0 130.0 L193.0 51.3" fill="none" stroke="#5f6368" stroke-width="1.5"/>
+<path d="M190.0 45.0 L190.0 52.7 L196.0 49.9 Z" fill="#5f6368"/>
+<path d="M230.0 150.0 L197.0 150.0" fill="none" stroke="#5f6368" stroke-width="1.5"/>
+<path d="M190.0 150.0 L197.0 153.3 L197.0 146.7 Z" fill="#5f6368"/>
+<path d="M230.0 170.0 L193.0 248.7" fill="none" stroke="#5f6368" stroke-width="1.5"/>
+<path d="M190.0 255.0 L196.0 250.1 L190.0 247.3 Z" fill="#5f6368"/>
+<path d="M470.0 45.0 L433.0 123.7" fill="none" stroke="#5f6368" stroke-width="1.5"/>
+<path d="M430.0 130.0 L436.0 125.1 L430.0 122.3 Z" fill="#5f6368"/>
+<path d="M470.0 150.0 L437.0 150.0" fill="none" stroke="#5f6368" stroke-width="1.5"/>
+<path d="M430.0 150.0 L437.0 153.3 L437.0 146.7 Z" fill="#5f6368"/>
+<path d="M470.0 255.0 L433.0 176.3" fill="none" stroke="#5f6368" stroke-width="1.5"/>
+<path d="M430.0 170.0 L430.0 177.7 L436.0 174.9 Z" fill="#5f6368"/>
+<text x="105" y="92" font-size="10.3" fill="#5f6368" text-anchor="middle">the library calls you</text>
+<text x="555" y="92" font-size="10.3" fill="#5f6368" text-anchor="middle">you call the library</text>
+<text x="330" y="224" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">Interrupts call only</text>
+<text x="330" y="240" font-size="10.3" fill="#5f6368" text-anchor="middle">mg_display_flush_done() and mg_storage_read_done()</text>
+<text x="330" y="254" font-size="10.3" fill="#5f6368" text-anchor="middle">or their _failed() forms</text>
+</svg>

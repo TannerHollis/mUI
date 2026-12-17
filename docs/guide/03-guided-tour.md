@@ -1,0 +1,153 @@
+# Guided tour
+
+This tour runs each part of mUI on your PC: the widgets in a simulator, a screen in C, a screen in a document, and the same kind of
+screen in Studio. You don't need a board.
+
+> **In this chapter:** You learn the following:
+>
+> - How to build mUI and start the simulator.
+> - What a complete program in C looks like, and what it sends to the display.
+> - How a document and a script do the same job without C.
+> - How to change a screen in Studio and build the files for a device.
+
+## Before you start
+
+You need Windows, and Visual Studio with the C++ workload. Visual Studio includes the CMake and Ninja that the build uses. Studio also
+needs Qt 6.5 or later. If you don't have Qt, do the first three stops and skip the last one.
+
+To build everything except Studio, and to run the tests, run the following command in the folder of the repository:
+
+```powershell
+scripts\configure_and_build.bat
+```
+
+The script prints `BUILD_OK` when everything passes.
+
+## Stop 1: See the widgets
+
+The simulator shows the library in a window. To start it, run the following command:
+
+```powershell
+out\build\release\sim\mui_sim.exe
+```
+
+![The simulator, with a progress bar, buttons, a checkbox, a toggle, a slider, a text field, radio buttons, a combo box, a list, an image, and a scroll view.](images/03-simulator.png "The simulator")
+
+Drag the slider, choose an item in the list, and type in the text field. The simulator behaves like a small device: it receives bands
+through a pretend interrupt, and it reads the image from a pretend external flash. Its source, `sim/main.cpp`, is a model
+for your own port.
+
+## Stop 2: A screen in C
+
+The example [`ch03_thermostat.c`](examples/ch03_thermostat.c) is a complete program. It describes a display, makes three
+widgets, and reacts to the slider. This part makes the widgets:
+
+```c
+mg_obj_t *title = mg_label_create(mg_screen(), "Temperature");
+mg_obj_set_pos(title, 12, 10);
+
+mg_obj_t *slider = mg_slider_create(mg_screen(), 15, 30);
+mg_obj_set_pos(slider, 12, 50);
+mg_obj_set_size(slider, 160, 20);
+mg_obj_set_callback(slider, on_slider, NULL);
+
+reading = mg_label_create(mg_screen(), "15");
+mg_obj_set_pos(reading, 190, 50);
+```
+
+When the user moves the slider, the library calls this function, which updates the label:
+
+```c
+static void on_slider(mg_obj_t *slider, mg_event_t event, void *user)
+{
+    (void)user;
+    if (event != MG_EV_CHANGED) return;
+    char text[8];
+    snprintf(text, sizeof text, "%d", mg_slider_value(slider));
+    mg_label_set_text(reading, text);       /* marks the label's area as changed */
+}
+```
+
+The display is 240 by 135 pixels, with 16 bits for each pixel, and a band has 15 rows. The program prints each band instead of sending it. It then
+taps the middle of the slider and draws again. To run it, use this command:
+
+```powershell
+out\build\release\tests\guide_ch03_thermostat.exe
+```
+
+### Worked example: what one tap costs
+
+The first frame draws the whole screen in 135 / 15 = 9 bands of 7,200 bytes. After the tap, the program prints the following lines:
+
+```text
+tap
+band 10: x 190, y 50, 20 x 21 pixels, 840 bytes
+band 11: x 12, y 50, 160 x 20 pixels, 6400 bytes
+set point 23, label "23"
+```
+
+The tap changed two areas, the label and the slider, and the library sent those and nothing else. That is 7,240 bytes instead of the
+64,800 bytes of the whole screen, or about one ninth.
+
+The slider's area has 20 rows, and a band has 15. It still fits in one band, because the area is narrower than the screen: the buffer holds 7,200
+bytes, and a row of 160 pixels needs 320, so 22 rows fit.
+
+> **Try it:** In the example, change `band_lines` to 5, build again, and run the program. The first frame now takes 27 bands, and the
+> test at the end of the program reports a failure, because it expects 9.
+
+## Stop 3: A screen in a document
+
+The runtime builds widgets from XML, and a script in the same file reacts to them. To start the demo, run the following command:
+
+```powershell
+out\build\release\sim\mui_rt_demo.exe
+```
+
+![The runtime demo on a dark screen, with a counter at 3, a slider, a progress bar, and two added items.](images/03-runtime-demo.png "The runtime demo after a few clicks")
+
+Click **Count**, drag the slider, and click **Add an item**. Then open `examples/runtime/home.xml` in a text editor. The following lines
+connect the slider to the progress bar and make the counter work:
+
+```text
+bind bar.value = vol.value
+
+func on_inc(who, ev) {
+  n = n + 1
+  count.text = n
+  store.count = n
+}
+```
+
+> **Try it:** In `home.xml`, change the text of the button from `Count` to `Add one`, save the file, and start the demo again. You
+> didn't compile anything.
+
+## Stop 4: A screen in Studio
+
+Studio edits the same kind of document with the mouse. To build it and open the sample project, run the following commands:
+
+```powershell
+studio\build.bat
+```
+
+```powershell
+out\studio\mui-studio.exe --project studio\examples\thermostat.muiproj
+```
+
+![mUI Studio with the toolbox on the left, the thermostat screen on the canvas, and the properties of the Apply button on the right.](../../studio/docs/images/window-light.png "The thermostat project in Studio")
+
+1. In the **Project Explorer**, double-click the screen **demo**.
+2. On the canvas, click the slider. The **Properties** panel shows its values.
+3. Change **Maximum** to `35`, and press **Enter**. The knob moves, because the canvas draws with the library.
+4. Press **Ctrl+Z** to undo the change.
+5. Press **F7** to build the fonts and images. The **Build Output** panel shows what goes into each memory.
+
+To go further, press **F8** to export the project as C code, or **Shift+F7** to build a bundle. [The three
+outputs](10-three-outputs.md) explains the difference.
+
+## What to remember
+
+- The simulator, the example, the demo, and the canvas of Studio all draw with the same library.
+- After a change, the library sends only the areas that changed.
+- A document and a script can replace the C code of a screen.
+
+Next, [The core](04-core.md) explains objects, events, and memory.

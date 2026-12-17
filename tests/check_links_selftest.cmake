@@ -38,12 +38,13 @@ file(WRITE "${WORK}/good.md"
 [a](other.md) [b](other.md#title) [c](other.md#style-a-document) [d](other.md#button)
 [e](other.md#tabs-dialogs-and-the-keyboard) [f](other.md#again) [g](other.md#again-1)
 [h](other.md#snake_case-and-hy-phens) [i](#good-page) [web](https://example.com/#x)
+![j](other.md \"A title\") and `<image src=\"logo\"/>` in code
 ")
 check(good.md)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "check_links_selftest: a good page failed: ${err}")
 endif()
-if(NOT err MATCHES "9 links in 1 files, 8 with an anchor, 0 broken")
+if(NOT err MATCHES "10 links in 1 files, 8 with an anchor, 0 broken")
     message(FATAL_ERROR "check_links_selftest: unexpected counts: ${err}")
 endif()
 
@@ -66,5 +67,6 @@ expect_broken("other.md#again-2" "has no heading that makes the anchor #again-2"
 expect_broken("other.md#not-a-heading" "has no heading that makes the anchor #not-a-heading")
 expect_broken("#missing" "bad.md has no heading that makes the anchor #missing")
 expect_broken("missing.md#title" "the link to missing.md#title doesn't resolve")
+expect_broken("missing.png \"A title\"" "the link to missing.png doesn't resolve")
 
-message(STATUS "check_links_selftest: 1 good page accepted, 6 bad links reported")
+message(STATUS "check_links_selftest: 1 good page accepted, 7 bad links reported")

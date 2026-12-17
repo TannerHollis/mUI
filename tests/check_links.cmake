@@ -1,7 +1,8 @@
 # Fails if a relative link in a Markdown file doesn't resolve: the file that it
 # points at doesn't exist, or its #anchor matches no heading in that file. It
 # checks `[text](target)` links and `src="target"` attributes. It skips web
-# addresses, and links inside ``` code fences, which are examples.
+# addresses, and links inside ``` code fences, which are examples. It also skips
+# a title after the target, and a src attribute inside `inline code`.
 #
 # An anchor is spelled the way GitHub spells it: the heading in lower case,
 # punctuation removed except hyphens and underscores, each space as a hyphen,
@@ -93,6 +94,7 @@ foreach(page ${pages})
     file(READ ${page} text)
     # Mark each link, and then remove the characters that CMake lists treat
     # as special.
+    string(REGEX REPLACE "`[^`\n]*src=\"[^`\n]*`" "" text "${text}")
     string(REPLACE "](" "\n@LINK(" text "${text}")
     string(REPLACE "src=\"" "\n@SRC(" text "${text}")
     string(REGEX REPLACE "[][;\\\\]" " " text "${text}")
@@ -102,6 +104,7 @@ foreach(page ${pages})
     foreach(link ${links})
         string(REGEX REPLACE "^@(LINK|SRC)\\(" "" target "${link}")
         string(REGEX REPLACE "[)\"]$" "" target "${target}")
+        string(REGEX REPLACE "[ \t]+\".*$" "" target "${target}")
         string(STRIP "${target}" target)
         if(target STREQUAL "" OR target MATCHES "^[a-zA-Z][a-zA-Z0-9+.-]*:")
             continue()

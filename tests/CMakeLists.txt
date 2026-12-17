@@ -266,11 +266,24 @@ if(MUI_RT_TS)
     endif()
 endif()
 
-# Every relative link in the README and in docs/ points at a file that exists,
-# and every #anchor matches a heading.
+# Every relative link in the README, in docs/, and in docs/guide/ points at a
+# file that exists, and every #anchor matches a heading.
 # Studio checks its own pages with the same script.
-add_test(NAME doc_links COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DFILES=README.md,docs
+add_test(NAME doc_links COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DFILES=README.md,docs,docs/guide
          -P ${CMAKE_CURRENT_SOURCE_DIR}/check_links.cmake)
+
+# The programs of docs/guide. Each one returns 0 if it does what the text says.
+set(GUIDE_FONT ${CMAKE_CURRENT_BINARY_DIR}/guide_font.c)
+bake(${GUIDE_FONT} font ${FONT} 18 4 guide_font)
+foreach(example ch03_thermostat ch13_level)
+    add_executable(guide_${example} ${PROJECT_SOURCE_DIR}/docs/guide/examples/${example}.c)
+    target_link_libraries(guide_${example} mui_rgb565)
+    if(MSVC)
+        target_compile_definitions(guide_${example} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    endif()
+    add_test(NAME guide_${example} COMMAND guide_${example})
+endforeach()
+target_sources(guide_ch03_thermostat PRIVATE ${GUIDE_FONT})
 
 # mg_bake works in a folder whose name has a space, and its pack manifest
 # accepts quoted paths.

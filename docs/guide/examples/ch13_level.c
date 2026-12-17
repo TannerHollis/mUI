@@ -1,0 +1,83 @@
+/* A widget of your own: a level meter that draws a bar and turns magenta above
+ * a limit. Chapter 13 of the guide explains it. */
+#include <mui/mui.h>
+
+#include <stdio.h>
+#include <string.h>
+
+/* A widget's structure starts with mg_obj_t. The library frees it with the object. */
+typedef struct {
+    mg_obj_t o;
+    uint8_t value, limit;                   /* 0 to 100 */
+} level_t;
+
+static void level_draw(mg_obj_t *o, mg_canvas_t *c, mg_rect_t r)
+{
+    const level_t *l = (const level_t *)o;
+    const mg_style_t *s = mg_obj_style(o);
+    mg_rect_t bar = r;
+    bar.w = (int16_t)(r.w * l->value / 100);
+    mg_draw_fill(c, r, s->control);         /* the track */
+    mg_draw_fill(c, bar, l->value > l->limit ? MG_RGB(211, 54, 130) : s->accent);
+}
+
+static const mg_class_t level_class = { .draw = level_draw };
+
+mg_obj_t *level_create(mg_obj_t *parent, uint8_t limit)
+{
+    mg_obj_t *o = mg_obj_new(parent, &level_class, sizeof(level_t));
+    if (!o) return NULL;                    /* out of memory */
+    ((level_t *)o)->limit = limit;          /* the rest is zero */
+    mg_obj_set_size(o, 100, 12);
+    return o;
+}
+
+void level_set(mg_obj_t *o, uint8_t value)
+{
+    if (!mg_obj_is(o, &level_class)) return;    /* another kind of object, or deleted, or NULL */
+    level_t *l = (level_t *)o;
+    if (value > 100) value = 100;
+    if (value == l->value) return;          /* nothing to redraw */
+    l->value = value;
+    mg_obj_invalidate(o);
+}
+
+/* ---- a check on the PC, with a framebuffer in place of a display ---- */
+
+#define W 120
+#define H 20
+static uint8_t frame[MG_STRIDE(W) * H];
+
+static uint32_t pixel(int x, int y)
+{
+    uint32_t v = 0;
+    memcpy(&v, frame + (uint32_t)y * MG_STRIDE(W) + (uint32_t)x * MG_BPP / 8, MG_BPP / 8);
+    return v;
+}
+
+int main(void)
+{
+    mg_display_t display = { 0 };
+    display.width = W;
+    display.height = H;
+    display.framebuffer = frame;
+    if (!mg_init(&display)) return 1;
+
+    mg_obj_t *level = level_create(mg_screen(), 80);
+    mg_obj_set_pos(level, 10, 4);
+    level_set(level, 50);
+    mg_refresh();
+    uint32_t normal = pixel(20, 8), track = pixel(100, 8);
+
+    level_set(level, 90);
+    mg_refresh();
+    uint32_t high = pixel(20, 8);
+
+    level_set(mg_screen(), 10);             /* not a level meter: nothing happens */
+    level_set(NULL, 10);
+    mg_deinit();
+
+    int ok = normal != track && high != normal && high != track;
+    puts(ok ? "level meter: ok" : "level meter: wrong pixels");
+    return ok ? 0 : 1;
+}
