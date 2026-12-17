@@ -17,14 +17,11 @@ The following table lists the commands of the **File** menu.
 
 | Action | Menu command | Shortcut |
 | --- | --- | --- |
-| Start an untitled project | **File > New** | Ctrl+N |
-| Open a project or a screen | **File > Open** | Ctrl+O |
-| Create a project | **File > New Project** | Ctrl+Shift+N |
-| Open a project | **File > Open Project** | Ctrl+Shift+O |
-| Open one of the last projects or screens | **File > Open Recent** | None |
-| Save the project file | **File > Save Project** | None |
-| Save the screen, and the project if it has changes | **File > Save** | Ctrl+S |
-| Save under another name | **File > Save As** | Ctrl+Shift+S |
+| Start an untitled project | **File > New Project** | Ctrl+N |
+| Open a project | **File > Open Project** | Ctrl+O |
+| Open one of the last projects | **File > Open Recent** | None |
+| Save the project and its screens. An untitled project asks for a folder. | **File > Save** | Ctrl+S |
+| Copy the project to another folder | **File > Save Project As** | Ctrl+Shift+S |
 | Close Studio | **File > Exit** | Alt+F4 |
 
 ## Editing
@@ -229,4 +226,4 @@ The following table lists the mouse actions that start outside the canvas.
 | Open a screen | Double-click it in the **Project Explorer**. |
 | Edit a script of a screen | Click it in the **Project Explorer**. |
 | Move an element to another parent or another place | Drag its row in the **Document Outline**. |
-| Open a project or a screen | Drop its file on the window. |
+| Open a project | Drop its `.muiproj` file on the window. |

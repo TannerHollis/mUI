@@ -465,7 +465,7 @@ the library itself, see [Build, test, and extend](13-build-test-extend.md).
 mUI was called mgui before, and the typed script language was called mgs. Studio still opens files
 from that time:
 
-- A project file with the extension `.mguiproj` opens as a project. The **Open** dialog lists
+- A project file with the extension `.mguiproj` opens as a project. The **Open Project** dialog lists
   both extensions.
 - A screen whose root element is `<mgui>`, and a project file whose root element is
   `<mguiproj>`, are read as `<mui>` and `<muiproj>`. The same applies to text that you paste
