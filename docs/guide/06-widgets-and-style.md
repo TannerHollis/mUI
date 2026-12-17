@@ -166,7 +166,7 @@ receives the value. When you delete an object, its animations stop.
 ## Leave out what you don't use
 
 Each feature has a define in `mui_config.h`. Set it to 0 to remove the code and the memory of the feature. The following table groups them. All of them are
-on by default.
+on by default, except video output.
 
 | Area | Features | Defines |
 | --- | --- | --- |
@@ -176,6 +176,7 @@ on by default.
 | Text | Letter and line spacing, kerning, font cache | `MUI_CFG_TEXT_SPACING`, `MUI_CFG_FONT_KERNING`, `MUI_CFG_FONT_CACHE` |
 | Images | 32-bit, palette, transparent, and compressed images, whole-number scaling, nine-slice | `MUI_CFG_IMG_ARGB`, `MUI_CFG_IMG_PALETTE`, `MUI_CFG_IMG_ALPHA`, `MUI_CFG_IMG_RLE`, `MUI_CFG_IMG_SCALE`, `MUI_CFG_IMG_NINE` |
 | Input | Long press, swipe, pinch, touches that pass labels and images, clicks that reach the parents, the look of a button when the finger leaves it | `MUI_CFG_LONG_PRESS`, `MUI_CFG_SWIPE`, `MUI_CFG_MULTITOUCH`, `MUI_CFG_TOUCH_THROUGH`, `MUI_CFG_CLICK_UP`, `MUI_CFG_SLIDE_OFF` |
+| Video output | Whole lines on request, for VGA, DVI, and RGB panels | `MUI_CFG_SCAN` |
 | Widgets | Each widget | `MUI_USE_BUTTON`, `MUI_USE_SLIDER`, and so on |
 
 Set a define on the command line of the compiler, such as `-DMUI_CFG_SHADOW=0`, or put all of them in a header and name it in `MUI_CONFIG_FILE`. The linker also drops a

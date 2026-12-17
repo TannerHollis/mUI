@@ -12,7 +12,8 @@ Two terms appear throughout this guide:
   function from the main context. The only functions that you can call from an
   interrupt are the four that report the end of a transfer:
   `mui_display_flush_done()`, `mui_display_flush_failed()`,
-  `mui_storage_read_done()`, and `mui_storage_read_failed()`.
+  `mui_storage_read_done()`, and `mui_storage_read_failed()`. Video output is
+  different, and [has its own rules](#who-can-call-what).
 
 For the other terms, see the [glossary](#glossary).
 
@@ -82,6 +83,204 @@ If your MCU has enough RAM, or a display controller that scans a framebuffer,
 set `framebuffer` to a buffer of `MUI_STRIDE(width) * height` bytes. The library
 then draws directly into it and never calls `flush`. Use `frame_done` to learn
 that a frame is complete.
+
+## Drive a display that can't wait
+
+A VGA or DVI monitor and a bare RGB panel have no memory. They need every pixel
+at a fixed time, again for every frame. You have two ways to feed them:
+
+- **A framebuffer.** If the whole picture fits in RAM, [draw into a
+  framebuffer](#draw-into-a-framebuffer), and let your video hardware read it.
+  Choose this way whenever you have the memory, because drawing then has no
+  deadline.
+- **Lines on request.** If the picture doesn't fit, build with
+  `MUI_CFG_SCAN=1`. Your video code then asks the library for lines shortly
+  before the display needs them.
+
+The rest of this section is about the second way. mUI has no driver for any
+video hardware. It draws the lines, and you write the code that sends them.
+
+### What you implement
+
+1. **The signal.** Set up the sync pulses and the pixel clock with the hardware
+   of your chip, such as PIO and DMA, or LTDC.
+2. **The buffers.** Allocate at least two slices. A slice is a group of whole
+   lines, `MUI_STRIDE(width)` bytes for each line, aligned to 4 bytes. The
+   hardware sends one slice while the library draws the next.
+3. **The video code.** Write a loop on a second core, or an interrupt, that calls
+   `mui_scan_begin()`, `mui_scan_lines()`, and `mui_scan_end()` for each frame.
+4. **The clock of the frame.** Know which line the display shows now, so that the
+   video code can tell when a slice is late.
+5. **A color for lines that you don't have.** Send it when a frame can't start,
+   or when a slice is late.
+6. **The conversion.** If your hardware needs another pixel layout, or each line
+   or pixel twice, do that while you send. The library draws in the build's
+   format, and at the width that you give it.
+7. **The work buffer.** If the screen has compressed or scaled images, provide
+   `work`. It holds one decoded row of the image, and one row of the visible part
+   at its scaled width. For a transparent image, add one byte for each pixel.
+
+### Start, and change objects
+
+Use `mui_scan_init()` in place of `mui_init()`, and don't call `mui_refresh()`.
+The application holds the objects until the first `mui_scan_unlock()`.
+
+```c
+static uint32_t work[512];
+
+mui_scan_t scan = {
+    .width = 320, .height = 240, .work = work, .work_size = sizeof work,
+};
+mui_scan_init(&scan);
+build_screen();
+mui_scan_unlock();
+start_video();                          /* Yours. */
+
+for (;;) {
+    if (mui_scan_lock()) {
+        read_touch();                   /* Calls mui_input_pointer(). */
+        mui_tick(elapsed_ms());
+        mui_scan_unlock();
+    }
+    other_work();
+}
+```
+
+Collect your input and your data first, and then take the lock. While you hold
+it, no frame can start.
+
+### Draw the lines
+
+The names without `mui_` in the following example are yours:
+
+```c
+enum { SLICE = 8 };
+
+void video_loop(void)                   /* On the second core, for example. */
+{
+    for (;;) {
+        bool ok = false;
+        wait_until_first_line_is_near();    /* Near the end of the blanking. */
+        while (!ok && !first_slice_is_due()) ok = mui_scan_begin();
+
+        for (int y = 0; y < HEIGHT; y += SLICE) {
+            void *slice = wait_for_free_slice();
+            if (slice_is_late(y)) skip_slice(y);
+            else if (ok && mui_scan_lines(y, SLICE, slice)) send_slice(y, slice);
+            else send_color(y);
+        }
+        if (ok) mui_scan_end();
+    }
+}
+```
+
+The time between `mui_scan_end()` and the next `mui_scan_begin()` is all that
+the application gets. If you call `mui_scan_begin()` as soon as the blanking
+starts, `mui_scan_lock()` might never succeed.
+
+### Who can call what
+
+The application and the video code take turns with the objects. Nothing waits in
+either direction, so neither can block the other.
+
+| Who | Can call | When |
+| --- | --- | --- |
+| Application | Every function, except the three for video | Between a `mui_scan_lock()` that returned `true` and `mui_scan_unlock()` |
+| Video code | `mui_scan_lines()` | Between a `mui_scan_begin()` that returned `true` and `mui_scan_end()` |
+
+The following rules also apply:
+
+- **A single context on each side.** Make the video calls from one interrupt, or
+  from one loop. Two slices can't be drawn at the same time.
+- **Both cores must see the same memory.** On a chip where each core has its own
+  data cache, put the objects and the library's variables in memory that isn't
+  cached.
+- **Your own code runs there too.** The `draw` functions of your widgets, the
+  accelerator hooks, and the error handler for `MUI_ERR_NO_MEMORY` run in the
+  video code. A `draw` function must not change an object.
+- **Give the video code a stack** as large as the one that drawing had in your
+  main loop. Drawing calls itself for each level of children.
+- **Drawing never uses your allocator.** It takes memory from `work` only. If that
+  is too small, the image is missing, and the error handler gets
+  `MUI_ERR_NO_MEMORY`.
+- **Keep fonts and images in memory that the CPU can read.** For [external
+  storage](#connect-external-storage), the library waits until each read ends,
+  and the display doesn't wait. No test covers that combination.
+
+If an object changes while the application doesn't hold the lock, the error
+handler gets `MUI_ERR_NOT_LOCKED`. The check finds changes that redraw something.
+It doesn't find every mistake.
+
+### Keep each frame consistent
+
+`mui_scan_unlock()` finishes the layout, and nothing can change between
+`mui_scan_begin()` and `mui_scan_end()`. Every line of a frame therefore shows the
+same state, and a change appears in the next frame as a whole.
+
+The library draws every line of every frame, also when nothing changed. Changed
+areas have no meaning here.
+
+### Handle a late slice
+
+The library doesn't know where the display is, so it can't tell that a slice is
+late. Your video code decides, and these are the rules:
+
+- **You can skip lines.** Each call stands alone, so ask next for a slice that can
+  still arrive in time. The frame stays consistent, and only the skipped lines are
+  wrong on the display.
+- **You can't interrupt a call.** `mui_scan_lines()` returns when the slice is
+  complete. Make slices shorter if you need to react sooner.
+- **You can ask for a line again,** for example to show each line twice. It costs
+  the full time again, so keep the slice and send it twice when you can.
+- **If `mui_scan_begin()` fails until the first line is due,** the application held
+  the lock for too long. The frame has no picture. Count these frames during
+  development, and do less work under the lock.
+
+### Check that it's fast enough
+
+Work out the time for one line from your video mode. For example, a 640 by 480
+picture at 60 Hz takes 31.8 microseconds for a line. At 125 MHz that is 3,970
+clock cycles, or 7,940 if you show each of 240 lines twice.
+
+The following table shows what one line costs for a page with six labels, four
+buttons, and a list, in RGB565:
+
+| Lines in a slice | 640 by 480: average | 640 by 480: worst slice | 320 by 240: average | 320 by 240: worst slice |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 15,982 | 117,839 | 25,660 | 117,432 |
+| 2 | 9,813 | 75,746 | 15,670 | 75,335 |
+| 4 | 6,722 | 50,915 | 10,638 | 50,502 |
+| 8 | 5,214 | 39,383 | 8,226 | 38,969 |
+| 16 | 4,591 | 29,120 | 7,289 | 28,518 |
+
+The numbers are Cortex-M0+ clock cycles for each line. They come from a simulator
+that ran the compiled library at commit `c04747d`, built with GCC 13 and `-O2`. They assume that code and
+data are in RAM without wait states, and that nothing else runs. They weren't
+measured on a chip, and flash makes a real one slower.
+
+The table leads to these conclusions:
+
+- **Draw in slices, not single lines.** The library visits every object for each
+  call, and a slice shares that work.
+- **One Cortex-M0+ at 125 MHz is too slow for this page** at 640 by 480, and it has
+  almost nothing to spare at 320 by 240. Use a faster chip or clock, a simpler
+  page, or a framebuffer.
+- **Text costs the most.** The rows of the display that have a lot of text take
+  several times the average. Slices that wait in a queue cover short peaks, and a
+  long peak needs less text on those rows.
+
+Compressed images have a trap. A line needs the rows above it, so the library
+remembers where it stopped in two images. If more than two compressed images
+share a line, raise `MUI_CFG_SCAN_RLE`, or store them without `--rle`.
+
+To find the expensive lines of your own page, put it in `tests/bench_scan.c` in
+place of the test scene. It prints times for your PC, which tell you which lines
+are slow, and not how slow they are on your chip.
+
+### Know what it costs
+
+With every feature on, `MUI_CFG_SCAN` adds 1,290 bytes of flash and 177 bytes of
+RAM on a Cortex-M0. When it's off, it adds nothing.
 
 ## Handle lost interrupts
 

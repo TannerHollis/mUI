@@ -74,6 +74,12 @@ frame, so the screen ends up correct.
 If your chip has the memory, or a controller that scans a picture from RAM, set `framebuffer`. The library then draws the changed areas directly into it
 and never calls `flush`. Everything else in this guide stays the same.
 
+### Draw lines on request
+
+A VGA or DVI monitor has no memory, and it can't wait. If the whole picture doesn't fit in your RAM, build with `MUI_CFG_SCAN=1`. Your video code then asks for
+whole lines, and the library draws them at that moment. The library has no driver for video hardware, and a small chip can be too slow for a full page. [Drive a display
+that can't wait](../PORTING.md#drive-a-display-that-cant-wait) has the rules, the costs, and the list of what you write.
+
 ## Pixel formats
 
 The pixel format is a build option, `MUI_CFG_FORMAT`. The following table lists the six formats.

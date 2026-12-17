@@ -18,6 +18,7 @@ The following table lists the limits that matter most.
 | --- | --- |
 | mUI has never run on a physical board. | The tests run on a PC. For the Cortex-M0 and the Cortex-M0+, the code is compiled and its size is measured, but it isn't run. |
 | No speed was measured on a microcontroller. | This guide has no frames per second. Measure on your board before you promise a smooth screen. |
+| There is no driver for VGA, DVI, or RGB panels. | The library draws the lines that your video code asks for. A small chip can be too slow for a full page. |
 | Text has no shaping. | Languages that join letters or run from right to left don't display correctly. |
 | One display, and one caller. | A product with two displays can't use two instances. |
 | Studio and the build scripts are for Windows. | The core is portable C99. Use your own build system on other platforms. |
@@ -79,6 +80,7 @@ The following table says how each claim about quality was tested.
 | Running out of memory leaves nothing behind | A test that makes each allocation of a screen with every widget fail in turn |
 | Damaged documents don't crash the runtime | Fuzzers that change documents and scripts at random |
 | A widget can be left out | One build for each of the 26 widgets |
+| Lines on request match the normal renderer | A test that compares the pixels for each format, slice size, and direction |
 | Exported C draws what the runtime draws | Tests in Studio that compare the pixels |
 | The sizes | Tests that compile for the Cortex-M0 and the Cortex-M0+ |
 
@@ -87,7 +89,8 @@ The following things haven't been checked:
 - Any display controller, touch controller, or flash chip, with a real driver.
 - Real interrupts. The simulator and the tests imitate them.
 - Any accelerator, such as DMA2D, and any chip with a data cache.
-- The time that drawing takes on a microcontroller.
+- The time that drawing takes on a microcontroller. The cycle counts for video output come from a simulator.
+- Video output with real hardware, or on two real microcontroller cores. The tests use two threads on a PC.
 - Long operation, such as days with many created and deleted objects in a small heap.
 
 ## Before you ship

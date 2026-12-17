@@ -73,6 +73,8 @@ mui_refresh();
 
 **Check:** the text is readable and in the right place. If the colors are wrong but the shapes are right, set `MUI_CFG_RGB565_SWAP` to 1.
 
+For a monitor or a panel without its own memory, skip `flush`, and read [Drive a display that can't wait](../PORTING.md#drive-a-display-that-cant-wait).
+
 ## Step 4: Use the interrupt
 
 Replace the waiting transfer with a DMA transfer that returns at once. Call `mui_display_flush_done()` from the interrupt that reports its end. Use `mui_refresh_step()` in
