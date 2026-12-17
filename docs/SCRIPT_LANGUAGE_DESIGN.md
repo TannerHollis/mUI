@@ -12,7 +12,7 @@ TinyScript still works as before.
 
 | Built | Not built yet |
 |---|---|
-| `int`, `float`, `bool`, `char` | `struct`, pointers |
+| `int`, `float`, `bool`, `char`, `struct`, pointers | |
 | One-dimensional arrays: fixed, parameters with `len()`, and local arrays sized at run time | Arrays of arrays |
 | String literals, `strlen`, `strcmp`, `strcpy`, `strcat`, `format` | `parse_int` |
 | Functions, `if`, `switch`, `while`, `for`, `do`, `break`, `continue`, `return`, `?:` | |
@@ -133,6 +133,22 @@ get 4 rounds in one tick.
 
 The design doesn't track which values each binding reads. It runs all of them,
 so keep the expressions cheap. In the C export, call `mgs_bind()`.
+
+### Structs and pointers, as built
+
+A struct holds numbers, `bool`, `char`, one-dimensional arrays of them, and
+other structs that are declared before it. `=` copies a whole struct. A struct
+starts as zeros: there are no initializer lists, and a function doesn't take or
+return one by value. Pass a pointer, or a `const` array.
+
+A pointer lives only in a local variable or a parameter, and a function doesn't
+return one. So a pointer can't outlive what it points at, and the compiler
+needs no further rule. This is narrower than [Pointers](#pointers) below. There
+is no `[]` on a pointer. A `NULL` pointer traps when you use it.
+
+An element can be kept in a local variable too: `label *s = status;`.
+
+`board` and `event` functions don't take structs or pointers yet.
 
 ## The language
 

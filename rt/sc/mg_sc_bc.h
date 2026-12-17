@@ -78,6 +78,8 @@ enum {
     OP_ESETS,       /* element, address, capacity: sets the text */
     OP_SYS,         /* u8 `mg_sc_sys_t`: the arguments of `MG_SC_SYS_ARGS` -> a result, if any */
     OP_FMT,         /* u8 kind, u8 width or decimals: array, value -> appends the number to the string */
+    OP_COPY,        /* u16 bytes: to, from -> to. Copies a struct. */
+    OP_INDEXW,      /* u16 element size: as `OP_INDEX`, for an array of structs */
 };
 
 /* For each `mg_sc_sys_t`: the result, then the arguments. `v`, `b`, `i`, and `e`
@@ -85,6 +87,10 @@ enum {
  * length; `f` is a function name, as an offset in the names; `a` is the address
  * of the `MG_SC_ID` bytes that keep the `id` that `find` found. */
 #define MG_SC_SYS_ARGS { "iif", "iif", "bi", "bs", "b", "be", "be", "bes", "besii", "eas", "eei" }
+
+/* `NULL`, as a pointer or an element. No address is this far, also after the
+ * offset of a field is added to it. */
+#define MG_SC_NULL INT32_MIN
 
 /* What `OP_FMT` appends. `FMT_FIXED` has a fixed count of decimals. */
 enum { FMT_INT, FMT_CHAR, FMT_FLOAT, FMT_FIXED };

@@ -88,7 +88,7 @@ static unsigned operand_size(uint8_t op)
     case OP_ADDG: case OP_ADDL: case OP_LDREF: case OP_STREF: case OP_MARK: case OP_RESET:
     case OP_JMP: case OP_JZ: case OP_JNZ: case OP_CALL: return 2;
     case OP_BOARD: return 3;
-    case OP_FMT: return 2;
+    case OP_FMT: case OP_COPY: case OP_INDEXW: return 2;
     case OP_STRINIT: return 10;
     default: return 0;
     }
@@ -113,7 +113,8 @@ static int effect(const emit_t *e, const uint8_t *at)
     case OP_PUSH8: case OP_PUSH32: case OP_ADDG: case OP_ADDG32: case OP_ADDL: case OP_DUP: case OP_ALLOCA: return 1;
     case OP_LDREF: return 2;
     case OP_STREF: case OP_ZERO: case OP_PRINTS: return -2;
-    case OP_INDEX: return -2;
+    case OP_INDEX: case OP_INDEXW: return -2;
+    case OP_COPY: return -1;
     case OP_ST1: case OP_ST4: case OP_LEN: case OP_DROP: case OP_JZ: case OP_JNZ: case OP_STRLEN: case OP_ESET:
     case OP_ADD: case OP_SUB: case OP_MUL: case OP_DIV: case OP_MOD: case OP_AND: case OP_OR: case OP_XOR:
     case OP_SHL: case OP_SHR: case OP_EQ: case OP_NE: case OP_LT: case OP_LE: case OP_GT: case OP_GE:
@@ -159,6 +160,8 @@ static void instruction(emit_t *e, const segment_t *seg, uint32_t pc, int d)
     case OP_LDREF:  out(t, "    s%d = ld4_((int32_t)(fp + %uu));\n    s%d = ld4_((int32_t)(fp + %uu));\n", d, u, d + 1, u + 4); break;
     case OP_STREF:  out(t, "    st4_((int32_t)(fp + %uu), s%d);\n    st4_((int32_t)(fp + %uu), s%d);\n", u, a, u + 4, b); break;
     case OP_INDEX:  out(t, "    s%d = index_(s%d, s%d, s%d, %uu);\n", d - 3, d - 3, a, b, u); break;
+    case OP_INDEXW: out(t, "    s%d = index_(s%d, s%d, s%d, %uu);\n", d - 3, d - 3, a, b, u); break;
+    case OP_COPY:   out(t, "    memmove(at_(s%d, %uu), at_(s%d, %uu), %uu);\n", a, u, b, u, u); break;
     case OP_LEN:    out(t, "    s%d = s%d;\n", a, b); break;
     case OP_ALLOCA: out(t, "    s%d = s%d;\n    s%d = alloca_(s%d, %uu);\n", d, b, b, b, u); break;
     case OP_MARK:   out(t, "    st4_((int32_t)(fp + %uu), (int32_t)g_top);\n", u); break;
@@ -447,12 +450,12 @@ static const char sys_code[] =
     "static MGS_UNUSED int32_t sys_(unsigned what, const int32_t *v)\n{\n"
     "    static const char *const args[] = MGS_SYS_ARGS;\n"
     "    const char *k, *texts[2] = { \"\", \"\" };\n"
-    "    int32_t numbers[2] = { 0, 0 }, result = 0;\n    const int32_t first = v[0];\n"
+    "    int32_t numbers[2] = { 0, 0 }, result = 0;\n    const int32_t *const start = v;\n"
     "    uint8_t *keep = NULL;\n    int nt = 0, nn = 0, null = 0;\n"
     "    for (k = args[what] + 1; *k; k++, v++) {\n"
     "        if (*k == 'i') numbers[nn++] = *v;\n"
     "        else if (*k == 'f') texts[nt++] = (const char *)g_names + *v;\n"
-    "        else if (*k == 'e') { if (*v == -1) null = 1; texts[nt++] = *v == -1 ? \"\" : id_(*v); }\n"
+    "        else if (*k == 'e') { if (*v == INT32_MIN) null = 1; texts[nt++] = *v == INT32_MIN ? \"\" : id_(*v); }\n"
     "        else if (*k == 'a') keep = at_(*v, 32);\n"
     "        else {\n"
     "            const uint8_t *p = at_(v[0], (uint32_t)v[1]);\n"
@@ -462,9 +465,9 @@ static const char sys_code[] =
     "        if (keep && strlen(texts[0]) >= 32) result = 0;\n"
     "        else if (!mgs_system(what, numbers, texts, &result)) trap_(MGS_E_ELEMENT);\n    }\n"
     "    if (what == MGS_SYS_FIND) {\n"
-    "        if (!result) return -1;\n        memmove(keep, texts[0], strlen(texts[0]) + 1);\n"
+    "        if (!result) return INT32_MIN;\n        memmove(keep, texts[0], strlen(texts[0]) + 1);\n"
     "        return 0x40000000 + (int32_t)(keep - g_memory.b);\n    }\n"
-    "    if (what == MGS_SYS_IS) return result ? first : -1;\n"
+    "    if (what == MGS_SYS_IS) return result ? *start : INT32_MIN;\n"
     "    return result;\n}\n\n";
 
 /* Only for a script that uses elements */
@@ -613,7 +616,7 @@ static void program(emit_t *e)
     for (uint32_t i = 1; i < e->nfuncs; i++) {          /* the root's come first */
         const uint8_t *f = e->funcs + i * MG_SC_FUNC;
         const char *name = name_at(e, rd32(f)), *sig = name_at(e, rd32(f + 4));
-        if (name[0] == '@' || strchr(sig, '[')) continue;
+        if (name[0] == '@' || strpbrk(sig, "[p")) continue;
         str(t, "    if (");
         if (f[15]) out(t, "g_screen == %u && ", (unsigned)f[15]);
         out(t, "!strcmp(name, \"%.200s\") && !strcmp(signature, \"%.40s\")) {\n        f%u(", name, sig, (unsigned)i);

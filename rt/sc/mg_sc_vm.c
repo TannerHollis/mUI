@@ -135,7 +135,7 @@ static const char *const sys_args[MG_SC_SYS_COUNT] = MG_SC_SYS_ARGS;
 
 static const char *id_of(mg_sc_vm_t *vm, int32_t element)
 {
-    if (element == -1) return "";
+    if (element == MG_SC_NULL) return "";
     if (element == EL_SELF) return vm->self_id;
     if (element >= 0 && (element & EL_FOUND)) {
         const uint8_t *p = at(vm, (uint32_t)(element - EL_FOUND), MG_SC_ID);
@@ -214,6 +214,22 @@ enter:
             s[sp - 3] = (int32_t)((uint32_t)s[sp - 3] + (uint32_t)s[sp - 1] * U8);
             sp -= 2;
             break;
+        case OP_INDEXW:
+            OPERAND(2); NEED(3);
+            if ((uint32_t)s[sp - 1] >= (uint32_t)s[sp - 2]) TRAP(MG_SC_E_INDEX);
+            s[sp - 3] = (int32_t)((uint32_t)s[sp - 3] + (uint32_t)s[sp - 1] * U16);
+            sp -= 2;
+            break;
+        case OP_COPY: {
+            OPERAND(2); NEED(2);
+            uint32_t n = U16;
+            MEM(s[sp - 2], n);
+            uint8_t *to = p;
+            MEM(s[sp - 1], n);
+            memmove(to, p, n);
+            sp--;
+            break;
+        }
         case OP_LEN:    NEED(2); s[sp - 2] = s[sp - 1]; sp--; break;
         case OP_ALLOCA: {
             OPERAND(1); NEED(1);
@@ -464,7 +480,7 @@ enter:
             for (const char *k = args + 1; *k; k++, v++) {
                 if (*k == 'i') numbers[nn++] = *v;
                 else if (*k == 'f') texts[nt++] = name_at(vm, (uint32_t)*v);
-                else if (*k == 'e') { null = null || *v == -1; texts[nt++] = id_of(vm, *v); }
+                else if (*k == 'e') { null = null || *v == MG_SC_NULL; texts[nt++] = id_of(vm, *v); }
                 else if (*k == 'a') { MEM(*v, MG_SC_ID); keep = p; }
                 else {                                          /* a string needs its final zero */
                     MEM(v[0], v[1]);
@@ -480,9 +496,9 @@ enter:
             }
             if (what == MG_SC_SYS_FIND) {
                 if (result) { memmove(keep, texts[0], strlen(texts[0]) + 1); result = EL_FOUND + (int32_t)(keep - vm->mem); }
-                else result = -1;
+                else result = MG_SC_NULL;
             } else if (what == MG_SC_SYS_IS) {
-                result = result ? s[sp] : -1;
+                result = result ? s[sp] : MG_SC_NULL;
             }
             if (args[0] != 'v') PUSH(result);
             break;
@@ -593,7 +609,7 @@ mg_sc_status_t mg_sc_call(mg_sc_vm_t *vm, const char *name, const char *signatur
     for (unsigned i = 1; i < vm->nfuncs; i++) {
         const uint8_t *f = vm->funcs + i * MG_SC_FUNC;
         if ((f[15] && (f[15] != vm->screen || !vm->screen_code)) || strcmp(name_at(vm, rd32(f)), name)) continue;
-        if (strcmp(name_at(vm, rd32(f + 4)), signature) || strchr(signature, '[')) return MG_SC_E_NAME;
+        if (strcmp(name_at(vm, rd32(f + 4)), signature) || strpbrk(signature, "[p")) return MG_SC_E_NAME;
         if (f[14] != strlen(signature) - 1 || f[14] > MG_SC_STACK || (f[14] && !args)) return MG_SC_E_NAME;
         vm->sp = 0;
         for (unsigned n = 0; n < f[14]; n++) vm->stack[vm->sp++] = args[n].i;

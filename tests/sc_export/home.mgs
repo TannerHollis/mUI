@@ -8,6 +8,13 @@ int total_of = 2;
 bind level->value = total_of * 3;
 bind status->text = "bound";
 void rebind(void) { total_of += 1; }
+struct Cell { char tag[4]; float v[2]; int n; };
+Cell cells[3];
+void grow(Cell *c) { c->n += 1; (*c).v[1] = 1.5; }
+void structs(void) {
+  Cell one; strcpy(one.tag, "ab"); grow(&one); cells[2] = one; one.n = 50; int *p = &cells[2].n; *p += 4;
+  print(cells[2].tag); print(cells[2].n); print(cells[2].v[1]); print(one.n); print(p != NULL); label *s = status; s->x = 1;
+}
 void sys_calls(void) {
   char f[64]; char small[6]; float x = -12.346; float y = 2.0;
   format(f, "n=%d %03d %d|%f %.2f %.0f %f|%s%c 100%%", -7, 5, -2147483647 - 1, x, x, 2.5, y, "ok", 'z'); print(f);

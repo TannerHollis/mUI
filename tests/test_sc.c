@@ -104,6 +104,39 @@ static void test_programs(void)
          "3.25 6 1 4.25 ");
     RUNS("int fact(int n) { if (n < 2) return 1; return n * fact(n - 1); } void main() { print(fact(6)); }", "720 ");
     RUNS("void main() { later(3); } void later(int n) { print(n); }", "3 ");
+    RUNS("struct Point { int x; int y; }; struct Box { char name[6]; Point at; float w[2]; bool on; };\n"
+         "Box boxes[3]; Point origin;\n"
+         "void move(Point *p, int by) { p->x += by; (*p).y = p->x * 2; }\n"
+         "int total(const Box all[]) { int s = 0; for (int i = 0; i < len(all); i++) s += all[i].at.x; return s; }\n"
+         "void main() { Box b; strcpy(b.name, \"first\"); b.w[1] = 2.5; b.on = true; move(&b.at, 3);\n"
+         " boxes[2] = b; boxes[0].at = b.at; b.at.x = 100; print(boxes[2].name); print(boxes[2].at.y); print(boxes[2].w[1]);\n"
+         " print(boxes[2].on); print(total(boxes)); Point p = b.at; print(p.x); p = origin; print(p.x); }",
+         "first 6 2.5 1 6 100 0 ");
+    RUNS("void swap(int *a, int *b) { int t = *a; *a = *b; *b = t; }\n"
+         "int g = 7;\n"
+         "void main() { int x = 1; swap(&x, &g); print(x); print(g); int *p; print(p == NULL); p = &x; (*p)++; print(x);\n"
+         " print(p != NULL); int v[3] = { 4, 5, 6 }; p = &v[1]; print(*p); const int *q = x > 0 ? p : NULL; print(*q); }",
+         "7 1 1 8 1 5 5 ");
+    TRAPS("struct P { int a; int b; }; void main() { P *p; print(p->b); }", MG_SC_E_INDEX);
+    TRAPS("void main() { int *p = NULL; *p = 1; }", MG_SC_E_INDEX);
+    /* what the compiler refuses about structs and pointers */
+    static const char *const refused[] = {
+        "int *g;", "struct P { int a; }; P *p;", "struct P { int *a; };", "struct P { P in; };",
+        "int *f() { return NULL; }", "void f() { int x; int **p; }", "void f() { float x; int *p = &x; }",
+        "void f() { const int k = 1; int *p = &k; }", "void f(const int *p) { *p = 1; }", "void f() { int x = 1; int *p = &x; p += 1; }",
+        "struct P { int a; }; void f(P p) {}", "struct P { int a; }; void f() { P a; P b; print(a == b); }",
+        "struct P { int a; }; void f() { P a; a.b = 1; }", "struct P { int a; }; void f() { P a; int x = a; }",
+        "board void f(int *p);", "void f() { int x = *3; }", "void f() { int *p; if (p) {} }",
+    };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        mg_sc_source_t u = { "u", refused[i], strlen(refused[i]), 1, 0, NULL };
+        mg_sc_input_t in = { 0 };
+        in.units = &u;
+        in.unit_count = 1;
+        mg_sc_result_t r;
+        if (mg_sc_compile(&in, &r)) { printf("FAIL accepted: %s\n", refused[i]); failures++; }
+        mg_sc_result_free(&r);
+    }
     RUNS("void f(int n) { switch (n) { case 1: print(1); break; case 'a': case -2: print(2); case 3: print(3); break;\n"
          " default: print(9); case 4: print(4); } }\n"
          "void main() { f(1); f(97); f(-2); f(3); f(8); f(4); }", "1 2 3 2 3 3 9 4 4 ");
@@ -182,7 +215,7 @@ static void test_errors(void)
         { "void f(int a) {} void main() { f(); }", 1, 34, "takes 1 arguments" },
         { "void main() { break; }", 1, 15, "belongs in a loop" },
         { "int f() { return; }", 1, 17, "return a value" },
-        { "int *p;", 1, 5, "pointers aren't supported yet" },
+        { "int *p;", 1, 6, "a pointer or an element lives only in a local variable or a parameter" },
         { "int a; int a;", 1, 12, "declared twice" },
         { "void main() { \"abc }", 1, 15, "closing quote" },
     };

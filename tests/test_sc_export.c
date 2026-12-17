@@ -34,6 +34,7 @@ bool mgs_element_get(const char *id, const char *property, int32_t *number, cons
 bool mgs_element_set(const char *id, const char *property, int32_t number, const char *text)
 {
     put("set ", id);
+    if (!strcmp(property, "x")) return true;
     if (!strcmp(id, "level")) level = number;
     else if (!strcmp(id, "go")) hidden = number;
     else if (!strcmp(id, "status") && text) snprintf(status, sizeof status, "%s", text);
@@ -167,6 +168,7 @@ int main(void)
     CHECK(mg_sc_enter(&vm, 1) == MG_SC_OK);
     CHECK(mg_sc_call(&vm, "bump", "vic", args, NULL) == MG_SC_OK);      /* the screen's variables started again */
     CHECK(mg_sc_call(&vm, "sys_calls", "v", NULL, NULL) == MG_SC_OK);
+    CHECK(mg_sc_call(&vm, "structs", "v", NULL, NULL) == MG_SC_OK);
     /* the first run writes, the second has nothing new for the number, and a new value writes again */
     CHECK(mg_sc_bindings(&vm) == MG_SC_OK && level == 6 && !strcmp(status, "bound"));
     level = 0;
@@ -195,6 +197,7 @@ int main(void)
     CHECK(mgs_enter(1));
     CHECK(mgs_call("bump", "vic", plain));
     CHECK(mgs_call("sys_calls", "v", NULL));
+    CHECK(mgs_call("structs", "v", NULL));
     CHECK(mgs_bind() && level == 6 && !strcmp(status, "bound"));
     level = 0;
     CHECK(mgs_bind() && level == 0);
@@ -206,6 +209,7 @@ int main(void)
     CHECK(strstr(logged, "144;") && strstr(logged, "note done;"));     /* it did run */
     CHECK(strstr(logged, ";n=-7 005 -2147483648|-12.346 -12.35 3 2|okz 100%;ab123;0;"));
     CHECK(strstr(logged, "<label id='r4' text='hi'/>"));
+    CHECK(strstr(logged, ";ab;5;1.5;50;1;set status;"));
     CHECK(vm_saved == 12 && saved[0] == 12 && vm_saves == 2 && saves == 2);
     mg_sc_result_free(&r);
     mg_sc_elements_free(&elements);

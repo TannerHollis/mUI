@@ -15,7 +15,9 @@
 #define MAX_NESTING 100
 #define MAX_GLOBALS 0x1000000u
 
-enum { T_VOID, T_INT, T_FLOAT, T_BOOL, T_CHAR, T_ELEM };
+enum { T_VOID, T_INT, T_FLOAT, T_BOOL, T_CHAR, T_ELEM, T_STRUCT, T_PTR };
+#define MAX_FIELDS 32
+#define MAX_STRUCTS 64
 enum { TK_EOF, TK_NAME, TK_INT, TK_FLOAT, TK_CHARLIT, TK_STRING, TK_PUNCT };
 
 typedef struct {
@@ -30,7 +32,17 @@ typedef struct {
     bool array, is_const;
     int32_t len;                /* of a fixed array, or -1 */
     uint8_t tag;                /* of an element: an index in `tags`, 0 for any */
+    uint8_t to;                 /* of a pointer: what it points at. `is_const` is about that. */
+    uint8_t sdef;               /* of a struct, or a pointer to one: an index in `structs` */
 } type_t;
+
+typedef struct { const tok_t *name; type_t t; uint32_t offset; } field_t;
+typedef struct {
+    const tok_t *name;
+    uint32_t size, align, hash;     /* `hash` tells one layout from another */
+    unsigned n;
+    field_t field[MAX_FIELDS];
+} struct_t;
 
 /* What an expression left: a value, the address of a value, an array as address and length, or nothing */
 enum { V_VALUE, V_LVALUE, V_ARRAY, V_VOID, V_MEMBER };  /* `V_MEMBER`: an element is on the stack */
@@ -90,6 +102,8 @@ typedef struct {
     size_t *breaks, nbreaks, break_cap, *conts, nconts, cont_cap;
     int loops, switches;        /* what `continue` and `break` may leave */
     uint32_t *element_names;    /* where each element's `id` is in `names` */
+    struct_t *structs;
+    size_t nstruct, struct_cap;
     int32_t *cases;             /* the values of the open `switch` statements */
     size_t ncase, case_cap;
     mg_sc_symbols_t *symbols;   /* to fill, or NULL */
@@ -433,10 +447,123 @@ static const tok_t *expect_name(comp_t *c)
     return advance(c);
 }
 
+static void coerce(comp_t *c, const tok_t *at, val_t v, uint8_t to);
+static uint32_t hash(uint32_t h, const char *s, size_t n);
+static uint32_t element_size(uint8_t base) { return base == T_CHAR || base == T_BOOL ? 1 : 4; }
+/* The bytes of one value of a type, and what its address is a multiple of */
+static uint32_t size_of(const comp_t *c, type_t t) { return t.base == T_STRUCT ? c->structs[t.sdef].size : element_size(t.base); }
+static uint32_t align_of(const comp_t *c, type_t t) { return t.base == T_STRUCT ? c->structs[t.sdef].align : element_size(t.base); }
+
 static const char *type_name(uint8_t base)
 {
-    static const char *const names[] = { "void", "int", "float", "bool", "char", "element" };
+    static const char *const names[] = { "void", "int", "float", "bool", "char", "element", "struct", "pointer" };
     return names[base];
+}
+
+/* A type as a source writes it, without the brackets of an array */
+static void type_text(const comp_t *c, type_t t, char *out, size_t size)
+{
+    bool ptr = t.base == T_PTR;
+    uint8_t base = ptr ? t.to : t.base;
+    const char *k = t.is_const && base != T_ELEM ? "const " : "", *star = ptr || base == T_ELEM ? " *" : "";
+    if (base == T_STRUCT)
+        snprintf(out, size, "%s%.*s%s", k, c->structs[t.sdef].name->len, c->structs[t.sdef].name->s, star);
+    else snprintf(out, size, "%s%s%s", k, base == T_ELEM ? tags[t.tag] : type_name(base), star);
+}
+
+/* The struct with this name, or -1 */
+static int struct_of(const comp_t *c, const tok_t *t)
+{
+    for (size_t i = 0; t->kind == TK_NAME && i < c->nstruct; i++)
+        if (same(c->structs[i].name, t)) return (int)i;
+    return -1;
+}
+
+/* Whether a type starts at the current token: `int`, a struct, or `button *` */
+static bool type_here(comp_t *c)
+{
+    const tok_t *t = cur(c);
+    if (type_word(t) >= 0 || is(c, "struct") || struct_of(c, t) >= 0) return true;
+    return t->kind == TK_NAME && tag_of(t->s, (size_t)t->len) < TAGS && tok_is(&c->tok[c->pos + 1], "*") &&
+           c->tok[c->pos + 2].kind == TK_NAME;
+}
+
+/* Reads a type, with its `*` */
+static type_t parse_type(comp_t *c)
+{
+    type_t t = { 0, false, false, -1, 0, 0, 0 };
+    const tok_t *at = cur(c);
+    bool keyword = eat(c, "struct");
+    int s = struct_of(c, cur(c)), w = keyword ? -1 : type_word(cur(c));
+    if (s >= 0) { t.base = T_STRUCT; t.sdef = (uint8_t)s; advance(c); }
+    else if (w >= 0) { t.base = (uint8_t)w; advance(c); }
+    else if (!keyword && cur(c)->kind == TK_NAME && tag_of(cur(c)->s, (size_t)cur(c)->len) < TAGS &&
+             tok_is(&c->tok[c->pos + 1], "*")) {
+        t.base = T_ELEM;
+        t.tag = tag_of(cur(c)->s, (size_t)cur(c)->len);
+        advance(c);
+        advance(c);
+    } else {
+        fail(c, at, keyword ? "there is no struct with this name" : "expected a type");
+    }
+    if (is(c, "*")) {
+        if (t.base == T_ELEM || t.base == T_VOID) fail(c, cur(c), "a pointer points at a number, a bool, a char, or a struct");
+        advance(c);
+        t.to = t.base;
+        t.base = T_PTR;
+        if (is(c, "*")) fail(c, cur(c), "a pointer to a pointer isn't supported");
+    }
+    return t;
+}
+
+/* `struct Name { fields };`, with `struct` eaten */
+static void struct_declaration(comp_t *c)
+{
+    const tok_t *name = expect_name(c);
+    if (struct_of(c, name) >= 0) fail(c, name, "`%.*s` is declared twice", name->len, name->s);
+    if (c->nstruct >= MAX_STRUCTS) fail(c, name, "too many structs");
+    struct_t s;
+    memset(&s, 0, sizeof s);
+    s.name = name;
+    s.align = 1;
+    s.hash = 2166136261u;
+    expect(c, "{");
+    while (!eat(c, "}")) {
+        type_t t = parse_type(c);
+        if (t.base == T_VOID || t.base == T_ELEM || t.base == T_PTR)
+            fail(c, cur(c), "a field is a number, a bool, a char, or a struct");
+        do {
+            const tok_t *f = expect_name(c);
+            type_t one = t;
+            for (unsigned i = 0; i < s.n; i++)
+                if (same(s.field[i].name, f)) fail(c, f, "`%.*s` is declared twice", f->len, f->s);
+            if (s.n >= MAX_FIELDS) fail(c, f, "a struct holds at most %d fields", MAX_FIELDS);
+            if (eat(c, "[")) {
+                const tok_t *n = cur(c);
+                if (n->kind != TK_INT || !n->ival || n->ival > 4096u) fail(c, n, "a field's array holds 1 to 4096 values");
+                advance(c);
+                expect(c, "]");
+                one.array = true;
+                one.len = (int32_t)n->ival;
+            }
+            uint32_t align = align_of(c, one), bytes = size_of(c, one) * (one.array ? (uint32_t)one.len : 1u);
+            s.size = (s.size + align - 1u) & ~(align - 1u);
+            field_t field = { f, one, s.size };
+            s.field[s.n++] = field;
+            s.size += bytes;
+            if (s.size > 32768u) fail(c, f, "a struct holds at most 32768 bytes");
+            if (align > s.align) s.align = align;
+            uint32_t layout[3] = { one.base, field.offset, bytes };
+            s.hash = hash(hash(s.hash, f->s, (size_t)f->len), (const char *)layout, sizeof layout);
+            if (one.base == T_STRUCT) s.hash = hash(s.hash, (const char *)&c->structs[one.sdef].hash, 4);
+        } while (eat(c, ","));
+        expect(c, ";");
+    }
+    expect(c, ";");
+    if (!s.n) fail(c, name, "a struct needs a field");
+    s.size = (s.size + s.align - 1u) & ~(s.align - 1u);
+    GROW(c, c->structs, c->struct_cap, c->nstruct + 1);
+    c->structs[c->nstruct++] = s;
 }
 
 /* A script sees its own screen, then the root, and no other screen */
@@ -465,12 +592,13 @@ static func_t *find_func(comp_t *c, const tok_t *name)
 /* ---------------------------------------------------------------- expressions */
 
 static val_t expression(comp_t *c);
+static void copy_struct(comp_t *c, const tok_t *at, type_t to);
 static uint32_t take_frame(comp_t *c, const tok_t *at, uint32_t size);
 static val_t unary(comp_t *c);
 
 static val_t value(uint8_t base)
 {
-    val_t v = { { 0, false, false, -1, 0 }, V_VALUE, false, 0 };
+    val_t v = { { 0, false, false, -1, 0, 0, 0 }, V_VALUE, false, 0 };
     v.t.base = base;
     if (base == T_VOID) v.kind = V_VOID;
     return v;
@@ -482,6 +610,7 @@ static val_t load(comp_t *c, const tok_t *at, val_t v)
     if (v.kind == V_ARRAY) fail(c, at, "an array can't be used as a value");
     if (v.kind == V_VOID) fail(c, at, "this has no value");
     if (v.kind == V_MEMBER) fail(c, at, "put the assignment to a member in parentheses");
+    if (v.t.base == T_STRUCT) fail(c, at, "a struct isn't a value here: use one of its fields");
     if (v.kind == V_LVALUE) op(c, v.t.base == T_CHAR || v.t.base == T_BOOL ? OP_LD1 : OP_LD4);
     v.kind = V_VALUE;
     return v;
@@ -492,6 +621,24 @@ static bool integral(uint8_t base) { return base == T_INT || base == T_CHAR || b
 static void not_element(comp_t *c, const tok_t *at, val_t v)
 {
     if (v.t.base == T_ELEM) fail(c, at, "an element isn't a number: use one of its members");
+    if (v.t.base == T_PTR) fail(c, at, "a pointer isn't a number");
+}
+
+/* The value on top of the stack as an assignment to `to` takes it */
+static void coerce_to(comp_t *c, const tok_t *at, val_t v, type_t to)
+{
+    bool null = v.t.base == T_ELEM && v.literal;
+    if (to.base == T_ELEM) {
+        if (v.t.base != T_ELEM) fail(c, at, "expected an element");
+        if (to.tag && v.t.tag != to.tag && !null) fail(c, at, "expected a `%s`: cast the element", tags[to.tag]);
+    } else if (to.base == T_PTR) {
+        if (null) return;
+        if (v.t.base != T_PTR || v.t.to != to.to || (to.to == T_STRUCT && v.t.sdef != to.sdef))
+            fail(c, at, "this pointer doesn't point at that type");
+        if (v.t.is_const && !to.is_const) fail(c, at, "a pointer to read-only data needs `const`");
+    } else {
+        coerce(c, at, v, to.base);
+    }
 }
 
 /* Converts the value on top of the stack to the type `to`, as an assignment does */
@@ -545,7 +692,7 @@ static val_t string_literal(comp_t *c, const tok_t *t)
     c->cur = back;
     address(c, false, addr);
     push(c, (int32_t)len);
-    val_t v = { { T_CHAR, true, true, (int32_t)len, 0 }, V_ARRAY, false, 0 };
+    val_t v = { { T_CHAR, true, true, (int32_t)len, 0, 0, 0 }, V_ARRAY, false, 0 };
     return v;
 }
 
@@ -738,13 +885,11 @@ static val_t call(comp_t *c, const tok_t *name)
         type_t p = f->params[n++];
         val_t v = expression(c);
         if (p.array) {
-            if (v.kind != V_ARRAY || v.t.base != p.base) fail(c, at, "expected an array of %s", type_name(p.base));
+            if (v.kind != V_ARRAY || v.t.base != p.base || (p.base == T_STRUCT && v.t.sdef != p.sdef))
+                fail(c, at, "expected an array of %s", type_name(p.base));
             if (v.t.is_const && !p.is_const) fail(c, at, "this array is read-only, and the parameter isn't `const`");
         } else {
-            v = load(c, at, v);
-            if (p.base == T_ELEM && v.t.base == T_ELEM && p.tag && v.t.tag != p.tag && !v.literal)
-                fail(c, at, "expected a `%s`", tags[p.tag]);
-            coerce(c, at, v, p.base);
+            coerce_to(c, at, load(c, at, v), p);
         }
         if (!eat(c, ",")) break;
     }
@@ -806,7 +951,7 @@ static val_t primary(comp_t *c)
         return string_literal(c, t);
     case TK_NAME:
         if (eat(c, "true") || eat(c, "false")) { push(c, tok_is(t, "true")); return value(T_BOOL); }
-        if (eat(c, "NULL")) { push(c, -1); return null_element(); }
+        if (eat(c, "NULL")) { push(c, MG_SC_NULL); return null_element(); }
         if (tok_is(t, "print") || tok_is(t, "len") || tok_is(t, "strlen") || tok_is(t, "strcmp") || tok_is(t, "strcpy") ||
             tok_is(t, "strcat") || tok_is(t, "after") || tok_is(t, "every") || tok_is(t, "cancel") ||
             tok_is(t, "navigate") || tok_is(t, "back") || tok_is(t, "find") || tok_is(t, "format")) {
@@ -831,7 +976,7 @@ static val_t primary(comp_t *c)
 /* `++` and `--`, with the address on the stack */
 static val_t step_by_one(comp_t *c, const tok_t *at, val_t v, bool down, bool postfix)
 {
-    if (v.kind != V_LVALUE || v.t.is_const || v.t.base == T_BOOL || v.t.base == T_VOID)
+    if (v.kind != V_LVALUE || v.t.is_const || v.t.base == T_BOOL || v.t.base == T_VOID || v.t.base >= T_ELEM)
         fail(c, at, "`%.*s` needs a variable", at->len, at->s);
     uint8_t base = v.t.base;
     float one = 1.0f;
@@ -870,7 +1015,7 @@ static val_t read_member(comp_t *c, const tok_t *at, uint8_t prop)
     op(c, OP_EGETS);
     address(c, false, addr);
     push(c, MG_SC_TEXT);
-    val_t v = { { T_CHAR, true, true, MG_SC_TEXT, 0 }, V_ARRAY, false, 0 };
+    val_t v = { { T_CHAR, true, true, MG_SC_TEXT, 0, 0, 0 }, V_ARRAY, false, 0 };
     return v;
 }
 
@@ -940,6 +1085,24 @@ static val_t member(comp_t *c, const tok_t *at, val_t element)
     return read_member(c, at, prop);
 }
 
+/* `.name` of a struct, with its address on the stack */
+static val_t field(comp_t *c, val_t v)
+{
+    const struct_t *s = &c->structs[v.t.sdef];
+    const tok_t *name = cur(c);
+    for (unsigned i = 0; i < s->n; i++) {
+        if (name->kind != TK_NAME || !same(s->field[i].name, name)) continue;
+        advance(c);
+        if (s->field[i].offset) { push(c, (int32_t)s->field[i].offset); op(c, OP_ADD); }
+        val_t r = { s->field[i].t, V_LVALUE, false, 0 };
+        r.t.is_const = v.t.is_const;
+        if (r.t.array) { r.kind = V_ARRAY; push(c, r.t.len); }
+        return r;
+    }
+    fail(c, name, "`%.*s` has no field `%.*s`", s->name->len, s->name->s, name->len, name->s);
+    return v;
+}
+
 static val_t postfix(comp_t *c)
 {
     val_t v = primary(c);
@@ -951,17 +1114,24 @@ static val_t postfix(comp_t *c)
             val_t index = load(c, i, expression(c));
             if (!integral(index.t.base)) fail(c, i, "an index must be a number without a point");
             expect(c, "]");
-            op(c, OP_INDEX);
-            u8(c, v.t.base == T_CHAR || v.t.base == T_BOOL ? 1 : 4);
+            if (v.t.base == T_STRUCT) { op(c, OP_INDEXW); u16(c, c->structs[v.t.sdef].size); }
+            else { op(c, OP_INDEX); u8(c, element_size(v.t.base)); }
             v.kind = V_LVALUE;
             v.t.array = false;
         } else if (is(c, "++") || is(c, "--")) {
             advance(c);
             v = step_by_one(c, at, v, at->s[0] == '-', true);
         } else if (is(c, ".") || is(c, "->")) {
-            if (v.t.base != T_ELEM) fail(c, at, "structs and pointers aren't supported yet");
             advance(c);
-            v = member(c, at, v);
+            if (v.kind == V_ARRAY) fail(c, at, "an array has no members: index it first");
+            if (v.t.base == T_PTR && v.t.to == T_STRUCT) {
+                v = load(c, at, v);
+                v.t.base = T_STRUCT;
+                v.kind = V_LVALUE;
+            }
+            if (v.t.base == T_STRUCT) v = field(c, v);
+            else if (v.t.base == T_ELEM) v = member(c, at, v);
+            else fail(c, at, "this has no members");
         } else {
             return v;
         }
@@ -1024,9 +1194,17 @@ static val_t unary(comp_t *c)
             if (to == T_BOOL) op(c, OP_BOOL);
         }
         r = value(to);
-    } else if (is(c, "&") || is(c, "*")) {
-        fail(c, t, "pointers aren't supported yet");
-        r = value(T_INT);
+    } else if (eat(c, "&")) {
+        r = unary(c);
+        if (r.kind != V_LVALUE || r.t.base >= T_PTR || r.t.base == T_ELEM) fail(c, t, "`&` needs a variable, a field, or an array element");
+        r.t.to = r.t.base;
+        r.t.base = T_PTR;
+        r.kind = V_VALUE;
+    } else if (eat(c, "*")) {
+        r = load(c, t, unary(c));
+        if (r.t.base != T_PTR) fail(c, t, "only a pointer takes `*`");
+        r.t.base = r.t.to;
+        r.kind = V_LVALUE;
     } else {
         r = postfix(c);
     }
@@ -1048,6 +1226,15 @@ static const binop_t binops[] = {
 static val_t apply(comp_t *c, const tok_t *at, const binop_t *b, val_t l, val_t r)
 {
     bool compare = b->prec == 6 || b->prec == 7;
+    if (l.t.base == T_PTR || r.t.base == T_PTR) {
+        const type_t *p = l.t.base == T_PTR ? &l.t : &r.t;
+        const val_t *other = l.t.base == T_PTR ? &r : &l;
+        bool same_type = other->t.base == T_PTR && other->t.to == p->to && (p->to != T_STRUCT || other->t.sdef == p->sdef);
+        if (b->prec != 6 || (!same_type && !(other->t.base == T_ELEM && other->literal)))
+            fail(c, at, "a pointer can only be compared with one of its type or `NULL`, by `==` or `!=`");
+        op(c, b->iop);
+        return value(T_BOOL);
+    }
     if (l.t.base == T_ELEM || r.t.base == T_ELEM) {
         /* one element can be written two ways, so only `NULL` compares */
         if (b->prec != 6 || l.t.base != r.t.base || !(l.literal || r.literal))
@@ -1122,10 +1309,28 @@ static val_t ternary(comp_t *c)
         return a;
     }
     b = load(c, at, b);
+    if (a.t.base >= T_ELEM || b.t.base >= T_ELEM) {
+        /* `NULL` takes the type of the other side */
+        val_t r = a.t.base == T_ELEM && a.literal ? b : a, o = a.t.base == T_ELEM && a.literal ? a : b;
+        coerce_to(c, at, o, r.t);
+        patch(c, done, c->cur->n);
+        r.literal = a.literal && b.literal;
+        return r;
+    }
     if (a.t.base != b.t.base && !(integral(a.t.base) && integral(b.t.base)))
         fail(c, at, "both sides of `?:` must have the same type");
     patch(c, done, c->cur->n);
     return value(a.t.base == b.t.base ? a.t.base : T_INT);
+}
+
+/* Copies the struct that the next expression names to the one on the stack */
+static void copy_struct(comp_t *c, const tok_t *at, type_t to)
+{
+    val_t from = expression(c);
+    if (from.kind != V_LVALUE || from.t.base != T_STRUCT || from.t.sdef != to.sdef)
+        fail(c, at, "expected a `%.*s`", c->structs[to.sdef].name->len, c->structs[to.sdef].name->s);
+    op(c, OP_COPY);
+    u16(c, c->structs[to.sdef].size);
 }
 
 static val_t expression(comp_t *c)
@@ -1145,7 +1350,13 @@ static val_t expression(comp_t *c)
         }
         if (l.kind != V_LVALUE && l.kind != V_MEMBER)
             fail(c, at, "the left side of `%s` must be a variable", assigns[i]);
-        if (l.t.is_const) fail(c, at, "this is read-only");
+        if (l.t.is_const && l.t.base != T_PTR) fail(c, at, "this is read-only");
+        if (l.t.base == T_STRUCT) {
+            if (i) fail(c, at, "use `=` for a struct");
+            copy_struct(c, at, l.t);
+            break;
+        }
+        if (i && l.t.base >= T_ELEM) fail(c, at, "use `=` for an element or a pointer");
         uint8_t store = l.t.base == T_CHAR || l.t.base == T_BOOL ? OP_ST1 : OP_ST4;
         const binop_t *b = NULL;
         if (i) {
@@ -1165,11 +1376,13 @@ static val_t expression(comp_t *c)
             if (l.t.base == T_CHAR) op(c, OP_CHAR);
             if (l.t.base == T_BOOL) fail(c, at, "`%s` doesn't work on a bool", assigns[i]);
         } else {
-            coerce(c, at, r, l.t.base);
+            coerce_to(c, at, r, l.t);
         }
         if (l.kind == V_MEMBER) { op(c, OP_ESET); u8(c, l.prop); }
         else op(c, store);
-        l = value(l.t.base);
+        type_t kept = l.t;
+        l = value(kept.base);
+        l.t = kept;
         break;
     }
     c->nesting--;
@@ -1192,7 +1405,6 @@ static uint32_t hash(uint32_t h, const char *s, size_t n)
     return h;
 }
 
-static uint32_t element_size(uint8_t base) { return base == T_CHAR || base == T_BOOL ? 1 : 4; }
 
 static uint32_t take_frame(comp_t *c, const tok_t *at, uint32_t size)
 {
@@ -1228,11 +1440,10 @@ static void add_sym(comp_t *c, const tok_t *name, type_t t, bool local, bool ref
 {
     if (c->symbols) {
         mg_sc_symbol_t *v = new_symbol(c, name, MG_SC_SYM_VARIABLE, c->screen);
-        int n = snprintf(v->type, sizeof v->type, "%s%s", t.is_const && t.base != T_ELEM ? "const " : "",
-                         t.base == T_ELEM ? tags[t.tag] : type_name(t.base));
+        type_text(c, t, v->type, sizeof v->type);
+        int n = (int)strlen(v->type);
         if (t.array && t.len > 0) snprintf(v->type + n, sizeof v->type - (size_t)n, "[%ld]", (long)t.len);
         else if (t.array) snprintf(v->type + n, sizeof v->type - (size_t)n, "[]");
-        else if (t.base == T_ELEM) snprintf(v->type + n, sizeof v->type - (size_t)n, " *");
         if (c->f) copy_name(v->function, sizeof v->function, c->f->name);
     }
     GROW(c, c->sym, c->sym_cap, c->nsym + 1);
@@ -1260,10 +1471,15 @@ static int32_t dimension(comp_t *c, bool may_vary)
 }
 
 /* One declaration after its type and name, as a global, a static, or a local */
-static void declare(comp_t *c, const tok_t *name, uint8_t base, bool is_static, bool is_persist, bool is_const)
+static void declare(comp_t *c, const tok_t *name, type_t t, bool is_static, bool is_persist, bool is_const)
 {
     bool global = !c->f, stored_global = global || is_static || is_persist;
-    type_t t = { base, false, is_const, -1, 0 };
+    uint8_t base = t.base;
+    bool reference = base == T_PTR || base == T_ELEM;
+    t.is_const = is_const;
+    if (reference && stored_global)
+        fail(c, name, "a pointer or an element lives only in a local variable or a parameter");
+    if (reference && is(c, "[")) fail(c, name, "arrays of pointers or elements aren't supported");
     if (base == T_VOID) fail(c, name, "a variable can't be void");
     sym_t *other = global ? find_sym(c, name) : NULL;
     if (other && other->screen == c->screen) fail(c, name, "`%.*s` is declared twice", name->len, name->s);
@@ -1281,6 +1497,7 @@ static void declare(comp_t *c, const tok_t *name, uint8_t base, bool is_static, 
         t.array = true;
         t.len = dimension(c, !stored_global);
         if (t.len == -2) {
+            if (base == T_STRUCT) fail(c, name, "an array of structs needs a constant size");
             op(c, OP_ALLOCA);
             u8(c, element_size(base));
             uint32_t slot = take_frame(c, name, 8);
@@ -1301,10 +1518,11 @@ static void declare(comp_t *c, const tok_t *name, uint8_t base, bool is_static, 
                 if (s->s[i] == '\\') i++;
         }
     }
-    uint32_t bytes = t.array ? (uint32_t)t.len * element_size(base) : element_size(base);
+    if (t.array && (uint32_t)t.len > MAX_GLOBALS / size_of(c, t)) fail(c, name, "the variables are too large");
+    uint32_t bytes = size_of(c, t) * (t.array ? (uint32_t)t.len : 1u);
     uint32_t addr;
     if (stored_global) {
-        uint32_t align = element_size(base);
+        uint32_t align = align_of(c, t);
         c->globals = (c->globals + align - 1u) & ~(align - 1u);
         if (bytes > MAX_GLOBALS - c->globals) fail(c, name, "the variables are too large");
         addr = c->globals;
@@ -1328,6 +1546,11 @@ static void declare(comp_t *c, const tok_t *name, uint8_t base, bool is_static, 
             val_t s = string_literal(c, at);
             if (s.t.len > t.len) fail(c, at, "this text needs an array of %d", s.t.len);
             op(c, OP_STRCPY);
+        } else if (base == T_STRUCT) {
+            if (t.array) fail(c, at, "an array of structs starts as zeros");
+            address(c, !stored_global, addr);
+            copy_struct(c, at, t);
+            op(c, OP_DROP);
         } else if (t.array) {
             expect(c, "{");
             if (!stored_global) { address(c, true, addr); push(c, (int32_t)bytes); op(c, OP_ZERO); }
@@ -1343,10 +1566,15 @@ static void declare(comp_t *c, const tok_t *name, uint8_t base, bool is_static, 
             expect(c, "}");
         } else {
             address(c, !stored_global, addr);
-            coerce(c, at, load(c, at, expression(c)), base);
+            coerce_to(c, at, load(c, at, expression(c)), t);
             op(c, element_size(base) == 1 ? OP_ST1 : OP_ST4);
             op(c, OP_DROP);
         }
+    } else if (reference) {                 /* 0 is an address, so `NULL` is written */
+        address(c, true, addr);
+        push(c, MG_SC_NULL);
+        op(c, OP_ST4);
+        op(c, OP_DROP);
     } else if (!stored_global) {
         address(c, true, addr);
         push(c, (int32_t)bytes);
@@ -1368,6 +1596,7 @@ static void declare(comp_t *c, const tok_t *name, uint8_t base, bool is_static, 
         }
         if (c->f) h = hash(hash(h, c->f->name->s, (size_t)c->f->name->len), ".", 1);
         h = hash(hash(h, name->s, (size_t)name->len), (const char *)kind, sizeof kind);
+        if (base == T_STRUCT) h = hash(h, (const char *)&c->structs[t.sdef].hash, 4);
         GROW(c, c->persist, c->persist_cap, c->npersist + 1);
         persist_t p = { h, addr, bytes };
         c->persist[c->npersist++] = p;
@@ -1376,7 +1605,7 @@ static void declare(comp_t *c, const tok_t *name, uint8_t base, bool is_static, 
 
 static bool starts_declaration(comp_t *c)
 {
-    return is(c, "static") || is(c, "persist") || is(c, "const") || type_word(cur(c)) >= 0;
+    return is(c, "static") || is(c, "persist") || is(c, "const") || type_here(c);
 }
 
 static void local_declaration(comp_t *c)
@@ -1388,14 +1617,14 @@ static void local_declaration(comp_t *c)
         else if (eat(c, "const")) is_const = true;
         else break;
     }
-    int base = type_word(cur(c));
-    if (base < 0) fail(c, cur(c), "expected a type");
-    advance(c);
-    if (is(c, "*")) fail(c, cur(c), "pointers aren't supported yet");
-    do {
+    size_t from = c->pos;
+    type_t t = parse_type(c);
+    for (;;) {
         const tok_t *name = expect_name(c);
-        declare(c, name, (uint8_t)base, is_static, is_persist, is_const);
-    } while (eat(c, ","));
+        declare(c, name, t, is_static, is_persist, is_const);
+        if (!eat(c, ",")) break;
+        if (t.base == T_PTR || t.base == T_ELEM) fail(c, &c->tok[from], "declare one pointer or element at a time");
+    }
     expect(c, ";");
 }
 
@@ -1642,8 +1871,8 @@ static void statement(comp_t *c)
         expect(c, ";");
     } else if (eat(c, "switch")) {
         switch_statement(c, t);
-    } else if (is(c, "struct")) {
-        fail(c, t, "`%.*s` isn't supported yet", t->len, t->s);
+    } else if (is(c, "struct") && tok_is(&c->tok[c->pos + 2], "{")) {
+        fail(c, t, "declare a struct outside every function");
     } else if (starts_declaration(c)) {
         local_declaration(c);
     } else {
@@ -1663,21 +1892,17 @@ static void parameters(comp_t *c, func_t *f, bool bind)
     if (tok_is(cur(c), "void") && tok_is(&c->tok[c->pos + 1], ")")) advance(c);
     while (!is(c, ")")) {
         bool is_const = eat(c, "const");
-        int base = type_word(cur(c));
-        uint8_t tag = 0;
-        if (base < 0 && cur(c)->kind == TK_NAME && tok_is(&c->tok[c->pos + 1], "*")) {
-            tag = tag_of(cur(c)->s, (size_t)cur(c)->len);       /* `button *self` */
-            if (tag < TAGS) { base = T_ELEM; advance(c); advance(c); }
-        }
-        if (base <= 0) fail(c, cur(c), "expected the type of a parameter");
-        if (base != T_ELEM) advance(c);
-        if (is(c, "*")) fail(c, cur(c), "pointers aren't supported yet");
+        if (!type_here(c) || is(c, "void")) fail(c, cur(c), "expected the type of a parameter");
+        type_t t = parse_type(c);
         const tok_t *name = expect_name(c);
-        type_t t = { (uint8_t)base, false, is_const || base == T_ELEM, -1, tag };
+        t.is_const = is_const || t.base == T_ELEM;
         if (eat(c, "[")) {
-            if (base == T_ELEM) fail(c, name, "arrays of elements aren't supported");
+            if (t.base == T_ELEM || t.base == T_PTR) fail(c, name, "arrays of elements or pointers aren't supported");
             expect(c, "]");
             t.array = true;
+        } else if (t.base == T_STRUCT) {
+            fail(c, name, "pass a struct by pointer: `%.*s *%.*s`", c->structs[t.sdef].name->len,
+                 c->structs[t.sdef].name->s, name->len, name->s);
         }
         if (f->nparams >= MG_SC_PARAMS || f->cells + (t.array ? 2 : 1) > MG_SC_PARAMS)
             fail(c, name, "too many parameters");
@@ -1692,7 +1917,8 @@ static void parameters(comp_t *c, func_t *f, bool bind)
 static void no_elements(comp_t *c, const tok_t *name, const func_t *f)
 {
     for (int i = 0; i < f->nparams; i++)
-        if (f->params[i].base == T_ELEM) fail(c, name, "a `board` or `event` function can't take an element");
+        if (f->params[i].base >= T_ELEM)
+            fail(c, name, "a `board` or `event` function can't take an element, a struct, or a pointer yet");
 }
 
 /* Records the signature of every function, so that a call can come before its function */
@@ -1702,6 +1928,14 @@ static void prescan(comp_t *c)
     jmp_buf here;
     size_t diags = c->out->diag_count;
     for (c->pos = 0; cur(c)->kind != TK_EOF; ) {
+        if (!depth && is(c, "struct") && tok_is(&c->tok[c->pos + 2], "{")) {
+            c->screen = screen_of(c, cur(c));
+            c->jmp = &here;
+            if (!setjmp(here)) { advance(c); struct_declaration(c); }
+            else recover(c, c->pos);
+            eat(c, ";");
+            continue;
+        }
         if (is(c, "{")) depth++;
         else if (is(c, "}")) { if (depth) depth--; }
         else if (!depth) {
@@ -1844,16 +2078,21 @@ static void top_level(comp_t *c)
         else if (eat(c, "const")) is_const = true;
         else break;
     }
-    if (is(c, "struct")) fail(c, cur(c), "`struct` isn't supported yet");
-    int base = type_word(cur(c));
-    if (base < 0) fail(c, cur(c), "expected a type: a script holds only variables and functions");
-    advance(c);
-    if (is(c, "*")) fail(c, cur(c), "pointers aren't supported yet");
+    if (is(c, "struct") && tok_is(&c->tok[c->pos + 2], "{")) {    /* `prescan()` declared it */
+        while (cur(c)->kind != TK_EOF && !is(c, "}")) advance(c);
+        advance(c);
+        eat(c, ";");
+        return;
+    }
+    if (!type_here(c)) fail(c, cur(c), "expected a type: a script holds only variables and functions");
+    type_t type = parse_type(c);
+    uint8_t base = type.base;
     const tok_t *name = expect_name(c);
+    if (is(c, "(") && base > T_CHAR) fail(c, name, "a function returns a number, a bool, a char, or nothing");
     if (!is(c, "(")) {
         if (board || event) fail(c, name, "`board` and `event` declare functions");
         for (;;) {
-            declare(c, name, (uint8_t)base, is_static, is_persist, is_const);
+            declare(c, name, type, is_static, is_persist, is_const);
             if (!eat(c, ",")) break;
             name = expect_name(c);
         }
@@ -1984,7 +2223,7 @@ static uint32_t crc32(const uint8_t *p, size_t n)
 /* The signature of a function, as `"vi[c["`, in the names */
 static uint32_t signature(comp_t *c, const func_t *f)
 {
-    static const char letter[] = "vifbce";
+    static const char letter[] = "vifbcepp";
     char s[2 + MG_SC_PARAMS * 2];
     size_t n = 0;
     s[n++] = letter[f->ret];
@@ -2138,6 +2377,7 @@ static void release(comp_t *c)
     free(c->breaks);
     free(c->conts);
     free(c->cases);
+    free(c->structs);
     for (int i = 0; i < 256; i++) {
         free(c->texts[i].p);
         free(c->enter[i].p);
@@ -2349,9 +2589,10 @@ static void function_symbols(comp_t *c, const func_t *list, size_t count, bool e
         TYPE("%s %.*s(", type_name(f->ret), f->name->len, f->name->s);
         for (int k = 0; k < f->nparams; k++) {
             const type_t *t = &f->params[k];
-            TYPE("%s%s%s %s%.*s%s", k ? ", " : "", t->is_const && t->base != T_ELEM ? "const " : "",
-                 t->base == T_ELEM ? tags[t->tag] : type_name(t->base), t->base == T_ELEM ? "*" : "",
-                 names[k]->len, names[k]->s, t->array ? "[]" : "");
+            char type[64];
+            type_text(c, *t, type, sizeof type);
+            bool star = t->base == T_ELEM || t->base == T_PTR;    /* `button *self` */
+            TYPE("%s%s%s%.*s%s", k ? ", " : "", type, star ? "" : " ", names[k]->len, names[k]->s, t->array ? "[]" : "");
         }
         TYPE(")");
 #undef TYPE
