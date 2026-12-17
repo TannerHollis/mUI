@@ -14,6 +14,8 @@ static mui_sc_vm_t g_vm;
 static bool g_on;
 static const mui_bundle_t *g_bundle;
 static mui_asset_t g_image;
+static uint8_t *g_code;              /* room for one screen's code, from storage */
+static uint32_t g_code_size;
 static bool g_dirty, g_binding;
 static uint32_t g_runs;            /* `g_vm.runs` when the bindings last ran */
 
@@ -171,11 +173,20 @@ static void print(const char *text, void *user)
     mui_rt_log(text);
 }
 
-static bool read_image(uint32_t offset, void *data, uint32_t size, void *user)
+/* Each screen's code is the entry "@<number>". Code that the CPU can't address
+ * is copied into `g_code`. */
+static const void *screen_code(unsigned screen, uint32_t size, void *user)
 {
     (void)user;
-    mui_asset_read(&g_image, offset, data, size);
-    return true;
+    char name[8];
+    mui_asset_t a;
+    uint32_t n;
+    snprintf(name, sizeof name, "@%u", screen);
+    if (!mui_bundle_find(g_bundle, name, MUI_BUNDLE_SCRIPT, &a, &n) || n != size) return NULL;
+    if (a.mem) return a.mem;
+    if (size > g_code_size) return NULL;
+    mui_asset_read(&a, 0, g_code, size);
+    return g_code;
 }
 
 #if MUI_SC_ASSETS
@@ -273,6 +284,7 @@ mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_conf
     hooks.get = get;
     hooks.set = set;
     hooks.sys = sys;
+    hooks.screen = screen_code;
 #if MUI_SC_ASSETS
     hooks.asset_find = asset_find;
     hooks.asset_size = asset_size;
@@ -280,6 +292,8 @@ mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_conf
     mui_rt_assets_bundle(bundle);
 #endif
 
+    g_code = NULL;
+    g_code_size = 0;
     const uint8_t *image = g_image.mem;
     uint8_t *memory = (uint8_t *)config->memory;
     size_t left = config->memory_size;
@@ -295,11 +309,10 @@ mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_conf
         image = memory;
         memory += first;
         left -= first;
-        hooks.code_size = mui_sc_code_buffer_size(image);
-        size_t code = ((size_t)hooks.code_size + 3u) & ~(size_t)3u;
+        g_code_size = mui_sc_code_buffer_size(image);
+        size_t code = ((size_t)g_code_size + 3u) & ~(size_t)3u;
         if (code > left) return MUI_SC_E_MEMORY;
-        hooks.code = memory;
-        hooks.read = read_image;
+        g_code = memory;
         memory += code;
         left -= code;
     }

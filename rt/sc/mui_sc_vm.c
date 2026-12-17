@@ -640,7 +640,10 @@ mui_sc_status_t mui_sc_enter(mui_sc_vm_t *vm, unsigned screen)
         uint32_t off = rd32(e + 4), code = rd32(e + 8), lit = rd32(e + 12), size = code + lit;
         if (size < code) return MUI_SC_E_IMAGE;
         const uint8_t *base;
-        if (vm->hooks.read) {
+        if (vm->hooks.screen) {
+            base = (const uint8_t *)vm->hooks.screen(screen, size, vm->hooks.user);
+            if (!base) return MUI_SC_E_IMAGE;
+        } else if (vm->hooks.read) {
             if (!vm->hooks.code || size > vm->hooks.code_size) return MUI_SC_E_MEMORY;
             if (!vm->hooks.read(off, vm->hooks.code, size, vm->hooks.user)) return MUI_SC_E_IMAGE;
             base = (const uint8_t *)vm->hooks.code;
@@ -817,6 +820,27 @@ uint32_t mui_sc_code_buffer_size(const uint8_t *resident)
     return most;
 }
 
+bool mui_sc_part(const uint8_t *image, size_t size, unsigned screen, const uint8_t **part, uint32_t *len)
+{
+    uint32_t resident = size >= MUI_SC_HEADER ? mui_sc_resident_size(image) : 0;
+    if (!resident || resident > size) return false;
+    if (!screen) {
+        *part = image;
+        *len = resident;
+        return true;
+    }
+    size_t at = screens_at(image);
+    for (unsigned i = 0; i < rd16(image + 36) && at + MUI_SC_SCREEN <= resident; i++, at += MUI_SC_SCREEN) {
+        if (image[at] != screen) continue;
+        uint32_t off = rd32(image + at + 4), code = rd32(image + at + 8), lit = rd32(image + at + 12);
+        if (off > size || code > size - off || lit > size - off - code) return false;
+        *part = image + off;
+        *len = code + lit;
+        return true;
+    }
+    return false;
+}
+
 mui_sc_status_t mui_sc_init(mui_sc_vm_t *vm, const uint8_t *image, size_t size, void *memory, size_t memory_size,
                             const mui_sc_board_t *const *boards, size_t board_count, const mui_sc_hooks_t *hooks)
 {
@@ -850,7 +874,7 @@ mui_sc_status_t mui_sc_init(mui_sc_vm_t *vm, const uint8_t *image, size_t size, 
     vm->code = vm->screens_tab + (size_t)vm->nscreens * MUI_SC_SCREEN;
     vm->names = vm->code + vm->code_size + vm->lit_size;
     /* an image that is whole in memory must hold every screen: find a cut one now, not on the first visit */
-    for (unsigned i = 0; !vm->hooks.read && i < vm->nscreens; i++) {
+    for (unsigned i = 0; !vm->hooks.read && !vm->hooks.screen && i < vm->nscreens; i++) {
         const uint8_t *e = screen_entry(vm, i);
         uint32_t off = rd32(e + 4), code = rd32(e + 8), lit = rd32(e + 12);
         if (off > vm->image_size || code > vm->image_size - off || lit > vm->image_size - off - code) return MUI_SC_E_IMAGE;

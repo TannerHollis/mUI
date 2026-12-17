@@ -252,6 +252,11 @@ typedef struct {
     int32_t (*asset_find)(const char *name, void *user);
     int32_t (*asset_size)(int32_t handle, void *user);
     bool (*asset_read)(int32_t handle, uint32_t offset, void *data, uint32_t len, void *user);
+    /* For an image that is split, with each screen stored on its own: returns
+     * the `size` bytes of a screen's part, as `mui_sc_part()` gives them, or
+     * NULL. They must stay valid until the next call. With it, the image that you
+     * give to `mui_sc_init()` needs only its first part, and `read` isn't used. */
+    const void *(*screen)(unsigned screen, uint32_t size, void *user);
 } mui_sc_hooks_t;
 
 struct mui_sc_vm {
@@ -283,6 +288,11 @@ struct mui_sc_vm {
 uint32_t mui_sc_resident_size(const uint8_t *header);
 /* The bytes of the largest screen's code, from the first part of an image. */
 uint32_t mui_sc_code_buffer_size(const uint8_t *resident);
+
+/* The part of a whole image that holds one screen's code, to store on its own:
+ * screen 0 gives the first part, which has everything else. Returns false if
+ * `image` isn't whole, or if the screen has no code. */
+bool mui_sc_part(const uint8_t *image, size_t size, unsigned screen, const uint8_t **part, uint32_t *len);
 
 /* Prepares `vm` to run `image`, which must stay valid and unchanged. `memory`
  * holds the variables and the local variables of running functions. Sets the

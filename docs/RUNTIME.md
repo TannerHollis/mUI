@@ -441,6 +441,16 @@ In the plain C export, you write `muis_asset_find()`, `muis_asset_size()`, and
 `muis_asset_read()`, which `muis_scripts.h` declares. TinyScript has no asset
 calls.
 
+The plain C export also lets you place each screen's script. Every function and
+text of `muis_scripts.c` carries `MUIS_CODE(n)` or `MUIS_DATA(n)`, where `n` is
+the screen's number, and 0 is the root script. Both are empty unless you define
+them before the file, for example:
+
+```c
+#define MUIS_CODE(screen) __attribute__((section(".muis_code." #screen), noinline))
+#define MUIS_DATA(screen) __attribute__((section(".muis_data." #screen)))
+```
+
 ## Run the demo
 
 `examples/runtime` has two pages, `home.xml` and `settings.xml`, that use

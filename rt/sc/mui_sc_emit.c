@@ -53,9 +53,9 @@ static void out(text_t *t, const char *fmt, ...)
 
 static const char *name_at(const emit_t *e, uint32_t off) { return off < e->names_size ? (const char *)e->names + off : ""; }
 
-static void bytes(text_t *t, const char *name, const uint8_t *p, uint32_t n)
+static void bytes(text_t *t, const char *name, const char *place, const uint8_t *p, uint32_t n)
 {
-    out(t, "static MUIS_UNUSED const uint8_t %s[%u] = {", name, (unsigned)(n ? n : 1));
+    out(t, "static %sMUIS_UNUSED const uint8_t %s[%u] = {", place, name, (unsigned)(n ? n : 1));
     for (uint32_t i = 0; i < n; i++) out(t, "%s%u,", i % 24 ? "" : "\n    ", (unsigned)p[i]);
     str(t, n ? "\n};\n" : " 0 };\n");
 }
@@ -292,7 +292,7 @@ static void instruction(emit_t *e, const segment_t *seg, uint32_t pc, int d)
 static void prototype(emit_t *e, unsigned i)
 {
     const uint8_t *f = e->funcs + i * MUI_SC_FUNC;
-    out(&e->c, "static %s f%u(", returns(e, i) ? "int32_t" : "void", i);
+    out(&e->c, "static MUIS_CODE(%u) %s f%u(", (unsigned)f[15], returns(e, i) ? "int32_t" : "void", i);
     for (int n = 0; n < f[14]; n++) out(&e->c, "%sint32_t a%d", n ? ", " : "", n);
     str(&e->c, f[14] ? ")" : "void)");
 }
@@ -558,6 +558,10 @@ static const char header_top[] =
     "#ifndef MUIS_CHECKS\n#define MUIS_CHECKS 1    /* 0 removes the checks of indexes. */\n#endif\n"
     "#ifndef MUIS_STACK\n#define MUIS_STACK 1024  /* Bytes for the local variables of running functions. */\n#endif\n"
     "#ifndef MUIS_DEPTH\n#define MUIS_DEPTH 16    /* The deepest chain of calls. */\n#endif\n\n"
+    "/* To place the code and the texts of a screen, define these before this file\n"
+    " * is compiled, as section attributes. Screen 0 is the root script. */\n"
+    "#ifndef MUIS_CODE\n#define MUIS_CODE(screen)\n#endif\n"
+    "#ifndef MUIS_DATA\n#define MUIS_DATA(screen)\n#endif\n\n"
     "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n"
     "typedef enum { MUIS_OK, MUIS_E_INDEX, MUIS_E_STACK, MUIS_E_DIVIDE, MUIS_E_ELEMENT } muis_trap_t;\n"
     "extern muis_trap_t muis_fault;       /* Why the last call stopped, */\n"
@@ -617,13 +621,14 @@ static void program(emit_t *e)
     str(t, "static union { uint8_t b[MUIS_GLOBALS + MUIS_STACK]; uint32_t align; } g_memory;\n"
            "muis_trap_t muis_fault;\nunsigned muis_fault_line;\n");
     for (size_t i = 1; i < sizeof prelude / sizeof prelude[0]; i++) str(t, prelude[i]);
-    bytes(t, "g_names", e->names, e->names_size);
-    bytes(t, "lit0", e->code + e->code_size, e->lit_size);
+    bytes(t, "g_names", "", e->names, e->names_size);
+    bytes(t, "lit0", "MUIS_DATA(0) ", e->code + e->code_size, e->lit_size);
     for (uint32_t i = 0; i < e->nscreens; i++) {
         const uint8_t *p = e->screens + i * MUI_SC_SCREEN;
-        char name[16];
+        char name[16], place[20];
         snprintf(name, sizeof name, "lit%u", (unsigned)p[0]);
-        bytes(t, name, e->image + rd32(p + 4) + rd32(p + 8), rd32(p + 12));
+        snprintf(place, sizeof place, "MUIS_DATA(%u) ", (unsigned)p[0]);
+        bytes(t, name, place, e->image + rd32(p + 4) + rd32(p + 8), rd32(p + 12));
     }
     if (prints) str(t, print_code);
     str(t, "static MUIS_UNUSED char g_self[32];\n");

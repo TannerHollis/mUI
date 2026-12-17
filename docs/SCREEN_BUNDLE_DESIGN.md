@@ -88,9 +88,16 @@ and again at each call.
 
 ### Run the scripts
 
-The bytecode of all scripts is one entry, `main`, of the kind script. Each
-screen's XML entry holds the screen's number, the one that its scripts had when
-they compiled.
+The bytecode is split, as the screens are. The script entry `main` holds what
+stays in use: the root script, the names, and the tables. Each screen that has
+code has its own script entry, named `@` and the screen's number, such as `@1`.
+The tool that writes the bundle gets each part from `mui_sc_part()`. The
+screen's XML entry holds the same number.
+
+The engine loads a screen's part when the screen is shown. It uses a part in
+memory where it is, and copies a part in external storage into one buffer, sized
+for the largest screen. `main` holds a CRC-32 of each part, so the engine refuses
+a part from another build.
 
 ```c
 static uint32_t script_memory[1024];

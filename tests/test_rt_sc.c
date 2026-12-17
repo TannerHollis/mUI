@@ -250,15 +250,29 @@ int main(void)
     for (size_t i = 0; i < r.diag_count; i++) printf("%d:%d %s\n", r.diags[i].line, r.diags[i].column, r.diags[i].message);
     if (!r.image) return 1;
 
-    const mui_bundle_item_t items[] = {
+    mui_bundle_item_t items[] = {
         { "home", MUI_BUNDLE_XML, MUI_SECTION_SCREENS, home, sizeof home - 1, 1 },
         { "other", MUI_BUNDLE_XML, MUI_SECTION_SCREENS, other, sizeof other - 1, 2 },
         { "taps", MUI_BUNDLE_XML, MUI_SECTION_SCREENS, taps, sizeof taps - 1, 3 },
-        { "main", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS, r.image, (uint32_t)r.size, 0 },
+        { "main", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS },
         { "cal", MUI_BUNDLE_DATA, MUI_SECTION_DATA, cal, sizeof cal, 0 },
+        { "@1", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS }, { "@2", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS },
+        { "@3", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS },
     };
+    /* the image in parts: "main" is the first, and each screen's is its own entry */
+    for (unsigned i = 0; i < 4; i++) {
+        mui_bundle_item_t *it = &items[i ? 4 + i : 3];
+        const uint8_t *part = NULL;
+        uint32_t len = 0;
+        CHECK(mui_sc_part(r.image, r.size, i, &part, &len));
+        it->data = part;
+        it->size = len;
+    }
+    const uint8_t *none;
+    uint32_t len;
+    CHECK(!mui_sc_part(r.image, r.size, 9, &none, &len));
     mui_bundle_image_t img;
-    CHECK(mui_bundle_write(items, 5, NULL, &img) && img.file_size <= sizeof flash);
+    CHECK(mui_bundle_write(items, 8, NULL, &img) && img.file_size <= sizeof flash);
     mui_sc_result_free(&r);
     if (!img.file || img.file_size > sizeof flash) return 1;
     memcpy(flash, img.file, img.file_size);
