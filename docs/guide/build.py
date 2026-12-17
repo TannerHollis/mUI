@@ -49,7 +49,7 @@ XML_TOKENS = re.compile(
     r"|(?P<k></?\??[A-Za-z][\w-]*|\??/?>)"
     r"|(?P<t>[A-Za-z][\w-]*(?==\"))"
     r"|(?P<s>\"[^\"\n]*\")", re.S)
-TOKENS = {"c": C_TOKENS, "cpp": C_TOKENS, "xml": XML_TOKENS}
+TOKENS = {"c": C_TOKENS, "cpp": C_TOKENS, "screen": XML_TOKENS, "xml": XML_TOKENS}
 
 
 def highlight(code: str, language: str, where: str) -> str:

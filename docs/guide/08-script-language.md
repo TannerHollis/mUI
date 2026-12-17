@@ -1,6 +1,6 @@
 # The script language
 
-A document describes what a screen looks like. A script says what the screen does: it reacts to a
+The markup of a screen describes what it looks like. A script says what the screen does: it reacts to a
 tap, keeps a bar in step with a slider, counts seconds, adds a row to a list, and asks your firmware
 for a value. A script lets you change that behavior without writing C for each screen.
 
@@ -24,7 +24,7 @@ The following table compares the two languages.
 | | TinyScript | The typed language |
 |---|---|---|
 | Looks like | A small scripting language: `var`, `func`, no types | C: `int`, `float`, `struct`, `;` and braces |
-| Source | A `<script type="tinyscript">` element in a document | `.muis` files and `<script type="muis">` elements of a screen |
+| Source | A `<script type="tinyscript">` element in a screen | `.muis` files and `<script type="muis">` elements of a screen |
 | Translated | On the device, from the source text, when the page loads | On your PC, by a compiler, into one image of bytecode |
 | Runs in | An interpreter, `rt/ts/tinyscript.c` | A virtual machine (VM), `rt/sc/mui_sc_vm.c` |
 | Binding to the runtime | `rt/ts/mui_rt_ts.c`, started with `mui_rt_ts_init()` | `rt/sc/mui_rt_sc.c`, started with `mui_rt_sc_start()` |
@@ -32,11 +32,11 @@ The following table compares the two languages.
 | Errors appear | When the script runs | When the compiler runs, for types and names |
 | Calls into C | `call("name", argument)`: one string in, one number out | `board` functions with typed parameters |
 | Keeps values | `store`, with your hooks | `static` and `persist` variables |
-| Needs | Documents from any source | A bundle, which holds the image |
+| Needs | Compiled screens from any source | A bundle, which holds the image |
 
 The following figure shows where each language is translated.
 
-![TinyScript source travels in the document and is interpreted on the device, and the typed language is compiled on a PC into an image that a VM runs or into plain C](figures/08-two-script-paths.svg "The two script paths")
+![TinyScript source travels in the compiled screen and is interpreted on the device, and the typed language is compiled on a PC into an image that a VM runs or into plain C](figures/08-two-script-paths.svg "The two script paths")
 
 The runtime itself knows no language. It has one slot for a script engine, which
 `mui_rt_set_script_engine()` fills, and one dispatcher for handler names. Each language installs
@@ -59,7 +59,7 @@ replace TinyScript. Today both are in the repository, both have tests, and TinyS
 default. Everything that this chapter presents as working was checked against the code and the
 tests, not against that proposal.
 
-## TinyScript: scripts inside the document
+## TinyScript: scripts inside the screen
 
 ### Start the engine
 
@@ -74,7 +74,7 @@ int main(void)
 {
     /* ... mui_init(), mui_rt_register() ... */
     mui_rt_ts_init(memory, sizeof memory);
-    mui_rt_load_asset(mui_screen(), &page, page_size, &error);
+    mui_rt_load_screen(mui_screen(), &page, page_size, &error);
 }
 ```
 
@@ -84,10 +84,11 @@ page is loaded, because its functions point into that text.
 
 ### Write a first script
 
-Put the code in a CDATA section, so that `<` and `&` need no escapes. The following document is the
-snippet `examples/runtime/snippets/label-button.xml`, which the test `rt_examples` loads and checks:
+Put the code in a CDATA section, so that `<` and `&` need no escapes. The following screen is the
+snippet `examples/runtime/snippets/label-button.screen`, which the test `rt_examples` compiles,
+loads, and checks:
 
-```xml
+```screen
 <mui>
   <label id="status" x="10" y="10">Ready</label>
   <button id="go" x="10" y="30" onclick="on_go">Start</button>
@@ -105,7 +106,7 @@ The basics of the language are these:
 - A statement ends at a newline or a `;`. A comment starts with `#`.
 - `var n = 0` declares a variable, and a variable holds an integer.
 - A string literal is in double quotes or in braces. Braces nest and can hold quotes, so they suit
-  XML.
+  screen markup.
 - The comparison for equal is `=`, and for not equal it is `<>`.
 - Statements outside every function run once, when the page loads.
 - Variables use dynamic scope: a function sees the variables of its caller.
@@ -132,7 +133,7 @@ A handler is a function with two parameters: the element that sent the event, an
 number. An `onclick`, `onchange`, or `onsubmit` attribute names it, as `onclick="on_go"` does
 above.
 
-The `on` statement attaches code from the script, with no attribute in the document. The following
+The `on` statement attaches code from the script, with no attribute in the screen. The following
 lines are from the [script language reference](../RUNTIME_LANGUAGE.md#methods-templates-bindings-handlers-and-the-store):
 
 ```
@@ -146,7 +147,7 @@ The events are `click`, `change`, and `submit`. The body gets the parameters `wh
 
 A binding says that a member follows an expression. You write it once, and the engine evaluates it
 again when something that it reads has changed. The following script is from the snippet
-`slider-bind.xml`:
+`slider-bind.screen`:
 
 ```
 bind bar.value = level.value
@@ -163,7 +164,7 @@ bindings that feed each other, are in the
 
 A page change throws away every script variable, because each page starts with a clean script
 state. The `store` keeps numbers that outlive a page. The following script is from the snippet
-`store-counter.xml`:
+`store-counter.screen`:
 
 ```
 var visits = store.visits + 1
@@ -179,7 +180,7 @@ keep the numbers in RAM or in flash. A key that isn't there reads as 0, and
 
 `every(ms, "function")` calls a function again and again, and `after(ms, "function")` calls it
 once. Both take the name of the function as text and return a timer id, which `cancel()` takes.
-The following script is from the snippet `timers.xml`:
+The following script is from the snippet `timers.screen`:
 
 ```
 var seconds = 0
@@ -197,12 +198,12 @@ Timers belong to the runtime, not to the language, so the following rules hold f
   as often as your shortest timer period.
 - At most `MUI_RT_TIMER_MAX` timers run at one time, 8 by default. The call returns 0 when no timer
   is free.
-- Every timer stops when a new page loads, and when the last document unloads.
+- Every timer stops when a new page loads, and when the last screen unloads.
 
 ### Add rows from a template
 
 The `add` method builds new elements from a template. In a template, `$1` to `$9` stand for the
-arguments, and `$$` is a dollar sign. The following script is from the snippet `rows.xml`:
+arguments, and `$$` is a dollar sign. The following script is from the snippet `rows.screen`:
 
 ```
 var row = {<button id="r$1" onclick="on_del">Row $1 (tap to delete)</button>}
@@ -217,15 +218,15 @@ func on_del(who, event) {
 ```
 
 Each tap on the **Add a row** button adds a button to the column `list`, and a tap on a row removes
-it. The new elements are parsed as XML, so every registered tag, attribute, class, and handler
-works in them. `append("parentId", xml)` does the same with text that the script built with
+it. The device reads the new elements as screen markup, so every registered tag, attribute,
+class, and handler works in them. `append("parentId", text)` does the same with text that the script built with
 `begin()`, `print`, and `text()`.
 
 ### Change the page
 
 `navigate("page")` shows another page after the handler returns, and `back()` returns to the
 previous one. For a button that only changes the page, write `<button goto="settings">` or
-`<button back>` in the document and no script.
+`<button back>` in the screen and no script.
 
 ### Call into C
 
@@ -267,12 +268,12 @@ A project in the typed language has three kinds of source:
   screen sees.
 - **The board file**, `board.muis`: declarations of the functions that your firmware provides and of
   the events that it raises.
-- **The scripts of each screen**: `<script type="muis">` elements in the screen's XML. A screen can
+- **The scripts of each screen**: `<script type="muis">` elements in the screen. A screen can
   have several, and they share one scope.
 
-The following screen is `studio/tests/muis/main.xml`, shortened by two buttons:
+The following screen is `studio/tests/muis/main.screen`, shortened by two buttons:
 
-```xml
+```screen
 <mui>
   <button id="go" x="10" y="10" w="80" h="30" text="Go" onclick="pressed"/>
   <label id="status" x="10" y="50">-</label>
@@ -314,10 +315,11 @@ anything.
 
 1. The compiler takes the root script, the board file, the scripts of every screen, and a list of
    the elements of each screen: `id`, tag, and screen number. `mui_sc_elements_from_xml()` makes
-   that list from a screen's XML.
+   that list from a screen's markup.
 2. It reports the errors, each with a line, a column, and a length, or it writes one image of
    bytecode for the whole project.
-3. A tool puts the image into the bundle as the entry `main` of the kind script.
+3. A tool cuts the image with `mui_sc_part()` and puts the parts into the bundle: `main` for the
+   root script and the tables, and `@` and the screen number for each screen.
    [Screens and bundles](09-screens-and-bundles.md) explains the bundle.
 4. On the device, `mui_rt_sc_start()` finds the image in the bundle, checks it, and connects the VM
    to the runtime.
@@ -441,7 +443,7 @@ The timers are the runtime's, so the rules of
 
 ### Add rows with `add`
 
-`e->add("...", values)` formats a text and appends it inside `e` as XML. The format is a literal,
+`e->add("...", values)` formats a text and appends it inside `e` as screen markup. The format is a literal,
 and the compiler checks it against the values. The following line is from the
 [design page](../SCRIPT_LANGUAGE_DESIGN.md#format-text-and-add-elements):
 
@@ -449,17 +451,17 @@ and the compiler checks it against the values. The following line is from the
 list->add("<label id='row%d' text='%s'/>", count, name);
 ```
 
-`e->append(xml)` adds XML that you built yourself, `e->remove()` removes `e`, and `e->clear()`
-removes everything inside it. `add` and `append` return `false` if the XML is wrong.
+`e->append(text)` adds markup that you built yourself, `e->remove()` removes `e`, and `e->clear()`
+removes everything inside it. `add` and `append` return `false` if the markup is wrong.
 
 > **Limitation:** The text that `add` makes holds at most 255 bytes, and nothing escapes the
-> values, so a value that holds a quote breaks the XML. `add` and `append` parse XML on the device,
-> so they need a firmware with `MUI_RT_XML` set to 1.
+> values, so a value that holds a quote breaks the markup. `add` and `append` read markup on the device,
+> so a firmware that uses them links the markup reader.
 
 ### Change the page
 
 `navigate("name")` and `back()` change the screen after the handler returns. They return `false`
-if there is no screen to go to. `goto` and `back` attributes in the document work as they do with
+if there is no screen to go to. `goto` and `back` attributes in the screen work as they do with
 TinyScript.
 
 ### Call the firmware through the board interface
@@ -493,7 +495,7 @@ firmware's table lacks one, or has it with other types, `mui_rt_sc_start()` retu
 The same compiler can write the scripts as plain C, for a firmware with no VM and no image.
 `mui_sc_emit_c()` writes `muis_scripts.h` and `muis_scripts.c`, and the tool `mui_sc_export` calls it.
 The test `sc_export` runs one program in the VM and as exported C and checks that both print the
-same. The exported C has no step limit. [The three outputs](10-three-outputs.md) explains when to use
+same. The exported C has no step limit. [The two outputs](10-three-outputs.md) explains when to use
 it.
 
 ## How a script is kept from stopping the device
@@ -544,7 +546,7 @@ measures 41,594 B and 4,788 B. The tests `size_ts_m0` and `size_ts_lean_m0` comp
 and check both sizes against a budget.
 
 The runtime switches matter too: `MUI_RT_TIMERS=0` removes the timers, `MUI_RT_PAGES=0` removes
-navigation, and `MUI_RT_XML=0` removes the parser, after which `append` and templates fail.
+navigation, and a firmware that never adds elements leaves out the markup reader.
 
 ### The typed language
 
@@ -554,8 +556,8 @@ The typed language has fewer switches, because the compiler does the optional wo
 - `MUI_SC_DEPTH` (16) and `MUI_SC_STACK` (48) set the depth of calls and the size of the value stack.
   The value stack is part of the `mui_sc_vm_t` structure, so its size is RAM that the VM always
   takes.
-- The runtime switches `MUI_RT_TIMERS`, `MUI_RT_XML`, and the core switch `MUI_CFG_ANIM` remove the
-  host side of timers, of `add` and `append`, and of `animate`. A script that uses a removed
+- The runtime switch `MUI_RT_TIMERS` and the core switch `MUI_CFG_ANIM` remove the host side of
+  timers and of `animate`. A script that uses a removed
   feature traps.
 
 The design page reports the VM, linked alone for a Cortex-M0+, at about 11.7 KB of flash with
@@ -573,8 +575,8 @@ variables of all screens take RAM all the time, not only those of the screen tha
 
 Choose TinyScript in the following cases:
 
-- You want the script to travel inside the document, with no build step. A page that arrives as XML
-  text at run time can carry its own code.
+- You want the script to travel inside the screen, with no compile step for the script. The
+  device reads the source of a TinyScript script from the compiled screen.
 - Your scripts are short glue: show, hide, count, bind.
 - You want the engine whose flash and RAM this repository measures in a test.
 
@@ -607,6 +609,6 @@ The following points are not done or not tested, and they can decide the choice:
 - Each feature has a price. TinyScript has measured switches, and the typed language moves the work
   to the compiler.
 
-Next, [Screens and bundles](09-screens-and-bundles.md) explains packed documents, compiled screens,
+Next, [Screens and bundles](09-screens-and-bundles.md) explains compiled screens,
 the bundle that holds screens and scripts, and the scopes of the root script and the screen
 scripts.

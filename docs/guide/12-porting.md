@@ -166,7 +166,7 @@ The following table lists symptoms and the first thing to check.
 ## Add the runtime
 
 If your screens come from documents, add `rt/src/*.c` and the script engine that you chose, and register the tags that your documents use. [Choose what to
-link](../RUNTIME.md#choose-what-to-link) shows how, and [The three outputs](10-three-outputs.md) lists what each kind of export needs.
+link](../RUNTIME.md#choose-what-to-link) shows how, and [The two outputs](10-three-outputs.md) lists what each kind of export needs.
 
 ## What to remember
 

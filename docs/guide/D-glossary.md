@@ -43,10 +43,9 @@ The following terms are about documents, scripts, and projects.
 | Bundle | The screens, scripts, fonts, and images of a project, found by name | [9](09-screens-and-bundles.md) |
 | Bytecode | The compact form of a typed script that the device runs | [8](08-script-language.md) |
 | Compiled screen | A screen as records that the runtime turns into widgets, with no parser on the device | [9](09-screens-and-bundles.md) |
-| Document | A screen as XML, as the runtime loads it | [7](07-runtime-documents.md) |
-| Element | One item in a document, such as `<button>`. The runtime makes an object from it | [7](07-runtime-documents.md) |
+| Document | A screen that the runtime has loaded, which `mui_rt_doc_t` stands for | [7](07-runtime-documents.md) |
+| Element | One item in a screen, such as `<button>`. The runtime makes an object from it | [7](07-runtime-documents.md) |
 | Handler | A function that an attribute such as `onclick` names | [7](07-runtime-documents.md) |
-| Packed document | A compressed document | [9](09-screens-and-bundles.md) |
 | Project | The file that describes the display, the memories, the screens, and the resources | [11](11-studio.md) |
 | Resolver | Your function that turns the name of a font or an image into the asset | [7](07-runtime-documents.md) |
 | Static export | C code that Studio writes for the screens | [10](10-three-outputs.md) |

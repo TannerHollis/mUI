@@ -1,65 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="660" height="330" viewBox="0 0 660 330" font-family="Segoe UI, sans-serif">
-  <title>The forms of one screen</title>
-  <desc>One XML file on the PC becomes a plain document, a packed document, or a compiled screen. Each form has its own loader on the device, and all three loaders build the same widgets.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="200" viewBox="0 0 660 200" font-family="Segoe UI, sans-serif">
+  <title>From Studio to the device</title>
+  <desc>Studio keeps the screen main in the project, 661 bytes of markup. The compiler on the computer turns it into a compiled screen of 609 bytes. The device loads it with mui_rt_load_screen() or from a bundle, with no text parser.</desc>
   <defs>
     <marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
       <path d="M0,0 L8,4 L0,8 z" fill="#5f6368"/>
     </marker>
   </defs>
 
-  <text x="20" y="22" font-size="10.3" fill="#5f6368">ON THE PC</text>
-  <text x="250" y="22" font-size="10.3" fill="#5f6368">IN FLASH OR EXTERNAL STORAGE</text>
-  <text x="480" y="22" font-size="10.3" fill="#5f6368">LOADER ON THE DEVICE</text>
+  <text x="20" y="22" font-size="10.3" fill="#5f6368">ON THE COMPUTER</text>
+  <text x="480" y="22" font-size="10.3" fill="#5f6368">ON THE DEVICE</text>
 
-  <!-- source -->
-  <rect x="20" y="130" width="150" height="62" rx="6" fill="#f1f3f4" stroke="#5f6368"/>
-  <text x="95" y="156" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">main.xml</text>
-  <text x="95" y="174" font-size="10.3" fill="#5f6368" text-anchor="middle">XML text, 661 bytes</text>
+  <rect x="20" y="40" width="130" height="70" rx="6" fill="#f1f3f4" stroke="#5f6368"/>
+  <text x="85" y="66" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Studio project</text>
+  <text x="85" y="84" font-size="10.3" fill="#5f6368" text-anchor="middle">The screen main,</text>
+  <text x="85" y="98" font-size="10.3" fill="#5f6368" text-anchor="middle">661 bytes of markup</text>
 
-  <!-- plain -->
-  <rect x="250" y="36" width="170" height="62" rx="6" fill="#e8f0fe" stroke="#1a73e8"/>
-  <text x="335" y="62" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Plain document</text>
-  <text x="335" y="80" font-size="10.3" fill="#5f6368" text-anchor="middle">The same text, 661 bytes</text>
+  <rect x="180" y="40" width="130" height="70" rx="6" fill="#e8f0fe" stroke="#1a73e8"/>
+  <text x="245" y="66" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Compiler</text>
+  <text x="245" y="84" font-size="10.3" fill="#5f6368" text-anchor="middle">Studio, or the</text>
+  <text x="245" y="98" font-size="10.3" fill="#5f6368" text-anchor="middle">mui_screen tool</text>
 
-  <!-- packed -->
-  <rect x="250" y="130" width="170" height="62" rx="6" fill="#fef7e0" stroke="#f9ab00"/>
-  <text x="335" y="156" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Packed document</text>
-  <text x="335" y="174" font-size="10.3" fill="#5f6368" text-anchor="middle">LZSS, 410 bytes</text>
+  <rect x="340" y="40" width="120" height="70" rx="6" fill="#e6f4ea" stroke="#188038"/>
+  <text x="400" y="66" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Compiled screen</text>
+  <text x="400" y="84" font-size="10.3" fill="#5f6368" text-anchor="middle">Records, 609 bytes,</text>
+  <text x="400" y="98" font-size="10.3" fill="#5f6368" text-anchor="middle">alone or in a bundle</text>
 
-  <!-- compiled -->
-  <rect x="250" y="224" width="170" height="62" rx="6" fill="#e6f4ea" stroke="#188038"/>
-  <text x="335" y="250" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Compiled screen</text>
-  <text x="335" y="268" font-size="10.3" fill="#5f6368" text-anchor="middle">Records, 609 bytes</text>
+  <rect x="490" y="40" width="150" height="70" rx="6" fill="#fef7e0" stroke="#f9ab00"/>
+  <text x="565" y="66" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Loader</text>
+  <text x="565" y="84" font-size="10.3" fill="#5f6368" text-anchor="middle">mui_rt_load_screen(),</text>
+  <text x="565" y="98" font-size="10.3" fill="#5f6368" text-anchor="middle">or a page of a bundle</text>
 
-  <!-- loaders -->
-  <rect x="480" y="36" width="160" height="62" rx="6" fill="#e8f0fe" stroke="#1a73e8"/>
-  <text x="560" y="58" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">mui_rt_load()</text>
-  <text x="560" y="76" font-size="10.3" fill="#5f6368" text-anchor="middle">XML parser</text>
-  <text x="560" y="90" font-size="10.3" fill="#5f6368" text-anchor="middle">MUI_RT_XML</text>
+  <path d="M150,75 L178,75" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
+  <path d="M310,75 L338,75" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
+  <path d="M460,75 L488,75" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
 
-  <rect x="480" y="130" width="160" height="62" rx="6" fill="#fef7e0" stroke="#f9ab00"/>
-  <text x="560" y="152" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">mui_rt_load_packed()</text>
-  <text x="560" y="170" font-size="10.3" fill="#5f6368" text-anchor="middle">Decoder, then the XML parser</text>
-  <text x="560" y="184" font-size="10.3" fill="#5f6368" text-anchor="middle">MUI_RT_PACKED</text>
-
-  <rect x="480" y="224" width="160" height="62" rx="6" fill="#e6f4ea" stroke="#188038"/>
-  <text x="560" y="246" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">mui_rt_load_screen()</text>
-  <text x="560" y="264" font-size="10.3" fill="#5f6368" text-anchor="middle">No parser</text>
-  <text x="560" y="278" font-size="10.3" fill="#5f6368" text-anchor="middle">MUI_RT_BINARY</text>
-
-  <!-- arrows from source -->
-  <path d="M170,150 C210,150 210,67 248,67" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
-  <path d="M170,161 L248,161" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
-  <path d="M170,172 C210,172 210,255 248,255" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
-  <text x="178" y="100" font-size="10.3" fill="#5f6368">copy</text>
-  <text x="176" y="154" font-size="10.3" fill="#5f6368">mui_rt_pack()</text>
-  <text x="150" y="238" font-size="10.3" fill="#5f6368">mui_bundle_</text>
-  <text x="150" y="251" font-size="10.3" fill="#5f6368">compile_screen()</text>
-
-  <!-- arrows to loaders -->
-  <path d="M420,67 L478,67" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
-  <path d="M420,161 L478,161" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
-  <path d="M420,255 L478,255" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
-
-  <text x="330" y="316" font-size="10.3" fill="#5f6368" text-anchor="middle">All three loaders call the same tag functions, so they build the same widget tree.</text>
+  <text x="20" y="150" font-size="10.3" fill="#5f6368">A mistake in the markup stops the compiler, which reports the line. The device reads one record at a time</text>
+  <text x="20" y="165" font-size="10.3" fill="#5f6368">and needs no text parser. An unknown tag or a bad value still fails on the device, which alone knows its tags.</text>
 </svg>

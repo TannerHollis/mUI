@@ -26,7 +26,7 @@ The chapters build on each other, and the following table shows what each part c
 | I: Get oriented | 1 to 3 | What mUI consists of, and a tour of it on your PC |
 | II: The core | 4 to 6 | Objects and events, how pixels reach the display, and widgets with their styles |
 | III: The runtime | 7 to 9 | Screens as documents, the script languages, and the files that a device loads |
-| IV: The tools | 10 and 11 | The three outputs of a project, and the editor that makes them |
+| IV: The tools | 10 and 11 | The two outputs of a project, and the editor that makes them |
 | V: Your product | 12 to 14 | Porting, building and extending, and what mUI can't do |
 | Appendixes | A to D | Script reference, source files, shortcuts, and terms |
 

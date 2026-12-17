@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 250" width="660" font-family="Segoe UI, sans-serif">
 <rect width="660" height="250" fill="#ffffff"/>
 <rect x="15" y="30" width="135" height="54" rx="6" fill="#f1f3f4" stroke="#5f6368" stroke-width="1.3"/>
-<text x="82.5" y="53" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">XML text</text>
-<text x="82.5" y="69" font-size="10.3" fill="#5f6368" text-anchor="middle">memory, chunks, or an asset</text>
+<text x="82.5" y="53" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">Screen</text>
+<text x="82.5" y="69" font-size="10.3" fill="#5f6368" text-anchor="middle">made in Studio</text>
 <rect x="180" y="30" width="135" height="54" rx="6" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
-<text x="247.5" y="53" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">XML parser</text>
-<text x="247.5" y="69" font-size="10.3" fill="#5f6368" text-anchor="middle">start, text, and end events</text>
+<text x="247.5" y="53" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">Compiler, on the PC</text>
+<text x="247.5" y="69" font-size="10.3" fill="#5f6368" text-anchor="middle">one record per element</text>
 <rect x="345" y="30" width="135" height="54" rx="6" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
-<text x="412.5" y="53" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">Runtime loader</text>
+<text x="412.5" y="53" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">Loader, on the device</text>
 <text x="412.5" y="69" font-size="10.3" fill="#5f6368" text-anchor="middle">finds the registered tag</text>
 <rect x="510" y="30" width="135" height="54" rx="6" fill="#fef7e0" stroke="#f9ab00" stroke-width="1.3"/>
 <text x="577.5" y="53" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">Tag object</text>
@@ -35,5 +35,5 @@
 <rect x="15" y="150" width="300" height="70" rx="6" fill="#fce8e6" stroke="#d93025" stroke-width="1.3"/>
 <text x="165" y="173" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">A load that fails</text>
 <text x="165" y="189" font-size="10.3" fill="#5f6368" text-anchor="middle">returns NULL, removes every widget that it made,</text>
-<text x="165" y="203" font-size="10.3" fill="#5f6368" text-anchor="middle">and reports the status, the line, and the element</text>
+<text x="165" y="203" font-size="10.3" fill="#5f6368" text-anchor="middle">and reports the status and the element</text>
 </svg>

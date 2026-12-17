@@ -132,7 +132,7 @@ The following table lists the commands of the **Project** menu that have a short
 
 | Action | Menu command | Shortcut |
 | --- | --- | --- |
-| Build the resources, and the runtime documents if the project stores them | **Project > Build Resources** | F7 |
+| Bake the fonts, images, and data into the memories | **Project > Build Resources** | F7 |
 | Build the bundle | **Project > Build Bundle** | Shift+F7 |
 | Export C code | **Project > Export C Code** | F8 |
 

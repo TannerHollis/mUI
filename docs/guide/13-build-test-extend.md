@@ -83,8 +83,8 @@ The following table describes the groups of tests.
 | Behavior | Widgets, input, layout, and drivers, once for each of the six pixel formats |
 | Golden checksums | That a reference scene draws exactly the same pixels as before |
 | Out of memory | A screen with every widget, with each allocation failing in turn |
-| Fuzzers | Random calls, and random damage to documents and scripts |
-| Runtime | The parser, the tags, both script engines, packed documents, compiled screens, and bundles |
+| Fuzzers | Random calls, and random damage to screens and scripts |
+| Runtime | The tags, both script engines, compiled screens, and bundles |
 | Script export | That a typed script does the same in the virtual machine and as exported C |
 | Size | The flash and RAM of the library for a Cortex-M0, against a budget |
 | Documentation | That links in these pages work, that the tag tables match the code, and that the examples run |

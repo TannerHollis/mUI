@@ -19,8 +19,7 @@ doesn't repeat.
 
 ## What Studio is for
 
-A mUI screen is an XML document, and you can write one in a text editor. Studio saves you three
-kinds of work:
+Studio is where you make mUI screens. It saves you three kinds of work:
 
 - **Layout by eye.** You see the screen at the size and color depth of your display while you
   move and resize elements.
@@ -130,19 +129,9 @@ The model mirrors the file one to one. It keeps comments and the order of attrib
 a file doesn't reshuffle it. The model knows nothing about widgets. A `slider` is a node with
 the tag `slider` and some attributes, and only the schema and the renderer give that a meaning.
 
-`XmlIO` (`studio/src/core/XmlIO.cpp`) reads and writes the tree. It accepts what the runtime's
-parser accepts. The size and color format that the canvas uses are stored in the first line of
-the file as a processing instruction, which the runtime ignores:
-
-```xml
-<?mui-studio width="320" height="240" format="rgb565"?>
-<mui>
-  <label id="title" x="14" y="12">Thermostat</label>
-</mui>
-```
-
-In a project, the display settings of the project replace these values, so every screen of a
-project has the same size.
+`XmlIO` (`studio/src/core/XmlIO.cpp`) reads and writes the tree as the screen's markup in the
+project file. The display settings of the project give the size and color format of the canvas,
+so every screen of a project has the same size.
 
 ### Commands, undo, and redo
 
@@ -241,7 +230,7 @@ because the container places it. It gets the properties that the layout reads in
 ## Projects
 
 A project is one file with the extension `.muiproj`, and it holds every screen. The class is `Project`
-in `studio/src/core/Project.h`. The file is XML, and Studio reads it with the same reader as a
+in `studio/src/core/Project.h`. The file holds XML-like text, and Studio reads it with the same reader as a
 screen. The following file is the thermostat example, `studio/examples/thermostat.muiproj`, with
 the body of its screen left out:
 
@@ -275,7 +264,7 @@ The following table says what each element of the file means.
 | `scripts` | The file names of the global script and the board declarations. |
 
 Paths in the file are relative to the file. An older project names a file for each screen, as in
-`<screen src="demo.xml"/>`. Studio still opens it, and saves it in the new form. The screen files
+`<screen src="main.screen"/>`, whatever the suffix of the file. Studio still opens it, and saves it in the new form. The screen files
 stay on disk. The names of memories and resources must be C
 identifiers. A change to the project is also an undo step: `Project::edit()` records the whole
 state of the project before and after the change, and undo puts the old state back.
@@ -463,7 +452,7 @@ Most tests link `studio_core` only, so they need no window.
 The tests in `studio/tests/` are of three kinds:
 
 - **Unit tests** (`test_core.cpp`, `test_project.cpp`, `test_ts.cpp`, `test_sc.cpp`,
-  `test_undo.cpp`, `test_bundle.cpp`) check the model, the XML round trip, undo, the project
+  `test_undo.cpp`, `test_bundle.cpp`) check the model, the round trip of the file, undo, the project
   file, the transpiler, the script check, and the bundle settings.
 - **Export tests** export a fixture project, compile the generated C with the library, and run
   it on the PC. `test_export.cpp` then compares the frame of the exported program with what the
@@ -539,7 +528,7 @@ The following table lists the folders and files of `studio/` that this chapter n
 
 - The canvas runs the real library and the real runtime on your document. It differs from a
   device in color depth, in dialogs that are drawn open, and in scripts that don't run.
-- A screen is a tree of `Node` objects that mirrors the XML file. Every edit is a command on
+- A screen is a tree of `Node` objects that mirrors its markup in the project file. Every edit is a command on
   the undo stack of that screen.
 - The runtime's schema table gives the defaults, the ranges, and the events of each tag.
   Studio adds labels and groups, and hides what the runtime doesn't use.

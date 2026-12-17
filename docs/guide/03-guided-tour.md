@@ -97,9 +97,10 @@ bytes, and a row of 160 pixels needs 320, so 22 rows fit.
 > **Try it:** In the example, change `band_lines` to 5, build again, and run the program. The first frame now takes 27 bands, and the
 > test at the end of the program reports a failure, because it expects 9.
 
-## Stop 3: A screen in a document
+## Stop 3: A screen at run time
 
-The runtime builds widgets from XML, and a script in the same file reacts to them. To start the demo, run the following command:
+The runtime builds widgets from a compiled screen, and a script in the same screen reacts to them.
+The demo compiles its pages when it starts, as Studio does when it builds a bundle. To start the demo, run the following command:
 
 ```sh
 out/build/release/sim/mui_rt_demo
@@ -107,7 +108,7 @@ out/build/release/sim/mui_rt_demo
 
 ![The runtime demo on a dark screen, with a counter at 3, a slider, a progress bar, and two added items.](images/03-runtime-demo.png "The runtime demo after a few clicks")
 
-Click **Count**, drag the slider, and click **Add an item**. Then open `examples/runtime/home.xml` in a text editor. The following lines
+Click **Count**, drag the slider, and click **Add an item**. Then open `examples/runtime/home.screen` in a text editor. The following lines
 connect the slider to the progress bar and make the counter work:
 
 ```text
@@ -120,12 +121,12 @@ func on_inc(who, ev) {
 }
 ```
 
-> **Try it:** In `home.xml`, change the text of the button from `Count` to `Add one`, save the file, and start the demo again. You
-> didn't compile anything.
+> **Try it:** In `home.screen`, change the text of the button from `Count` to `Add one`, save the file, and start the demo again. You
+> didn't rebuild the demo: it compiled the changed page when it started.
 
 ## Stop 4: A screen in Studio
 
-Studio edits the same kind of document with the mouse. To build it and open the sample project on Windows, run the following commands:
+Studio edits the same kind of screen with the mouse. To build it and open the sample project on Windows, run the following commands:
 
 ```powershell
 studio\build.bat

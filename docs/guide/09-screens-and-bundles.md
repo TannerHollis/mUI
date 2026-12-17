@@ -1,106 +1,33 @@
 # Screens and bundles
 
-A screen starts as an XML file on your PC. Before the device shows it, the screen can take one of
-three forms: plain XML text, packed XML text, or a compiled screen. A bundle then collects the
-screens, scripts, fonts, and images of a project in one file that the runtime searches by name.
+You make a screen in mUI Studio. Before the device shows it, a compiler on your computer turns it
+into a compiled screen. A bundle then collects the compiled screens, scripts, fonts, images, and
+data of a project in one file that the runtime searches by name.
 
-This chapter follows a screen through each form, and explains what each form costs in flash, in
-RAM, and in code. The form that you choose decides which parts of the runtime your firmware links.
+This chapter explains what a compiled screen is and what it costs, and how a bundle is laid out,
+written, opened, and placed in memory.
 
 > **In this chapter:** You learn the following:
 >
-> - What a plain document, a packed document, and a compiled screen are, and what each one costs.
+> - What a compiled screen holds, and what it costs.
 > - How a bundle is laid out, written, opened, split, and placed in memory.
 > - How the runtime changes pages, and what happens to a page that fails to load.
 > - Which variables a global script and a screen script share, and where script memory comes from.
 > - Which parts of the bundle design are built, and which are not.
 
-## The forms of a screen
-
-A screen has one source, which is XML, and three stored forms. The following figure shows the
-three forms and the function that loads each one.
-
-![One XML file becomes a plain document, a packed document, or a compiled screen, and each form has its own loader](figures/09-screen-forms.svg "The forms of one screen, with the sizes of the worked example")
-
-The following table compares the three forms.
-
-| Form | What is stored | Loader | Switch | Needs the XML parser |
-|---|---|---|---|---|
-| Plain document | The XML text | `mui_rt_load()`, `mui_rt_feed()`, `mui_rt_load_asset()` | `MUI_RT_XML` | Yes |
-| Packed document | The XML text, compressed with LZSS | `mui_rt_load_packed()` | `MUI_RT_PACKED` | Yes |
-| Compiled screen | Records of what the parser reports | `mui_rt_load_screen()` | `MUI_RT_BINARY` | No |
-
-All three switches are in `rt/include/mui/mui_rt.h`, and all three are 1 by default. The linker
-drops a loader that your firmware never calls, if you link with section garbage collection.
-
-> **Key idea:** Every form produces the same widgets. The loaders differ only in how the elements
-> reach the tag functions. `tests/test_rt_screen.c` loads the same screen as XML and as a compiled
-> screen and compares the two widget trees, and `tests/test_rt_theme.c` checks one attribute in
-> all the forms, including a page of a bundle.
-
-## Plain documents
-
-A plain document is the XML file, byte for byte. [Runtime documents](07-runtime-documents.md)
-describes the tags and the loaders. This chapter needs only two facts about them:
-
-- `mui_rt_load()` takes text that is in memory. `mui_rt_load_asset()` takes an `mui_asset_t`, so the
-  text can be in external storage, and the function reads it in pieces that fit in a small buffer.
-- The parser works on a stream. The whole document is never in RAM, wherever it is stored.
-
-## Packed documents
-
-A packed document is a plain document that a tool compressed. The goal is space. The format doesn't
-hide the content.
-
-The method is LZSS with a window of up to 1 KB. The decoder is small, and it works on a stream, so
-a document in external storage still never sits in RAM whole. `mui_rt_load_packed()` reads 32 bytes
-at a time, decodes them, and gives each piece to the same parser that reads a plain document.
-
-The following table lists what packing saves and what it costs. The numbers come from
-[Compressed documents](../COMPRESSED_DOCUMENTS.md), which has the measurements and the format.
-
-| | Value |
-|---|---|
-| Size of a packed document | 0.58 to 0.70 of the original for documents of 0.7 to 1.5 KB |
-| Flash for the loader | 1,016 bytes on Cortex-M0+ (GCC 13.3, `-Os`) |
-| RAM while a document loads | A window of `2^window` bytes from the heap, which is 1 KB by default |
-| Static RAM | None |
-| Break-even point | About 2.9 KB of documents |
-
-The loader takes the window with `mui_malloc()` and gives it back before the function returns.
-The size check `size_ts_packed_m0` in `tests/CMakeLists.txt` links the loader into a test firmware
-and fails if the firmware grows past its budget of 46,200 bytes.
-
-A packed document starts with the two bytes `MZ`. A document that doesn't start with them loads as
-plain XML, so one call to `mui_rt_load_packed()` reads both kinds. The 9-byte header also holds a
-CRC-16 of the original text. If the header, the body, or the checksum is wrong, the function
-discards the partial document, returns `NULL`, and sets the status to `MUI_RT_E_READ`.
-
-The following snippet packs a document on the PC. The encoder is `rt/tools/mui_rt_pack.c`, and it
-needs only the C library.
-
-```c
-#include "mui_rt_pack.h"
-
-size_t cap = mui_rt_pack_bound(size);                /* the buffer size */
-uint8_t *out = malloc(cap);
-size_t n = mui_rt_pack(doc, size, out, 10);          /* a window of 1 KB */
-```
-
-The last argument is the base-2 logarithm of the window, from 8 to 12. A device refuses a document
-whose window is larger than `MUI_RT_PACKED_WINDOW`, which is 10 by default. If packing doesn't
-make a document smaller, `mui_rt_pack()` stores it uncompressed, with the header and the checksum.
-
-> **Limitation:** A small document can grow. The header is 9 bytes, and a short text repeats
-> little. Pack documents only when the total is well above the break-even point. mUI Studio
-> warns you when packing saves less than the loader costs.
-
 ## Compiled screens
 
-A compiled screen is what the XML parser reports, saved as records. The device reads the records
-and calls the same tag functions, so it needs no parser. `mui_bundle_compile_screen()` in
-`rt/tools/mui_screen_write.c` writes a compiled screen on the PC, and `mui_rt_load_screen()` in
-`rt/src/mui_rt.c` loads it on the device.
+A device loads only compiled screens. The following figure shows the path of a screen from Studio
+to the device.
+
+![Studio saves the screen in the project, the compiler on the computer turns it into a compiled screen, and the device loads it with mui_rt_load_screen() or from a bundle](figures/09-screen-forms.svg "From Studio to the device, with the sizes of the worked example")
+
+A compiled screen is the markup of the screen, saved as records. The device reads the records and
+calls the tag functions, so it needs no text parser to load it. `mui_bundle_compile_screen()` in
+`rt/tools/mui_screen_write.c` writes a compiled screen on your computer. Studio calls it when it
+builds a bundle, and the `mui_screen` tool calls it from the command line. On the device,
+`mui_rt_load_screen()` in `rt/src/mui_rt.c` loads it, and
+[Runtime screens](07-runtime-documents.md#compile-and-load-a-screen) shows the call.
 
 The following table shows the layout. All numbers are little-endian.
 
@@ -121,68 +48,37 @@ Keep the following properties in mind:
 
 - **Attribute values stay text.** The device still reads `"#336699"` and `"50%"`. A compiled screen
   saves the parser, not the conversion of values.
-- **Everything in the XML survives, except what the parser drops.** Comments, the XML declaration,
-  and text that is only white space are not stored. Your own tags, `<style>` rules, and
-  `<script>` elements are stored like any other element.
+- **Everything in the screen survives, except what the compiler drops.** Comments and text that is
+  only white space are not stored. Your own tags, `<style>` rules, and `<script>` elements are
+  stored like any other element.
 - **The loader keeps nothing whole.** It reads one record at a time into a buffer on the stack of
   `MUI_XML_BUF_MAX + 1` bytes, which is 385 by default.
 - **The loader checks the data.** It checks every length, the nesting depth against
   `MUI_XML_DEPTH_MAX`, and the attribute count against `MUI_XML_ATTR_MAX`. It checks the CRC before
   any script runs. Damaged data gives `MUI_RT_E_READ`, and the partial screen is discarded.
-- **A wrong screen fails in the same way.** An unknown tag or a bad attribute value gives the same
-  error from a compiled screen as from the XML.
+- **A wrong screen fails on the device.** An unknown tag or a bad attribute value gives
+  `MUI_RT_E_TAG` or `MUI_RT_E_ATTR`, because only the device knows which tags it registered.
 
-> **Important:** The writer uses the limits of the parser. Build the tool that compiles your
+> **Important:** The compiler and the loader share their limits. Build the tool that compiles your
 > screens and your firmware with the same `MUI_XML_BUF_MAX`, `MUI_XML_ATTR_MAX`, and
 > `MUI_XML_DEPTH_MAX`. mUI Studio compiles with the defaults, so don't set lower limits on the
 > board.
 
-### Leave out the XML parser
+### Worked example: the size of a compiled screen
 
-To build firmware that loads only compiled screens, set `MUI_RT_XML` to 0. The parser and every
-function that takes XML text then don't exist: `mui_rt_load()`, `mui_rt_feed()`,
-`mui_rt_load_asset()`, `mui_rt_load_packed()`, `mui_rt_append()`, `mui_rt_append_to()`, and
-`mui_rt_set_pages()`. `MUI_RT_PACKED` becomes 0 too, because a packed document is XML text.
+The screen is `studio/tests/muis/main.screen`: three buttons, a label, a slider, and a script of 8
+lines. Its markup has 661 bytes. The one-button screen `plain.screen` next to it has 92 bytes.
 
-The test `rt_screen_noxml` builds the runtime with `MUI_RT_XML=0` and runs `tests/test_rt_screen.c`
-against it. mUI Studio's test `bundle_run_xml0` does the same for a bundle with scripts.
-
-> **Limitation:** With `MUI_RT_XML` set to 0, a script can't add elements from XML text. In the
-> typed script language, a call that appends XML stops the script with an error. This guide
-> can't give the flash that the parser takes, because the repository has no size check for a
-> firmware without it.
-
-### Worked example: one screen in each form
-
-The screen is `studio/tests/muis/main.xml`: three buttons, a label, a slider, and a script of 8
-lines. It has 661 bytes. The following listing shows its first lines.
-
-```xml
-<mui>
-  <button id="go" x="10" y="10" w="80" h="30" text="Go" onclick="pressed"/>
-  <button id="next" x="100" y="10" w="80" h="30" text="Next" goto="second"/>
-```
-
-The following table follows the screen, and the one-button screen `plain.xml` next to it, through
-each form.
-
-| Form | `main.xml` | `plain.xml` | Where the number comes from |
+| Screen | Markup | Compiled | Where the number comes from |
 |---|---|---|---|
-| Plain document | 661 bytes | 92 bytes | The files |
-| Packed document, 1 KB window | 410 bytes | 99 bytes | The algorithm of `mui_rt_pack()`, run on the files for this guide |
-| Compiled screen | 609 bytes | 94 bytes | The entry sizes in the bundle that Studio builds from `studio/tests/muis` |
+| `main.screen` | 661 bytes | 609 bytes | The entry sizes in the bundle that Studio builds from `studio/tests/muis` |
+| `plain.screen` | 92 bytes | 94 bytes | The same bundle |
 
-The table shows three things:
+A compiled screen is not a compressed screen. `main.screen` shrinks by 8%, mostly because white
+space, quotes, and angle brackets go away, and the one-button screen grows by its 16-byte header.
+The saving of a compiled screen is the parser, not the data.
 
-- Packing brings the larger screen to 62% of its size. That agrees with the 0.58 to 0.70 that the
-  reference page measured on other documents.
-- The one-button screen grows in both forms. A packed document adds a 9-byte header, and a
-  compiled screen adds a 16-byte header and 3 bytes for each record.
-- A compiled screen is not a compressed screen. `main.xml` shrinks by 8%, mostly because white
-  space, quotes, and angle brackets go away. The saving of a compiled screen is the parser, not
-  the data.
-
-You can check the 94 bytes of `plain.xml` by hand. The screen is one `<mui>` with one `<button>`
+You can check the 94 bytes of `plain.screen` by hand. The screen is one `<mui>` with one `<button>`
 that has seven attributes:
 
 | Record | Bytes |
@@ -214,9 +110,8 @@ The following table lists the parts. All numbers are little-endian.
 | Table, 16 bytes for each entry | The hash of the name, the offset in its section, the size, the kind, the section, and the screen number |
 | Sections | Screens, scripts, fonts, images, and data, in this order. The CRC-32 of each data asset follows its bytes. |
 
-An entry has one of six kinds: `MUI_BUNDLE_XML` (a screen as XML text, plain or packed),
-`MUI_BUNDLE_SCREEN` (a compiled screen), `MUI_BUNDLE_SCRIPT`, `MUI_BUNDLE_FONT`, `MUI_BUNDLE_IMAGE`,
-and `MUI_BUNDLE_DATA`. One name can have one entry of each kind.
+An entry has one of five kinds: `MUI_BUNDLE_SCREEN` (a compiled screen), `MUI_BUNDLE_SCRIPT`,
+`MUI_BUNDLE_FONT`, `MUI_BUNDLE_IMAGE`, and `MUI_BUNDLE_DATA`. One name can have one entry of each kind.
 
 Keep the following properties in mind:
 
@@ -224,9 +119,9 @@ Keep the following properties in mind:
   sorted by hash and then by kind, and `mui_bundle_find()` searches it with a binary search.
 - **The table takes no RAM.** The reader keeps no copy. It reads one 16-byte entry at a time.
 - **The CRC covers the table, not the data.** It covers the header after the CRC field and all
-  entries. A compiled screen and a packed document have a check of their own, and
+  entries. A compiled screen has a check of its own, and
   `mui_asset_verify()` checks a font or an image. `mui_rt_asset_verify()` checks a data asset against
-  the CRC-32 that follows it. A screen that is plain XML text has no check.
+  the CRC-32 that follows it.
 - **Two names can't share a hash and a kind.** `mui_bundle_write()` refuses them and asks you to
   rename one.
 
@@ -264,7 +159,7 @@ The writer applies these layout rules:
 In mUI Studio, you don't call the writer. **Project > Build Bundle** (Shift+F7) calls it for
 you. Studio stores every screen in compiled form, compiles the typed scripts into one entry,
 bakes the fonts and images, and takes the alignment of each section from the memories of the
-project. [The three outputs](10-three-outputs.md) lists the files that Studio writes.
+project. [The two outputs](10-three-outputs.md) lists the files that Studio writes.
 
 ### Open a bundle on the device
 
@@ -293,7 +188,7 @@ uint32_t size;
 if (mui_bundle_find(&ui, "ui_font", MUI_BUNDLE_FONT, &font, &size)) { /* ... */ }
 ```
 
-> **Limitation:** The runtime doesn't look up fonts and images in the bundle by itself. A document
+> **Limitation:** The runtime doesn't look up fonts and images in the bundle by itself. A screen
 > names a font or an image, and the runtime asks the resolver that you set with
 > `mui_rt_set_resolver()`. Your resolver gets the asset with `mui_bundle_find()`.
 
@@ -367,10 +262,9 @@ switch `MUI_RT_PAGES` turns it on, which is the default.
 
 The runtime gets a page from one of two sources:
 
-- A bundle, which you set with `mui_rt_set_bundle()`. The runtime looks here first. If a name has
-  both a compiled entry and an XML entry, the runtime loads the compiled one.
-- A function that returns XML text for a name, which you set with `mui_rt_set_pages()`. The
-  runtime asks it for a name that the bundle doesn't have. It exists only when `MUI_RT_XML` is 1.
+- A bundle, which you set with `mui_rt_set_bundle()`. The runtime looks here first.
+- A function that returns a compiled screen for a name, which you set with `mui_rt_set_pages()`.
+  The runtime asks it for a name that the bundle doesn't have.
 
 The following table lists the functions.
 
@@ -457,7 +351,7 @@ The compiler and the VM apply these rules:
 
 - A screen sees the functions and variables of the global script. The scripts of one screen share
   a scope. A screen with no script of its own still reaches the global functions, so
-  `onclick="shared"` in `plain.xml` runs `shared()` from `global.muis`.
+  `onclick="shared"` in `plain.screen` runs `shared()` from `global.muis`.
 - A screen variable with the name of a global variable hides it, and the compiler gives a
   warning.
 - `static` in the global script has no effect, and the compiler gives a warning.
@@ -529,9 +423,10 @@ concern a bundle.
 The parts that this chapter describes are in the code and have tests. The following items are in
 the design, or follow from it, and are not built:
 
-- **Templates in compiled screens.** A script that adds elements needs XML text and the parser.
-  A compiled form of a template is not designed.
-- **Compression of compiled screens.** The packed format is for XML text only.
+- **Compiled templates.** A script that adds elements, and `mui_rt_append()`, still read markup
+  on the device, so a firmware that uses them links the markup reader. A compiled form of a
+  template is not designed.
+- **Compression of compiled screens.** A compiled screen is stored as it is.
 - **Fonts and images by name.** The bundle stores them, and the runtime doesn't fetch them from
   it without your resolver.
 - **Timers that outlive a page.** The design says that timers of the global script keep running.
@@ -546,10 +441,9 @@ generated arrays as plain `uint8_t` arrays, and Studio writes them as unions.
 
 ## What to remember
 
-- A screen has three stored forms. A packed document saves about a third of the space and costs
-  1,016 bytes of flash and 1 KB of heap while it loads. A compiled screen saves little space, and
-  it lets you leave out the XML parser with `MUI_RT_XML=0`.
-- A bundle is a header, a table of hashed names, and four sections. It takes no RAM for its
+- You make a screen in Studio, and a compiler on your computer turns it into records. The device
+  loads only compiled screens, so it needs no text parser to show them.
+- A bundle is a header, a table of hashed names, and five sections. It takes no RAM for its
   table, it needs no filesystem, and it can be one file or one file for each section.
 - `mui_rt_navigate()` asks for a page and `mui_rt_tick()` applies the change. The new page loads
   before the old one unloads, and a page that fails to load leaves the old one in place.
@@ -557,5 +451,5 @@ generated arrays as plain `uint8_t` arrays, and Studio writes them as unions.
   screen loads. All of them come from the one block of memory that you give to
   `mui_rt_sc_start()`.
 
-Next, [The three outputs](10-three-outputs.md) explains what mUI Studio writes for C code, for
-runtime documents, and for a bundle, and how to choose among them.
+Next, [The two outputs](10-three-outputs.md) explains what mUI Studio writes for C code and for
+a bundle, and how to choose among them.

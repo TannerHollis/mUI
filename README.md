@@ -71,7 +71,7 @@ Draw the screen in mUI Studio, and add a script. The canvas draws with the real 
 - **As documents.** The device loads them when it runs, so you can change a screen without a new firmware.
 - **As one bundle.** Screens, scripts, fonts, and images sit together in flash, and the device finds each one by name.
 
-[The three outputs](docs/guide/10-three-outputs.md) compares them.
+[The two outputs](docs/guide/10-three-outputs.md) compares them.
 
 ## Get started
 

@@ -65,7 +65,7 @@ The following table groups the built-in functions. The
 | Group | Functions |
 |---|---|
 | Elements | `get(element, "member")`, `set(element, "member", value)`, `find("id")` |
-| Add and remove | `append("parentId", xml)`, `remove(element)` |
+| Add and remove | `append("parentId", text)`, `remove(element)` |
 | Text | `begin()`, `text()`, with the `print` statement between them |
 | Timers | `after(ms, "function")`, `every(ms, "function")`, `cancel(timer)` |
 | Pages | `navigate("page")`, `back()` |
@@ -312,8 +312,8 @@ The following table lists the methods. Each returns a `bool`.
 |---|---|
 | `e->remove()` | Removes `e` and everything inside it. |
 | `e->clear()` | Removes everything inside `e`. |
-| `e->append(xml)` | Parses the string as XML and adds its elements inside `e`. `false` if the XML is wrong. |
-| `e->add("format", values...)` | Formats a text of at most 255 bytes, and appends it as XML. |
+| `e->append(text)` | Reads the string as screen markup and adds its elements inside `e`. `false` if the markup is wrong. |
+| `e->add("format", values...)` | Formats a text of at most 255 bytes, and appends it as screen markup. |
 | `e->animate("member", to, ms)` | Changes `x`, `y`, `w`, `h`, or `opacity` over `ms` milliseconds, 0 to 65,535. It needs `MUI_CFG_ANIM` in the core. |
 
 There are no `show()`, `hide()`, `enable()`, and `disable()` methods: write `e->hidden = true;` or

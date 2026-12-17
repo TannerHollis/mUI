@@ -1,7 +1,7 @@
-# The three outputs
+# The two outputs
 
-mUI Studio turns one project into three kinds of output: C code, documents for the runtime, and a
-screen bundle. All three come from the same XML screens, scripts, fonts, and images. They differ
+mUI Studio turns one project into two kinds of output: C code and a screen bundle. Both come from
+the same screens, scripts, fonts, and images. They differ
 in what your firmware links, in what they cost, and in how you change a screen after the product
 ships.
 
@@ -16,26 +16,25 @@ short guide to the choice.
 > - What each output costs in flash and RAM, where the repository has a measurement.
 > - What each output can't do, and how you change a screen after the product ships.
 
-## One project, three outputs
+## One project, two outputs
 
-The following figure shows the three outputs and what the firmware links for each.
+The following figure shows the two outputs and what the firmware links for each.
 
-![A project fans out into C code, runtime documents, and a screen bundle, and each needs a different part of the library](figures/10-three-outputs.svg "One project, three outputs")
+![A project fans out into C code and a screen bundle, and each needs a different part of the library](figures/10-three-outputs.svg "One project, two outputs")
 
-The following table names the command for each output. All three commands are in the **Project**
-menu.
+The following table names the command for each output. Both commands are in the **Project** menu.
 
 | Output | Command | Where the files go |
 |---|---|---|
 | C code | **Export C Code** (F8) | The `c` folder in the output folder |
-| Runtime documents | **Build Resources** (F7), with a document memory chosen | The `.bin` file of that memory, and `assets.h`, in the output folder |
 | Screen bundle | **Build Bundle** (Shift+F7) | The `bundle` folder in the output folder |
 
 The output folder is the one that the project names, such as `build`, next to the project file.
+**Build Resources** (F7) bakes the fonts and images into one `.bin` file for each memory, and
+writes `assets.h` with their addresses.
 
-> **Note:** The outputs are not exclusive on disk. **Build Resources** always bakes the fonts and
-> images into one `.bin` file for each memory, and **Export C Code** runs that step too. What you
-> choose is which files you compile and program.
+> **Note:** The outputs are not exclusive on disk. **Export C Code** runs **Build Resources** too.
+> What you choose is which files you compile and program.
 
 The command-line tool `studio_export_c` in `studio/tools/export_c.cpp` writes two of the outputs
 without the window. With a project file alone, it writes the C code. With `--bundle` or `--split`,
@@ -43,8 +42,8 @@ it builds the bundle. Studio's tests use it to produce the files that this chapt
 
 ## C code
 
-The C export, which the documents also call the static export, writes your screens as C functions
-that create widgets. The device runs no XML parser and no script interpreter. Your firmware links
+The C export, which the design pages also call the static export, writes your screens as C functions
+that create widgets. The device runs no screen loader and no script interpreter. Your firmware links
 the core and nothing from `rt/`.
 
 ### What Studio writes for C code
@@ -120,8 +119,8 @@ with the file and the line, and the script editor marks it with a "C export" war
 
 For TinyScript, the limits are these:
 
-- **No XML that a script builds at run time.** `add()` and `append()` need the XML as a text in
-  the script, because Studio turns each text into a C function. The `$1` to `$9` slots of
+- **No markup that a script builds at run time.** `add()` and `append()` need the markup as a
+  text in the script, because Studio turns each text into a C function. The `$1` to `$9` slots of
   `add()` don't export either.
 - **An array's length must be a number.** `array a[8]` exports, and `array a[n + 1]` doesn't.
 - **A function can't use its caller's variables.** The runtime allows it, and C doesn't.
@@ -133,7 +132,7 @@ For TinyScript, the limits are these:
 For the typed script language, the export translates the same bytecode that the VM runs, so the
 scripts behave the same, with two differences. There is no step limit, so a loop that never ends
 is not stopped. A script that calls `append()` or `add()` doesn't export, because those need the
-XML parser, and Studio tells you to use the bundle.
+markup reader, and Studio tells you to use the bundle.
 
 Every function and text of `muis_scripts.c` carries `MUIS_CODE(n)` or `MUIS_DATA(n)`, where `n` is
 the number of the screen, and 0 is the global script. Both are empty unless you define them before
@@ -157,112 +156,10 @@ A screen is code. To change one, you export again, build the firmware, and progr
 Fonts and images are in `.bin` files at fixed addresses that `assets.h` gives the firmware, so a
 changed asset needs a new firmware too, unless it keeps its address and size.
 
-## Runtime documents
-
-This output stores each screen as an XML document, plain or packed, in one of the project's
-memories. The firmware links the runtime, which parses a document into widgets when the program
-runs. [Runtime documents](07-runtime-documents.md) describes the documents, and [Screens and
-bundles](09-screens-and-bundles.md) describes the packed form.
-
-### What Studio writes for documents
-
-To turn the output on, do the following:
-
-1. Choose **Project > Project Properties**, and open the **Output** tab.
-2. In **Store screens as documents in**, choose the memory that holds the documents.
-3. To pack the documents, select **Compress the documents**.
-4. Press F7.
-
-Studio bakes the fonts and images of each memory into `<memory>.bin`, and then appends each
-screen to the `.bin` file of the document memory. Each document starts on a multiple of the
-memory's alignment. `assets.h` gets four macros for each screen. The following lines are from the
-`assets.h` of the test project in `studio/tests/export`, whose memory `qspi` is external and has
-an alignment of 4,096 bytes.
-
-```c
-/* The screen "main-menu" as a plain document, for mui_rt_load(). */
-#define MUI_DOC_MAIN_MENU_ADDR 0x9001A000u
-#define MUI_DOC_MAIN_MENU_SIZE 208u
-#define MUI_DOC_MAIN_MENU_ORIGINAL_SIZE 208u
-#define MUI_DOC_MAIN_MENU MUI_ASSET_EXT(0x9001A000u)
-```
-
-The macro name comes from the file name of the screen, in capitals, with every other character
-turned into an underscore. If two screens would get the same macro, Studio stops and asks you to
-rename one.
-
-### What the firmware needs for documents
-
-Your firmware links the core, the runtime in `rt/src`, and a script engine if the documents have
-scripts. For TinyScript, the engine is `rt/ts/mui_rt_ts.c` and `rt/ts/tinyscript.c`. You write the
-following:
-
-- **The list of tags.** Pass the tags that your documents use to `mui_rt_register()`. A tag that
-  you don't list is not linked.
-- **The load call.** For a document in external storage, call `mui_rt_load_asset()` or, for a
-  packed document, `mui_rt_load_packed()`, with the `MUI_DOC_` macro and its `_SIZE`. For a
-  document in memory that the CPU can address, `mui_rt_load()` also works.
-- **A resolver** for the fonts and images that the documents name, with `mui_rt_set_resolver()`.
-- **Handlers and native functions** that the documents name, and the storage driver for an
-  external memory.
-
-The following lines load the document above from external storage.
-
-```c
-mui_asset_t doc = MUI_DOC_MAIN_MENU;
-mui_rt_error_t error;
-mui_rt_doc_t *page = mui_rt_load_asset(mui_screen(), &doc, MUI_DOC_MAIN_MENU_SIZE, &error);
-```
-
-> **Limitation:** Navigation by name with `mui_rt_set_pages()` takes a function that returns a
-> pointer to plain XML text. It suits documents in memory that the CPU can address. For a
-> packed document, or a document in external storage, you call the loader yourself, or you use a
-> bundle.
-
-### What documents cost
-
-The following table gives the measured size of a whole firmware: the core, the runtime, two tags, and
-the script engine, linked together.
-
-| Build | Flash | Static RAM |
-|---|---|---|
-| Firmware with two tags and TinyScript, every feature on | 45,970 bytes | 5,084 bytes |
-| Firmware with two tags and TinyScript, optional features off | 41,594 bytes | 4,788 bytes |
-| The loader of packed documents, if you call it | 1,016 bytes more | A 1 KB window from the heap while a document loads |
-
-The numbers are for Cortex-M0+ with GCC 13 and `-Os`, from [Measure the size](13-build-test-extend.md#measure-the-size) and
-[Compressed documents](../COMPRESSED_DOCUMENTS.md). The size checks in `tests/CMakeLists.txt` fail
-when the test firmware grows past a budget: 65,536 bytes of flash and 5,200 bytes of RAM for the
-first row, 41,600 and 4,900 for the second, and 46,200 bytes of flash with the packed loader. Each
-tag that you register adds its widget. The checks compile and measure a firmware, and they don't
-run it on a board.
-
-Packing pays off above about 2.9 KB of documents. Below that, the loader costs more flash than the
-documents save, and Studio's build output warns you.
-
-### What documents can't do
-
-- **Typed scripts don't run from a document.** The engine for the typed script language runs
-  bytecode from a bundle. A `<script type="muis">` in a document is text that this engine doesn't
-  compile. Use TinyScript with this output, or use a bundle.
-- **No lookup by name.** The firmware knows each document by an address and a size from
-  `assets.h`.
-- **Every page starts with a clean script state.** TinyScript has no global script. Keep state
-  that must outlive a page in your C code, or in `store`.
-
-### Change a screen that is a document
-
-A document is data, so a new screen needs no new code. You program the `.bin` file of the document
-memory again. The limit is `assets.h`: the address and the size of each document are constants
-that the firmware compiled in. A document that changes its size has a new `_SIZE`, and it can
-move the documents after it. If you want to update documents without the firmware, you need your
-own table of addresses and sizes in the storage. The repository doesn't provide one for this
-output. A bundle does.
-
 ## Screen bundle
 
-A bundle holds the screens in compiled form, the bytecode of the typed scripts, and the baked fonts
-and images, in one file with a table of names. [Screens and bundles](09-screens-and-bundles.md)
+A bundle holds the screens in compiled form, the bytecode of the typed scripts, the baked fonts
+and images, and the data assets, in one file with a table of names. [Screens and bundles](09-screens-and-bundles.md)
 explains the format and the functions. This section covers what Studio writes and what it costs.
 
 ### What Studio writes for a bundle
@@ -280,7 +177,7 @@ The following table lists the files in the `bundle` folder.
 | File | What it holds |
 |---|---|
 | `bin/ui.bin` | The whole bundle. |
-| `bin/ui_table.bin`, `bin/ui_screens.bin`, `bin/ui_scripts.bin`, `bin/ui_fonts.bin`, `bin/ui_images.bin` | A split bundle: the table, and one file for each section that isn't empty. |
+| `bin/ui_table.bin`, `bin/ui_screens.bin`, `bin/ui_scripts.bin`, `bin/ui_fonts.bin`, `bin/ui_images.bin`, `bin/ui_data.bin` | A split bundle: the table, and one file for each section that isn't empty. |
 | `bin/ui_bundle.h` | The address and size of each file, and the names of the screens as `MUI_SCREEN_` macros. |
 | `bin/ui_bundle.c` | For a split bundle, the `mui_bundle_t` descriptor that you give to `mui_rt_set_bundle()`. |
 | `bin/ui_storage.c` | For a memory that the CPU can't read, a storage driver for you to fill in. Studio doesn't overwrite it. |
@@ -295,7 +192,8 @@ Your firmware links the core and the runtime in `rt/src`, which includes the bun
 `mui_rt_bundle.c`. To run scripts, it also builds `rt/sc/mui_rt_sc.c` and `rt/sc/mui_sc_vm.c`, and
 the generated `board_api.c`. You write the following:
 
-- **The list of tags**, as for documents.
+- **The list of tags.** Pass the tags that your screens use to `mui_rt_register()`. A tag that
+  you don't list is not linked.
 - **The start-up calls.** Open the bundle, give it to the runtime, start the scripts, and
   navigate to the first screen.
 - **The `board_<name>()` functions** that `board_api.h` declares, and the `load` and `save`
@@ -303,8 +201,6 @@ the generated `board_api.c`. You write the following:
 - **One block of script memory.**
 - **A resolver** that gets fonts and images from the bundle with `mui_bundle_find()`.
 - **The storage driver**, if a part of the bundle is in a memory that the CPU can't read.
-
-If your firmware loads only compiled screens, set `MUI_RT_XML` to 0 to leave out the XML parser.
 
 ### What a bundle costs
 
@@ -319,20 +215,20 @@ If your firmware loads only compiled screens, set `MUI_RT_XML` to 0 to leave out
   on the stack while it loads, with the default limits.
 - Script memory is one block that you size. The test firmware for the fixture in
   `studio/tests/muis` gives 2,048 bytes for three screens.
-- In flash or storage, a compiled screen is about the size of its XML. In the same fixture, three
-  screens of 1,473 bytes of XML are 1,374 bytes compiled, the bytecode of all scripts is 885
-  bytes, and the whole `ui.bin` is 2,361 bytes.
+- In flash or storage, a compiled screen is about the size of its markup. In the same fixture,
+  three screens of 1,473 bytes of markup are 1,374 bytes compiled.
 
 ### What a bundle can't do
 
 - **One script engine.** The engine for a bundle runs the typed language. If the project also has
-  TinyScript scripts, they don't run, and Studio warns you when it builds.
+  TinyScript scripts, they don't run, and Studio warns you when it builds. To run TinyScript, load
+  compiled screens yourself with `mui_rt_load_screen()` and link the TinyScript engine.
 - **No fonts and images by name without your resolver.** The bundle stores them, and the runtime
   asks your resolver for them.
 - **Screen names must differ as macros.** Two screens whose names give the same `MUI_SCREEN_`
   macro stop the build.
 - **At most 255 screens with scripts.**
-- **The default parser limits.** Studio compiles screens with the default `MUI_XML_*` limits, so
+- **The default compiler limits.** Studio compiles screens with the default `MUI_XML_*` limits, so
   don't set lower ones on the board.
 
 ### Change a screen in a bundle
@@ -353,16 +249,11 @@ you link the firmware again.
 > **Note:** mUI reads storage and never writes it. Receiving a new bundle and programming it into
 > flash is the job of your firmware or your programming tool.
 
-### Worked example: one screen in three outputs
+### Worked example: one screen in two outputs
 
 The project is Studio's test fixture in `studio/tests/muis`. It has three screens, a global script,
-and board declarations. The example follows the smallest screen, `plain.xml`:
-
-```xml
-<mui>
-  <button id="only" x="10" y="10" w="80" h="30" text="Only" onclick="shared"/>
-</mui>
-```
+and board declarations. The example follows the smallest screen, `plain`: one button, `only`, at 10, 10, of 80 by 30
+pixels, with the text **Only** and `onclick="shared"`.
 
 The handler `shared` is in the global script, `global.muis`, and it calls the board function
 `report`, which `board.muis` declares:
@@ -395,58 +286,46 @@ void board_report(int32_t value);
 The test `studio/tests/muis/harness.c` compiles these files with the core, clicks the button, and
 checks what `board_report()` received.
 
-**As a runtime document.** The fixture has no document memory, so Studio writes no document for
-it. With one, `assets.h` would get the four `MUI_DOC_PLAIN` macros in the form that
-[What Studio writes for documents](#what-studio-writes-for-documents) shows, for a document of 92
-bytes. The script is the part that doesn't carry over: `shared()` is in the typed language, which
-a document doesn't run. In this output you write the handler in C and register it with
-`mui_rt_set_handlers()`, or you write the script in TinyScript.
-
-**As a bundle.** `studio_export_c --bundle` writes `bundle/bin/ui.bin`, 2,361 bytes. Its table has
-four entries. The following table decodes them from the generated `c/ui_bundle_data.c`.
+**As a bundle.** `studio_export_c --bundle` writes `bundle/bin/ui.bin`. Its table has an entry for
+each screen and the script entries. The following table lists the screen entries, with the sizes
+that the guide measured before scripts were split by screen. The format of a compiled screen
+didn't change with that split.
 
 | Name | Kind | Section | Size | Screen number |
 |---|---|---|---|---|
 | `second` | `MUI_BUNDLE_SCREEN` | Screens | 671 bytes | 2 |
 | `plain` | `MUI_BUNDLE_SCREEN` | Screens | 94 bytes | 0 |
 | `main` | `MUI_BUNDLE_SCREEN` | Screens | 609 bytes | 1 |
-| `main` | `MUI_BUNDLE_SCRIPT` | Scripts | 885 bytes | Not used |
 
-The entry `plain` has the screen number 0, because the screen has no script of its own. Its
-button still reaches `shared()`, which is in the global script. `bin/ui_bundle.h` gives the
-firmware the names:
-
-```c
-#define MUI_SCREEN_MAIN "main"
-#define MUI_SCREEN_PLAIN "plain"
-#define MUI_SCREEN_SECOND "second"
-
-#define MUI_UI_SIZE 2361u
-```
+The scripts are entries of the kind `MUI_BUNDLE_SCRIPT`: `main` holds the global script and the
+tables, and `@1` and `@2` hold the code of the screens `main` and `second`.
+[Script scopes](09-screens-and-bundles.md#script-scopes) explains the split. The entry `plain` has
+the screen number 0, because the screen has no script of its own. Its button still reaches
+`shared()`, which is in the global script. `bin/ui_bundle.h` gives the firmware the names, as
+`MUI_SCREEN_MAIN`, `MUI_SCREEN_PLAIN`, and `MUI_SCREEN_SECOND`, and the size of `ui.bin`.
 
 `board_api.h` declares the same `board_report()` for you to write, and `board_api.c` holds the
 table that `mui_rt_sc_start()` checks against the image. The test
-`studio/tests/muis/bundle_harness.c` builds a firmware from these files, with `MUI_RT_XML` set to 1
-and to 0, navigates to `MUI_SCREEN_PLAIN`, clicks the button, and checks what `board_report()`
-received.
+`studio/tests/muis/bundle_harness.c` builds a firmware from these files, navigates to
+`MUI_SCREEN_PLAIN`, clicks the button, and checks what `board_report()` received.
 
 ## Compare the outputs
 
-The following table sets the three outputs side by side.
+The following table sets the two outputs side by side.
 
-| | C code | Runtime documents | Screen bundle |
-|---|---|---|---|
-| Command | **Export C Code** (F8) | **Build Resources** (F7) | **Build Bundle** (Shift+F7) |
-| A screen on the device is | Machine code | XML text, plain or packed | A compiled screen |
-| The firmware links | The core | The core, the runtime, and the XML parser | The core and the runtime. The XML parser is optional. |
-| Scripts run as | C | TinyScript, interpreted from the text | Typed scripts, as bytecode in a VM |
-| Script language | TinyScript subset, or the typed language | TinyScript | The typed language |
-| State across screens | Your C code, `store`, or the global script | Your C code or `store` | The global script |
-| Screens found by | A C name, such as `UI_SCREEN_MAIN` | An address in `assets.h` | A name in the table |
-| Measured flash, with the core | No total is measured | 41,594 to 45,970 bytes with two tags | Not measured as a whole |
-| Elements from XML at run time | Only from text that the script writes out, in TinyScript | Yes | Only with the XML parser linked |
-| Change a screen after shipping | New firmware | New documents, and new firmware if an address or a size changes | A new bundle at the same address |
-| Tested on | A PC | A PC, and compiled and measured for Cortex-M0+ | A PC |
+| | C code | Screen bundle |
+|---|---|---|
+| Command | **Export C Code** (F8) | **Build Bundle** (Shift+F7) |
+| A screen on the device is | Machine code | A compiled screen |
+| The firmware links | The core | The core and the runtime |
+| Scripts run as | C | Typed scripts, as bytecode in a VM |
+| Script language | TinyScript subset, or the typed language | The typed language |
+| State across screens | Your C code, `store`, or the global script | The global script |
+| Screens found by | A C name, such as `UI_SCREEN_MAIN` | A name in the table |
+| Measured flash, with the core | No total is measured | Not measured as a whole |
+| Elements added at run time | Only from text that the script writes out, in TinyScript | Yes, with the markup reader linked |
+| Change a screen after shipping | New firmware | A new bundle at the same address |
+| Tested on | A PC | A PC |
 
 The global script is the file `global.muis`, which the code and [The script
 language](08-script-language.md) call the root script.
@@ -456,33 +335,35 @@ language](08-script-language.md) call the root script.
 Start from how the product changes after it ships, and then from how much flash you have.
 
 - **Choose C code** if the screens ship with the firmware and the flash is small. You pay only
-  for the widgets that you use, and you link no parser and no interpreter. A firmware that never
-  changes screens in the field has no reason to carry the runtime.
+  for the widgets that you use, and you link no screen loader and no interpreter. A firmware that
+  never changes screens in the field has no reason to carry the runtime.
 - **Choose a screen bundle** if screens must change without a firmware build, if several screens
   share state through a global script, or if you want the scripts checked against the board
   functions when the device starts. It needs the runtime and the script VM.
-- **Choose runtime documents** if your screens use TinyScript, if your program builds screens
-  from XML text at run time, or if you already load documents by address. Pack them when the total
-  is above about 2.9 KB.
+
+Without Studio's outputs, a firmware can still link the runtime and load compiled screens one by
+one with `mui_rt_load_screen()`, with TinyScript as the script engine.
+[Runtime screens](07-runtime-documents.md#compile-and-load-a-screen) shows how. The size checks
+measure that firmware: the core, the runtime, two tags, and TinyScript are 41,594 to 45,970 bytes
+of flash on a Cortex-M0+, from [Measure the size](13-build-test-extend.md#measure-the-size).
 
 You can change the output during development. Studio's tests run the same screens through the
 runtime and through the exported C code, with the same steps, and compare what they report.
 
-> **Important:** None of the three outputs has run on a physical board. The tests for all three
-> run on a PC. The firmware size checks compile and measure for Cortex-M0 and Cortex-M0+, and
-> they cover the core and the runtime with TinyScript, not the C export or the bundle.
+> **Important:** Neither output has run on a physical board. The tests for both run on a PC. The
+> firmware size checks compile and measure for Cortex-M0 and Cortex-M0+, and they cover the core
+> and the runtime with TinyScript, not the C export or the bundle.
 
 ## What to remember
 
-- One project gives C code (F8), runtime documents (F7), and a screen bundle (Shift+F7). The
-  screens and assets are the same, and the firmware around them differs.
-- C code links only the core and accepts a subset of the script language. The runtime outputs
-  accept more and link the runtime: a whole test firmware with TinyScript and two tags is 41,594 to
-  45,970 bytes of flash.
-- Only the bundle finds screens by name, so only the bundle lets you replace screens at one fixed
-  address without new firmware, as long as the tags and the `board` functions still match.
-- The typed script language runs from a bundle or as exported C. TinyScript runs from documents
-  or as exported C. A project uses one language for each output.
+- One project gives C code (F8) and a screen bundle (Shift+F7). The screens and assets are the
+  same, and the firmware around them differs.
+- C code links only the core and accepts a subset of the script language. A bundle accepts more
+  and links the runtime and the script VM.
+- The bundle finds screens by name, so it lets you replace screens at one fixed address without
+  new firmware, as long as the tags and the `board` functions still match.
+- The typed script language runs from a bundle or as exported C. A project uses one language for
+  each output.
 
 Next, [mUI Studio](11-studio.md) describes the editor: the window, the canvas, the panels, and the
 commands that build these outputs.

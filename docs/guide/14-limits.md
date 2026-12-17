@@ -52,8 +52,8 @@ Coordinates are 16-bit numbers, so a position or a size can't go past 32,767.
 
 The runtime has these limits:
 
-- Its XML parser reads a subset of XML, without document type definitions and namespaces. Its buffers have fixed sizes.
-- Documents can use the tags in the [tag reference](../RUNTIME_TAGS.md). Widgets such as the chart, the list box, and the combo box have no tag, so you create them in C, or write a tag of your own.
+- A device loads only compiled screens. The compiler on your computer reads a small markup language, without document type definitions and namespaces. Its buffers have fixed sizes.
+- Screens can use the tags in the [tag reference](../RUNTIME_TAGS.md). Widgets such as the chart, the list box, and the combo box have no tag, so you create them in C, or write a tag of your own.
 - Scripts run in the main context. A long script delays the next refresh.
 - A firmware runs one script engine. If a bundle has typed scripts, scripts of other types don't run.
 
@@ -65,7 +65,7 @@ Studio has these limits:
 
 - The canvas can differ from the device by a small step in blended pixels, because it draws in 32-bit color and then reduces the colors. See
   [Canvas and device differences](../../studio/EXPORT.md#canvas-and-device-differences).
-- The C export can't do everything that the runtime can, because it has no XML parser on the device. See
+- The C export can't do everything that the runtime can, because it has no screen loader on the device. See
   [What the export doesn't do](../../studio/EXPORT.md#what-the-export-doesnt-do).
 - A test of board events doesn't run timers, and it doesn't change the screen.
 

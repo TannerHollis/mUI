@@ -7,7 +7,7 @@ reading paths, or pick a chapter. [mUI-Guide.pdf](mUI-Guide.pdf) has the same te
 | --- | --- |
 | I: Get oriented | [1. About this guide](01-about-this-guide.md)<br>[2. mUI at a glance](02-mui-at-a-glance.md)<br>[3. Guided tour](03-guided-tour.md) |
 | II: The core | [4. The core](04-core.md)<br>[5. Rendering](05-rendering.md)<br>[6. Widgets and style](06-widgets-and-style.md) |
-| III: The runtime | [7. Runtime documents](07-runtime-documents.md)<br>[8. The script language](08-script-language.md)<br>[9. Screens and bundles](09-screens-and-bundles.md) |
+| III: The runtime | [7. Runtime screens](07-runtime-documents.md)<br>[8. The script language](08-script-language.md)<br>[9. Screens and bundles](09-screens-and-bundles.md) |
 | IV: The tools | [10. The three outputs](10-three-outputs.md)<br>[11. mUI Studio](11-studio.md) |
 | V: Your product | [12. Port mUI to your board](12-porting.md)<br>[13. Build, test, and extend](13-build-test-extend.md)<br>[14. Limits](14-limits.md) |
 | Appendixes | [A. Script reference](A-script-reference.md)<br>[B. Source map](B-source-map.md)<br>[C. Keyboard and mouse reference](C-shortcuts.md)<br>[D. Glossary](D-glossary.md) |
@@ -50,7 +50,7 @@ The script reads the Markdown that the chapters use, with these rules:
 - A heading that starts with `### Worked example` puts its section in a box.
 - A notice is a quote that starts with one of `**Note:**`, `**Tip:**`, `**Important:**`, `**Try it:**`, `**Key idea:**`, `**Limitation:**`, or
   `**In this chapter:**`.
-- A code block names one of the languages `c`, `cpp`, `xml`, `sh`, `powershell`, or `text`. Use `sh` for commands that are the same on every system.
+- A code block names one of the languages `c`, `cpp`, `screen`, `xml`, `sh`, `powershell`, or `text`. Use `sh` for commands that are the same on every system.
 - A link to a file outside this folder becomes text in the PDF, and the script adds the file's path.
 - A figure is on a line of its own, in the following form:
 
