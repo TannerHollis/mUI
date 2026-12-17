@@ -92,8 +92,8 @@ the two ends of the range.
 
 | Build | Flash | Static RAM |
 |---|---|---|
-| Core, every feature on | 49,400 bytes | 962 bytes |
-| Core, optional features off | 28,402 bytes | 516 bytes |
+| Core, every feature on | 50,848 bytes | 967 bytes |
+| Core, optional features off | 28,454 bytes | 516 bytes |
 
 Both rows are for Cortex-M0 with clang 22 and `-Os`, in the RGB565 format, before the linker drops
 the widgets that a program doesn't use. They don't include band buffers or objects. For the
@@ -217,7 +217,7 @@ the script engine, linked together.
 
 | Build | Flash | Static RAM |
 |---|---|---|
-| Firmware with two tags and TinyScript, every feature on | 45,830 bytes | 5,076 bytes |
+| Firmware with two tags and TinyScript, every feature on | 45,970 bytes | 5,084 bytes |
 | Firmware with two tags and TinyScript, optional features off | 41,594 bytes | 4,788 bytes |
 | The loader of packed documents, if you call it | 1,016 bytes more | A 1 KB window from the heap while a document loads |
 
@@ -434,7 +434,7 @@ The following table sets the three outputs side by side.
 | Script language | TinyScript subset, or the typed language | TinyScript | The typed language |
 | State across screens | Your C code, `store`, or the global script | Your C code or `store` | The global script |
 | Screens found by | A C name, such as `UI_SCREEN_MAIN` | An address in `assets.h` | A name in the table |
-| Measured flash, with the core | No total is measured | 41,594 to 45,830 bytes with two tags | Not measured as a whole |
+| Measured flash, with the core | No total is measured | 41,594 to 45,970 bytes with two tags | Not measured as a whole |
 | Elements from XML at run time | Only from text that the script writes out, in TinyScript | Yes | Only with the XML parser linked |
 | Change a screen after shipping | New firmware | New documents, and new firmware if an address or a size changes | A new bundle at the same address |
 | Tested on | A PC | A PC, and compiled and measured for Cortex-M0+ | A PC |
@@ -469,7 +469,7 @@ runtime and through the exported C code, with the same steps, and compare what t
   screens and assets are the same, and the firmware around them differs.
 - C code links only the core and accepts a subset of the script language. The runtime outputs
   accept more and link the runtime: a whole test firmware with TinyScript and two tags is 41,594 to
-  45,830 bytes of flash.
+  45,970 bytes of flash.
 - Only the bundle finds screens by name, so only the bundle lets you replace screens at one fixed
   address without new firmware, as long as the tags and the `board` functions still match.
 - The typed script language runs from a bundle or as exported C. TinyScript runs from documents

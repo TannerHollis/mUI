@@ -538,8 +538,8 @@ table, which the following list sums up:
 - `MUI_RT_TS_STORE=0` removes `store` and saves 252 B of flash.
 
 Those savings were measured at an older commit, `1f2c541`. The whole test firmware, a Cortex-M0+
-build with the core, the runtime, two tags, and the engine, measures 45,830 B of flash and 5,076 B
-of RAM at commit `7811247`. With the four switches and some optional features of the runtime off, it
+build with the core, the runtime, two tags, and the engine, measures 45,970 B of flash and 5,084 B
+of RAM at commit `2af8105`. With the four switches and some optional features of the runtime off, it
 measures 41,594 B and 4,788 B. The tests `size_ts_m0` and `size_ts_lean_m0` compile that firmware
 and check both sizes against a budget.
 

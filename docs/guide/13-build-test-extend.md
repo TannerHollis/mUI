@@ -87,11 +87,11 @@ ctest --test-dir out\build\release -R size -V
 The lean core has a budget, `MUI_M0_LEAN_BUDGET`, and so do the firmwares with the runtime. A test fails when its build grows past the budget. The core with every feature on only
 reports its size, unless you set `MUI_M0_BUDGET`.
 
-The following table shows a whole linked firmware: the parts of the core that it uses, the runtime with two tags, the TinyScript engine, and a small `main()`. It was measured with GCC 13 and `-Os` for a Cortex-M0+ at commit `7811247`.
+The following table shows a whole linked firmware: the parts of the core that it uses, the runtime with two tags, the TinyScript engine, and a small `main()`. It was measured with GCC 13 and `-Os` for a Cortex-M0+ at commit `2af8105`.
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
-| Every feature on | 45,830 bytes | 5,076 bytes |
+| Every feature on | 45,970 bytes | 5,084 bytes |
 | Optional features off | 41,594 bytes | 4,788 bytes |
 
 ## Write a widget

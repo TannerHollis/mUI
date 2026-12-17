@@ -161,11 +161,11 @@ at a time:
 | `TS_ON=0` | `on` | 700 B | 4 B |
 | `MUI_RT_TS_STORE=0` | `store` | 252 B | 8 B |
 
-With every feature on, the firmware is 45,830 B of flash and 5,076 B of RAM,
+With every feature on, the firmware is 45,970 B of flash and 5,084 B of RAM,
 with the core included. With the optional features off, it is 41,594 B and
 4,788 B. That build turns off the four switches in the table, and also sets
-`MUI_RT_PROPS_EXTRA=0`, `MUI_RT_PACKED=0`, `MUI_RT_WATCH=0`, `MUI_RT_THEME=0`, and
-`MUI_CFG_PANEL_NONE=0`. The test `rt_ts` tests the features, and `size_ts_m0`
+`MUI_RT_PROPS_EXTRA=0`, `MUI_RT_PACKED=0`, `MUI_RT_WATCH=0`, `MUI_RT_THEME=0`,
+`MUI_CFG_PANEL_NONE=0`, and the three touch options of the core. The test `rt_ts` tests the features, and `size_ts_m0`
 and `size_ts_lean_m0` check both sizes against a budget.
 
 ## The script functions
