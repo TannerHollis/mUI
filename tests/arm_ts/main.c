@@ -1,6 +1,6 @@
 /* A firmware that serves a scripted page. The size check links it, so it shows
  * what the runtime and TinyScript cost on a Cortex-M0+. */
-#include <mgui/mg_rt_ts.h>
+#include <mui/mg_rt_ts.h>
 
 static char memory[2 * 1024];
 
@@ -10,11 +10,11 @@ static void flush(void *ctx, const mg_rect_t *area, const uint8_t *pixels, uint3
     mg_display_flush_done();
 }
 
-static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mgui, &mg_rt_tag_label, &mg_rt_tag_button };
+static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mui, &mg_rt_tag_label, &mg_rt_tag_button };
 
 static const char page[] =
-    "<mgui><label id=\"t\">Hi</label><button onclick=\"f\">B</button>"
-    "<script type=\"tinyscript\">func f(w, e) { set(t, \"text\", \"x\") }</script></mgui>";
+    "<mui><label id=\"t\">Hi</label><button onclick=\"f\">B</button>"
+    "<script type=\"tinyscript\">func f(w, e) { set(t, \"text\", \"x\") }</script></mui>";
 
 int main(void)
 {

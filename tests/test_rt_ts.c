@@ -3,8 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mgui/mg_rt_ts.h>
-#include <mgui/mg_rt_lang.h>
+#include <mui/mg_rt_ts.h>
+#include <mui/mg_rt_lang.h>
 
 extern const uint8_t test_font[];
 static const mg_font_t font_mem = MG_FONT_MEM(test_font);
@@ -24,7 +24,7 @@ static void flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
 }
 
 static const mg_rt_tag_t *const tags[] = {
-    &mg_rt_tag_mgui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
+    &mg_rt_tag_mui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
     &mg_rt_tag_toggle, &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_textfield, &mg_rt_tag_dialog,
 };
 
@@ -74,7 +74,7 @@ static int value_of(const char *expr)
 }
 
 static const char app[] =
-    "<mgui>\n"
+    "<mui>\n"
     "  <label id=\"title\" x=\"5\" y=\"5\">Hello</label>\n"
     "  <button id=\"ok\" x=\"5\" y=\"25\" onclick=\"on_ok\">OK</button>\n"
     "  <checkbox id=\"cb\" x=\"5\" y=\"50\" text=\"x\" onchange=\"on_change\"/>\n"
@@ -105,17 +105,17 @@ static const char app[] =
     "func tick() { ticks = ticks + 1 }\n"
     "func later() { once = once + 1 }\n"
     "]]></script>\n"
-    "</mgui>\n";
+    "</mui>\n";
 
 static const char *page_source(const char *name, size_t *len, void *user)
 {
     static const char home[] =
-        "<mgui><button id=\"go\" goto=\"about\">Go</button>"
-        "<script type=\"tinyscript\">var home_var = 1</script></mgui>";
+        "<mui><button id=\"go\" goto=\"about\">Go</button>"
+        "<script type=\"tinyscript\">var home_var = 1</script></mui>";
     static const char about[] =
-        "<mgui><button id=\"back\" back>Back</button>"
-        "<script type=\"tinyscript\">var about_var = 2</script></mgui>";
-    static const char broken[] = "<mgui><nonsense/></mgui>";
+        "<mui><button id=\"back\" back>Back</button>"
+        "<script type=\"tinyscript\">var about_var = 2</script></mui>";
+    static const char broken[] = "<mui><nonsense/></mui>";
     (void)user;
     if (!strcmp(name, "home")) { *len = sizeof home - 1; return home; }
     if (!strcmp(name, "about")) { *len = sizeof about - 1; return about; }
@@ -135,7 +135,7 @@ static void tap(mg_obj_t *o)
 static char *slurp(const char *name)
 {
     char path[512];
-    snprintf(path, sizeof path, "%s/%s", MGUI_ROOT, name);
+    snprintf(path, sizeof path, "%s/%s", MUI_ROOT, name);
     FILE *f = fopen(path, "rb");
     char *buf;
     long n;
@@ -558,11 +558,11 @@ int main(void)
     CHECK(!mg_rt_ts_exec("nope()"));
     CHECK(strstr(mg_rt_ts_last_error(), "unknown"));
     CHECK(!mg_rt_ts_exec("var = ="));
-    const char *bad = "<mgui><label id=\"l\">x</label><script type=\"tinyscript\">this is not valid</script></mgui>";
+    const char *bad = "<mui><label id=\"l\">x</label><script type=\"tinyscript\">this is not valid</script></mui>";
     mg_rt_doc_t *doc2 = mg_rt_load(mg_screen(), bad, strlen(bad), &err);
     CHECK(doc2 && err.status == MG_RT_E_SCRIPT);
     mg_rt_unload(doc2);
-    const char *other = "<mgui><script type=\"javascript\">garbage(</script></mgui>";
+    const char *other = "<mui><script type=\"javascript\">garbage(</script></mui>";
     mg_rt_doc_t *doc3 = mg_rt_load(mg_screen(), other, strlen(other), &err);
     CHECK(doc3 && err.status == MG_RT_OK);                                /* left for another engine */
     mg_rt_unload(doc3);
@@ -576,7 +576,7 @@ int main(void)
 
     /* a dialog deletes itself when answered, and its id finds nothing after that */
     {
-        static const char dlg[] = "<mgui><dialog id=\"ask\" open=\"true\" buttons=\"A,B\"/></mgui>";
+        static const char dlg[] = "<mui><dialog id=\"ask\" open=\"true\" buttons=\"A,B\"/></mui>";
         mg_rt_doc_t *dd = mg_rt_load(mg_screen(), dlg, sizeof dlg - 1, &err);
         CHECK(dd && mg_rt_find(dd, "ask") != NULL && value_of("find(\"ask\")") != 0);
         CHECK(mg_rt_ts_exec("var dh = find(\"ask\")"));

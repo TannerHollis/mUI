@@ -1,1 +1,1 @@
-<mgui><label id="status"/><slider id="level"/><button id="go" onclick="on_go"/></mgui>
+<mui><label id="status"/><slider id="level"/><button id="go" onclick="on_go"/></mui>

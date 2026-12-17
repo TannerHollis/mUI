@@ -1,4 +1,4 @@
-/* The reference encoder for packed documents. A tool such as mgui Studio links
+/* The reference encoder for packed documents. A tool such as mUI Studio links
  * `mg_rt_pack.c` or ports it. It needs only the C library, and it never runs on
  * the device. The format is in `docs/COMPRESSED_DOCUMENTS.md`. */
 #ifndef MG_RT_PACK_H

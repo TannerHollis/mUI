@@ -1,4 +1,4 @@
-<mgui>
+<mui>
   <label id="sum" x="10" y="10">0</label>
   <label id="verdict" x="10" y="30"></label>
   <script type="tinyscript"><![CDATA[
@@ -18,4 +18,4 @@
       verdict.text = "low"
     }
   ]]></script>
-</mgui>
+</mui>

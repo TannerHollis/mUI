@@ -1,4 +1,4 @@
-#include "mgui/mg_rt_lang.h"
+#include "mui/mg_rt_lang.h"
 
 #if MG_RT_LANG
 

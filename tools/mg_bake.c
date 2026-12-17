@@ -1,4 +1,4 @@
-/* Host tool: turns TTF fonts and PNG images into mgui assets, and packs assets
+/* Host tool: turns TTF fonts and PNG images into mUI assets, and packs assets
  * into one image for external flash.
  *
  *   mg_bake font  <in.ttf> <pixel_size> <bpp 1|2|4|8> <name> <out.c> [out.bin]
@@ -508,7 +508,7 @@ static void pack(const char *manifest, const char *out_bin, const char *out_h, u
         size_t n;
         unsigned char *data = read_file(path, &n);
         if (n < PREFIX || data[0] != 'M' || (data[1] != 'I' && data[1] != 'F') || data[2] != 1)
-            fail("not an mgui asset:", path);
+            fail("not an mUI asset:", path);
         uint32_t size = (uint32_t)data[4] | ((uint32_t)data[5] << 8) | ((uint32_t)data[6] << 16) | ((uint32_t)data[7] << 24);
         if (size != n) fail("size in header does not match the file:", path);
         while (pos % align) { fputc(0, bin); pos++; }

@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mgui/mg_rt_ts.h>
+#include <mui/mg_rt_ts.h>
 
 extern const uint8_t test_font[];
 static const mg_font_t font_mem = MG_FONT_MEM(test_font);
@@ -21,7 +21,7 @@ static void flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
 }
 
 static const mg_rt_tag_t *const tags[] = {
-    &mg_rt_tag_mgui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_toggle,
+    &mg_rt_tag_mui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_toggle,
     &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_column,
 };
 
@@ -70,7 +70,7 @@ static const char *pages(const char *name, size_t *len, void *user)
     char path[512];
     FILE *f;
     (void)user;
-    snprintf(path, sizeof path, "%s/examples/runtime/snippets/%s.xml", MGUI_ROOT, name);
+    snprintf(path, sizeof path, "%s/examples/runtime/snippets/%s.xml", MUI_ROOT, name);
     f = fopen(path, "rb");
     if (!f) return NULL;
     *len = fread(page_text, 1, sizeof page_text - 1, f);

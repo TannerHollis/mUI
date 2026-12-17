@@ -1,4 +1,4 @@
-/* mgui: a small user interface library for microcontrollers.
+/* mUI: a small user interface library for microcontrollers.
  *
  * The library is written in C99, uses integer math only, and draws the screen
  * in horizontal bands, so it doesn't need a full framebuffer.
@@ -18,8 +18,8 @@
  *   mg_display_flush_done(), mg_display_flush_failed(),
  *   mg_storage_read_done(),  mg_storage_read_failed()
  */
-#ifndef MGUI_H
-#define MGUI_H
+#ifndef MUI_H
+#define MUI_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -489,7 +489,7 @@ void mg_style_dark(void);
 void mg_style_mono(void);
 
 /* Replace the colors and shape settings with a preset in the colors of the
- * mgui icon, and redraw the screen. The presets keep the font.
+ * mUI icon, and redraw the screen. The presets keep the font.
  * `mg_style_mui_light()` is dark text on cream, and `mg_style_mui_dark()`
  * is cream text on a dark blue-gray. Both use blue for the accent, and magenta for an
  * object that is hovered, focused, or pressed.

@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-// This is the mgui fork of tinyscript. The changes from upstream:
+// This is the mUI fork of tinyscript. The changes from upstream:
 //   - A string literal ("text" or {text}) in an expression is a value. It is
 //     a pointer to a NUL-terminated copy in a pool, so a builtin can take it
 //     as a `const char *`. Use TinyScript_String() to check a value.
@@ -18,7 +18,7 @@
 //   - Arrays use brackets, as in C: `array a[3] = 1, 2, 3`, `a[i]`, and
 //     `a[i] = 5`. The length is `a[-1]`. The parenthesis form is gone.
 
-// Language features that mgui adds. Each costs code, so a build can turn it off.
+// Language features that mUI adds. Each costs code, so a build can turn it off.
 #ifndef TS_METHODS
 #define TS_METHODS 1    // value.method(args)
 #endif

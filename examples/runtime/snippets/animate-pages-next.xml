@@ -1,4 +1,4 @@
-<mgui>
+<mui>
   <label x="10" y="10">The next page</label>
   <button id="return" x="10" y="30" back>Back</button>
-</mgui>
+</mui>

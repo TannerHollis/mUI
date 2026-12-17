@@ -5,7 +5,7 @@ A tool can turn a document and its script into C that runs without the runtime. 
 The export targets the subset in this page. The runtime keeps every item here
 stable, and changes it only with a note in this file.
 
-**Tags.** `mgui`, `panel`, `label`, `button`, `checkbox`, `toggle`, `slider`,
+**Tags.** `mui`, `panel`, `label`, `button`, `checkbox`, `toggle`, `slider`,
 `progress`, `separator`, `textfield`, `image`, `row`, `column`, `grid`,
 `tabview`, `tab`, `keyboard`, and `dialog`.
 

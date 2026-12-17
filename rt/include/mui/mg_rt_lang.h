@@ -1,5 +1,5 @@
 /* A table that describes the script language: its keywords, built-in
- * functions, element methods, and events. A tool such as mgui Studio reads it
+ * functions, element methods, and events. A tool such as mUI Studio reads it
  * to offer completion and help, and doesn't keep its own list. The members of
  * an element are in the table in `mg_rt_schema.h`, the rows of kind
  * `MG_RT_SCHEMA_MEMBER`.

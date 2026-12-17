@@ -1,4 +1,4 @@
-<mgui>
+<mui>
   <style>
     .primary { bg: #2563eb; color: white; radius: 6 }
     .muted   { color: #9ca3af }
@@ -32,4 +32,4 @@
       status.text = "Sound changed"
     }
   ]]></script>
-</mgui>
+</mui>

@@ -1,6 +1,6 @@
 #include <string.h>
 
-#include "mgui/mg_rt_schema.h"
+#include "mui/mg_rt_schema.h"
 
 /* `def` is the value that the runtime uses when the attribute is absent, as text. It is "" when the value comes from
  * the style or from the content, or when there is none. `range` is the valid values, or NULL. */
@@ -61,7 +61,7 @@ static const mg_rt_schema_row_t rows[] = {
 
     AX("tabview", "selected", NUMBER, NULL, "0", "0..255"), M("tabview", "selected", NUMBER),
     A("tab", "title", TEXT, NULL),
-    A("mgui", "theme", CHOICE, "light,dark,mono,mui-light,mui-dark"),
+    A("mui", "theme", CHOICE, "light,dark,mono,mui-light,mui-dark"),
     A("dialog", "title", TEXT, NULL), A("dialog", "message", TEXT, NULL),
     AX("dialog", "buttons", TEXT, NULL, "OK", NULL), AX("dialog", "open", BOOL, NULL, "false", NULL),
     E("dialog", "onchoice"), MR("dialog", "choice", NUMBER),
@@ -88,7 +88,7 @@ const mg_rt_schema_row_t *mg_rt_schema_at(size_t index)
 int mg_rt_schema_has_tag(const char *name)
 {
     static const char *const tags[] = {
-        "mgui", "panel", "label", "button", "checkbox", "toggle", "slider", "progress", "separator",
+        "mui", "panel", "label", "button", "checkbox", "toggle", "slider", "progress", "separator",
         "textfield", "image", "row", "column", "grid", "tabview", "tab", "keyboard", "dialog", "style", "script",
     };
     for (size_t i = 0; name && i < sizeof tags / sizeof tags[0]; i++)

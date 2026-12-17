@@ -2,7 +2,7 @@
  * functions that scripts call in C, and a log. */
 #include <string.h>
 
-#include "mgui/mg_rt.h"
+#include "mui/mg_rt.h"
 
 #if MG_RT_SCRIPTS
 

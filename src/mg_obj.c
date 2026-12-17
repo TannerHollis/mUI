@@ -22,7 +22,7 @@ static mg_obj_t g_screen = { .cls = &screen_class };
                       .accent_hover = MG_RGB(0, 0, 0), .text = MG_RGB(0, 0, 0),                   \
                       .disabled = MG_RGB(0, 0, 0), .outline = true }
 
-/* The mUI presets use the three colors of the mgui icon: cream, blue, and
+/* The mUI presets use the three colors of the mUI icon: cream, blue, and
  * magenta, with the blue and the magenta adjusted so that text on them is
  * readable. Blue and magenta have the same brightness, so a grayscale build
  * uses a gray for the hover color that stands apart from the accent. */

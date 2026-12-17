@@ -1,9 +1,9 @@
-/* mgui script: a typed, C-like language. A compiler turns source into an image of
+/* mUI script: a typed, C-like language. A compiler turns source into an image of
  * bytecode, and a small VM runs it. `docs/SCRIPT_LANGUAGE_DESIGN.md` has the design.
  *
  * The compiler (`mg_sc_compile.c`) is portable C that uses `malloc()`. A PC tool
  * or a board can link it. The VM (`mg_sc_vm.c`) allocates nothing: you give it
- * one block of memory. Neither file depends on the rest of mgui or on XML. */
+ * one block of memory. Neither file depends on the rest of mUI or on XML. */
 #ifndef MG_SC_H
 #define MG_SC_H
 

@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "mgui/mg_bundle.h"
+#include "mui/mg_bundle.h"
 
 typedef struct {
     uint32_t hash;

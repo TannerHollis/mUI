@@ -2,7 +2,7 @@
  * binds these two functions once, instead of knowing every widget. */
 #include <string.h>
 
-#include "mgui/mg_rt.h"
+#include "mui/mg_rt.h"
 
 mg_rt_prop_t mg_rt_prop_get(mg_obj_t *o, const char *n, int32_t *num, const char **str)
 {

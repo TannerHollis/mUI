@@ -1,7 +1,7 @@
 /* Builds widgets from XML events, and owns what a document allocates. */
 #include <string.h>
 
-#include "mgui/mg_rt.h"
+#include "mui/mg_rt.h"
 
 #ifndef MG_RT_COLOR_NAMES
 #define MG_RT_COLOR_NAMES 1

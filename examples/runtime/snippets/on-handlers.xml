@@ -1,4 +1,4 @@
-<mgui>
+<mui>
   <button id="a" x="10" y="10">A</button>
   <button id="b" x="60" y="10">B</button>
   <label id="out" x="10" y="40">-</label>
@@ -15,4 +15,4 @@
       out.text = "B"
     }
   ]]></script>
-</mgui>
+</mui>

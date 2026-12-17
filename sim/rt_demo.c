@@ -1,7 +1,7 @@
 /* Runtime demo. It serves the pages in a folder, with their scripts, in an SDL
  * window:
  *
- *   mgui_rt_demo [--pages folder] [--click x,y]... [--shot file.bmp]
+ *   mui_rt_demo [--pages folder] [--click x,y]... [--shot file.bmp]
  *
  * `home.xml` is the first page. With `--shot`, it runs without a window, taps
  * each `--click` position, and saves the screen as a BMP. */
@@ -12,7 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mgui/mg_rt_ts.h>
+#include <mui/mg_rt_ts.h>
 
 extern const uint8_t sim_font[];
 
@@ -80,7 +80,7 @@ static const mg_rt_native_t *const natives[] = { &beep };
 static void on_log(const char *text) { printf("log: %s\n", text); }
 
 static const mg_rt_tag_t *const tags[] = {
-    &mg_rt_tag_mgui, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_slider, &mg_rt_tag_progress,
+    &mg_rt_tag_mui, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_slider, &mg_rt_tag_progress,
     &mg_rt_tag_toggle, &mg_rt_tag_row, &mg_rt_tag_column, &mg_rt_tag_grid,
 };
 
@@ -124,7 +124,7 @@ int main(int argc, char **argv)
     SDL_Texture *texture = NULL;
     if (!shot) {
         if (SDL_Init(SDL_INIT_VIDEO)) return 1;
-        window = SDL_CreateWindow("mgui runtime demo", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W * 2, H * 2, 0);
+        window = SDL_CreateWindow("mUI runtime demo", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W * 2, H * 2, 0);
         renderer = SDL_CreateRenderer(window, -1, 0);
         SDL_RenderSetLogicalSize(renderer, W, H);
         texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, W, H);

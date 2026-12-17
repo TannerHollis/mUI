@@ -8,7 +8,7 @@
 #ifndef MG_RT_SC_H
 #define MG_RT_SC_H
 
-#include "mgui/mg_bundle.h"
+#include "mui/mg_bundle.h"
 #include "mg_sc.h"
 
 #ifdef __cplusplus

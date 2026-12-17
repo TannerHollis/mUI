@@ -4,7 +4,7 @@
 language, see [A typed script language and a screen bundle](SCRIPT_LANGUAGE_DESIGN.md).
 
 Built: the writer (`rt/tools/mg_bundle_write.c`), the reader
-(`mg_bundle_check()` and `mg_bundle_find()` in `mgui/mg_bundle.h`),
+(`mg_bundle_check()` and `mg_bundle_find()` in `mui/mg_bundle.h`),
 `mg_rt_set_bundle()`, which makes `mg_rt_navigate()` load screens from the
 bundle, in memory or in external storage, and the compiled screen. A screen in a
 bundle is compiled, or XML text, plain or packed.
@@ -69,8 +69,8 @@ the generated code does:
 
 ```c
 static const mg_bundle_t ui = {
-    .table = MG_ASSET_MEM(mgui_table),
-    .section = { MG_ASSET_MEM(mgui_screens), MG_ASSET_MEM(mgui_scripts),
+    .table = MG_ASSET_MEM(mui_table),
+    .section = { MG_ASSET_MEM(mui_screens), MG_ASSET_MEM(mui_scripts),
                  MG_ASSET_EXT(0x000000),     MG_ASSET_EXT(0x040000) },
 };
 mg_rt_set_bundle(&ui);
@@ -110,7 +110,7 @@ unload it for you, and its XML screens still load without scripts.
 
 ## The two outputs
 
-Both outputs include a `mgui_bundle.h` with the descriptor above, the names of
+Both outputs include a `mui_bundle.h` with the descriptor above, the names of
 the screens as constants, and `board_api.h`.
 
 ### C file
@@ -119,14 +119,14 @@ Each section is a `const` array with its own header. You choose where it goes
 with a macro, which is empty unless you define it:
 
 ```c
-#ifndef MGUI_SCREENS_SECTION
-#define MGUI_SCREENS_SECTION
+#ifndef MUI_SCREENS_SECTION
+#define MUI_SCREENS_SECTION
 #endif
-MGUI_SCREENS_SECTION const uint8_t mgui_screens[] = { /* ... */ };
+MUI_SCREENS_SECTION const uint8_t mui_screens[] = { /* ... */ };
 ```
 
 Define it before you include the header, or with the compiler, for example
-`-DMGUI_SCREENS_SECTION=__attribute__((section(".extflash")))`. There is
+`-DMUI_SCREENS_SECTION=__attribute__((section(".extflash")))`. There is
 nothing else to write.
 
 ### Binary files

@@ -7,12 +7,12 @@
 //
 // The C++ setters have the same safety as the C functions. A setter does
 // nothing if the handle is empty, deleted, or the wrong kind of widget.
-#ifndef MGUI_HPP
-#define MGUI_HPP
+#ifndef MUI_HPP
+#define MUI_HPP
 
-#include "mgui.h"
+#include "mui.h"
 
-namespace mgui
+namespace mui
 {
     using Color = mg_color_t;
     constexpr Color rgb(uint8_t r, uint8_t g, uint8_t b) { return MG_RGB(r, g, b); }

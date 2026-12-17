@@ -1,4 +1,4 @@
-<mgui>
+<mui>
   <button id="add" x="10" y="5" onclick="on_add">Add a row</button>
   <column id="list" x="10" y="30" w="140" h="80" gap="2"/>
   <script type="tinyscript"><![CDATA[
@@ -12,4 +12,4 @@
       who.remove()
     }
   ]]></script>
-</mgui>
+</mui>

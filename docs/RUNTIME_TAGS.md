@@ -6,7 +6,7 @@ This page lists the tags and attributes that a document uses, and the table that
 
 `mg_rt_schema.h` lists every tag, attribute, script member, and event as a
 plain C table. The runtime tests check the table against the widgets, so you
-can trust it. A tool such as mgui Studio reads this table and doesn't keep its
+can trust it. A tool such as mUI Studio reads this table and doesn't keep its
 own list. To use it, add `rt/include` to your include path and compile
 `rt/src/mg_rt_schema.c`. Then call `mg_rt_schema_count()` and
 `mg_rt_schema_at()`. A row with the tag `*` applies to every tag.
@@ -47,7 +47,7 @@ The tables in this section are written from the schema table, not by hand, so
 they list exactly what the runtime accepts. The `mg_rt_schema_md` tool in
 `rt/tools` prints them, and a test named `schema_doc` fails if this page falls
 behind the table. To update the page after you change the table, run
-`mg_rt_schema_md docs/RUNTIME_TAGS.md -w`. The tags `mgui`, `panel`,
+`mg_rt_schema_md docs/RUNTIME_TAGS.md -w`. The tags `mui`, `panel`,
 `separator`, and `keyboard` have no attributes of their own.
 
 **Default** is the value that the runtime uses when the attribute is absent. It is
@@ -99,7 +99,7 @@ draws only some of the style:
 
 | Tag | Uses |
 |---|---|
-| `mgui`, `row`, `column`, `grid` | Nothing: they draw nothing. |
+| `mui`, `row`, `column`, `grid` | Nothing: they draw nothing. |
 | `panel`, `tab` | `bg` (or `none` on a panel: no box), `radius`, `border`, `border-color`, `shadow` |
 | `dialog` | `radius`, `border`, `border-color`, `shadow`. `bg` has no effect. |
 | `label` | `color`, `font` |
@@ -269,7 +269,7 @@ parent. A percentage of `opacity` is a percentage of 255.
 |---|---|---|---|---|---|
 | `title` | attribute | text |  |  |  |
 
-### `mgui`
+### `mui`
 
 | Name | Kind | Type | Default | Range | Notes |
 |---|---|---|---|---|---|

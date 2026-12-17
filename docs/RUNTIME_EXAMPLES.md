@@ -51,7 +51,7 @@ Works in: runtime and export.
 
 <!-- snippet:label-button -->
 ```xml
-<mgui>
+<mui>
   <label id="status" x="10" y="10">Ready</label>
   <button id="go" x="10" y="30" onclick="on_go">Start</button>
   <script type="tinyscript"><![CDATA[
@@ -60,7 +60,7 @@ Works in: runtime and export.
       who.disable()
     }
   ]]></script>
-</mgui>
+</mui>
 ```
 
 What you see:
@@ -77,7 +77,7 @@ Works in: runtime and export.
 
 <!-- snippet:toggle-details -->
 ```xml
-<mgui>
+<mui>
   <toggle id="sw" x="10" y="10" onchange="on_sw"/>
   <panel id="details" x="10" y="40" w="120" h="40" hidden>
     <label x="4" y="4">The details</label>
@@ -91,7 +91,7 @@ Works in: runtime and export.
       }
     }
   ]]></script>
-</mgui>
+</mui>
 ```
 
 What you see:
@@ -109,7 +109,7 @@ Works in: runtime and export.
 
 <!-- snippet:arrays-loops -->
 ```xml
-<mgui>
+<mui>
   <label id="sum" x="10" y="10">0</label>
   <label id="verdict" x="10" y="30"></label>
   <script type="tinyscript"><![CDATA[
@@ -129,7 +129,7 @@ Works in: runtime and export.
       verdict.text = "low"
     }
   ]]></script>
-</mgui>
+</mui>
 ```
 
 What you see:
@@ -147,7 +147,7 @@ Works in: runtime and export.
 
 <!-- snippet:timers -->
 ```xml
-<mgui>
+<mui>
   <label id="clock" x="10" y="10">0</label>
   <label id="note" x="10" y="30"></label>
   <script type="tinyscript"><![CDATA[
@@ -162,7 +162,7 @@ Works in: runtime and export.
     every(1000, "tick")
     after(3500, "done")
   ]]></script>
-</mgui>
+</mui>
 ```
 
 What you see:
@@ -182,7 +182,7 @@ Works in: runtime and export. The rules that both follow are in
 
 <!-- snippet:slider-bind -->
 ```xml
-<mgui>
+<mui>
   <slider id="level" x="10" y="10" w="100" h="14" min="0" max="100" value="30"/>
   <progress id="bar" x="10" y="34" w="100" h="10" value="30"/>
   <label id="percent" x="10" y="50">30</label>
@@ -190,7 +190,7 @@ Works in: runtime and export. The rules that both follow are in
     bind bar.value = level.value
     bind percent.text = level.value
   ]]></script>
-</mgui>
+</mui>
 ```
 
 What you see:
@@ -210,7 +210,7 @@ Works in: runtime and export.
 
 <!-- snippet:store-counter -->
 ```xml
-<mgui>
+<mui>
   <label id="shown" x="10" y="10">0</label>
   <button id="next" x="10" y="30" goto="store-counter-other">Other page</button>
   <script type="tinyscript"><![CDATA[
@@ -218,17 +218,17 @@ Works in: runtime and export.
     store.visits = visits
     shown.text = visits
   ]]></script>
-</mgui>
+</mui>
 ```
 
 The button goes to this page, which returns with `back`:
 
 <!-- snippet:store-counter-other -->
 ```xml
-<mgui>
+<mui>
   <label x="10" y="10">The other page</label>
   <button id="return" x="10" y="30" back>Back</button>
-</mgui>
+</mui>
 ```
 
 What you see:
@@ -248,7 +248,7 @@ Works in: runtime and export.
 
 <!-- snippet:on-handlers -->
 ```xml
-<mgui>
+<mui>
   <button id="a" x="10" y="10">A</button>
   <button id="b" x="60" y="10">B</button>
   <label id="out" x="10" y="40">-</label>
@@ -265,7 +265,7 @@ Works in: runtime and export.
       out.text = "B"
     }
   ]]></script>
-</mgui>
+</mui>
 ```
 
 What you see:
@@ -288,7 +288,7 @@ it after the `add`. Everything else in this example, `add` with a template,
 
 <!-- snippet:rows -->
 ```xml
-<mgui>
+<mui>
   <button id="add" x="10" y="5" onclick="on_add">Add a row</button>
   <column id="list" x="10" y="30" w="140" h="80" gap="2"/>
   <script type="tinyscript"><![CDATA[
@@ -302,7 +302,7 @@ it after the `add`. Everything else in this example, `add` with a template,
       who.remove()
     }
   ]]></script>
-</mgui>
+</mui>
 ```
 
 What you see:
@@ -322,7 +322,7 @@ Works in: runtime and export.
 
 <!-- snippet:animate-pages -->
 ```xml
-<mgui>
+<mui>
   <panel id="box" x="10" y="10" w="20" h="20" bg="red"/>
   <button id="slide" x="10" y="50" onclick="on_slide">Slide</button>
   <button id="next" x="10" y="80" goto="animate-pages-next">Next page</button>
@@ -331,17 +331,17 @@ Works in: runtime and export.
       box.animate("x", 100, 300, "inout")
     }
   ]]></script>
-</mgui>
+</mui>
 ```
 
 The second page:
 
 <!-- snippet:animate-pages-next -->
 ```xml
-<mgui>
+<mui>
   <label x="10" y="10">The next page</label>
   <button id="return" x="10" y="30" back>Back</button>
-</mgui>
+</mui>
 ```
 
 What you see:
@@ -371,7 +371,7 @@ Works in: runtime and export.
 
 <!-- snippet:call-native -->
 ```xml
-<mgui>
+<mui>
   <slider id="level" x="10" y="10" w="100" h="14" min="0" max="100" value="80"/>
   <button id="apply" x="10" y="34" onclick="on_apply">Apply</button>
   <label id="was" x="10" y="64">-</label>
@@ -381,7 +381,7 @@ Works in: runtime and export.
       was.text = before
     }
   ]]></script>
-</mgui>
+</mui>
 ```
 
 What you see:
@@ -403,7 +403,7 @@ an export reports errors its own way.
 
 <!-- snippet:errors -->
 ```xml
-<mgui>
+<mui>
   <label id="status" x="10" y="10">Ready</label>
   <button id="ok" x="10" y="30" onclick="on_ok">Try it</button>
   <script type="tinyscript"><![CDATA[
@@ -417,7 +417,7 @@ an export reports errors its own way.
       status.text = "never runs either"
     }
   ]]></script>
-</mgui>
+</mui>
 ```
 
 What you see:

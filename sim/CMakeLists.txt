@@ -6,16 +6,16 @@ add_custom_command(OUTPUT ${dir}/sim_image_all.c
             -P ${PROJECT_SOURCE_DIR}/tools/with_size.cmake
     DEPENDS ${dir}/sim_image.c ${PROJECT_SOURCE_DIR}/tools/with_size.cmake VERBATIM)
 
-# the simulator is always RGB565, whatever MGUI_FORMAT says
-mgui_add_library(mgui_simlib RGB565)
-add_executable(mgui_sim main.cpp ${dir}/sim_font.c ${dir}/sim_image_all.c)
-target_link_libraries(mgui_sim PRIVATE mgui_simlib SDL2-static)
+# the simulator is always RGB565, whatever MUI_FORMAT says
+mui_add_library(mui_simlib RGB565)
+add_executable(mui_sim main.cpp ${dir}/sim_font.c ${dir}/sim_image_all.c)
+target_link_libraries(mui_sim PRIVATE mui_simlib SDL2-static)
 
 # The runtime demo serves examples/runtime. It needs the script engine.
-if(MGUI_RT_TS)
-    mgui_add_rt(mgui_simrt mgui_simlib)
-    mgui_add_rt_ts(mgui_simts mgui_simrt)
-    add_executable(mgui_rt_demo rt_demo.c ${dir}/sim_font.c)
-    target_compile_definitions(mgui_rt_demo PRIVATE PAGES_DIR="${PROJECT_SOURCE_DIR}/examples/runtime")
-    target_link_libraries(mgui_rt_demo PRIVATE mgui_simts SDL2-static)
+if(MUI_RT_TS)
+    mui_add_rt(mui_simrt mui_simlib)
+    mui_add_rt_ts(mui_simts mui_simrt)
+    add_executable(mui_rt_demo rt_demo.c ${dir}/sim_font.c)
+    target_compile_definitions(mui_rt_demo PRIVATE PAGES_DIR="${PROJECT_SOURCE_DIR}/examples/runtime")
+    target_link_libraries(mui_rt_demo PRIVATE mui_simts SDL2-static)
 endif()

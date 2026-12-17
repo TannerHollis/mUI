@@ -4,10 +4,10 @@
  * are properties, and `onclick="name"` attributes connect events to handlers
  * that you register, or, with a script engine, to functions in the document.
  *
- *   <mgui>
+ *   <mui>
  *     <label id="title" x="10" y="8" color="#336699">Hello</label>
  *     <button id="ok" x="10" y="40" w="80" h="28" onclick="on_ok">OK</button>
- *   </mgui>
+ *   </mui>
  *
  * You choose what is in your product. Every tag is a `const mg_rt_tag_t`
  * that you pass to `mg_rt_register()`. A tag that you never mention is never
@@ -16,8 +16,8 @@
 #ifndef MG_RT_H
 #define MG_RT_H
 
-#include "mgui/mg_xml.h"
-#include "mgui/mgui.h"
+#include "mui/mg_xml.h"
+#include "mui/mui.h"
 
 typedef struct mg_rt_doc mg_rt_doc_t;
 
@@ -67,7 +67,7 @@ typedef struct mg_rt_doc mg_rt_doc_t;
 #define MG_RT_SCRIPTS 1             /* `<script>` elements and the script engine hook. */
 #endif
 #ifndef MG_RT_THEME
-#define MG_RT_THEME 1               /* `theme` on `<mgui>`, which sets the style of the display. */
+#define MG_RT_THEME 1               /* `theme` on `<mui>`, which sets the style of the display. */
 #endif
 #ifndef MG_RT_TIMERS
 #define MG_RT_TIMERS 1              /* Script timers. Needs `MG_RT_SCRIPTS`. */
@@ -172,12 +172,17 @@ typedef struct {
 } mg_rt_tag_t;
 
 /* The tags that the library provides. Each exists only if its widget is
- * enabled with `MG_USE_*`. The root tag `mgui` makes an invisible container
+ * enabled with `MG_USE_*`. The root tag `mui` makes an invisible container
  * that fills its parent. */
-extern const mg_rt_tag_t mg_rt_tag_mgui, mg_rt_tag_panel, mg_rt_tag_label, mg_rt_tag_button,
+extern const mg_rt_tag_t mg_rt_tag_mui, mg_rt_tag_panel, mg_rt_tag_label, mg_rt_tag_button,
     mg_rt_tag_checkbox, mg_rt_tag_toggle, mg_rt_tag_slider, mg_rt_tag_progress, mg_rt_tag_separator,
     mg_rt_tag_textfield, mg_rt_tag_image, mg_rt_tag_row, mg_rt_tag_column, mg_rt_tag_grid,
     mg_rt_tag_tabview, mg_rt_tag_tab, mg_rt_tag_keyboard, mg_rt_tag_dialog;
+
+/* The root tag under its old name, `mgui`. Register it next to `mg_rt_tag_mui`
+ * if your device loads documents that were written before the library was
+ * renamed to mUI. A firmware that doesn't register it doesn't link it. */
+extern const mg_rt_tag_t mg_rt_tag_mgui;
 
 /* Makes every `<dialog>` open, so that a designer can draw it. A dialog that has
  * no `open` attribute is closed otherwise. Call it before `mg_rt_load()`. */

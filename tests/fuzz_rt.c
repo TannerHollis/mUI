@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mgui/mg_rt.h>
+#include <mui/mg_rt.h>
 
 extern const uint8_t test_font[];
 static const mg_font_t font_mem = MG_FONT_MEM(test_font);
@@ -27,17 +27,17 @@ static void any(mg_obj_t *o, mg_event_t e, void *u) { (void)o; (void)e; (void)u;
 static const mg_rt_handler_entry_t handlers[] = { { "h", any } };
 
 static const mg_rt_tag_t *const tags[] = {
-    &mg_rt_tag_mgui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
+    &mg_rt_tag_mui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
     &mg_rt_tag_toggle, &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_separator, &mg_rt_tag_textfield,
 };
 
 static const char seed_doc[] =
-    "<?xml version=\"1.0\"?><mgui><panel id=\"a\" x=\"5\" y=\"5\" w=\"50%\" h=\"40\" bg=\"#123\" radius=\"4\" border=\"2\" shadow=\"3\">"
+    "<?xml version=\"1.0\"?><mui><panel id=\"a\" x=\"5\" y=\"5\" w=\"50%\" h=\"40\" bg=\"#123\" radius=\"4\" border=\"2\" shadow=\"3\">"
     "<label x=\"2\" y=\"2\" color=\"red\" align=\"center\" wrap=\"words\">Hello &amp; <![CDATA[<x>]]> there</label>"
     "<button id=\"b\" x=\"2\" y=\"20\" onclick=\"h\" onchange=\"h\">Go</button></panel>"
     "<checkbox checked text=\"c\"/><toggle on/><slider min=\"-5\" max=\"5\" value=\"9\"/><progress value=\"50\"/>"
     "<separator x=\"0\" y=\"80\" w=\"100%\" h=\"1\"/><textfield capacity=\"8\" text=\"t\" opacity=\"128\" hidden disabled/>"
-    "<!-- c --></mgui>";
+    "<!-- c --></mui>";
 
 int main(int argc, char **argv)
 {

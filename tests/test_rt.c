@@ -3,8 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mgui/mg_rt.h>
-#include <mgui/mg_rt_schema.h>
+#include <mui/mg_rt.h>
+#include <mui/mg_rt_schema.h>
 
 extern const uint8_t test_font[];
 static const mg_font_t font_mem = MG_FONT_MEM(test_font);
@@ -149,7 +149,7 @@ static void on_pick(mg_obj_t *o, mg_event_t ev, void *u)
 static const mg_rt_handler_entry_t handlers[] = { { "on_ok", on_ok }, { "on_chg", on_chg }, { "on_pick", on_pick } };
 
 static const mg_rt_tag_t *const all_tags[] = {
-    &mg_rt_tag_mgui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
+    &mg_rt_tag_mui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
     &mg_rt_tag_toggle, &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_separator,
     &mg_rt_tag_textfield, &mg_rt_tag_row, &mg_rt_tag_column, &mg_rt_tag_grid,
     &mg_rt_tag_tabview, &mg_rt_tag_tab, &mg_rt_tag_keyboard, &mg_rt_tag_dialog,
@@ -166,7 +166,7 @@ static void start(void)
 }
 
 static const char app[] =
-    "<mgui>\n"
+    "<mui>\n"
     "  <panel id=\"card\" x=\"10\" y=\"10\" w=\"50%\" h=\"80\" bg=\"#223344\" radius=\"6\" border=\"1\" border-color=\"red\">\n"
     "    <label id=\"title\" x=\"4\" y=\"4\" color=\"white\">  Hello,\n   <![CDATA[<world>]]>  </label>\n"
     "    <button id=\"ok\" x=\"4\" y=\"30\" onclick=\"on_ok\">OK</button>\n"
@@ -174,7 +174,7 @@ static const char app[] =
     "  </panel>\n"
     "  <slider id=\"vol\" x=\"10\" y=\"96\" w=\"100\" h=\"16\" min=\"0\" max=\"10\" value=\"4\"/>\n"
     "  <label id=\"gone\" hidden>x</label>\n"
-    "</mgui>\n";
+    "</mui>\n";
 
 static void check_app(const mg_rt_doc_t *doc)
 {
@@ -239,23 +239,23 @@ static void test_runtime_errors(void)
     mg_rt_error_t err;
     start();
     int before = live;
-    CHECK(!mg_rt_load(mg_screen(), "<mgui><bogus/></mgui>", 21, &err) && err.status == MG_RT_E_TAG && !strcmp(err.tag, "bogus"));
-    CHECK(!mg_rt_load(mg_screen(), "<mgui><label>x</mgui>", 21, &err) && err.status == MG_RT_E_XML && err.xml == MG_XML_E_MISMATCH);
-    CHECK(!mg_rt_load(mg_screen(), "<mgui><slider min=\"5\" max=\"1\"/></mgui>", 38, &err) && err.status == MG_RT_E_ATTR);
+    CHECK(!mg_rt_load(mg_screen(), "<mui><bogus/></mui>", 21, &err) && err.status == MG_RT_E_TAG && !strcmp(err.tag, "bogus"));
+    CHECK(!mg_rt_load(mg_screen(), "<mui><label>x</mui>", 21, &err) && err.status == MG_RT_E_XML && err.xml == MG_XML_E_MISMATCH);
+    CHECK(!mg_rt_load(mg_screen(), "<mui><slider min=\"5\" max=\"1\"/></mui>", 38, &err) && err.status == MG_RT_E_ATTR);
     CHECK(mg_rt_error_text(&err)[0] != 0);
     CHECK(live == before);              /* a failed load frees everything */
-    CHECK(!mg_rt_load(NULL, "<mgui/>", 7, &err));
+    CHECK(!mg_rt_load(NULL, "<mui/>", 7, &err));
 
     /* a half-fed document can be dropped */
     mg_rt_load_t *L = mg_rt_begin(mg_screen());
-    mg_rt_feed(L, "<mgui><label>half", 17);
+    mg_rt_feed(L, "<mui><label>half", 17);
     mg_rt_abort(L);
     mg_refresh();
     CHECK(live == before);
 
     /* nothing registered: every tag is unknown */
     mg_rt_register(NULL, 0);
-    CHECK(!mg_rt_load(mg_screen(), "<mgui/>", 7, &err) && err.status == MG_RT_E_TAG);
+    CHECK(!mg_rt_load(mg_screen(), "<mui/>", 7, &err) && err.status == MG_RT_E_TAG);
     mg_deinit();
 }
 
@@ -264,7 +264,7 @@ static void test_classes(void)
 {
     mg_rt_error_t err;
     static const char sheet[] =
-        "<mgui>"
+        "<mui>"
         "<style>\n"
         "  button { radius: 3; border: 1 }\n"
         "  .round, .pill { radius: 9 }\n"
@@ -275,7 +275,7 @@ static void test_classes(void)
         "<button id=\"b\" class=\"round thick\">B</button>"
         "<button id=\"c\" class=\"pill\" radius=\"12\">C</button>"
         "<label id=\"d\" class=\"round\">D</label>"
-        "</mgui>";
+        "</mui>";
     mg_set_allocator(count_alloc, count_free, NULL);
     start();
     mg_rt_doc_t *doc = mg_rt_load(mg_screen(), sheet, sizeof sheet - 1, &err);
@@ -304,14 +304,14 @@ static void test_ranges(void)
 {
     mg_rt_error_t err;
     static const char doc_text[] =
-        "<mgui>"
+        "<mui>"
         "<panel id=\"in\" radius=\"255\" border=\"1\" shadow=\"2\" x=\"3\" y=\"4\"/>"
         "<panel id=\"over\" radius=\"256\" border=\"300\" shadow=\"1000\" x=\"40000\" w=\"70000\"/>"
         "<panel id=\"under\" radius=\"-1\" border=\"-300\" shadow=\"-5\" x=\"-40000\"/>"
         "<slider id=\"s\" min=\"-40000\" max=\"40000\" value=\"50000\"/>"
         "<progress id=\"p\" value=\"300\"/><progress id=\"q\" value=\"-5\"/>"
         "<row id=\"r\" gap=\"256\" padding=\"-3\"/>"
-        "</mgui>";
+        "</mui>";
     mg_set_allocator(count_alloc, count_free, NULL);
     start();
     mg_rt_doc_t *doc = mg_rt_load(mg_screen(), doc_text, sizeof doc_text - 1, &err);
@@ -341,10 +341,10 @@ static void test_style_inherits(void)
 {
     mg_rt_error_t err;
     static const char doc_text[] =
-        "<mgui>"
+        "<mui>"
         "<panel id=\"p\" bg=\"#ff0000\" color=\"#00ff00\" radius=\"5\" font=\"big\">"
         "<button id=\"b\">B</button><label id=\"l\" color=\"#0000ff\">L</label><panel><label id=\"deep\">D</label></panel>"
-        "</panel></mgui>";
+        "</panel></mui>";
     mg_set_allocator(count_alloc, count_free, NULL);
     start();
     mg_rt_doc_t *doc = mg_rt_load(mg_screen(), doc_text, sizeof doc_text - 1, &err);
@@ -373,10 +373,10 @@ static void test_panel_none(void)
 {
     mg_rt_error_t err;
     static const char doc_text[] =
-        "<mgui><style>.g { bg: none; }</style>"
+        "<mui><style>.g { bg: none; }</style>"
         "<panel id=\"a\" bg=\"none\" x=\"10\" y=\"20\" w=\"60\" h=\"40\"><button id=\"b\" x=\"5\" y=\"6\">B</button></panel>"
         "<panel id=\"c\" bg=\"#ff0000\"/><panel id=\"d\"/><panel id=\"e\" class=\"g\"/><label id=\"l\" bg=\"none\">L</label>"
-        "</mgui>";
+        "</mui>";
     mg_set_allocator(count_alloc, count_free, NULL);
     start();
     mg_rt_doc_t *doc = mg_rt_load(mg_screen(), doc_text, sizeof doc_text - 1, &err);
@@ -401,7 +401,7 @@ static void test_layout(void)
 {
     mg_rt_error_t err;
     static const char page[] =
-        "<mgui>"
+        "<mui>"
         "<row id=\"r\" w=\"100\" h=\"30\" gap=\"4\" padding=\"2\" align=\"center\">"
         "  <slider id=\"a\" w=\"20\" h=\"10\"/>"
         "  <slider id=\"b\" w=\"20\" h=\"10\" grow=\"1\"/>"
@@ -415,7 +415,7 @@ static void test_layout(void)
         "  <slider id=\"s1\" row=\"0\" col=\"0\" w=\"5\" h=\"5\"/>"
         "  <slider id=\"s2\" row=\"1\" col=\"1\" w=\"5\" h=\"5\" cell=\"fill\"/>"
         "</grid>"
-        "</mgui>";
+        "</mui>";
     mg_set_allocator(count_alloc, count_free, NULL);
     start();
     mg_rt_doc_t *doc = mg_rt_load(mg_screen(), page, sizeof page - 1, &err);
@@ -447,7 +447,7 @@ static void test_widget_tags(void)
 {
     mg_rt_error_t err;
     static const char page[] =
-        "<mgui>"
+        "<mui>"
         "<tabview id=\"tv\" w=\"150\" h=\"80\" selected=\"1\" onchange=\"on_chg\">"
         "  <tab title=\"One\"><label id=\"l1\">a</label></tab>"
         "  <tab title=\"Two\"><label id=\"l2\">b</label></tab>"
@@ -455,7 +455,7 @@ static void test_widget_tags(void)
         "<keyboard id=\"kb\" y=\"80\"/>"
         "<dialog id=\"closed\" title=\"T\" message=\"M\" buttons=\"No,Yes\" onchoice=\"on_pick\"/>"
         "<dialog id=\"d\" open=\"true\" title=\"Save?\" message=\"Sure\" buttons=\"Cancel,Save\" onchoice=\"on_pick\"/>"
-        "</mgui>";
+        "</mui>";
     mg_set_allocator(count_alloc, count_free, NULL);
     start();
     mg_rt_doc_t *doc = mg_rt_load(mg_screen(), page, sizeof page - 1, &err);
@@ -476,7 +476,7 @@ static void test_widget_tags(void)
     }
     {
         /* a dialog belongs to its page: unloading the page closes it */
-        static const char open_doc[] = "<mgui><dialog id=\"d\" open=\"true\" buttons=\"A\"/></mgui>";
+        static const char open_doc[] = "<mui><dialog id=\"d\" open=\"true\" buttons=\"A\"/></mui>";
         mg_rt_doc_t *p = mg_rt_load(mg_screen(), open_doc, sizeof open_doc - 1, &err);
         mg_obj_t *dlg = p ? mg_rt_find(p, "d") : NULL;
         CHECK(dlg && mg_obj_valid(dlg));
@@ -507,7 +507,7 @@ static void test_schema_attributes(void)
         long size;
         char *text;
         FILE *fp;
-        snprintf(path, sizeof path, "%s/%s", MGUI_ROOT, sources[f]);
+        snprintf(path, sizeof path, "%s/%s", MUI_ROOT, sources[f]);
         fp = fopen(path, "rb");
         CHECK(fp != NULL);
         if (!fp) continue;
@@ -561,9 +561,9 @@ static void test_schema(void)
         const char *tag = strcmp(r->tag, "*") ? r->tag : "panel";
         CHECK(!strcmp(r->tag, "*") || mg_rt_schema_has_tag(r->tag));
         if (r->kind != MG_RT_SCHEMA_MEMBER) continue;
-        if (!strcmp(tag, "tabview")) snprintf(xml, sizeof xml, "<mgui><tabview id=\"t\"><tab title=\"a\"/></tabview></mgui>");
-        else if (!strcmp(tag, "dialog")) snprintf(xml, sizeof xml, "<mgui><dialog id=\"t\" open=\"true\"/></mgui>");
-        else snprintf(xml, sizeof xml, "<mgui><%s id=\"t\"%s/></mgui>", tag, !strcmp(tag, "textfield") ? " capacity=\"8\"" : "");
+        if (!strcmp(tag, "tabview")) snprintf(xml, sizeof xml, "<mui><tabview id=\"t\"><tab title=\"a\"/></tabview></mui>");
+        else if (!strcmp(tag, "dialog")) snprintf(xml, sizeof xml, "<mui><dialog id=\"t\" open=\"true\"/></mui>");
+        else snprintf(xml, sizeof xml, "<mui><%s id=\"t\"%s/></mui>", tag, !strcmp(tag, "textfield") ? " capacity=\"8\"" : "");
         mg_rt_doc_t *doc = mg_rt_load(mg_screen(), xml, strlen(xml), &err);
         if (!doc) { CHECK(0); continue; }
         o = mg_rt_find(doc, "t");

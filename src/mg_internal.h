@@ -3,7 +3,7 @@
 
 #include <string.h>
 
-#include "mgui/mgui.h"
+#include "mui/mui.h"
 
 static inline int16_t mg_min16(int a, int b) { return (int16_t)(a < b ? a : b); }
 static inline int16_t mg_max16(int a, int b) { return (int16_t)(a > b ? a : b); }

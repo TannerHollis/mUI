@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "mgui/mg_rt_ts.h"
+#include "mui/mg_rt_ts.h"
 #include "tinyscript.h"
 
 #if !MG_RT_SCRIPTS

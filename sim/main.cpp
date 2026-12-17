@@ -11,13 +11,13 @@
 #include <cstdio>
 #include <cstring>
 
-#include <mgui/mgui.hpp>
+#include <mui/mui.hpp>
 
 extern "C" const uint8_t sim_font[];
 extern "C" const uint8_t sim_image[];
 extern "C" const size_t sim_image_size;
 
-using namespace mgui;
+using namespace mui;
 
 namespace
 {
@@ -79,7 +79,7 @@ namespace
         Grid root(screen(), root_rows, root_cols);
         root.gap(8);
 
-        static Label title(root, "mgui C simulator");
+        static Label title(root, "mUI C simulator");
         mg_grid_place_span(title.handle(), 0, 0, 1, 3, MG_ALIGN_CENTER);
 
         Grid left(root, col_rows, col_cols), mid(root, col_rows, col_cols), right(root, col_rows, col_cols);
@@ -186,7 +186,7 @@ int main(int argc, char** argv)
     if (!shot)
     {
         if (SDL_Init(SDL_INIT_VIDEO)) return 1;
-        window = SDL_CreateWindow("mgui simulator", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, kW * 2, kH * 2, 0);
+        window = SDL_CreateWindow("mUI simulator", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, kW * 2, kH * 2, 0);
         renderer = SDL_CreateRenderer(window, -1, 0);
         SDL_RenderSetLogicalSize(renderer, kW, kH);
         texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, kW, kH);

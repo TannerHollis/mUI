@@ -1,8 +1,8 @@
-<img src="studio/resources/icon/mgui-studio.svg" width="128" alt="mgui Studio icon">
+<img src="studio/resources/icon/mui-studio.svg" width="128" alt="mUI Studio icon">
 
-# mgui
+# mUI
 
-mgui is a small user interface library for microcontrollers. You build a tree of
+mUI is a small user interface library for microcontrollers. You build a tree of
 widgets, and the library draws the parts that change. The core is C99, uses
 integer math only, and is sized for small parts such as a Cortex-M0. A
 header-only C++ wrapper is optional.
@@ -12,7 +12,7 @@ The project has three parts:
 - **The core** draws widgets and handles input. It is all that a product needs.
 - **The runtime** is optional. It builds screens from XML documents that the
   device loads when it runs, and it runs the scripts in them.
-- **mgui Studio** is a desktop editor for screens. It exports C code for the
+- **mUI Studio** is a desktop editor for screens. It exports C code for the
   core, or documents for the runtime.
 
 ## Features
@@ -48,7 +48,7 @@ scripts\configure_and_build.bat
 Then start the desktop simulator to see the widgets:
 
 ```powershell
-out\build\release\sim\mgui_sim.exe
+out\build\release\sim\mui_sim.exe
 ```
 
 A program that uses the library looks like this in C:
@@ -69,8 +69,8 @@ for (;;) {
 The same button in C++:
 
 ```cpp
-mgui::Button ok(mgui::screen(), "OK");
-auto on_ok = [](mgui::Obj, mg_event_t) { /* ... */ };
+mui::Button ok(mui::screen(), "OK");
+auto on_ok = [](mui::Obj, mg_event_t) { /* ... */ };
 ok.on(on_ok);                               // on_ok must outlive the button.
 ```
 
@@ -82,14 +82,14 @@ To bring the library up on your hardware, see the
 ### Core
 
 The core is in `include/` and `src/`. Compile the `.c` files into your firmware,
-and include `mgui/mgui.h`.
+and include `mui/mui.h`.
 
 - [Porting guide](docs/PORTING.md): the display driver, storage, 2D hooks,
   input, and how to use each feature. It ends with a glossary.
 - [Asset formats](docs/ASSETS.md): the font and image files that `mg_bake`
   writes.
-- `include/mgui/mgui.h`: the reference for every function.
-- `include/mgui/mg_config.h`: every build option and its default.
+- `include/mui/mui.h`: the reference for every function.
+- `include/mui/mg_config.h`: every build option and its default.
 
 Things to know before you start:
 
@@ -104,7 +104,7 @@ Things to know before you start:
 - **A pointer from outside can be checked.** `mg_obj_valid()` tells you whether a
   pointer is an object that is still in the tree, without reading through it.
 - **Styles are presets that you can edit.** Call `mg_style_light()`,
-  `mg_style_dark()`, `mg_style_mono()`, or a preset in the colors of the mgui
+  `mg_style_dark()`, `mg_style_mono()`, or a preset in the colors of the mUI
   icon, `mg_style_mui_light()` or `mg_style_mui_dark()`. Give any object
   its own style. A
   1-bit build starts with the mono style.
@@ -131,7 +131,7 @@ TinyScript.
 
 ### Studio
 
-mgui Studio is in `studio/`. It is a Windows desktop editor, built with Qt 6.
+mUI Studio is in `studio/`. It is a Windows desktop editor, built with Qt 6.
 You draw a screen on a canvas that uses the real library, so the canvas shows
 what the device draws. In Studio you can:
 
@@ -143,7 +143,7 @@ what the device draws. In Studio you can:
 - Edit the properties of an element in groups, with a search box, reset
   buttons, and list editors for grid tracks, dialog buttons, and tabs. The
   panel offers only what the runtime uses for the element.
-- Keep your screens, fonts, images, and display settings in a `.mguiproj`
+- Keep your screens, fonts, images, and display settings in a `.muiproj`
   project, and reopen it from **File > Open Recent**.
 
 A project exports in two ways:
@@ -227,9 +227,9 @@ The test suite includes these checks:
   Build them with a sanitizer, such as `-fsanitize=address,undefined`, for the
   most value.
 - **Size checks** for the Cortex-M0. The lean core build fails if it grows past
-  `MGUI_M0_LEAN_BUDGET` bytes. The full build only reports its size, unless you
-  set `MGUI_M0_BUDGET`.
-- **A widget matrix.** Configure with `-DMGUI_BUILD_MATRIX=ON` to build the
+  `MUI_M0_LEAN_BUDGET` bytes. The full build only reports its size, unless you
+  set `MUI_M0_BUDGET`.
+- **A widget matrix.** Configure with `-DMUI_BUILD_MATRIX=ON` to build the
   library once with each widget turned off.
 
 `examples/baremetal` shows how to build for an Arm Cortex-M with the GNU Arm
@@ -246,15 +246,15 @@ for MSVC 64-bit. From the `studio` folder, run:
 
 The script builds into `out\studio`, runs the tests, and prints `STUDIO_OK`. Set
 `QT_DIR` first if Qt isn't in `C:\Qt\6.9.0\msvc2022_64`. The program is
-`out\studio\mgui-studio.exe`.
+`out\studio\mui-studio.exe`.
 
 ## Repository layout
 
 ```text
-include/mgui/   mgui.h, mgui.hpp, mg_config.h
+include/mui/   mui.h, mui.hpp, mg_config.h
 src/            core and widgets
 rt/             runtime: XML parser, document loader, script engine
-studio/         mgui Studio: editor, exporters, tests, user guide
+studio/         mUI Studio: editor, exporters, tests, user guide
 tools/          mg_bake, the asset converter (runs on your PC)
 sim/            SDL simulator with fake DMA and interrupts, and a runtime demo
 tests/          behavior tests, golden checksums, fuzzers, size checks

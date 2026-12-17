@@ -1,7 +1,7 @@
 /* Pages: named documents that a script or the firmware can switch between. */
 #include <string.h>
 
-#include "mgui/mg_rt.h"
+#include "mui/mg_rt.h"
 
 #if MG_RT_PAGES
 

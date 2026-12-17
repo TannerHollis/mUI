@@ -1,5 +1,5 @@
 /* A table of every tag, attribute, member, and event that a document can use.
- * The runtime and tools such as mgui Studio read the same table, so a tool
+ * The runtime and tools such as mUI Studio read the same table, so a tool
  * never keeps its own copy of the list.
  *
  * The table is plain C data with no dependencies, so a C++ program can include

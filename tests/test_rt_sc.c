@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <mgui/mg_rt_sc.h>
+#include <mui/mg_rt_sc.h>
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
@@ -40,14 +40,14 @@ static const mg_sc_board_t beep = { "beep", "vi", board_beep };
 static const mg_sc_board_t *const boards[] = { &beep };
 
 static const char home[] =
-    "<mgui><label id=\"status\">-</label><button id=\"ok\" onclick=\"on_ok\">OK</button>"
+    "<mui><label id=\"status\">-</label><button id=\"ok\" onclick=\"on_ok\">OK</button>"
     "<column id=\"list\"></column><button id=\"go\" onclick=\"on_go\">Go</button>"
     "<button id=\"wait\" onclick=\"on_wait\">Wait</button><button id=\"grow\" onclick=\"on_grow\">Grow</button>"
     "<button id=\"next\" goto=\"other\">Next</button><button id=\"bad\" onclick=\"nothing\">Bad</button>"
-    "<script type=\"mgs\">// compiled into the bundle</script></mgui>";
-static const char other[] = "<mgui><label id=\"total\">-</label><button id=\"back\" back=\"\">Back</button>"
+    "<script type=\"mgs\">// compiled into the bundle</script></mui>";
+static const char other[] = "<mui><label id=\"total\">-</label><button id=\"back\" back=\"\">Back</button>"
     "<slider id=\"level\"/><label id=\"echo\">-</label><progress id=\"meter\"/>"
-    "<button id=\"more\" onclick=\"on_more\">+</button></mgui>";
+    "<button id=\"more\" onclick=\"on_more\">+</button></mui>";
 
 static const char root[] = "int clicks = 0;\nvoid seen(void) { clicks += 1; beep(clicks); }\n";
 static const char home_script[] =
@@ -170,7 +170,7 @@ int main(void)
     mg_display_t d = { 0 };
     d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
     CHECK(mg_init(&d));
-    static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mgui, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_column,
+    static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mui, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_column,
         &mg_rt_tag_slider, &mg_rt_tag_progress };
     mg_rt_register(tags, 6);
     mg_rt_set_log(log_line);

@@ -1,7 +1,7 @@
 /* Reads a bundle. It keeps no copy of the table: it reads one record at a time. */
 #include <string.h>
 
-#include "mgui/mg_bundle.h"
+#include "mui/mg_bundle.h"
 
 #define HEADER 32
 #define ENTRY  16

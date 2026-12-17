@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mgui/mg_rt_ts.h>
+#include <mui/mg_rt_ts.h>
 
 extern const uint8_t test_font[];
 static const mg_font_t font_mem = MG_FONT_MEM(test_font);
@@ -26,7 +26,7 @@ static void flush(void *c, const mg_rect_t *a, const uint8_t *p, uint32_t len)
 }
 
 static const mg_rt_tag_t *const tags[] = {
-    &mg_rt_tag_mgui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
+    &mg_rt_tag_mui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
     &mg_rt_tag_toggle, &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_textfield,
 };
 
@@ -88,11 +88,11 @@ static const char *const bits[] = {
 };
 
 static const char head[] =
-    "<mgui><label id=\"title\" x=\"2\" y=\"2\">T</label><label id=\"echo\" x=\"2\" y=\"14\">E</label>"
+    "<mui><label id=\"title\" x=\"2\" y=\"2\">T</label><label id=\"echo\" x=\"2\" y=\"14\">E</label>"
     "<button id=\"ok\" x=\"2\" y=\"28\" onclick=\"on_ok\">OK</button><checkbox id=\"cb\" x=\"50\" y=\"28\" text=\"c\"/>"
     "<slider id=\"vol\" x=\"2\" y=\"50\" w=\"60\" h=\"10\" min=\"0\" max=\"10\" value=\"3\"/>"
     "<panel id=\"box\" x=\"70\" y=\"2\" w=\"40\" h=\"80\"/><script type=\"tinyscript\"><![CDATA[";
-static const char tail[] = "]]></script></mgui>";
+static const char tail[] = "]]></script></mui>";
 
 static void tap(int x, int y)
 {

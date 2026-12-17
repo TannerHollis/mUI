@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "mgui/mg_rt_schema.h"
+#include "mui/mg_rt_schema.h"
 
 #define BEGIN "<!-- schema:begin -->"
 #define END "<!-- schema:end -->"

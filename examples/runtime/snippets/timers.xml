@@ -1,4 +1,4 @@
-<mgui>
+<mui>
   <label id="clock" x="10" y="10">0</label>
   <label id="note" x="10" y="30"></label>
   <script type="tinyscript"><![CDATA[
@@ -13,4 +13,4 @@
     every(1000, "tick")
     after(3500, "done")
   ]]></script>
-</mgui>
+</mui>

@@ -3,7 +3,7 @@
  * `onclick="name"` and its siblings name.
  *
  * The language is a fork of TinyScript, a tiny language for tiny machines. The
- * fork lives in `rt/ts` and changes whatever mgui needs. Its interpreter is
+ * fork lives in `rt/ts` and changes whatever mUI needs. Its interpreter is
  * about 5 KB on a Cortex-M0+. Variables hold integers, and a string literal is
  * a value that you pass to a function. Arrays use brackets, as in C.
  *
@@ -93,7 +93,7 @@
 #ifndef MG_RT_TS_H
 #define MG_RT_TS_H
 
-#include "mgui/mg_rt.h"
+#include "mui/mg_rt.h"
 
 /* Starts the engine in the memory that you give it, and connects it to the
  * runtime. 2 KB runs small pages, and 4 KB is comfortable. Returns false on

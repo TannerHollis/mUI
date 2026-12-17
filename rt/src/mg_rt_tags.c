@@ -2,7 +2,7 @@
  * keeps only the ones that your firmware registers. */
 #include <string.h>
 
-#include "mgui/mg_rt.h"
+#include "mui/mg_rt.h"
 
 /* A widget that sizes itself to its text gets the size again when the text
  * arrives, unless the document fixed that size. */
@@ -35,7 +35,7 @@ static void set_theme(const char *name)
 #endif
 
 /* the root: an invisible container the size of its parent */
-static mg_obj_t *create_mgui(mg_obj_t *parent, const mg_rt_attrs_t *a)
+static mg_obj_t *create_mui(mg_obj_t *parent, const mg_rt_attrs_t *a)
 {
 #if MG_RT_THEME
     set_theme(mg_rt_attr(a, "theme"));
@@ -49,7 +49,9 @@ static mg_obj_t *create_mgui(mg_obj_t *parent, const mg_rt_attrs_t *a)
     }
     return o;
 }
-const mg_rt_tag_t mg_rt_tag_mgui = { "mgui", create_mgui, NULL, NULL };
+const mg_rt_tag_t mg_rt_tag_mui = { "mui", create_mui, NULL, NULL };
+/* The name of the root tag before the library was renamed to mUI */
+const mg_rt_tag_t mg_rt_tag_mgui = { "mgui", create_mui, NULL, NULL };
 
 #if MG_USE_PANEL
 static mg_obj_t *create_panel(mg_obj_t *parent, const mg_rt_attrs_t *a)

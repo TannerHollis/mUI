@@ -477,7 +477,7 @@ static bool compile_screen(const char *src, const mg_sc_elements_t *elements, mg
 
 static void test_elements(void)
 {
-    static const char xml[] = "<mgui><label id=\"status\"/><panel><slider id=\"level\"/></panel><label id=\"gone\"/></mgui>";
+    static const char xml[] = "<mui><label id=\"status\"/><panel><slider id=\"level\"/></panel><label id=\"gone\"/></mui>";
     mg_sc_elements_t elements = { 0 };
     CHECK(mg_sc_elements_from_xml(xml, sizeof xml - 1, 1, &elements));
     CHECK(elements.count == 3 && !strcmp(elements.list[1].id, "level") && !strcmp(elements.list[1].tag, "slider"));

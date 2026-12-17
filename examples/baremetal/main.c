@@ -1,5 +1,5 @@
-/* A minimal port of mgui. Replace the three `port_` functions with your own. */
-#include <mgui/mgui.h>
+/* A minimal port of mUI. Replace the three `port_` functions with your own. */
+#include <mui/mui.h>
 
 #define WIDTH 240
 #define HEIGHT 240

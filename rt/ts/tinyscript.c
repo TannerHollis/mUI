@@ -1,7 +1,7 @@
-/* Tinyscript interpreter, forked for mgui.
+/* Tinyscript interpreter, forked for mUI.
  *
  * Copyright 2016-2021 Total Spectrum Software Inc.
- * Changes for mgui copyright the mgui authors, under the same license. See
+ * Changes for mUI copyright the mUI authors, under the same license. See
  * the list of changes in tinyscript.h.
  *
  * +--------------------------------------------------------------------
@@ -53,7 +53,7 @@ static String parseptr;  // acts as instruction pointer
 
 #ifdef VERBOSE_ERRORS
 static const char *script_buffer;
-static const char *err_base;   // mgui: the start of the string being parsed, so ErrorAt never reads before it
+static const char *err_base;   // mUI: the start of the string being parsed, so ErrorAt never reads before it
 #endif
 
 // arguments to functions
@@ -667,7 +667,7 @@ ParseChar(Val *vp, String token)
   return SyntaxError();
 }
 
-// mgui: string values.
+// mUI: string values.
 // A string literal in an expression becomes a pointer to a copy in this pool,
 // so a builtin receives a NUL-terminated string. The pool never frees, and a
 // literal that is already there is reused, so the pool holds each distinct
@@ -704,7 +704,7 @@ TinyScript_String(Val v)
     return 0;
 }
 
-// mgui: the host. It gives names and members to values that the language
+// mUI: the host. It gives names and members to values that the language
 // can't make, such as a widget. See tinyscript.h.
 static const TinyScript_Host *host;
 
@@ -751,7 +751,7 @@ ParseMemberName(char *buf)
 }
 
 #if TS_METHODS
-// mgui: read "( args )" for a method call, with the current token on the "("
+// mUI: read "( args )" for a method call, with the current token on the "("
 static int
 ParseCallArgs(Val *args, int *nargs)
 {
@@ -852,7 +852,7 @@ ParseFuncCall(Cfunc op, Val *vp, UserFunc *uf)
             DefineSym(uf->argName[i], INT, fArgs[i]);
         }
         didReturn = 0;
-        fResult = 0;        // mgui: a function that doesn't return gives back 0, not the last result
+        fResult = 0;        // mUI: a function that doesn't return gives back 0, not the last result
         err = ParseString(uf->body, 0, 0);
         didReturn = 0;
         *vp = fResult;
@@ -925,7 +925,7 @@ ParsePrimary0(Val *vp)
         NextToken();
         return err;
     } else if (c == TOK_SYMBOL) {
-        // mgui: a name that nothing defines may be the host's, such as an element
+        // mUI: a name that nothing defines may be the host's, such as an element
         err = ResolveToken(vp);
         if (err == TS_ERR_OK) NextToken();
         return err;
@@ -944,7 +944,7 @@ ParsePrimary0(Val *vp)
     }
 }
 
-// mgui: a primary value, and then any ".member" and ".method(args)" after it
+// mUI: a primary value, and then any ".member" and ".method(args)" after it
 static int
 ParsePrimary(Val *vp)
 {
@@ -1174,7 +1174,7 @@ ParseFuncDef(int saveStrings)
 }
 
 #ifdef ARRAY_SUPPORT
-// mgui: parse "[ expr ]" with the current token on the "[", and leave the
+// mUI: parse "[ expr ]" with the current token on the "[", and leave the
 // token after the "]" as the current token
 static int
 ParseIndex(Val *ixp)
@@ -1434,7 +1434,7 @@ ParseStmt(int saveStrings)
         name = token;
         s = tokenSym;
         c = NextToken();
-        if (c == '.' && s) return ParseMemberStmt(s->value);     // mgui: var.member = expr
+        if (c == '.' && s) return ParseMemberStmt(s->value);     // mUI: var.member = expr
         // we expect the "=" operator
         // verify that it is "="
         if (StringGetPtr(token)[0] != '=' || StringGetLen(token) != 1) {
@@ -1460,12 +1460,12 @@ ParseStmt(int saveStrings)
         err = ParsePrimary(&val);
         return err;
     } else if (c == TOK_SYMBOL) {
-        // mgui: name.member = expr, where the host defines the name
+        // mUI: name.member = expr, where the host defines the name
         err = ResolveToken(&val);
         if (err != TS_ERR_OK) return err;
         if (NextToken() != '.') return SyntaxError();
         return ParseMemberStmt(val);
-    } else if (tokenSym && tokenVal && (c & 0xff) != TOK_BINOP) {   // mgui: an operator is not a statement
+    } else if (tokenSym && tokenVal && (c & 0xff) != TOK_BINOP) {   // mUI: an operator is not a statement
         int (*func)(int) = (void *)tokenVal;
         err = (*func)(saveStrings);
     } else {
@@ -1525,7 +1525,7 @@ ParseStringInner(String str, int saveStrings, int topLevel)
 //
 // builtin functions
 //
-// mgui: a script can't crash the device. Arithmetic wraps, dividing by zero
+// mUI: a script can't crash the device. Arithmetic wraps, dividing by zero
 // gives 0, and a shift by too many places gives 0.
 static Val prod(Val x, Val y) { return (Val)((uintptr_t)x * (uintptr_t)y); }
 static Val quot(Val x, Val y) { return y == 0 ? 0 : y == -1 ? (Val)(0 - (uintptr_t)x) : x/y; }
@@ -1545,7 +1545,7 @@ static Val gt(Val x, Val y) { return x>y; }
 static Val ge(Val x, Val y) { return x>=y; }
 
 #if TS_BIND || TS_ON
-// mgui: the target of "bind" and "on": a variable or a host name, then ".name"
+// mUI: the target of "bind" and "on": a variable or a host name, then ".name"
 static int
 ParseTarget(Val *basep, char *name)
 {
@@ -1630,7 +1630,7 @@ ParseOn(int saveStrings)
 int TinyScript_var_reads;
 #endif
 
-// mgui: evaluates one expression, such as the text that a bind statement kept
+// mUI: evaluates one expression, such as the text that a bind statement kept
 int
 TinyScript_Eval(const char *text, Val *out)
 {

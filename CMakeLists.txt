@@ -1,18 +1,18 @@
 cmake_minimum_required(VERSION 3.16)
-project(mgui VERSION 0.2.0 LANGUAGES C CXX)
+project(mui VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_CXX_STANDARD 11)
 
-set(MGUI_FORMAT "RGB565" CACHE STRING "MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888")
-option(MGUI_BUILD_TOOLS "Build the mg_bake asset converter (host)" ON)
-option(MGUI_BUILD_SIM "Build the SDL desktop simulator" ON)
-option(MGUI_BUILD_TESTS "Build tests" ON)
+set(MUI_FORMAT "RGB565" CACHE STRING "MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888")
+option(MUI_BUILD_TOOLS "Build the mg_bake asset converter (host)" ON)
+option(MUI_BUILD_SIM "Build the SDL desktop simulator" ON)
+option(MUI_BUILD_TESTS "Build tests" ON)
 
-file(GLOB MGUI_SOURCES CONFIGURE_DEPENDS src/*.c src/widgets/*.c)
+file(GLOB MUI_SOURCES CONFIGURE_DEPENDS src/*.c src/widgets/*.c)
 
-function(mgui_add_library name format)
-    add_library(${name} STATIC ${MGUI_SOURCES})
+function(mui_add_library name format)
+    add_library(${name} STATIC ${MUI_SOURCES})
     target_include_directories(${name} PUBLIC ${PROJECT_SOURCE_DIR}/include)
     target_compile_definitions(${name} PUBLIC MG_CFG_FORMAT=MG_FMT_${format})
     if(MSVC)
@@ -22,13 +22,13 @@ function(mgui_add_library name format)
     endif()
 endfunction()
 
-mgui_add_library(mgui ${MGUI_FORMAT})
+mui_add_library(mui ${MUI_FORMAT})
 
 # The runtime layer: an XML parser and a widget builder on top of the core. Link
 # it only into products that serve documents.
-file(GLOB MGUI_RT_SOURCES CONFIGURE_DEPENDS rt/src/*.c)
-function(mgui_add_rt name core)
-    add_library(${name} STATIC ${MGUI_RT_SOURCES})
+file(GLOB MUI_RT_SOURCES CONFIGURE_DEPENDS rt/src/*.c)
+function(mui_add_rt name core)
+    add_library(${name} STATIC ${MUI_RT_SOURCES})
     target_include_directories(${name} PUBLIC ${PROJECT_SOURCE_DIR}/rt/include)
     target_link_libraries(${name} PUBLIC ${core})
     if(MSVC)
@@ -37,13 +37,13 @@ function(mgui_add_rt name core)
         target_compile_options(${name} PRIVATE -Wall -Wextra -Werror)
     endif()
 endfunction()
-mgui_add_rt(mgui_rt mgui)
+mui_add_rt(mui_rt mui)
 
-# The script engine is TinyScript, forked into rt/ts and changed for mgui. It
+# The script engine is TinyScript, forked into rt/ts and changed for mUI. It
 # is small and MIT licensed, so it builds by default. Turn it off to build the
 # runtime without scripts.
-option(MGUI_RT_TS "Build the script engine for the runtime" ON)
-function(mgui_add_rt_ts name rt)
+option(MUI_RT_TS "Build the script engine for the runtime" ON)
+function(mui_add_rt_ts name rt)
     add_library(${name} STATIC ${PROJECT_SOURCE_DIR}/rt/ts/mg_rt_ts.c ${PROJECT_SOURCE_DIR}/rt/ts/tinyscript.c)
     target_include_directories(${name} PUBLIC ${PROJECT_SOURCE_DIR}/rt/include)
     target_link_libraries(${name} PUBLIC ${rt})
@@ -56,7 +56,7 @@ endfunction()
 
 # The tools run on the build machine; turn them off when cross compiling and
 # bake assets with a separate host build.
-if(MGUI_BUILD_TOOLS)
+if(MUI_BUILD_TOOLS)
     add_executable(mg_bake tools/mg_bake.c tools/lodepng_c.c third_party/libschrift/schrift.c)
     target_include_directories(mg_bake PRIVATE third_party/lodepng third_party/libschrift)
     if(NOT MSVC AND NOT WIN32)
@@ -74,12 +74,12 @@ if(MGUI_BUILD_TOOLS)
     endfunction()
 endif()
 
-if(MGUI_BUILD_TESTS AND MGUI_BUILD_TOOLS)
+if(MUI_BUILD_TESTS AND MUI_BUILD_TOOLS)
     enable_testing()
     add_subdirectory(tests)
 endif()
 
-if(MGUI_BUILD_SIM AND MGUI_BUILD_TOOLS)
+if(MUI_BUILD_SIM AND MUI_BUILD_TOOLS)
     add_subdirectory(third_party/SDL)
     add_subdirectory(sim)
 endif()

@@ -1,10 +1,10 @@
-/* The `theme` of `<mgui>`, loaded each way that a screen can be: XML, a packed
+/* The `theme` of `<mui>`, loaded each way that a screen can be: XML, a packed
  * document, a compiled screen, and a page of a bundle. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include <mgui/mg_bundle.h>
+#include <mui/mg_bundle.h>
 
 #include "../rt/tools/mg_rt_pack.h"
 
@@ -38,8 +38,8 @@ int main(void)
     mg_display_t d = { 0 };
     d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
     CHECK(mg_init(&d));
-    static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mgui, &mg_rt_tag_label };
-    mg_rt_register(tags, 2);
+    static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mui, &mg_rt_tag_label, &mg_rt_tag_mgui };
+    mg_rt_register(tags, 3);
 
     for (size_t i = 0; i < sizeof themes / sizeof themes[0]; i++) {
         const char *name = themes[i].name;
@@ -48,7 +48,7 @@ int main(void)
         themes[i].apply();
         const mg_style_t want = style_now();
         char xml[96];
-        int n = snprintf(xml, sizeof xml, "<mgui theme=\"%s\"><label text=\"a\"/></mgui>", name);
+        int n = snprintf(xml, sizeof xml, "<mui theme=\"%s\"><label text=\"a\"/></mui>", name);
         mg_rt_error_t err;
 
         uint8_t *screen = NULL;
@@ -91,8 +91,20 @@ int main(void)
         free(screen);
     }
 
+#if MG_RT_XML
+    /* a document from before the rename has the root tag `mgui`, and loads when that tag is registered */
+    {
+        static const char old[] = "<mgui theme=\"dark\"><label text=\"a\"/></mgui>";
+        mg_rt_error_t err;
+        mg_style_dark();
+        const mg_style_t want = style_now();
+        mg_style_light();
+        expect(&want, mg_rt_load(mg_screen(), old, sizeof old - 1, &err), "XML, old root tag", "dark");
+    }
+#endif
+
     /* no theme, or an unknown one, keeps the one that is set */
-    static const char *const keep[] = { "<mgui/>", "<mgui theme=\"neon\"/>" };
+    static const char *const keep[] = { "<mui/>", "<mui theme=\"neon\"/>" };
     for (size_t i = 0; i < 2; i++) {
         uint8_t *screen = NULL;
         uint32_t size = 0;

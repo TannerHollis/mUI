@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "mgui/mg_rt_sc.h"
+#include "mui/mg_rt_sc.h"
 
 #if MG_RT_SCRIPTS && MG_RT_HANDLERS && MG_RT_IDS && MG_RT_PAGES
 

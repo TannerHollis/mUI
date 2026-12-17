@@ -4,7 +4,7 @@
 #ifndef MG_BUNDLE_H
 #define MG_BUNDLE_H
 
-#include "mgui/mg_rt.h"
+#include "mui/mg_rt.h"
 
 #ifdef __cplusplus
 extern "C" {

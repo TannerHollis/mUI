@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mgui/mg_rt.h>
+#include <mui/mg_rt.h>
 
 #include "../rt/tools/mg_rt_pack.h"
 
@@ -36,7 +36,7 @@ static void read_async(void *c, uint32_t addr, void *dst, uint32_t len)
 }
 
 static const mg_rt_tag_t *const all_tags[] = {
-    &mg_rt_tag_mgui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
+    &mg_rt_tag_mui, &mg_rt_tag_panel, &mg_rt_tag_label, &mg_rt_tag_button, &mg_rt_tag_checkbox,
     &mg_rt_tag_toggle, &mg_rt_tag_slider, &mg_rt_tag_progress, &mg_rt_tag_separator,
     &mg_rt_tag_textfield, &mg_rt_tag_row, &mg_rt_tag_column, &mg_rt_tag_grid,
     &mg_rt_tag_tabview, &mg_rt_tag_tab, &mg_rt_tag_keyboard, &mg_rt_tag_dialog,
@@ -68,7 +68,7 @@ static const char *const files[] = {
 static uint8_t *slurp(const char *name, size_t *size)
 {
     char path[512];
-    snprintf(path, sizeof path, "%s/%s", MGUI_ROOT, name);
+    snprintf(path, sizeof path, "%s/%s", MUI_ROOT, name);
     FILE *f = fopen(path, "rb");
     uint8_t *buf;
     long n;
@@ -187,7 +187,7 @@ static void test_damage(void)
 
     /* a document that doesn't get smaller is stored, and still has a checksum */
     {
-        static const uint8_t tiny[] = "<mgui/>";
+        static const uint8_t tiny[] = "<mui/>";
         size_t tn = mg_rt_pack(tiny, sizeof tiny - 1, bad, 10);
         mg_asset_t t = MG_ASSET_MEM(bad);
         CHECK(tn == 9 + sizeof tiny - 1 && bad[2] == 0x10);

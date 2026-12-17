@@ -3,7 +3,7 @@
 #include <string.h>
 
 #include "mg_sc_xml.h"
-#include "mgui/mg_xml.h"
+#include "mui/mg_xml.h"
 
 typedef struct { mg_sc_elements_t *out; int screen; bool memory; } walk_t;
 

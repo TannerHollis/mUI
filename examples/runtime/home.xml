@@ -1,4 +1,4 @@
-<mgui>
+<mui>
   <style>
     .primary { bg: #2563eb; color: white; radius: 6 }
     .danger  { bg: #b91c1c; color: white; radius: 6 }
@@ -46,4 +46,4 @@
 
     every(1000, "tick")
   ]]></script>
-</mgui>
+</mui>

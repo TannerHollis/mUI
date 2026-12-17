@@ -1,4 +1,4 @@
-<mgui>
+<mui>
   <slider id="level" x="10" y="10" w="100" h="14" min="0" max="100" value="30"/>
   <progress id="bar" x="10" y="34" w="100" h="10" value="30"/>
   <label id="percent" x="10" y="50">30</label>
@@ -6,4 +6,4 @@
     bind bar.value = level.value
     bind percent.text = level.value
   ]]></script>
-</mgui>
+</mui>

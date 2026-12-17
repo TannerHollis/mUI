@@ -1,6 +1,6 @@
-# Porting mgui to a microcontroller
+# Porting mUI to a microcontroller
 
-This guide shows how to build mgui into your firmware and connect it to your
+This guide shows how to build mUI into your firmware and connect it to your
 display, storage, and 2D hardware.
 
 Two terms appear throughout this guide:
@@ -21,7 +21,7 @@ For the other terms, see the [glossary](#glossary).
 1. Compile `src/*.c` and `src/widgets/*.c`, and add `include/` to the include
    path.
 2. Set options with `-D` on the command line, or point `MG_CONFIG_FILE` at your
-   own header. For the list of options, see `include/mgui/mg_config.h`.
+   own header. For the list of options, see `include/mui/mg_config.h`.
 3. Compile with `-ffunction-sections -fdata-sections` and link with
    `--gc-sections`, so the linker drops unused widgets.
 
@@ -273,7 +273,7 @@ preset. A preset keeps your font. The mono preset uses only black and white,
 and it is the default in a 1-bit build. To change a single value, edit the
 structure that `mg_style()` returns, and then call `mg_invalidate_all()`.
 
-Two more presets use the colors of the mgui icon: cream, blue, and magenta.
+Two more presets use the colors of the mUI icon: cream, blue, and magenta.
 `mg_style_mui_light()` is dark text on cream, and `mg_style_mui_dark()` is
 cream text on a dark blue-gray. Blue is the accent, and magenta marks an object that
 is hovered, focused, or pressed.

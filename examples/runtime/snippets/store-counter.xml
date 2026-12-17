@@ -1,4 +1,4 @@
-<mgui>
+<mui>
   <label id="shown" x="10" y="10">0</label>
   <button id="next" x="10" y="30" goto="store-counter-other">Other page</button>
   <script type="tinyscript"><![CDATA[
@@ -6,4 +6,4 @@
     store.visits = visits
     shown.text = visits
   ]]></script>
-</mgui>
+</mui>

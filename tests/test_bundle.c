@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mgui/mg_bundle.h>
+#include <mui/mg_bundle.h>
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
@@ -28,12 +28,12 @@ static void start(void)
     mg_display_t d = { 0 };
     d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
     CHECK(mg_init(&d));
-    static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mgui, &mg_rt_tag_label, &mg_rt_tag_button };
+    static const mg_rt_tag_t *const tags[] = { &mg_rt_tag_mui, &mg_rt_tag_label, &mg_rt_tag_button };
     mg_rt_register(tags, 3);
 }
 
-static const char home[] = "<mgui><button id=\"go\" goto=\"settings\">Go</button></mgui>";
-static const char settings[] = "<mgui><label id=\"s\">Settings</label></mgui>";
+static const char home[] = "<mui><button id=\"go\" goto=\"settings\">Go</button></mui>";
+static const char settings[] = "<mui><label id=\"s\">Settings</label></mui>";
 
 static void navigate(const mg_bundle_t *b)
 {

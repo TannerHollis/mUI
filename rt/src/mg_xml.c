@@ -1,6 +1,6 @@
 #include <string.h>
 
-#include "mgui/mg_xml.h"
+#include "mui/mg_xml.h"
 
 enum {
     S_TEXT, S_LT, S_NAME, S_ENDNAME, S_ENDWS, S_INTAG, S_ANAME, S_AEQ, S_AVAL0, S_AVAL,

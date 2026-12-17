@@ -1,4 +1,4 @@
-<mgui>
+<mui>
   <label id="status" x="10" y="10">Ready</label>
   <button id="ok" x="10" y="30" onclick="on_ok">Try it</button>
   <script type="tinyscript"><![CDATA[
@@ -12,4 +12,4 @@
       status.text = "never runs either"
     }
   ]]></script>
-</mgui>
+</mui>

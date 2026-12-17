@@ -19,14 +19,14 @@ it.
 ## Write a document
 
 ```xml
-<mgui>
+<mui>
   <panel id="card" x="10" y="10" w="50%" h="80" bg="#223344" radius="6">
     <label id="title" x="4" y="4" color="white">Hello</label>
     <button id="ok" x="4" y="30" onclick="on_ok">OK</button>
     <checkbox x="4" y="56" text="Remember" checked/>
   </panel>
   <slider id="vol" x="10" y="96" w="100" h="16" min="0" max="10" value="4"/>
-</mgui>
+</mui>
 ```
 
 An element is a widget. Text inside a `label` or `button` is its text, with
@@ -43,7 +43,7 @@ white space reduced to single spaces. Every element accepts these attributes:
 | `radius`, `border`, `border-color`, `shadow` | Shape. They need `MG_CFG_OBJ_STYLE`, and `MG_CFG_BORDER` and `MG_CFG_SHADOW` for the last two. |
 | `onclick`, `onchange`, `onsubmit` | The name of a handler. |
 
-The tags are `mgui` (an invisible container that fills its parent), `panel`,
+The tags are `mui` (an invisible container that fills its parent), `panel`,
 `label`, `button`, `checkbox`, `toggle`, `slider`, `progress`, `separator`,
 `textfield`, `image`, `row`, `column`, `grid`, `tabview`, `tab`, `keyboard`, and
 `dialog`. Each tag has more attributes, such as `min` and `max` on a slider. The
@@ -56,7 +56,7 @@ that the linker keeps only if you reference it:
 
 ```c
 static const mg_rt_tag_t *const tags[] = {
-    &mg_rt_tag_mgui, &mg_rt_tag_label, &mg_rt_tag_button,
+    &mg_rt_tag_mui, &mg_rt_tag_label, &mg_rt_tag_button,
 };
 mg_rt_register(tags, 3);
 ```
@@ -129,7 +129,7 @@ A `<style>` element holds rules that set the style attributes of many
 elements at once:
 
 ```xml
-<mgui>
+<mui>
   <style>
     button { radius: 4; border: 1 }
     .primary, .danger { radius: 9 }
@@ -137,7 +137,7 @@ elements at once:
   </style>
   <button class="primary">Save</button>
   <button class="danger" radius="12">Delete</button>
-</mgui>
+</mui>
 ```
 
 A selector is a tag name or `.class`, and an element can have several
@@ -148,7 +148,7 @@ Turn the feature off with `MG_RT_CLASSES`.
 
 ### Themes
 
-`<mgui theme="mui-dark">` sets the style of the whole display when the document
+`<mui theme="mui-dark">` sets the style of the whole display when the document
 loads. The names are `light`, `dark`, `mono`, `mui-light`, and `mui-dark`, as in
 `mg_style_light()` and its siblings. A document with no `theme`, or with a name
 that the runtime doesn't know, keeps the current style. So a theme stays when
@@ -164,7 +164,7 @@ it in a `<script>` element. Use a CDATA section, so that `<` and `&` in the
 code need no escapes:
 
 ```xml
-<mgui>
+<mui>
   <label id="title" x="10" y="10">Hello</label>
   <button id="ok" x="10" y="40" onclick="on_ok">OK</button>
   <script type="tinyscript"><![CDATA[
@@ -176,7 +176,7 @@ code need no escapes:
       title.text = text()
     }
   ]]></script>
-</mgui>
+</mui>
 ```
 
 The runtime collects the scripts while it parses and runs them in order after
@@ -187,7 +187,7 @@ still succeeds, and `error.status` is `MG_RT_E_SCRIPT`.
 The runtime doesn't know any language itself. It hands each script to a script
 engine that you register with `mg_rt_set_script_engine()`. The library provides
 one, a fork of [TinyScript](https://github.com/totalspectrum/tinyscript) that
-lives in `rt/ts` and changes whatever mgui needs. It is MIT licensed, and the
+lives in `rt/ts` and changes whatever mUI needs. It is MIT licensed, and the
 upstream notice stays in the source.
 
 A Cortex-M0+ firmware with the runtime, two tags, and the engine links to
@@ -201,7 +201,7 @@ The language, its methods, and its functions are in [Script language reference](
 
 The engine builds by default. In your own build, compile `rt/ts/mg_rt_ts.c` and
 `rt/ts/tinyscript.c`, and add `rt/include` to the include path. Pass
-`-DMGUI_RT_TS=OFF` to CMake to leave it out. Then call `mg_rt_ts_init()` with a
+`-DMUI_RT_TS=OFF` to CMake to leave it out. Then call `mg_rt_ts_init()` with a
 block of memory, and register your tags as usual:
 
 ```c
@@ -217,7 +217,7 @@ int main(void)
 Scripts and handlers run in the main context, the one place that calls the
 library, when it calls `mg_rt_load()`, `mg_rt_tick()`, or the input functions.
 Don't call into the engine from an interrupt.
-`rt/include/mgui/mg_rt_ts.h` is the reference for the C side.
+`rt/include/mui/mg_rt_ts.h` is the reference for the C side.
 
 ### Add and remove elements
 
@@ -347,12 +347,12 @@ the format and the functions that go with it, see
 `examples/runtime` has two pages, `home.xml` and `settings.xml`, that use
 styles, rows, columns, a grid, timers, added and removed elements, native
 calls, and navigation. The simulator serves them. Build
-`mgui_rt_demo`, and run it:
+`mui_rt_demo`, and run it:
 
 ```powershell
 cmake -S . -B out/build/demo
-cmake --build out/build/demo --target mgui_rt_demo
-out/build/demo/sim/mgui_rt_demo
+cmake --build out/build/demo --target mui_rt_demo
+out/build/demo/sim/mui_rt_demo
 ```
 
 Edit a page and run the demo again to see the change. `--pages <folder>` serves

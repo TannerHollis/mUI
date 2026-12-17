@@ -43,13 +43,13 @@ foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
         list(APPEND sources ${dir}/${a}_all.c)
     endforeach()
 
-    mgui_add_library(mgui_${fmt} ${FMT})
+    mui_add_library(mui_${fmt} ${FMT})
     add_executable(test_${fmt} ${sources})
-    target_link_libraries(test_${fmt} mgui_${fmt})
-    mgui_add_rt(mgui_rt_${fmt} mgui_${fmt})
+    target_link_libraries(test_${fmt} mui_${fmt})
+    mui_add_rt(mui_rt_${fmt} mui_${fmt})
     add_executable(test_rt_${fmt} test_rt.c ${dir}/test_font_all.c)
-    target_link_libraries(test_rt_${fmt} mgui_rt_${fmt})
-    target_compile_definitions(test_rt_${fmt} PRIVATE MGUI_ROOT="${PROJECT_SOURCE_DIR}")
+    target_link_libraries(test_rt_${fmt} mui_rt_${fmt})
+    target_compile_definitions(test_rt_${fmt} PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
     add_test(NAME rt_${fmt} COMMAND test_rt_${fmt})
     add_test(NAME ${fmt} COMMAND test_${fmt})
     set(golden ${CMAKE_CURRENT_SOURCE_DIR}/golden/${fmt}.txt)
@@ -68,7 +68,7 @@ foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
     add_executable(alloc_${fmt} test_alloc.c ${dir}/test_font_all.c ${dir}/test_image_all.c ${dir}/test_rle_all.c
         ${dir}/test_alpha_all.c ${dir}/test_pal4_all.c ${dir}/test_argb_all.c ${dir}/test_mask_all.c)
-    target_link_libraries(alloc_${fmt} mgui_${fmt})
+    target_link_libraries(alloc_${fmt} mui_${fmt})
     add_test(NAME alloc_${fmt} COMMAND alloc_${fmt})
 endforeach()
 
@@ -78,38 +78,38 @@ foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
     string(TOLOWER ${FMT} fmt)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
     add_executable(fuzz_${fmt} fuzz.c ${dir}/test_font_all.c ${dir}/test_image_all.c)
-    target_link_libraries(fuzz_${fmt} mgui_${fmt})
+    target_link_libraries(fuzz_${fmt} mui_${fmt})
     foreach(seed 1 2 3)
         add_test(NAME fuzz_${fmt}_${seed} COMMAND fuzz_${fmt} ${seed} 4000)
     endforeach()
 endforeach()
 
 # Turning off any one widget must still build and link. This compiles the library
-# once for each widget, so it is off by default: -DMGUI_BUILD_MATRIX=ON
-option(MGUI_BUILD_MATRIX "Build the library once with each widget turned off" OFF)
-if(MGUI_BUILD_MATRIX)
+# once for each widget, so it is off by default: -DMUI_BUILD_MATRIX=ON
+option(MUI_BUILD_MATRIX "Build the library once with each widget turned off" OFF)
+if(MUI_BUILD_MATRIX)
     foreach(W NONE LABEL BUTTON IMAGE PANEL SEPARATOR PROGRESS SLIDER TOGGLE CHECKBOX RADIO
               TEXTFIELD LISTBOX COMBOBOX SCROLLBAR TOOLTIP GRID SCROLLVIEW FLEX TEXTAREA ARC SPINNER ROLLER CHART DIALOG TABVIEW KEYBOARD)
-        add_library(mgui_no_${W} STATIC ${MGUI_SOURCES})
-        target_include_directories(mgui_no_${W} PUBLIC ${PROJECT_SOURCE_DIR}/include)
-        target_compile_definitions(mgui_no_${W} PUBLIC MG_CFG_FORMAT=MG_FMT_RGB565 MG_USE_${W}=0)
+        add_library(mui_no_${W} STATIC ${MUI_SOURCES})
+        target_include_directories(mui_no_${W} PUBLIC ${PROJECT_SOURCE_DIR}/include)
+        target_compile_definitions(mui_no_${W} PUBLIC MG_CFG_FORMAT=MG_FMT_RGB565 MG_USE_${W}=0)
         add_executable(matrix_${W} matrix_main.c)
-        target_link_libraries(matrix_${W} mgui_no_${W})
+        target_link_libraries(matrix_${W} mui_no_${W})
         add_test(NAME matrix_${W} COMMAND matrix_${W})
     endforeach()
 endif()
 
 # The Cortex-M0 size check needs clang and llvm-size. It adds a ctest test.
-find_program(MGUI_CLANG clang HINTS "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin")
-find_program(MGUI_LLVM_SIZE llvm-size HINTS "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin")
-set(MGUI_M0_BUDGET 0 CACHE STRING "Largest allowed flash use, in bytes, with every feature on. 0 only reports the size.")
-if(MGUI_CLANG AND MGUI_LLVM_SIZE)
+find_program(MUI_CLANG clang HINTS "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin")
+find_program(MUI_LLVM_SIZE llvm-size HINTS "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin")
+set(MUI_M0_BUDGET 0 CACHE STRING "Largest allowed flash use, in bytes, with every feature on. 0 only reports the size.")
+if(MUI_CLANG AND MUI_LLVM_SIZE)
     add_test(NAME size_m0 COMMAND ${CMAKE_COMMAND}
-        -DCLANG=${MGUI_CLANG} -DSIZE_TOOL=${MGUI_LLVM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/m0 -DBUDGET=${MGUI_M0_BUDGET}
+        -DCLANG=${MUI_CLANG} -DSIZE_TOOL=${MUI_LLVM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/m0 -DBUDGET=${MUI_M0_BUDGET}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/size_m0.cmake)
     # The same library with every modern feature turned off, to keep the small build small.
-    set(MGUI_M0_LEAN_BUDGET 30000 CACHE STRING "Largest allowed flash use, in bytes, for the lean Cortex-M0 build")
+    set(MUI_M0_LEAN_BUDGET 30000 CACHE STRING "Largest allowed flash use, in bytes, for the lean Cortex-M0 build")
     set(lean "")
     foreach(F AA BORDER GRADIENT SHADOW OPACITY OBJ_STYLE ANIM EASING_EXTRA STATE_ANIM KINETIC TEXT_SPACING
               IMG_SCALE IMG_NINE LONG_PRESS SWIPE MULTITOUCH FLEX_WRAP FLEX_AUTOSIZE BUTTON_DEPTH PANEL_NONE)
@@ -118,9 +118,9 @@ if(MGUI_CLANG AND MGUI_LLVM_SIZE)
     list(APPEND lean -DMG_USE_FLEX=0 -DMG_USE_TEXTAREA=0 -DMG_USE_ARC=0 -DMG_USE_SPINNER=0 -DMG_USE_ROLLER=0 -DMG_USE_CHART=0
                         -DMG_USE_DIALOG=0 -DMG_USE_TABVIEW=0 -DMG_USE_KEYBOARD=0)
     add_test(NAME size_m0_lean COMMAND ${CMAKE_COMMAND}
-        -DCLANG=${MGUI_CLANG} -DSIZE_TOOL=${MGUI_LLVM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+        -DCLANG=${MUI_CLANG} -DSIZE_TOOL=${MUI_LLVM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
         "-DDEFINES=${lean}" -DLABEL=" (lean)"
-        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/m0_lean -DBUDGET=${MGUI_M0_LEAN_BUDGET}
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/m0_lean -DBUDGET=${MUI_M0_LEAN_BUDGET}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/size_m0.cmake)
 endif()
 
@@ -129,7 +129,7 @@ foreach(FMT MONO1 RGB565 ARGB8888)
     string(TOLOWER ${FMT} fmt)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
     add_executable(fuzz_rt_${fmt} fuzz_rt.c ${dir}/test_font_all.c)
-    target_link_libraries(fuzz_rt_${fmt} mgui_rt_${fmt})
+    target_link_libraries(fuzz_rt_${fmt} mui_rt_${fmt})
     foreach(seed 1 2 3)
         add_test(NAME fuzz_rt_${fmt}_${seed} COMMAND fuzz_rt_${fmt} ${seed} 3000)
     endforeach()
@@ -138,27 +138,27 @@ endforeach()
 
 # The script tests, for each format, and a mutation fuzzer for script text. Build
 # with a sanitizer to get the most out of them.
-if(MGUI_RT_TS)
+if(MUI_RT_TS)
     foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
         string(TOLOWER ${FMT} fmt)
         set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
-        mgui_add_rt_ts(mgui_rt_ts_${fmt} mgui_rt_${fmt})
-        target_compile_definitions(mgui_rt_ts_${fmt} PRIVATE TS_STRING_POOL=1024)    # the tests use many string literals
+        mui_add_rt_ts(mui_rt_ts_${fmt} mui_rt_${fmt})
+        target_compile_definitions(mui_rt_ts_${fmt} PRIVATE TS_STRING_POOL=1024)    # the tests use many string literals
         add_executable(test_rt_ts_${fmt} test_rt_ts.c ${dir}/test_font_all.c)
-        target_link_libraries(test_rt_ts_${fmt} mgui_rt_ts_${fmt})
-        target_compile_definitions(test_rt_ts_${fmt} PRIVATE MGUI_ROOT="${PROJECT_SOURCE_DIR}")
+        target_link_libraries(test_rt_ts_${fmt} mui_rt_ts_${fmt})
+        target_compile_definitions(test_rt_ts_${fmt} PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
         add_test(NAME rt_ts_${fmt} COMMAND test_rt_ts_${fmt})
     endforeach()
     # The examples of docs/RUNTIME_EXAMPLES.md: each file in examples/runtime/snippets runs.
     add_executable(test_rt_examples test_rt_examples.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
-    target_link_libraries(test_rt_examples mgui_rt_ts_rgb565)
-    target_compile_definitions(test_rt_examples PRIVATE MGUI_ROOT="${PROJECT_SOURCE_DIR}")
+    target_link_libraries(test_rt_examples mui_rt_ts_rgb565)
+    target_compile_definitions(test_rt_examples PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
     add_test(NAME rt_examples COMMAND test_rt_examples)
     foreach(FMT MONO1 RGB565 ARGB8888)
         string(TOLOWER ${FMT} fmt)
         set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
         add_executable(fuzz_ts_${fmt} fuzz_ts.c ${dir}/test_font_all.c)
-        target_link_libraries(fuzz_ts_${fmt} mgui_rt_ts_${fmt})
+        target_link_libraries(fuzz_ts_${fmt} mui_rt_ts_${fmt})
         foreach(seed 1 2 3)
             add_test(NAME fuzz_ts_${fmt}_${seed} COMMAND fuzz_ts_${fmt} ${seed} 1500)
         endforeach()
@@ -171,18 +171,18 @@ foreach(FMT MONO1 RGB565)
     string(TOLOWER ${FMT} fmt)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
     add_executable(test_rt_packed_${fmt} test_rt_packed.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_rt_pack.c ${dir}/test_font_all.c)
-    target_link_libraries(test_rt_packed_${fmt} mgui_rt_${fmt})
-    target_compile_definitions(test_rt_packed_${fmt} PRIVATE MGUI_ROOT="${PROJECT_SOURCE_DIR}")
+    target_link_libraries(test_rt_packed_${fmt} mui_rt_${fmt})
+    target_compile_definitions(test_rt_packed_${fmt} PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
     add_test(NAME rt_packed_${fmt} COMMAND test_rt_packed_${fmt})
     add_executable(test_bundle_${fmt} test_bundle.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_bundle_write.c)
-    target_link_libraries(test_bundle_${fmt} mgui_rt_${fmt})
+    target_link_libraries(test_bundle_${fmt} mui_rt_${fmt})
     if(MSVC)
         target_compile_definitions(test_bundle_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
     add_test(NAME bundle_${fmt} COMMAND test_bundle_${fmt})
     add_executable(test_rt_screen_${fmt} test_rt_screen.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_screen_write.c
         ${PROJECT_SOURCE_DIR}/rt/tools/mg_bundle_write.c ${dir}/test_font_all.c)
-    target_link_libraries(test_rt_screen_${fmt} mgui_rt_${fmt})
+    target_link_libraries(test_rt_screen_${fmt} mui_rt_${fmt})
     if(MSVC)
         target_compile_definitions(test_rt_screen_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
@@ -190,14 +190,14 @@ foreach(FMT MONO1 RGB565)
     add_executable(test_rt_sc_${fmt} test_rt_sc.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_bundle_write.c
         ${PROJECT_SOURCE_DIR}/rt/sc/mg_rt_sc.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_vm.c)
     target_include_directories(test_rt_sc_${fmt} PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
-    target_link_libraries(test_rt_sc_${fmt} mgui_rt_${fmt})
+    target_link_libraries(test_rt_sc_${fmt} mui_rt_${fmt})
     if(MSVC)
         target_compile_definitions(test_rt_sc_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
     add_test(NAME rt_sc_${fmt} COMMAND test_rt_sc_${fmt})
     add_executable(test_rt_theme_${fmt} test_rt_theme.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_screen_write.c
         ${PROJECT_SOURCE_DIR}/rt/tools/mg_bundle_write.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_rt_pack.c)
-    target_link_libraries(test_rt_theme_${fmt} mgui_rt_${fmt})
+    target_link_libraries(test_rt_theme_${fmt} mui_rt_${fmt})
     if(MSVC)
         target_compile_definitions(test_rt_theme_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
@@ -205,11 +205,11 @@ foreach(FMT MONO1 RGB565)
 endforeach()
 
 # A firmware with no XML parser: compiled screens alone.
-mgui_add_rt(mgui_rt_noxml mgui_rgb565)
-target_compile_definitions(mgui_rt_noxml PUBLIC MG_RT_XML=0)
+mui_add_rt(mui_rt_noxml mui_rgb565)
+target_compile_definitions(mui_rt_noxml PUBLIC MG_RT_XML=0)
 add_executable(test_rt_screen_noxml test_rt_screen.c ${PROJECT_SOURCE_DIR}/rt/tools/mg_screen_write.c
     ${PROJECT_SOURCE_DIR}/rt/tools/mg_bundle_write.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
-target_link_libraries(test_rt_screen_noxml mgui_rt_noxml)
+target_link_libraries(test_rt_screen_noxml mui_rt_noxml)
 if(MSVC)
     target_compile_definitions(test_rt_screen_noxml PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
@@ -224,28 +224,28 @@ add_test(NAME schema_doc COMMAND mg_rt_schema_md ${PROJECT_SOURCE_DIR}/docs/RUNT
 add_test(NAME examples_doc COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_snippets.cmake)
 
 # The size of a Cortex-M0+ firmware with the runtime and the script engine,
-# with arm-none-eabi-gcc. Set MGUI_ARM_GCC if the compiler isn't on the PATH.
-if(MGUI_RT_TS)
-    find_program(MGUI_ARM_GCC arm-none-eabi-gcc)
-    find_program(MGUI_ARM_SIZE arm-none-eabi-size HINTS ${MGUI_ARM_GCC}/..)
-    set(MGUI_TS_FLASH_BUDGET 46000 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware")
-    set(MGUI_TS_RAM_BUDGET 5200 CACHE STRING "Largest allowed RAM use, in bytes, for the TinyScript firmware")
-    if(MGUI_ARM_GCC AND MGUI_ARM_SIZE)
+# with arm-none-eabi-gcc. Set MUI_ARM_GCC if the compiler isn't on the PATH.
+if(MUI_RT_TS)
+    find_program(MUI_ARM_GCC arm-none-eabi-gcc)
+    find_program(MUI_ARM_SIZE arm-none-eabi-size HINTS ${MUI_ARM_GCC}/..)
+    set(MUI_TS_FLASH_BUDGET 46000 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware")
+    set(MUI_TS_RAM_BUDGET 5200 CACHE STRING "Largest allowed RAM use, in bytes, for the TinyScript firmware")
+    if(MUI_ARM_GCC AND MUI_ARM_SIZE)
         add_test(NAME size_ts_m0 COMMAND ${CMAKE_COMMAND}
-            -DGCC=${MGUI_ARM_GCC} -DSIZE_TOOL=${MGUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_m0 -DFLASH_BUDGET=${MGUI_TS_FLASH_BUDGET}
-            -DRAM_BUDGET=${MGUI_TS_RAM_BUDGET} -DENGINE=TinyScript
+            -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_m0 -DFLASH_BUDGET=${MUI_TS_FLASH_BUDGET}
+            -DRAM_BUDGET=${MUI_TS_RAM_BUDGET} -DENGINE=TinyScript
             "-DENGINE_FILES=rt/ts/mg_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
             -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
         # The same firmware, loading its page with mg_rt_load_packed(). It measured
         # 46,114 B on 5d3b201. The loader
         # is the difference from size_ts_m0, and docs/COMPRESSED_DOCUMENTS.md says how big it is.
-        set(MGUI_TS_PACKED_FLASH_BUDGET 46200 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware with the packed-document loader")
+        set(MUI_TS_PACKED_FLASH_BUDGET 46200 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware with the packed-document loader")
         add_test(NAME size_ts_packed_m0 COMMAND ${CMAKE_COMMAND}
-            -DGCC=${MGUI_ARM_GCC} -DSIZE_TOOL=${MGUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_packed_m0 -DFLASH_BUDGET=${MGUI_TS_PACKED_FLASH_BUDGET}
-            -DRAM_BUDGET=${MGUI_TS_RAM_BUDGET} -DENGINE=TinyScript-packed
+            -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_packed_m0 -DFLASH_BUDGET=${MUI_TS_PACKED_FLASH_BUDGET}
+            -DRAM_BUDGET=${MUI_TS_RAM_BUDGET} -DENGINE=TinyScript-packed
             "-DENGINE_DEFS=-DMG_CFG_PANEL_NONE=0$<SEMICOLON>-DMG_RT_THEME=0"
             "-DENGINE_FILES=rt/ts/mg_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main_packed.c
@@ -253,12 +253,12 @@ if(MGUI_RT_TS)
         # The same firmware with every optional language feature off.
         # 41,600 B, because the allocation-failure fix in c994564 added 36 B to the core
         # (button and label creation) and the lean firmware then measured 41,522 B.
-        set(MGUI_TS_LEAN_FLASH_BUDGET 41600 CACHE STRING "Largest allowed flash use, in bytes, for the lean TinyScript firmware")
-        set(MGUI_TS_LEAN_RAM_BUDGET 4900 CACHE STRING "Largest allowed RAM use, in bytes, for the lean TinyScript firmware")
+        set(MUI_TS_LEAN_FLASH_BUDGET 41600 CACHE STRING "Largest allowed flash use, in bytes, for the lean TinyScript firmware")
+        set(MUI_TS_LEAN_RAM_BUDGET 4900 CACHE STRING "Largest allowed RAM use, in bytes, for the lean TinyScript firmware")
         add_test(NAME size_ts_lean_m0 COMMAND ${CMAKE_COMMAND}
-            -DGCC=${MGUI_ARM_GCC} -DSIZE_TOOL=${MGUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_lean_m0 -DFLASH_BUDGET=${MGUI_TS_LEAN_FLASH_BUDGET}
-            -DRAM_BUDGET=${MGUI_TS_LEAN_RAM_BUDGET} -DENGINE=TinyScript-lean
+            -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_lean_m0 -DFLASH_BUDGET=${MUI_TS_LEAN_FLASH_BUDGET}
+            -DRAM_BUDGET=${MUI_TS_LEAN_RAM_BUDGET} -DENGINE=TinyScript-lean
             "-DENGINE_DEFS=-DTS_METHODS=0$<SEMICOLON>-DTS_BIND=0$<SEMICOLON>-DTS_ON=0$<SEMICOLON>-DMG_RT_TS_STORE=0$<SEMICOLON>-DMG_RT_PROPS_EXTRA=0$<SEMICOLON>-DMG_RT_PACKED=0$<SEMICOLON>-DMG_RT_WATCH=0$<SEMICOLON>-DMG_RT_THEME=0$<SEMICOLON>-DMG_CFG_PANEL_NONE=0"
             "-DENGINE_FILES=rt/ts/mg_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
             -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
@@ -282,7 +282,7 @@ add_test(NAME bake_paths COMMAND ${CMAKE_COMMAND} -DBAKE=$<TARGET_FILE:mg_bake> 
 add_test(NAME doc_links_selftest COMMAND ${CMAKE_COMMAND} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/doc_links_selftest
          -P ${CMAKE_CURRENT_SOURCE_DIR}/check_links_selftest.cmake)
 
-# The typed script language: its compiler and its VM, which need nothing else from mgui.
+# The typed script language: its compiler and its VM, which need nothing else from mUI.
 add_executable(test_sc test_sc.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_vm.c
     ${PROJECT_SOURCE_DIR}/rt/sc/mg_sc_xml.c ${PROJECT_SOURCE_DIR}/rt/src/mg_xml.c)
 target_include_directories(test_sc PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc ${PROJECT_SOURCE_DIR}/rt/include)
