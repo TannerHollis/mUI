@@ -534,6 +534,12 @@ static bool apply_common(struct mui_rt_load *L, mui_obj_t *obj, mui_obj_t *paren
 
     if (mui_rt_attr_bool(a, "hidden", false)) mui_obj_set_hidden(obj, true);
     if (mui_rt_attr_bool(a, "disabled", false)) mui_obj_set_enabled(obj, false);
+#if MUI_CFG_TOUCH_THROUGH
+    if ((s = mui_rt_attr(a, "touch"))) {
+        if (!strcmp(s, "pass")) mui_obj_set_touch(obj, MUI_TOUCH_PASS);
+        else if (!strcmp(s, "block")) mui_obj_set_touch(obj, MUI_TOUCH_BLOCK);
+    }
+#endif
 #if MUI_CFG_OPACITY
     if ((s = mui_rt_attr(a, "opacity")) && dimension(s, 255, &v)) mui_obj_set_opacity(obj, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v));
 #endif

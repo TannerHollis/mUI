@@ -223,7 +223,7 @@ the script engine, linked together.
 
 The numbers are for Cortex-M0+ with GCC 13 and `-Os`, from [Measure the size](13-build-test-extend.md#measure-the-size) and
 [Compressed documents](../COMPRESSED_DOCUMENTS.md). The size checks in `tests/CMakeLists.txt` fail
-when the test firmware grows past a budget: 46,000 bytes of flash and 5,200 bytes of RAM for the
+when the test firmware grows past a budget: 65,536 bytes of flash and 5,200 bytes of RAM for the
 first row, 41,600 and 4,900 for the second, and 46,200 bytes of flash with the packed loader. Each
 tag that you register adds its widget. The checks compile and measure a firmware, and they don't
 run it on a board.

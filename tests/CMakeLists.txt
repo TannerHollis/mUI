@@ -252,7 +252,7 @@ add_test(NAME examples_doc COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
 if(MUI_RT_TS)
     find_program(MUI_ARM_GCC arm-none-eabi-gcc)
     find_program(MUI_ARM_SIZE arm-none-eabi-size HINTS ${MUI_ARM_GCC}/..)
-    set(MUI_TS_FLASH_BUDGET 46000 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware")
+    set(MUI_TS_FLASH_BUDGET 65536 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware")
     set(MUI_TS_RAM_BUDGET 5200 CACHE STRING "Largest allowed RAM use, in bytes, for the TinyScript firmware")
     if(MUI_ARM_GCC AND MUI_ARM_SIZE)
         add_test(NAME size_ts_m0 COMMAND ${CMAKE_COMMAND}

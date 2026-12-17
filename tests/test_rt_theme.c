@@ -193,6 +193,37 @@ int main(void)
     free(built);
 #endif
 
+#if MUI_CFG_TOUCH_THROUGH
+    /* `touch` reaches the object from XML and from a compiled screen */
+    static const char touching[] = "<mui><label id=\"a\" touch=\"block\"/><label id=\"b\" touch=\"pass\"/>"
+        "<label id=\"c\" touch=\"auto\"/></mui>";
+    static const char *const ids[] = { "a", "b", "c" };
+    static const uint8_t modes[] = { MUI_TOUCH_BLOCK, MUI_TOUCH_PASS, MUI_TOUCH_AUTO };
+    static const mui_rt_tag_t *const two[] = { &mui_rt_tag_mui, &mui_rt_tag_label };
+    mui_rt_register(two, 2);
+    uint8_t *touched = NULL;
+    uint32_t touched_size = 0;
+    char cause[96];
+    CHECK(mui_bundle_compile_screen(touching, sizeof touching - 1, &touched, &touched_size, cause));
+    if (!touched) return 1;
+    mui_asset_t stored = MUI_ASSET_MEM(touched);
+    mui_rt_error_t wrong;
+    for (int how = 0; how < 1 + MUI_RT_XML; how++) {
+        mui_rt_doc_t *doc = NULL;
+#if MUI_RT_XML
+        if (how) doc = mui_rt_load(mui_screen(), touching, sizeof touching - 1, &wrong);
+#endif
+        if (!how) doc = mui_rt_load_screen(mui_screen(), &stored, touched_size, &wrong);
+        CHECK(doc);
+        for (int i = 0; doc && i < 3; i++) {
+            mui_obj_t *o = mui_rt_find(doc, ids[i]);
+            CHECK(o && (o->touch & ~MUI_TOUCH_EMPTY) == modes[i]);
+        }
+        if (doc) mui_rt_unload(doc);
+    }
+    free(touched);
+#endif
+
     printf(failures ? "rt_theme: %d failures\n" : "rt_theme: all passed\n", failures);
     return failures != 0;
 }

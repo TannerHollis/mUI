@@ -111,6 +111,16 @@ draws only some of the style:
 | `textfield` | `bg` (the frame while it has focus), `color`, `font` |
 | `tabview` | `bg` (the selected tab), `color` (the other titles) |
 | `keyboard` | `bg` (a pressed key), `color` |
+| `listbox` | `bg` (the selected row, and the frame while it has focus), `color`, `font` |
+| `combobox` | `bg` (the arrow, and the frame while it has focus), `color`, `font` |
+| `roller` | `bg` (the middle row, and the frame while it has focus), `color`, `font` |
+| `radio` | `bg` (the circle), `color` (the text), `font` |
+| `textarea` | `bg` (the frame while it has focus), `color`, `font` |
+| `arc`, `spinner` | `bg` (the moving part) |
+| `scrollbar` | `bg` (the thumb), `color` (the arrows), `radius` (the thumb) |
+| `tooltip` | `color` (the box) |
+| `chart` | `bg` (the first series), `color` (the second series). `colors` wins over both. |
+| `scrollview` | Nothing: it draws nothing. |
 | `separator`, `image` | Nothing from the style. |
 
 Every tag takes `x`, `y`, `w`, `h`, `hidden`, `disabled`, and `opacity`, because
@@ -134,6 +144,7 @@ parent. A percentage of `opacity` is a percentage of 255.
 | `opacity` | attribute | number | `255` | `0..255` |  |
 | `font` | attribute | text |  |  |  |
 | `class` | attribute | text |  |  |  |
+| `touch` | attribute | choice | `auto` |  | One of `auto,block,pass`. |
 | `bg` | attribute | color |  | `none on a panel` |  |
 | `color` | attribute | color |  |  |  |
 | `radius` | attribute | number |  | `0..255` |  |

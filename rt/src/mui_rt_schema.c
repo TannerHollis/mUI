@@ -22,7 +22,7 @@ static const mui_rt_schema_row_t rows[] = {
     A("*", "id", TEXT, NULL), AX("*", "x", SIZE, NULL, "0", "-32768..32767"), AX("*", "y", SIZE, NULL, "0", "-32768..32767"),
     AX("*", "w", SIZE, NULL, "", "-32768..32767"), AX("*", "h", SIZE, NULL, "", "-32768..32767"), AX("*", "hidden", BOOL, NULL, "false", NULL),
     AX("*", "disabled", BOOL, NULL, "false", NULL), AX("*", "opacity", NUMBER, NULL, "255", "0..255"), A("*", "font", TEXT, NULL),
-    A("*", "class", TEXT, NULL),
+    A("*", "class", TEXT, NULL), AX("*", "touch", CHOICE, "auto,block,pass", "auto", NULL),
     AX("*", "bg", COLOR, NULL, "", "none on a panel"), A("*", "color", COLOR, NULL), AX("*", "radius", NUMBER, NULL, "", "0..255"),
     AX("*", "border", NUMBER, NULL, "", "0..255"), A("*", "border-color", COLOR, NULL), AX("*", "shadow", NUMBER, NULL, "", "0..255"),
     A("*", "goto", TEXT, NULL), AX("*", "back", BOOL, NULL, "false", NULL),

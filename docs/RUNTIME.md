@@ -156,9 +156,9 @@ element where the click started, and `event_stop()` ends it. See
 `MUI_CFG_CLICK_UP`.
 
 Elements that only show something, such as a label or a progress bar, let a
-touch reach what is under them, unless they have a handler. From C,
-`mui_obj_set_touch()` overrides that for one element. See
-`MUI_CFG_TOUCH_THROUGH`.
+touch reach what is under them, unless they have a handler. `touch="block"` or
+`touch="pass"` overrides that for one element, and `touch="auto"` is the
+default. See `MUI_CFG_TOUCH_THROUGH`.
 
 ### Lists and scroll views
 
