@@ -472,6 +472,11 @@ Studio then keeps the project inside the profile:
   the profile leaves out.
 - Nothing is deleted: the file keeps the values, and you can turn the item on again.
 
+The profile also chooses where the library's memory comes from: a static pool, the default,
+`malloc()`, or your own allocator. The exported `config.h` sets `MUI_CFG_STDLIB_ALLOC` to match, and
+in pool mode the exported C carries a small pool and gives it to the library in `ui_init()`. For
+what each choice costs, see [Memory](04-core.md#memory).
+
 The build log says what the profile is and what it saves, and the `config.h` of the C export repeats
 it in a comment. The profile saves in the project file as `<target>`. Studio doesn't write the
 firmware's list of tags: it keeps you inside what you chose, and you register the tags. The
