@@ -261,12 +261,13 @@ can apply it as it is.
 
 | Preset | For | Engine | Flash | RAM |
 | --- | --- | --- | --- | --- |
-| Minimal | Screens of labels, buttons, panels, images, rows, and simple controls, handled in C. No scripts, pages, themes, or animation. | No | 18,388 | 492 |
-| Standard | Most products: scripts with whole numbers, pages, and the common widgets. It leaves out `float`, shadows, nine-patch and scaled images, flick scrolling, and the arc, chart, keyboard, roller, scrollbar, spinner, textarea, and tooltip widgets. | Yes | 50,072 | 3,300 |
-| Full | Every widget and feature. | Yes | 72,320 | 3,316 |
+| Minimal | Screens of labels, buttons, panels, images, rows, and simple controls, handled in C. No scripts, pages, themes, or animation. | No | 18,316 | 488 |
+| Standard | Most products: scripts with whole numbers, pages, and the common widgets. It leaves out `float`, shadows, nine-patch and scaled images, flick scrolling, and the arc, chart, keyboard, roller, scrollbar, spinner, textarea, and tooltip widgets. | Yes | 50,044 | 3,296 |
+| Full | Every widget and feature. | Yes | 72,296 | 3,312 |
 
 The sizes are bytes of `tests/arm_all` for a Cortex-M0+ at `-Os`, without the
-pool. RAM is static RAM; add the pool that your screens need, as
+pool and the display's work buffer for images. RAM is static RAM; add the pool
+that your screens need, as
 [The pool](RUNTIME_SIZE_BREAKDOWN.md#the-pool) describes. To measure them again
 after a change, run the next command and paste its rows into
 `rt/src/mui_rt_target_tables.c`:

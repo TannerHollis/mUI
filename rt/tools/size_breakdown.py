@@ -55,11 +55,11 @@ def build(work, name, firmware, defs, prefix, engine=True, replace=None):
         return "link: " + (undefined[0] if undefined else p.stderr.strip()[:100])
     size = subprocess.run([prefix + "size", elf], capture_output=True, text=True).stdout.splitlines()[1].split()
     text, data, bss = (int(v) for v in size[:3])
-    # The firmware's pool, `g_mui_pool`, is all the memory that the library takes:
-    # the implementer sizes it, like a heap, so the RAM and the bss leave it out.
+    # The firmware's pool, `g_mui_pool`, is all the memory that the library takes,
+    # and `g_mui_work` the display's work buffer for images: the implementer sizes
+    # them, like a heap, so the RAM and the bss leave them out.
     out = subprocess.run([prefix + "nm", "-S", elf], capture_output=True, text=True).stdout
-    m = re.search(r"^[0-9a-f]+ ([0-9a-f]+) [bBdD] g_mui_pool$", out, re.M)
-    pool = int(m.group(1), 16) if m else 0
+    pool = sum(int(m.group(1), 16) for m in re.finditer(r"^[0-9a-f]+ ([0-9a-f]+) [bBdD] g_mui_(?:pool|work)$", out, re.M))
     return dict(flash=text + data, ram=data + bss - pool, text=text, data=data, bss=bss - pool, pool=pool, map=mp, elf=elf)
 
 
@@ -117,7 +117,7 @@ def symbols(elf, prefix, limit=40):
     rows = []
     for line in out.splitlines():
         p = line.split(None, 3)
-        if len(p) == 4 and p[2] in "tTrRdDbB" and p[3] != "g_mui_pool":     # the firmware's pool isn't the library's
+        if len(p) == 4 and p[2] in "tTrRdDbB" and p[3] not in ("g_mui_pool", "g_mui_work"):     # the firmware's buffers aren't the library's
             rows.append((int(p[1], 16), p[3], p[2]))
     rows.sort(reverse=True)
     return rows[:limit], rows

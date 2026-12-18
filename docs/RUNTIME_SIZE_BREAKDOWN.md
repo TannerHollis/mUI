@@ -324,7 +324,7 @@ page that is loaded. Only the page changes. The bytes are for `tests/arm_sc`.
 | The display's band buffer: 128 pixels &times; 2 bytes &times; 8 lines, and its header | 2,052 | Pool, from `mui_init()` |
 | The storage buffer of `mui_storage_init()` | 4 + its size | Pool, from the start; `arm_sc` has none |
 | The page: its document, root, elements, ids, handlers, and texts | 280 | Pool, per screen |
-| Rows and a palette copy while the core draws a scaled or compressed image | A row or two of the image | Pool, while it draws; to be removed by the core |
+| Rows and a palette copy while the core draws a scaled or compressed image | A row or two of the image, and 4 bytes a color of a palette in storage | The display's `work` buffer (`MUI_CFG_IMG_WORK`, on by default); the pool only if you give no buffer. `tests/arm_all` gives 640 bytes as `g_mui_work`, which the size tools report apart from RAM, like the pool. |
 
 The pool of `arm_sc` holds 2,332 B of its 4,096 B.
 

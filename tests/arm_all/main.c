@@ -143,6 +143,11 @@ static const uint8_t app[] __attribute__((aligned(4))) = {
 
 /* All the memory that the library takes. The size check reports it apart from the RAM. */
 static uint32_t g_mui_pool[2048];
+/* The memory that images draw with, so that they take nothing from the pool: on
+ * a display 128 pixels wide, a decoded row and a scaled row of 2 bytes a pixel,
+ * with the byte a pixel of a transparent image, take 640 bytes. The size check
+ * reports it apart from the RAM too. */
+static uint32_t g_mui_work[160];
 
 int main(void)
 {
@@ -153,6 +158,7 @@ int main(void)
 #endif
 
     d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
+    d.work = g_mui_work; d.work_size = sizeof g_mui_work;
     mui_rt_set_pool(g_mui_pool, sizeof g_mui_pool);
     mui_init(&d);
     mui_rt_register(tags, sizeof tags / sizeof tags[0]);
