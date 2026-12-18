@@ -28,10 +28,12 @@
 #define MUI_CFG_RGB565_SWAP 0
 #endif
 
-/* Set to 1 to use the standard malloc and free until you call
- * mui_set_allocator(). Set to 0 to leave the standard library out. */
+/* Where the library's memory comes from. 0, the default, links no malloc():
+ * give the library a pool with mui_rt_set_pool(), or your own allocator with
+ * mui_set_allocator(), before mui_init(). Set to 1 to use the standard malloc
+ * and free until you call one of them, as a program on a PC usually does. */
 #ifndef MUI_CFG_STDLIB_ALLOC
-#define MUI_CFG_STDLIB_ALLOC 1
+#define MUI_CFG_STDLIB_ALLOC 0
 #endif
 
 /* The number of changed rectangles that the library tracks. It merges
