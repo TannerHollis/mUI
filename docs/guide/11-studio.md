@@ -266,7 +266,7 @@ The following table says what each element of the file means.
 | `resource` | One font or image: a name, the source file, the memory that holds it, and the settings for the baker. |
 | `bundle` | The layout of the bundle: one file or split, and the memories. |
 | `scripts` | The file names of the global script and the board declarations. |
-| `target` | What the firmware offers. `float="false"` means a firmware built with `MUI_SC_FLOAT=0`, so a script that uses `float` is an error in the editor and in the build. |
+| `target` | The target profile: what the board supports, with its widgets, features, and limits. `float="false"` means a firmware built with `MUI_SC_FLOAT=0`, so a script that uses `float` is an error in the editor and in the build. |
 
 Paths in the file are relative to the file. An older project names a file for each screen, as in
 `<screen src="main.screen"/>`, whatever the suffix of the file. Studio still opens it, and saves it in the new form. The screen files
@@ -450,8 +450,31 @@ After **Build Bundle** or **Export C Code**, the build log lists what the firmwa
 to register, the switches to leave on, the limits, the image formats, and whether a script uses
 `float`. It reads the runtime's own tables and the compiled screens. You choose what the firmware
 includes; [Choose what your firmware includes](13-build-test-extend.md#choose-what-your-firmware-includes)
-explains the errors for anything left out. To build for a firmware without `float`, clear
-**Scripts can use float** in **Project > Project Properties**.
+explains the errors for anything left out.
+
+### Set what your board supports
+
+A project has a *target profile*, which says what your board supports. Choose **Project > Target**,
+the last tab of **Project Properties**. Start from a preset, **Minimal**, **Standard**, or **Full**,
+and clear the widgets and the drawing, runtime, and script features that your board doesn't have.
+Each item shows the flash that leaving it out saves, as an estimate. You can also limit the number
+of screens and the elements on a screen. A project that you never set is **Full**.
+
+Studio then keeps the project inside the profile:
+
+- The Toolbox dims a cleared widget, and the Properties panel has no row for an attribute that
+  needs a cleared feature, such as `shadow`. A style rule that sets one is a problem.
+- **Build Bundle** and **Export C Code** stop with the screen and the widget, feature, or limit that
+  the profile leaves out.
+- Nothing is deleted: the file keeps the values, and you can turn the item on again.
+
+The build log says what the profile is and what it saves, and the `config.h` of the C export repeats
+it in a comment. The profile saves in the project file as `<target>`. Studio doesn't write the
+firmware's list of tags: it keeps you inside what you chose, and you register the tags. The
+**Scripts can use float** box on the **Display** tab is the same setting as float in the profile.
+Rules for the other script features, such as strings or arrays, come in a later version. For the
+details, see [the target profile](../../studio/docs/TARGET_PROFILE.md) and
+[Set what your board supports](../../studio/docs/GUIDE.md#set-what-your-board-supports).
 
 To choose between them, and for what each one costs on the device, see
 [The two outputs](10-two-outputs.md).
