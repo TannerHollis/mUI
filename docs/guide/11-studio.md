@@ -462,7 +462,7 @@ firmware's real settings, click **Match my firmware…** and choose its config h
 options, or a report of its `MUI_*` settings. Studio only reads the file. You can also limit the number
 of screens and the elements on a screen. A project that you never set is **Full**.
 
-![The Target tab of Project Properties, with a preset, a checklist of widgets and features with the flash that each saves, and limits for screens and elements](../../studio/docs/images/target-tab.png "The Target tab")
+![The Target tab of Project Properties, with a preset, a checklist of widgets and features with the flash that each saves, the memory profile with a static or allocated choice for five features, and the limits with the RAM of each](../../studio/docs/images/target-tab.png "The Target tab")
 
 Studio then keeps the project inside the profile:
 
@@ -472,16 +472,18 @@ Studio then keeps the project inside the profile:
   the profile leaves out.
 - Nothing is deleted: the file keeps the values, and you can turn the item on again.
 
-The profile also chooses where screen memory comes from, with **Memory**: **Static arena**,
-**Pool**, or **Heap**, the runtime's three modes. For an arena, set **Arena size**. **Export C Code**
-writes `MUI_RT_MEM`, and `MUI_RT_MEM_SIZE` for an arena, to `config.h`, and `ui.c` declares the arena
-or gives the pool. The build report names the mode and its size. A project saved with the older
-choices of `malloc()` or your own allocator opens as **Heap**. Set
-**Image work buffer** to the size of the `work` buffer that your firmware gives `mui_display_t`, and
-the build report says whether your images fit in it, or how much the pool needs for them. Studio
-assumes that no image is scaled, because the scale is a call in your C code, so add the scaled row
-yourself if you scale an image. For
-what each choice costs, see [Memory](04-core.md#memory).
+The profile also chooses where the memory of each feature comes from, with **Memory profile**:
+**Standard**, the default, **Constrained**, or **Everything dynamic**, the runtime's three profiles.
+The table below it has five rows: **Screen**, **Image rows**, **Display band**, **Storage buffer**,
+and **Script block**. Each is **Static**, a block of a size set when you build, or **Allocator**.
+Change a row to differ from the profile, and type a size to replace the one that the build report
+computes. For a static feature, the build report says to set `MUI_RT_MEM_<FEATURE>_SIZE` to at least
+the size that your screens need. **Export C Code** writes the choices to `config.h`, declares a
+static block in `ui.c` for each static feature, and takes each allocated feature from `UI_MALLOC()`
+and `UI_FREE()`, which are `malloc()` and `free()` until you define them to call your own heap. A
+project from an older Studio, with a Pool, Heap, or Arena mode, opens as Standard, Everything
+dynamic, or Constrained, and the build report says so. For what each profile costs, see
+[Memory](04-core.md#memory).
 
 The build log says what the profile is and what it saves, and the `config.h` of the C export repeats
 it in a comment. The profile saves in the project file as `<target>`. Studio doesn't write the
