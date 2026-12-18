@@ -271,7 +271,9 @@ mui_obj_t *mui_rt_find(const mui_rt_doc_t *doc, const char *id)
 #endif
 
 static mui_rt_doc_t *g_live;
+#if MUI_RT_SCRIPTS
 static mui_rt_doc_t *g_running;      /* the document whose scripts run while it loads */
+#endif
 
 bool mui_rt_doc_live(const mui_rt_doc_t *doc)
 {
@@ -1157,6 +1159,9 @@ static void purge_ids(mui_rt_doc_t *doc, const mui_obj_t *o)
 }
 #endif
 
+/* ---------------------------------------------------------------- templates */
+
+#if MUI_RT_IDS
 static mui_obj_t *last_child(const mui_obj_t *o)
 {
     mui_obj_t *c = o->child;
@@ -1164,9 +1169,6 @@ static mui_obj_t *last_child(const mui_obj_t *o)
     return c;
 }
 
-/* ---------------------------------------------------------------- templates */
-
-#if MUI_RT_IDS
 static const mui_rt_template_t *g_templates;
 static size_t g_ntemplates;
 static bool (*g_bundle_template)(const char *name, mui_asset_t *asset, uint32_t *size);
@@ -1199,7 +1201,10 @@ static bool template_find(const char *name, mui_asset_t *asset, uint32_t *size)
  * screen loads, its own scripts mean that screen. */
 static mui_obj_t *current_screen(void)
 {
-    mui_rt_doc_t *d = g_running;
+    mui_rt_doc_t *d = NULL;
+#if MUI_RT_SCRIPTS
+    d = g_running;
+#endif
 #if MUI_RT_PAGES
     if (!d) d = mui_rt_page();
 #endif

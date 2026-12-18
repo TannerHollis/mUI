@@ -196,8 +196,8 @@ static int16_t to_i16(int32_t v) { return (int16_t)(v < -32768 ? -32768 : v > 32
 
 static mui_obj_t *create_scrollbar(mui_obj_t *parent, const mui_rt_attrs_t *a)
 {
-    mui_obj_t *view = NULL;
 #if MUI_USE_SCROLLVIEW
+    mui_obj_t *view = NULL;
     if (mui_rt_attr(a, "for")) {
         view = named(parent, mui_rt_attr(a, "for"));
         if (!view || !mui_is_scrollview(view)) return NULL;

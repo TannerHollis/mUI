@@ -3,9 +3,18 @@
  * full runtime on a Cortex-M0+. */
 #include <string.h>
 
+#ifndef MUI_ARM_ENGINE
+#define MUI_ARM_ENGINE 1        /* 0 builds a firmware without the muis engine: the markup runtime alone */
+#endif
+#if MUI_ARM_ENGINE
 #include <mui/mui_rt_sc.h>
+#else
+#include <mui/mui_rt.h>
+#endif
 
+#if MUI_ARM_ENGINE
 static uint32_t memory[256];
+#endif
 
 static void flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len)
 {
@@ -107,6 +116,7 @@ static const mui_rt_tag_t *const tags[] = {
 /* The bundle: one screen, compiled, and its script:
  *   <mui><label id="t">Hi</label><button onclick="f">B</button>
  *   <script type="muis">void f(button *self) { t->text = "x"; }</script></mui> */
+#if MUI_ARM_ENGINE
 static const uint8_t app[] __attribute__((aligned(4))) = {
     77, 85, 66, 49, 3, 5, 3, 0, 77, 72, 165, 186, 133, 1, 0, 0,
     84, 0, 0, 0, 228, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -134,16 +144,20 @@ static const uint8_t app[] __attribute__((aligned(4))) = {
     105, 110, 105, 116, 0, 118, 0, 102, 0, 118, 101, 0, 64, 101, 110, 116,
     101, 114, 0, 118, 0,
 };
+#endif
 
 int main(void)
 {
-    static mui_bundle_t bundle;
     mui_display_t d = { 0 };
+#if MUI_ARM_ENGINE
+    static mui_bundle_t bundle;
     mui_rt_sc_config_t config;
+#endif
 
     d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
     mui_init(&d);
     mui_rt_register(tags, sizeof tags / sizeof tags[0]);
+#if MUI_ARM_ENGINE
     const mui_asset_t file = MUI_ASSET_MEM(app);
     mui_bundle_open(&bundle, &file);
     mui_rt_set_bundle(&bundle);
@@ -151,7 +165,10 @@ int main(void)
     config.memory = memory;
     config.memory_size = sizeof memory;
     mui_rt_sc_start(&bundle, &config);
+#endif
+#if MUI_RT_PAGES
     mui_rt_navigate("home");
+#endif
     for (;;) {
         mui_rt_tick(1);
         mui_refresh();

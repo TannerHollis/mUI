@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Builds the firmware of tests/arm_all with switches turned off, alone and together.
+
+Each build compiles the library, the runtime, and the muis engine with
+`-Wall -Wextra -Werror`, links `tests/arm_all/main.c` for a Cortex-M0+, and
+reports the flash and RAM. A build that fails is a bug, unless the switch is one
+that the muis engine needs and the build has the engine.
+
+The switches, their dependencies, and the tags come from the tables in
+`rt/src/mui_rt_target_tables.c`, so the tool never has a list of its own.
+
+Usage:
+  python size_matrix.py --gcc-prefix PATH/arm-none-eabi- singles
+  python size_matrix.py --gcc-prefix PATH/arm-none-eabi- singles --no-engine
+  python size_matrix.py --gcc-prefix PATH/arm-none-eabi- random --count 20 --seed 1
+  python size_matrix.py --gcc-prefix PATH/arm-none-eabi- all-off
+
+The prefix may come from the environment variable MUI_ARM_GCC_PREFIX instead.
+`--table` prints the result as the rows of `mui_rt_target_tables.c`.
+"""
+import argparse, concurrent.futures as cf, glob, os, random, re, subprocess, sys, tempfile
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+
+
+def read_tables():
+    text = open(os.path.join(ROOT, "rt", "src", "mui_rt_target_tables.c"), encoding="utf-8").read()
+    tags, switches = [], []
+    for m in re.finditer(r'^\s*\{ "([^"]*)", "(mui_rt_tag_\w+)", "([^"]*)", "([^"]*)", (\d+) \},', text, re.M):
+        tags.append(dict(name=m[1], symbol=m[2], macro=m[3], requires=m[4], flash=int(m[5])))
+    for m in re.finditer(r'^\s*\{ "(MUI_\w+)", "(\w+)", "([^"]*)", "((?:[^"\\]|\\.)*)", (\d+), (-?\d+), (\d) \},', text, re.M):
+        switches.append(dict(macro=m[1], group=m[2], requires=m[3], flash=int(m[5]), ram=int(m[6]), engine=m[7] == "1"))
+    return tags, switches
+
+
+def macros(tags, switches):
+    """Every switch that a build can turn off, with the one that it needs."""
+    seen = {}
+    for t in tags:
+        if t["macro"]:
+            seen[t["macro"]] = dict(macro=t["macro"], requires=t["requires"], engine=False, flash=t["flash"], ram=0)
+    for s in switches:
+        seen[s["macro"]] = s
+    return seen
+
+
+def close_off(off, table):
+    """Turns off what needs a switch that is off, until nothing more changes."""
+    off = set(off)
+    while True:
+        more = {m for m, s in table.items() if s["requires"] and s["requires"] in off} - off
+        if not more:
+            return off
+        off |= more
+
+
+core_warnings = set()
+
+
+def build(args, name, defines, engine):
+    prefix = args.gcc_prefix
+    work = os.path.join(args.work, name)
+    os.makedirs(work, exist_ok=True)
+    files = sorted(glob.glob(ROOT + "/src/*.c") + glob.glob(ROOT + "/src/widgets/*.c") + glob.glob(ROOT + "/rt/src/*.c"))
+    if engine:
+        files += [ROOT + "/rt/sc/mui_rt_sc.c", ROOT + "/rt/sc/mui_sc_vm.c"]
+    files += [ROOT + "/tests/arm_all/main.c"]
+    flags = ["-mcpu=cortex-m0plus", "-mthumb", "-Os", "-std=gnu11", "-ffunction-sections", "-fdata-sections",
+             "-Wall", "-Wextra", "-Werror", "-I" + ROOT + "/include", "-I" + ROOT + "/rt/include", "-I" + ROOT + "/rt/sc",
+             "-DMUI_ARM_ENGINE=%d" % (1 if engine else 0)] + ["-D%s=0" % d for d in sorted(defines)]
+    objs = []
+    for i, src in enumerate(files):
+        obj = os.path.join(work, "%d.o" % i)
+        # The runtime and the tests build with -Werror. The library is another team's: its warnings are counted.
+        strict = any(part in src.replace("\\", "/") for part in ("/rt/", "/tests/"))
+        p = subprocess.run([prefix + "gcc"] + flags + ([] if strict else ["-Wno-error"]) + ["-c", src, "-o", obj],
+                           capture_output=True, text=True)
+        if not strict and p.returncode == 0 and "warning" in p.stderr:
+            core_warnings.add(next(l for l in p.stderr.splitlines() if "warning" in l).strip()[:200])
+        if p.returncode:
+            line = next((l for l in p.stderr.splitlines() if "error" in l), p.stderr.strip()[:160])
+            return name, None, "compile %s: %s" % (os.path.basename(src), line.strip()[:200])
+        objs.append(obj)
+    elf = os.path.join(work, "fw.elf")
+    p = subprocess.run([prefix + "gcc", "-mcpu=cortex-m0plus", "-mthumb", "-Os", "-Wl,--gc-sections", "--specs=nosys.specs",
+                        "--specs=nano.specs"] + objs + ["-lm", "-o", elf], capture_output=True, text=True)
+    if p.returncode:
+        undefined = re.findall(r"undefined reference to `(\w+)'", p.stderr)
+        return name, None, "link: " + (undefined[0] if undefined else p.stderr.strip()[:160])
+    size = subprocess.run([prefix + "size", elf], capture_output=True, text=True).stdout.splitlines()[1].split()
+    text, data, bss = (int(v) for v in size[:3])
+    return name, (text + data, data + bss), ""
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("mode", choices=["singles", "random", "all-off"])
+    ap.add_argument("--gcc-prefix", default=os.environ.get("MUI_ARM_GCC_PREFIX"))
+    ap.add_argument("--no-engine", action="store_true", help="build without the muis engine")
+    ap.add_argument("--count", type=int, default=20)
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--table", action="store_true", help="print the costs as table rows")
+    args = ap.parse_args()
+    if not args.gcc_prefix:
+        sys.exit("give --gcc-prefix, or set MUI_ARM_GCC_PREFIX")
+    engine = not args.no_engine
+    args.work = tempfile.mkdtemp(prefix="mui_matrix_")
+    tags, switches = read_tables()
+    table = macros(tags, switches)
+    keep = {m for m, s in table.items() if engine and s["engine"]}     # the engine needs these
+    jobs = {"base": set()}
+    if args.mode == "singles":
+        for m in table:
+            if m not in keep:
+                jobs[m] = close_off({m}, table) - keep
+    elif args.mode == "all-off":
+        jobs["all-off"] = close_off(set(table) - keep, table) - keep
+    else:
+        rng = random.Random(args.seed)
+        names = sorted(set(table) - keep)
+        for i in range(args.count):
+            off = close_off({m for m in names if rng.random() < 0.5}, table) - keep
+            jobs["random%d" % i] = off
+    failed = 0
+    with cf.ThreadPoolExecutor(max_workers=args.jobs) as ex:
+        results = list(ex.map(lambda kv: build(args, kv[0], kv[1], engine), jobs.items()))
+    base = next((r for n, r, e in results if n == "base" and r), None)
+    for name, result, error in results:
+        if not result:
+            failed += 1
+            print("%-24s FAIL  %s" % (name, error))
+            print("%-24s       off: %s" % ("", " ".join(sorted(jobs[name]))))
+            continue
+        if base and name != "base":
+            print("%-24s flash %6d (%+6d)  ram %5d (%+5d)" % (name, result[0], result[0] - base[0], result[1], result[1] - base[1]))
+        else:
+            print("%-24s flash %6d  ram %5d" % (name, result[0], result[1]))
+        if args.mode == "random":
+            print("%-24s       off: %s" % ("", " ".join(sorted(jobs[name])) or "-"))
+    for w in sorted(core_warnings):
+        print("library warning: " + w)
+    print("%d of %d builds failed" % (failed, len(results)))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -340,6 +340,20 @@ if(MUI_ARM_GCC AND MUI_ARM_SIZE)
         -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_lto_nofloat_m0 -DFLASH_BUDGET=0 -DRAM_BUDGET=0 -DLTO=ON
         -DENGINE=muis-lto-nofloat -DENGINE_DEFS=-DMUI_SC_FLOAT=0 "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc
         -DFIRMWARE=tests/arm_sc/main.c -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+
+    # The switch matrix: every switch and tag of rt/src/mui_rt_target_tables.c off alone, all off, and random sets,
+    # each built with -Werror into tests/arm_all. A switch that another needs turns it off too.
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_FOUND)
+        string(REGEX REPLACE "gcc(\\.exe)?$" "" MUI_ARM_PREFIX "${MUI_ARM_GCC}")
+        set(matrix ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/rt/tools/size_matrix.py --gcc-prefix ${MUI_ARM_PREFIX})
+        add_test(NAME switches_singles COMMAND ${matrix} singles)
+        add_test(NAME switches_singles_no_engine COMMAND ${matrix} singles --no-engine)
+        add_test(NAME switches_all_off COMMAND ${matrix} all-off)
+        add_test(NAME switches_all_off_no_engine COMMAND ${matrix} all-off --no-engine)
+        add_test(NAME switches_random COMMAND ${matrix} random --count 24 --seed 1)
+        add_test(NAME switches_random_no_engine COMMAND ${matrix} random --count 24 --seed 2 --no-engine)
+    endif()
 endif()
 
 # Every relative link in the README, in docs/, and in docs/guide/ points at a

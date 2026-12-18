@@ -4,6 +4,7 @@
 
 #include "mui/mui_rt.h"
 
+#if MUI_USE_LABEL || MUI_USE_BUTTON
 /* A widget that sizes itself to its text gets the size again when the text
  * arrives, unless the document fixed that size. */
 static void fit(mui_obj_t *o, uint8_t fixed, int extra_w, int extra_h, const char *text)
@@ -14,12 +15,15 @@ static void fit(mui_obj_t *o, uint8_t fixed, int extra_w, int extra_h, const cha
     int h = fixed & MUI_RT_FIXED_H ? r.h : mui_font_height(font) + extra_h;
     mui_obj_set_size(o, (int16_t)w, (int16_t)h);
 }
+#endif
 
+#if MUI_USE_LABEL || MUI_USE_BUTTON || MUI_USE_CHECKBOX
 static const char *text_attr(const mui_rt_attrs_t *a)
 {
     const char *t = mui_rt_attr(a, "text");
     return t ? t : "";
 }
+#endif
 
 #if MUI_RT_THEME
 /* An unknown name keeps the style: a document from a newer tool still loads */

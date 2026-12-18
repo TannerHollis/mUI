@@ -4,7 +4,8 @@
  * before then.
  *
  * The header has no dependencies, so a C++ program can include it and compile
- * `src/mui_rt_target.c` into its own build. */
+ * `src/mui_rt_target.c` (the masks) and `src/mui_rt_target_tables.c` (the tables) into its
+ * own build. */
 #ifndef MUI_RT_TARGET_H
 #define MUI_RT_TARGET_H
 
@@ -42,6 +43,45 @@ const char *mui_rt_need_name(unsigned bit);
  * Compile `src/mui_rt_target.c` with the switches of your firmware to get
  * the answer for it. */
 uint32_t mui_rt_have_mask(void);
+
+/* ----------------------------------------------------- what a firmware can leave out
+ *
+ * The tables below are plain data. They list every tag and every switch that
+ * decides what the runtime includes, with the dependencies between them and
+ * what each costs in flash on a Cortex-M0+ at `-Os`. A tool such as mUI Studio
+ * reads them to offer the choices, to write a registration list and a config
+ * header, and to fail a build whose screens use something that it left out.
+ *
+ * A switch of a group depends on another when `requires` names it: turning the
+ * other off turns this one off. The costs come from `tests/arm_all` and
+ * `rt/tools/size_matrix.py`: the flash that the firmware saves when only this
+ * switch is off, not a sum. Two switches that share code save less together. */
+
+typedef struct {
+    const char *name;               /* The element name in markup, such as "label". */
+    const char *symbol;             /* The C name of its `mui_rt_tag_t`, such as "mui_rt_tag_label". */
+    const char *macro;              /* The switch that builds its widget, or "" if it is always there. */
+    const char *requires;           /* A second switch that it needs, or "". */
+    uint16_t flash;                 /* Bytes of flash that leaving it out saves. 0 for a tag that shares code. */
+} mui_rt_target_tag_t;
+
+typedef struct {
+    const char *macro;              /* Such as "MUI_RT_TIMERS". All of them default to 1. */
+    const char *group;              /* "display", "runtime", or "script". */
+    const char *requires;           /* Another switch that this one needs, or "". */
+    const char *enables;            /* What a screen or script can use when it is on. */
+    uint16_t flash;                 /* Bytes of flash that leaving it out saves. */
+    int16_t ram;                    /* Bytes of RAM that it saves. */
+    uint8_t engine;                 /* 1 if the muis engine needs it: the engine fails to build without it. */
+} mui_rt_target_switch_t;
+
+/* The tags that a firmware can register. Returns the table, and sets `*count`.
+ * Any context may call it. */
+const mui_rt_target_tag_t *mui_rt_target_tags(unsigned *count);
+
+/* The switches that matter. Returns the table, and sets `*count`. Any context
+ * may call it. */
+const mui_rt_target_switch_t *mui_rt_target_switches(unsigned *count);
 
 #ifdef __cplusplus
 }
