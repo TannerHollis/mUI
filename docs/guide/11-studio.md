@@ -363,7 +363,12 @@ other new scripts start with commented sections that you fill in:
 - **A template script:** a note that it holds functions only.
 
 Each example compiles once you remove its comment marks, and a script with only comments adds
-nothing to a build. Studio doesn't change files that already exist.
+nothing to a build.
+
+An empty script, new or from an older project, shows these sections when it opens, and they aren't
+saved until you type. Studio never changes a script that has text. To add the sections to one,
+right-click in the editor and choose **Insert Starter Sections**, which puts them above the text and
+can be undone. The tabs of the global script and the board declarations work the same way.
 
 The following table shows where each kind of help gets its knowledge.
 
