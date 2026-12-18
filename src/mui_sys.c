@@ -3,13 +3,13 @@
 
 #if MUI_CFG_STDLIB_ALLOC
 #include <stdlib.h>
-static void *std_alloc(size_t n, void *ctx) { (void)ctx; return malloc(n); }
-static void std_free(void *p, void *ctx) { (void)ctx; free(p); }
-static void *(*g_alloc)(size_t, void *) = std_alloc;
-static void (*g_release)(void *, void *) = std_free;
+static void *std_alloc(size_t n, uint8_t kind, void *ctx) { (void)kind; (void)ctx; return malloc(n); }
+static void std_free(void *p, uint8_t kind, void *ctx) { (void)kind; (void)ctx; free(p); }
+static void *(*g_alloc)(size_t, uint8_t, void *) = std_alloc;
+static void (*g_release)(void *, uint8_t, void *) = std_free;
 #else
-static void *(*g_alloc)(size_t, void *);
-static void (*g_release)(void *, void *);
+static void *(*g_alloc)(size_t, uint8_t, void *);
+static void (*g_release)(void *, uint8_t, void *);
 #endif
 static void *g_alloc_ctx;
 
@@ -17,24 +17,24 @@ static uint32_t (*g_clock)(void);
 static mui_error_cb_t g_handler;
 static void *g_handler_user;
 
-void mui_set_allocator(void *(*alloc)(size_t, void *), void (*release)(void *, void *), void *ctx)
+void mui_set_allocator(void *(*alloc)(size_t, uint8_t, void *), void (*release)(void *, uint8_t, void *), void *ctx)
 {
     g_alloc = alloc;
     g_release = release;
     g_alloc_ctx = ctx;
 }
 
-void *mui_malloc(size_t n)
+void *mui_malloc_as(uint8_t kind, size_t n)
 {
-    void *p = g_alloc ? g_alloc(n, g_alloc_ctx) : NULL;
+    void *p = g_alloc ? g_alloc(n, kind, g_alloc_ctx) : NULL;
     if (p) memset(p, 0, n);
     else mui_report(MUI_ERR_NO_MEMORY);
     return p;
 }
 
-void mui_free(void *p)
+void mui_free_as(uint8_t kind, void *p)
 {
-    if (p && g_release) g_release(p, g_alloc_ctx);
+    if (p && g_release) g_release(p, kind, g_alloc_ctx);
 }
 
 void mui_set_clock(uint32_t (*now_ms)(void)) { g_clock = now_ms; }

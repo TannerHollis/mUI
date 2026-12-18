@@ -116,8 +116,11 @@ install the driver after `mui_init()`:
 ```c
 mui_storage_t storage = { 0 };
 storage.read_async = read_async;
-mui_storage_init(&storage, 512);
+static uint8_t storage_buf[512];
+mui_storage_init(&storage, storage_buf, sizeof storage_buf);
 ```
+
+Pass NULL in place of the buffer to take it from the allocator instead.
 
 If the flash and the display share a bus, set `shared_bus` in the display driver.
 

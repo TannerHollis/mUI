@@ -331,8 +331,11 @@ void DMA_RX_IRQHandler(void)
 }
 
 mui_storage_t st = { .read_async = read_async, .idle = cpu_wfi };
-mui_storage_init(&st, 512);                 /* Two halves of 256 bytes. */
+static uint8_t st_buf[512];
+mui_storage_init(&st, st_buf, sizeof st_buf); /* Two halves of 256 bytes. */
 ```
+
+Give the buffer, as here, or pass NULL to take it from the allocator.
 
 The library reads an image or font that you declare with `MUI_IMAGE_EXT(addr)` or
 `MUI_FONT_EXT(addr)` in chunks. It reads one chunk ahead of the one that it

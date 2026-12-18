@@ -73,10 +73,15 @@ bool mui_init(const mui_display_t *display)
         d.buf_size = MUI_STRIDE(display->width) * (uint32_t)display->height;
     } else {
         if (display->band_lines < d.y_align) { memset(&d, 0, sizeof d); return false; }
-        d.owns_buffers = true;
         d.buf_size = MUI_STRIDE(display->width) * display->band_lines;
-        d.buf[0] = (uint8_t *)mui_malloc(d.buf_size);
-        d.buf[1] = display->double_buffer ? (uint8_t *)mui_malloc(d.buf_size) : d.buf[0];
+        if (display->bands[0]) {
+            d.buf[0] = display->bands[0];
+            d.buf[1] = display->double_buffer ? display->bands[1] : d.buf[0];
+        } else {
+            d.owns_buffers = true;
+            d.buf[0] = (uint8_t *)mui_malloc_as(MUI_MEM_DISPLAY, d.buf_size);
+            d.buf[1] = display->double_buffer ? (uint8_t *)mui_malloc_as(MUI_MEM_DISPLAY, d.buf_size) : d.buf[0];
+        }
     }
     if (!d.buf[0] || !d.buf[1] || !mui_screen()) {
         mui_deinit();
@@ -103,8 +108,8 @@ void mui_deinit(void)
     mui_storage_deinit();
     mui_font_cache_release();
     if (d.owns_buffers) {
-        if (d.buf[1] != d.buf[0]) mui_free(d.buf[1]);
-        mui_free(d.buf[0]);
+        if (d.buf[1] != d.buf[0]) mui_free_as(MUI_MEM_DISPLAY, d.buf[1]);
+        mui_free_as(MUI_MEM_DISPLAY, d.buf[0]);
     }
     memset(&d, 0, sizeof d);
 }

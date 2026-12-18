@@ -4,17 +4,24 @@
 
 static mui_storage_t g_drv;
 static uint8_t *g_buf;
+static bool g_owns_buf;
 static uint32_t g_half;
 static volatile bool g_reading, g_failed;
 static uint32_t g_start, g_len;
 static void *g_dst;
 
-bool mui_storage_init(const mui_storage_t *drv, uint32_t buf_size)
+bool mui_storage_init(const mui_storage_t *drv, void *buf, uint32_t buf_size)
 {
     mui_storage_deinit();
+    if (buf) {                  /* align to 8 */
+        uint32_t skip = (uint32_t)((8u - ((uintptr_t)buf & 7u)) & 7u);
+        buf_size = buf_size > skip ? buf_size - skip : 0;
+        buf = (uint8_t *)buf + skip;
+    }
     if (!drv || !drv->read_async || buf_size < 64) return false;
     if (drv->timeout_ms && !mui_has_clock()) return false;
-    g_buf = (uint8_t *)mui_malloc(buf_size & ~7u);
+    g_owns_buf = !buf;
+    g_buf = buf ? (uint8_t *)buf : (uint8_t *)mui_malloc_as(MUI_MEM_STORAGE, buf_size & ~7u);
     if (!g_buf) return false;
     g_half = (buf_size & ~7u) / 2;
     g_drv = *drv;
@@ -24,7 +31,7 @@ bool mui_storage_init(const mui_storage_t *drv, uint32_t buf_size)
 void mui_storage_deinit(void)
 {
     mui_storage_wait();
-    mui_free(g_buf);
+    if (g_owns_buf) mui_free_as(MUI_MEM_STORAGE, g_buf);
     g_buf = NULL;
     g_half = 0;
     memset(&g_drv, 0, sizeof g_drv);

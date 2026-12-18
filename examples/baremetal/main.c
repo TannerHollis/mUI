@@ -10,16 +10,16 @@ static uint32_t heap_used;
 
 /* With MUI_CFG_STDLIB_ALLOC set to 0 you supply the allocator. This one never
  * frees, which is enough to show the idea. Use a real pool in your product. */
-static void *port_alloc(size_t size, void *ctx)
+static void *port_alloc(size_t size, uint8_t kind, void *ctx)
 {
-    (void)ctx;
+    (void)kind; (void)ctx;
     size = (size + 3u) & ~3u;
     if (heap_used + size > sizeof heap) return 0;
     void *p = heap + heap_used;
     heap_used += (uint32_t)size;
     return p;
 }
-static void port_free(void *p, void *ctx) { (void)p; (void)ctx; }
+static void port_free(void *p, uint8_t kind, void *ctx) { (void)kind; (void)p; (void)ctx; }
 
 /* Start a DMA transfer of one band. Call mui_display_flush_done() from its
  * completion interrupt. */

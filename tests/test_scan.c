@@ -22,8 +22,8 @@ static uint8_t want[STRIDE * H], got[STRIDE * H + 4], work[4096];
 static int allocs, errors;
 static mui_error_t last_error;
 
-static void *count_alloc(size_t n, void *c) { (void)c; allocs++; return malloc(n); }
-static void count_free(void *p, void *c) { (void)c; allocs++; free(p); }
+static void *count_alloc(size_t n, uint8_t kind, void *c) { (void)kind; (void)c; allocs++; return malloc(n); }
+static void count_free(void *p, uint8_t kind, void *c) { (void)kind; (void)c; allocs++; free(p); }
 static void on_error(mui_error_t e, void *u) { (void)u; errors++; last_error = e; }
 
 static void scan_start(uint32_t work_size)

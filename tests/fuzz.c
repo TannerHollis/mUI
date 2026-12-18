@@ -56,16 +56,16 @@ static void read_async(void *c, uint32_t addr, void *dst, uint32_t len)
     rx.on = true; rx.addr = addr; rx.dst = dst; rx.len = len;
 }
 
-static void *fuzz_alloc(size_t n, void *c)
+static void *fuzz_alloc(size_t n, uint8_t kind, void *c)
 {
-    (void)c;
+    (void)kind; (void)c;
     if (alloc_budget == 0) return NULL;
     if (alloc_budget > 0) alloc_budget--;
     if (alloc_every && ++alloc_count % alloc_every == 0) return NULL;
     alloc_live++;
     return malloc(n);
 }
-static void fuzz_free(void *p, void *c) { (void)c; if (p) alloc_live--; free(p); }
+static void fuzz_free(void *p, uint8_t kind, void *c) { (void)kind; (void)c; if (p) alloc_live--; free(p); }
 
 static const mui_font_t font_mem = MUI_FONT_MEM(test_font);
 static const mui_image_t image_mem = MUI_IMAGE_MEM(test_image);
@@ -342,7 +342,7 @@ int main(int argc, char **argv)
             continue;
         }
         n_rounds++;
-        if (!mui_storage_init(&s, (uint32_t)range(64, 600))) { alloc_budget = -1; }
+        if (!mui_storage_init(&s, NULL, (uint32_t)range(64, 600))) { alloc_budget = -1; }
         mui_style()->font = &font_mem;
         alloc_every = pick(3) ? 0 : range(2, 60);           /* sometimes fail single allocations */
         nobj = 0;

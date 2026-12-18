@@ -88,20 +88,30 @@ void mui_set_error_handler(mui_error_cb_t handler, void *user);
  * `timeout_ms`. */
 void mui_set_clock(uint32_t (*now_ms)(void));
 
-/* Sets the allocator, such as the heap of your RTOS. Call this before
- * `mui_init()`, and don't change it while the library holds memory. Without an
- * allocator, the library has no memory and `mui_init()` fails, unless you build
- * with `MUI_CFG_STDLIB_ALLOC=1`, which uses `malloc` and `free`. With the
- * runtime, choose with `MUI_RT_MEM` and `mui_rt_set_arena()`,
- * `mui_rt_set_pool()`, or `mui_rt_set_heap()` instead, so that the runtime
- * counts the memory and a load that runs out fails cleanly. */
-void mui_set_allocator(void *(*alloc)(size_t, void *), void (*release)(void *, void *), void *ctx);
+/* What an allocation is for. The allocator gets it, so it can take each kind
+ * from a different place, such as images from external RAM. */
+#define MUI_MEM_SCREEN 0            /* Widgets and their data. */
+#define MUI_MEM_IMAGE 1             /* Rows that an image takes while it draws. */
+#define MUI_MEM_DISPLAY 2           /* The band buffers. */
+#define MUI_MEM_STORAGE 3           /* The storage buffer. */
 
-/* Allocates zeroed memory. Returns NULL and reports `MUI_ERR_NO_MEMORY` when
- * the allocation fails. */
-void *mui_malloc(size_t n);
-/* Frees memory from `mui_malloc()`. NULL does nothing. */
-void mui_free(void *p);
+/* Sets the allocator, such as the heap of your RTOS. Both functions get the
+ * kind of the memory (`MUI_MEM_*`) and `ctx`. Call this before `mui_init()`,
+ * and don't change it while the library holds memory. Without an allocator,
+ * the library has no memory and `mui_init()` fails, unless you build with
+ * `MUI_CFG_STDLIB_ALLOC=1`, which uses `malloc` and `free`. A buffer that you
+ * give, such as `mui_display_t.bands`, never reaches the allocator. */
+void mui_set_allocator(void *(*alloc)(size_t n, uint8_t kind, void *ctx),
+                       void (*release)(void *p, uint8_t kind, void *ctx), void *ctx);
+
+/* Allocates zeroed memory of a kind (`MUI_MEM_*`). Returns NULL and reports
+ * `MUI_ERR_NO_MEMORY` when the allocation fails. */
+void *mui_malloc_as(uint8_t kind, size_t n);
+/* Frees memory from `mui_malloc_as()`, with the same kind. NULL does nothing. */
+void mui_free_as(uint8_t kind, void *p);
+/* Allocates and frees memory of the kind `MUI_MEM_SCREEN`. */
+#define mui_malloc(n) mui_malloc_as(MUI_MEM_SCREEN, (n))
+#define mui_free(p) mui_free_as(MUI_MEM_SCREEN, (p))
 
 /* ---------------------------------------------------- 2D operations and hooks */
 
@@ -180,10 +190,11 @@ typedef struct {
     uint32_t timeout_ms;        /* 0 waits forever. Needs `mui_set_clock()`. */
 } mui_storage_t;
 
-/* Allocates the streaming buffer and installs the driver. The library splits
- * `buf_size` into two halves, so it can read one half while it draws from the
- * other. Returns false if the parameters are invalid or memory runs out. */
-bool mui_storage_init(const mui_storage_t *drv, uint32_t buf_size);
+/* Installs the driver with a streaming buffer of `buf_size` bytes. Give `buf`
+ * to place the buffer yourself, or NULL to allocate it. The library splits it
+ * into two halves, so it can read one half while it draws from the other.
+ * Returns false if the parameters are invalid or memory runs out. */
+bool mui_storage_init(const mui_storage_t *drv, void *buf, uint32_t buf_size);
 
 /* Tells the library that the current read finished. Interrupt-safe. */
 void mui_storage_read_done(void);
@@ -266,6 +277,12 @@ typedef struct {
      * calls `flush`. `band_lines`, `double_buffer`, and `flush` are ignored,
      * and `frame_done` tells you that a frame is complete. */
     uint8_t *framebuffer;
+
+    /* Optional. Band buffers that you give, of `MUI_STRIDE(width) *
+     * band_lines` bytes each, so that they don't come from the allocator.
+     * `bands[1]` is needed only with `double_buffer`. Leave `bands[0]` NULL to
+     * allocate them. */
+    uint8_t *bands[2];
 
     /* Optional. Memory that drawing uses in place of the allocator, so that
      * images need no heap or pool. Compressed and scaled images take one

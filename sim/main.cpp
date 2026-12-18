@@ -175,7 +175,7 @@ int main(int argc, char** argv)
     mui_gfx_ops_t gfx = {};
     gfx.fill = hw_fill;
 
-    if (!mui_init(&display) || !mui_storage_init(&storage, 1024)) return 1;
+    if (!mui_init(&display) || !mui_storage_init(&storage, NULL, 1024)) return 1;
     mui_set_gfx_ops(&gfx);
     build_ui();
 

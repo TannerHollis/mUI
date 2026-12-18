@@ -30,15 +30,15 @@ static long fail_at;            /* the allocation that fails, counted from 1; 0 
 static bool fail_rest;          /* also fail every allocation after it */
 static long failed, reported;
 
-static void *test_alloc(size_t n, void *c)
+static void *test_alloc(size_t n, uint8_t kind, void *c)
 {
-    (void)c;
+    (void)kind; (void)c;
     count++;
     if (fail_at && (count == fail_at || (fail_rest && count > fail_at))) { failed++; return NULL; }
     live++;
     return malloc(n ? n : 1);
 }
-static void test_free(void *p, void *c) { (void)c; live--; free(p); }
+static void test_free(void *p, uint8_t kind, void *c) { (void)kind; (void)c; live--; free(p); }
 static void on_error(mui_error_t e, void *u) { (void)u; if (e == MUI_ERR_NO_MEMORY) reported++; }
 
 static void die(const char *what)
@@ -126,7 +126,7 @@ static void scenario(void)
     d.width = W; d.height = H; d.band_lines = 8; d.double_buffer = true; d.flush = flush; d.idle = idle;
     placed = 0;
     if (!mui_init(&d)) return;
-    mui_storage_init(&s, 256);
+    mui_storage_init(&s, NULL, 256);
     mui_style()->font = &font;
     scr = mui_screen();
 

@@ -116,7 +116,7 @@ static void *img_alloc(uint32_t n)
 #if MUI_CFG_SCAN
         if (!mui_scan_drawing())
 #endif
-            return mui_malloc(n);
+            return mui_malloc_as(MUI_MEM_IMAGE, n);
     } else if (n <= g_work_size - g_work_used) {
         p = g_work + g_work_used;
         g_work_used += (n + 7u) & ~7u;
@@ -127,12 +127,12 @@ static void *img_alloc(uint32_t n)
 
 static void img_free(void *p)
 {
-    if (!g_work_size) mui_free(p);
+    if (!g_work_size) mui_free_as(MUI_MEM_IMAGE, p);
     else if (p) g_work_used = (uint32_t)((uint8_t *)p - g_work);
 }
 #else
-#define img_alloc(n) mui_malloc(n)
-#define img_free(p) mui_free(p)
+#define img_alloc(n) mui_malloc_as(MUI_MEM_IMAGE, (n))
+#define img_free(p) mui_free_as(MUI_MEM_IMAGE, (p))
 #endif
 
 #if MUI_CFG_IMG_SCALE

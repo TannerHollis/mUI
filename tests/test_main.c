@@ -24,8 +24,9 @@ static bool shared_violation, buffer_violation;
 static uint32_t tx_sum;
 static int reads;
 
-static void *count_alloc(size_t n, void *c) { (void)c; live_allocs++; total_allocs++; return malloc(n); }
-static void count_free(void *p, void *c) { (void)c; live_allocs--; free(p); }
+static int kind_allocs[4];               /* allocations of each MUI_MEM_* kind */
+static void *count_alloc(size_t n, uint8_t kind, void *c) { (void)c; live_allocs++; total_allocs++; if (kind < 4) kind_allocs[kind]++; return malloc(n); }
+static void count_free(void *p, uint8_t kind, void *c) { (void)kind; (void)c; live_allocs--; free(p); }
 
 static uint32_t checksum(const uint8_t *p, size_t n)
 {
@@ -76,18 +77,21 @@ static const mui_image_t image_mem = MUI_IMAGE_MEM(test_image);
 static const mui_image_t image_ext = MUI_IMAGE_EXT(0);
 
 static void *g_work;                    /* the display's work buffer for start() */
+static uint8_t *g_bands[2];             /* band buffers for start(), or NULL */
+static void *g_stream;                  /* storage buffer for start(), or NULL */
 static uint32_t g_work_size;
 
 static void start(uint16_t lines, bool dbl, bool shared, uint32_t stream)
 {
     mui_display_t d = { 0 };
     d.work = g_work; d.work_size = g_work_size;
+    d.bands[0] = g_bands[0]; d.bands[1] = g_bands[1];
     mui_storage_t s = { .read_async = read_async, .idle = read_irq };
     d.width = W; d.height = H; d.band_lines = lines;
     d.double_buffer = dbl; d.shared_bus = shared; d.flush = flush; d.idle = flush_irq;
     g_shared = shared;
     CHECK(mui_init(&d));
-    CHECK(mui_storage_init(&s, stream));
+    CHECK(mui_storage_init(&s, g_stream, stream));
     mui_style()->font = &font_mem;
 }
 
@@ -282,10 +286,10 @@ static void test_widgets(void)
 
 /* every allocation may fail without crashing or leaking */
 static int fail_after;
-static void *failing_alloc(size_t n, void *c)
+static void *failing_alloc(size_t n, uint8_t kind, void *c)
 {
     if (fail_after-- <= 0) return NULL;
-    return count_alloc(n, c);
+    return count_alloc(n, kind, c);
 }
 
 static void test_out_of_memory(void)
@@ -538,6 +542,40 @@ static void test_images(void)
         g_work_size = 8;
         CHECK(image_sum(&rle, 4096) == blank);
         g_work = NULL; g_work_size = 0;
+    }
+
+    /* each allocation names its kind, and given buffers take nothing */
+    {
+        static uint64_t bands[2][W * 16 * MUI_BPP / 64 + 1], stream[4096 / 8 + 1];
+        memset(kind_allocs, 0, sizeof kind_allocs);
+        memset(panel, 0, sizeof panel);
+        start(16, true, false, 4096);
+        mui_obj_set_pos(mui_image_create(mui_screen(), &rle), 5, 5);
+        mui_refresh();
+        uint32_t want = checksum(panel, sizeof panel);
+        mui_deinit();
+        CHECK(kind_allocs[MUI_MEM_DISPLAY] == 2 && kind_allocs[MUI_MEM_STORAGE] == 1);
+        CHECK(kind_allocs[MUI_MEM_IMAGE] > 0 && kind_allocs[MUI_MEM_SCREEN] > 0);
+        CHECK(live_allocs == 0);
+
+        g_bands[0] = (uint8_t *)bands[0]; g_bands[1] = (uint8_t *)bands[1];
+        g_stream = (uint8_t *)stream + 3;          /* not aligned: rounded up */
+        memset(kind_allocs, 0, sizeof kind_allocs);
+        memset(panel, 0, sizeof panel);
+        start(16, true, false, 4096);
+        mui_obj_set_pos(mui_image_create(mui_screen(), &rle), 5, 5);
+        mui_refresh();
+        CHECK(checksum(panel, sizeof panel) == want);
+        mui_deinit();
+        CHECK(kind_allocs[MUI_MEM_DISPLAY] == 0 && kind_allocs[MUI_MEM_STORAGE] == 0);
+        CHECK(live_allocs == 0);
+
+        /* double buffering needs both bands */
+        mui_display_t dd = { 0 };
+        dd.width = W; dd.height = H; dd.band_lines = 16; dd.flush = flush;
+        dd.double_buffer = true; dd.bands[0] = (uint8_t *)bands[0];
+        CHECK(!mui_init(&dd));
+        g_bands[0] = g_bands[1] = NULL; g_stream = NULL;
     }
 
     /* a tiny stream buffer slices rows into pieces */
@@ -3053,7 +3091,7 @@ static void test_timeouts(void)
     aborts = 0;
     d.flush = flush; d.idle = flush_irq;
     mui_storage_t s = { lost_read, spin_idle, count_abort, NULL, 20 };
-    CHECK(mui_init(&d) && mui_storage_init(&s, 256));
+    CHECK(mui_init(&d) && mui_storage_init(&s, NULL, 256));
     mui_style()->font = &font_mem;
     scene(&image_ext);
     mui_refresh();
