@@ -112,16 +112,16 @@ The following table shows a whole linked firmware: the parts of the core that it
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
-| Every feature on (`size_muis_m0`) | 48,474 bytes | 3,644 bytes |
-| Lean: asset calls, optional runtime properties, watching, themes, and touch options off (`size_muis_lean_m0`) | 46,618 bytes | 3,620 bytes |
-| The five language groups and the asset calls off (`size_muis_groups_off_m0`) | 44,074 bytes | 3,616 bytes |
-| The same, and `MUI_SC_FLOAT=0` (`size_muis_groups_off_nofloat_m0`) | 39,434 bytes | 3,616 bytes |
-| Every feature on, `MUI_SC_FLOAT=0` (`size_muis_nofloat_m0`) | 43,314 bytes | 3,644 bytes |
-| Lean, `MUI_SC_FLOAT=0` (`size_muis_lean_nofloat_m0`) | 41,290 bytes | 3,620 bytes |
-| Every feature on, link-time optimization (`size_muis_lto_m0`) | 42,636 bytes | 3,540 bytes |
-| Link-time optimization and `MUI_SC_FLOAT=0` (`size_muis_lto_nofloat_m0`) | 37,524 bytes | 3,540 bytes |
+| Every feature on (`size_muis_m0`) | 46,426 bytes | 3,644 bytes |
+| Lean: asset calls, optional runtime properties, watching, themes, and touch options off (`size_muis_lean_m0`) | 44,578 bytes | 3,620 bytes |
+| The five language groups and the asset calls off (`size_muis_groups_off_m0`) | 42,026 bytes | 3,616 bytes |
+| The same, and `MUI_SC_FLOAT=0` (`size_muis_groups_off_nofloat_m0`) | 37,386 bytes | 3,616 bytes |
+| Every feature on, `MUI_SC_FLOAT=0` (`size_muis_nofloat_m0`) | 41,266 bytes | 3,644 bytes |
+| Lean, `MUI_SC_FLOAT=0` (`size_muis_lean_nofloat_m0`) | 39,250 bytes | 3,620 bytes |
+| Every feature on, link-time optimization (`size_muis_lto_m0`) | 40,528 bytes | 3,536 bytes |
+| Link-time optimization and `MUI_SC_FLOAT=0` (`size_muis_lto_nofloat_m0`) | 35,373 bytes | 3,540 bytes |
 
-These figures are from commit `66d3816`, with GCC 13.3.
+These figures are from commit `0f66003`, with GCC 13.3.
 
 For where the runtime's flash goes, see the
 [runtime size breakdown](../RUNTIME_SIZE_BREAKDOWN.md). It has the totals, the cost of each layer,

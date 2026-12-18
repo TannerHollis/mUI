@@ -354,7 +354,7 @@ Most optional work happens in the compiler on your PC, so the VM has few switche
   `no_float` in `mui_sc_input_t`, or run `mui_sc_export --no-float`. A VM without `float` refuses an
   image that needs it: `mui_rt_sc_start()` returns `MUI_SC_E_FLOAT`.
 - Link-time optimization (`-flto` on every file and on the link, or
-  `CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON`) saves about 6 KB on a Cortex-M0+ at `-Os` (5,834 B in the test firmware), with
+  `CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON`) saves about 6 KB on a Cortex-M0+ at `-Os` (5,898 B in the test firmware), with
   no feature lost. Keep interrupt handlers marked as used, because the optimizer removes what
   nothing calls. The tests build a Cortex-M0+ firmware this way but don't run it on a device.
 - `MUI_SC_ASSETS=0` removes the `asset` functions.
@@ -380,9 +380,9 @@ Most optional work happens in the compiler on your PC, so the VM has few switche
   timers and of `animate`. A script that uses a removed feature traps.
 
 A Cortex-M0+ test firmware with the core, the runtime, two tags, the VM, one screen, and 1 KB of
-script memory links to 48,474 B of flash and 3,644 B of RAM at commit `66d3816`. With the five
-groups and the asset calls off, it is 44,074 B, and 39,434 B without `float` too. With no `float`
-and link-time optimization, it is 37,524 B and 3,540 B.
+script memory links to 46,426 B of flash and 3,644 B of RAM at commit `0f66003`. With the five
+groups and the asset calls off, it is 42,026 B, and 37,386 B without `float` too. With no `float`
+and link-time optimization, it is 35,373 B and 3,540 B.
 [Measure the size](13-build-test-extend.md#measure-the-size) has every variant. The size tests have
 no budget yet, so they report and don't fail.
 

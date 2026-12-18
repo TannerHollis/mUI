@@ -55,9 +55,12 @@ The following figure shows the path from that screen to widgets.
 
 ## Choose the tags to link
 
-A tag is a `const mui_rt_tag_t` object. It has a name and up to three functions: `create` makes the
-widget from the attributes, `text` receives the text inside the element, and `member` reads or
-writes a number member that only this tag has, such as `selected` on a tab view.
+A tag is a `const mui_rt_tag_t` object. It has a name and up to four functions: `create` makes the
+widget from the attributes, `text` receives the text inside the element, `member` reads or
+writes a number member that only this tag has, such as `selected` on a tab view, and `place`, for
+a container, places each child from attributes such as `grow` or `row`. Because placing lives in
+the tag, a firmware that doesn't register `row`, `column`, or `grid` doesn't link the flex and
+grid layout.
 
 The library provides one object for each tag, named `mui_rt_tag_` and the tag name:
 `mui_rt_tag_mui`, `mui_rt_tag_panel`, `mui_rt_tag_label`, `mui_rt_tag_button`, `mui_rt_tag_checkbox`,
