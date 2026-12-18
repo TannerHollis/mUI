@@ -70,6 +70,12 @@ typedef struct mui_rt_doc mui_rt_doc_t;
 #ifndef MUI_RT_TIMER_NAME
 #define MUI_RT_TIMER_NAME 24        /* The longest handler name, with its NUL. */
 #endif
+#ifndef MUI_RT_DEPTH_MAX
+#define MUI_RT_DEPTH_MAX 16         /* How deep a screen's elements nest. Each level takes 12 bytes of stack during a load. */
+#endif
+#ifndef MUI_RT_WINDOW
+#define MUI_RT_WINDOW 288           /* The bytes of an operation that a load reads at once from storage that isn't mapped, on the stack. 288 holds the strings of any operation. */
+#endif
 /* ------------------------------------------------------------ dependencies
  * A switch that needs another fails the build here, with the reason, and not
  * later with a missing symbol. */
@@ -122,9 +128,15 @@ enum {
 
 /* The arguments of a tag, in the order and the types that the compiler writes
  * for that tag. A tag reads them in that order. A read past the end returns 0,
- * or an empty string, so damaged data can't make a tag read outside them. */
+ * or an empty string, so damaged data can't make a tag read outside them. In a
+ * bundle in mapped memory, the reads come from the bundle itself. In storage that
+ * isn't mapped, they come through a window of `MUI_RT_WINDOW` bytes, and the
+ * numbers and bytes after it stream from the storage. */
 typedef struct mui_rt_args {
-    const uint8_t *at, *end;
+    const uint8_t *at, *end;        /* The bytes in memory now. */
+    const mui_asset_t *asset;       /* Storage that isn't mapped, or NULL. */
+    uint32_t pos, stop;             /* The next byte in that storage, and the end. */
+    uint8_t *window;
 } mui_rt_args_t;
 
 /* Reads a byte. Call these from a tag's `create` or `place`. */
@@ -134,8 +146,14 @@ int16_t mui_rt_i16(mui_rt_args_t *args);
 /* Reads a 32-bit number, such as a color. */
 uint32_t mui_rt_u32(mui_rt_args_t *args);
 /* Reads a string. It is valid only during the call: copy it with
- * `mui_rt_keep()` if the widget keeps the pointer. */
+ * `mui_rt_keep()` if the widget keeps the pointer. The compiler puts every
+ * string of an operation in its first `MUI_RT_WINDOW` bytes, so the strings of
+ * one tag stay valid together, until the tag reads past them. */
 const char *mui_rt_str(mui_rt_args_t *args);
+/* Copies the next `len` bytes into `dst`, straight from the storage, with no
+ * window, for example a list's rows into memory that the widget keeps. Fills
+ * the rest of `dst` with zeros past the end. */
+void mui_rt_bytes(mui_rt_args_t *args, void *dst, uint32_t len);
 
 #define MUI_RT_FIXED_W 1
 #define MUI_RT_FIXED_H 2
@@ -211,6 +229,22 @@ bool mui_rt_own(mui_obj_t *obj);
  * copy is aligned for any type. If `data` is NULL, it allocates `size` bytes and
  * copies nothing. */
 const void *mui_rt_keep_data(const void *data, size_t size);
+
+/* ---------------------------------------------------------------- the pool */
+
+/* Gives the library one block of memory, which every allocation comes from:
+ * the display's buffers when `mui_init()` runs, and each screen's elements and
+ * state. Nothing else in the library or the runtime allocates. Call it before
+ * `mui_init()`, in place of `mui_set_allocator()`. When the block is full, an
+ * allocation fails, the library reports `MUI_ERR_NO_MEMORY`, and a load fails
+ * with `MUI_RT_E_MEMORY`. Build with `MUI_CFG_STDLIB_ALLOC=0` so that the
+ * firmware links no `malloc()`. `memory` must stay valid. Returns false if
+ * `size` is too small for one allocation. */
+bool mui_rt_set_pool(void *memory, size_t size);
+/* The bytes of the pool in use now, and the most in use at one time since
+ * `mui_rt_set_pool()`, with the 4 or 8 bytes of each block's header. Run your
+ * largest screen and read `peak` to size the pool. */
+void mui_rt_pool_usage(size_t *used, size_t *peak);
 
 /* Asks the resolver for a resource. Custom tags use it. Returns NULL if there
  * is no resolver or it has no such name. */
@@ -457,8 +491,12 @@ mui_rt_doc_t *mui_rt_page(void);
 
 /* Loads a compiled screen of `size` bytes, which a tool made with
  * `mui_bundle_compile_screen()` or `mui_screen`, from an asset in memory or in
- * external storage, into a new container under `parent`. It reads one operation
- * at a time, into a buffer that the screen's head sizes. Returns NULL on failure,
+ * external storage, into a new container under `parent`. In memory, it reads the
+ * operations in place. In external storage, it reads one operation at a time
+ * into a window of `MUI_RT_WINDOW` bytes. Either way it allocates nothing but the
+ * screen, and takes about `MUI_RT_WINDOW` + 12 * `MUI_RT_DEPTH_MAX` + 64 bytes of
+ * stack. A screen that nests deeper than `MUI_RT_DEPTH_MAX`, or needs a larger
+ * window, fails with `MUI_RT_E_MEMORY`. Returns NULL on failure,
  * discards the partial document, and fills `error` if it isn't NULL. A screen of
  * another format, or damaged data, has the status `MUI_RT_E_READ`. Call it from
  * the main loop. */

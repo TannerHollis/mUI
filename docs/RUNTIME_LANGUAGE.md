@@ -83,20 +83,21 @@ as `board int backlight(int percent);`. See
 | `MUI_SC_STRINGS=0`, `MUI_SC_TEMPLATES=0`, `MUI_SC_ATTACH=0`, `MUI_SC_LISTS=0`, `MUI_SC_ARRAYS=0` | Groups of the language: see [Leave out parts of the language](RUNTIME.md#leave-out-parts-of-the-language) |
 
 A Cortex-M0+ firmware at `-Os` with the core, the runtime, the tags of one
-screen, the engine, and 1 KB of script memory links to these sizes. The "lean"
-rows also turn off `MUI_SC_ASSETS`, the optional runtime properties, watching,
-themes, and the touch options.
+screen, the engine, 1 KB of script memory, and a pool of 4 KB links to these
+sizes. RAM leaves out the pool, which you size for your screens: see
+[Memory](RUNTIME.md#memory). The "lean" rows also turn off `MUI_SC_ASSETS`, the
+optional runtime properties, watching, themes, and the touch options.
 
 | Build | Flash | RAM | Test |
 | --- | --- | --- | --- |
-| Full | 42,414 B | 3,640 B | `size_muis_m0` |
-| Lean | 40,818 B | 3,616 B | `size_muis_lean_m0` |
-| Full, no `float` | 37,274 B | 3,640 B | `size_muis_nofloat_m0` |
-| Lean, no `float` | 35,490 B | 3,616 B | `size_muis_lean_nofloat_m0` |
-| Full, groups and assets off | 38,090 B | 3,612 B | `size_muis_groups_off_m0` |
-| Full, groups and assets off, no `float` | 33,450 B | 3,612 B | `size_muis_groups_off_nofloat_m0` |
-| Full, LTO | 36,904 B | 3,532 B | `size_muis_lto_m0` |
-| Full, LTO, no `float` | 31,789 B | 3,532 B | `size_muis_lto_nofloat_m0` |
+| Full | 42,220 B | 3,248 B | `size_muis_m0` |
+| Lean | 40,644 B | 3,224 B | `size_muis_lean_m0` |
+| Full, no `float` | 37,080 B | 3,248 B | `size_muis_nofloat_m0` |
+| Lean, no `float` | 35,316 B | 3,224 B | `size_muis_lean_nofloat_m0` |
+| Full, groups and assets off | 37,900 B | 3,220 B | `size_muis_groups_off_m0` |
+| Full, groups and assets off, no `float` | 33,260 B | 3,220 B | `size_muis_groups_off_nofloat_m0` |
+| Full, LTO | 36,592 B | 3,156 B | `size_muis_lto_m0` |
+| Full, LTO, no `float` | 31,481 B | 3,156 B | `size_muis_lto_nofloat_m0` |
 
 ## The script functions
 

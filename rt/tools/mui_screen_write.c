@@ -5,7 +5,9 @@
  *
  * A compiled screen is a head of 16 bytes:
  *   "MUV2", the format (2), the needs (3 bytes, `MUI_RT_NEED_*`), the size (4),
- *   the length of the longest operation (2), how deep elements nest (1), and 0,
+ *   the window that the strings of an operation need (2): the most bytes from
+ *   the start of an operation to the end of its last string, at most
+ *   `WINDOW_MAX`; how deep elements nest (1); and 0,
  * and then operations: a code, a length of 2 bytes, and the data. An element is
  * NEW, its parts, its children, TEXT, and END. `rt/src/mui_rt.c` reads them, and
  * each tag in `rt/src/mui_rt_tags.c` and `rt/src/mui_rt_widgets.c` reads its own
@@ -42,7 +44,8 @@ enum { OP_NEW = 1, OP_END, OP_RECT, OP_FLAGS, OP_TOUCH, OP_OPACITY, OP_FONT, OP_
 #define TOUCH_PASS 2            /* `MUI_TOUCH_PASS` */
 #define FR(n) ((int16_t)-(n))   /* `MUI_FR()` */
 
-#define TEXT_MAX 255            /* the longest text inside an element */
+#define TEXT_MAX 255            /* the longest text inside an element, and the longest string */
+#define WINDOW_MAX 288          /* the default of `MUI_RT_WINDOW`: every string of an operation is in its first 288 bytes */
 #define RULE_DECLS 8            /* declarations in one rule */
 #define CHART_POINTS_MAX 1024
 
@@ -97,7 +100,8 @@ typedef struct {
     char why_buf[96];
     const mui_xml_t *x;
     uint32_t needs;             /* `MUI_RT_NEED_*` of what the screen uses */
-    size_t longest;
+    size_t longest;             /* the window that the strings need */
+    size_t str_end;             /* the end of the last string of the operation being written */
     uint8_t depth, deepest;     /* open elements */
     frame_t stack[MUI_XML_DEPTH_MAX + 1];
     char text[TEXT_MAX + 1];    /* the text since the last tag, with runs of white space as one space */
@@ -135,7 +139,7 @@ static bool append(writer_t *w, const void *data, size_t len)
     return true;
 }
 
-static void begin(writer_t *w, uint8_t code) { w->op[0] = code; w->op_len = 3; }
+static void begin(writer_t *w, uint8_t code) { w->op[0] = code; w->op_len = 3; w->str_end = 0; }
 
 static void put(writer_t *w, const void *data, size_t len)
 {
@@ -154,15 +158,23 @@ static void put_u32(writer_t *w, uint32_t v)
     uint8_t b[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) };
     put(w, b, 4);
 }
-static void put_str(writer_t *w, const char *s) { put(w, s ? s : "", strlen(s ? s : "") + 1); }
+/* A string, at most `TEXT_MAX` bytes and a zero. The device reads it from the window. */
+static void put_str(writer_t *w, const char *s)
+{
+    size_t len = strlen(s ? s : "");
+    put(w, s ? s : "", len > TEXT_MAX ? TEXT_MAX : len);
+    put(w, "", 1);
+    w->str_end = w->op_len - 3;
+}
 
 static bool finish(writer_t *w)
 {
     if (w->op_len > sizeof w->op) return fail(w, "an element is too big", NULL);
     size_t len = w->op_len - 3;
+    if (w->str_end > WINDOW_MAX) return fail(w, "the strings of one element are longer than 288 bytes", NULL);
     w->op[1] = (uint8_t)len;
     w->op[2] = (uint8_t)(len >> 8);
-    if (len > w->longest) w->longest = len;
+    if (w->str_end > w->longest) w->longest = w->str_end;
     return append(w, w->op, w->op_len);
 }
 
@@ -378,6 +390,13 @@ static void put_list(writer_t *w, const char *s, char sep)
     uint16_t n = s && *s ? 1 : 0;
     for (const char *p = s; n && *p; p++) n += *p == sep;
     put_i16(w, n);
+    size_t bytes = 0;                   /* the rows' bytes, so that the device copies them in one read */
+    for (const char *p = s; n && p;) {
+        const char *end = strchr(p, sep);
+        bytes += (end ? (size_t)(end - p) : strlen(p)) + 1;
+        p = end ? end + 1 : NULL;
+    }
+    put_i16(w, (int32_t)(bytes > 65535 ? 65535 : bytes));
     for (const char *p = s; n && p;) {
         const char *end = strchr(p, sep);
         size_t len = end ? (size_t)(end - p) : strlen(p);

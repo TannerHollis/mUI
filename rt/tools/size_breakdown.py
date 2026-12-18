@@ -29,7 +29,7 @@ def sources(engine=True):
 
 def gcc_flags(defs, extra=()):
     return (["-mcpu=cortex-m0plus", "-mthumb", "-Os", "-std=gnu11", "-ffunction-sections", "-fdata-sections", "-w",
-             "-I" + ROOT + "/include", "-I" + ROOT + "/rt/include", "-I" + ROOT + "/rt/sc"] +
+             "-I" + ROOT + "/include", "-I" + ROOT + "/rt/include", "-I" + ROOT + "/rt/sc", "-DMUI_CFG_STDLIB_ALLOC=0"] +
             ["-D%s=%s" % (k, v) for k, v in defs.items()] + list(extra))
 
 
@@ -55,7 +55,12 @@ def build(work, name, firmware, defs, prefix, engine=True, replace=None):
         return "link: " + (undefined[0] if undefined else p.stderr.strip()[:100])
     size = subprocess.run([prefix + "size", elf], capture_output=True, text=True).stdout.splitlines()[1].split()
     text, data, bss = (int(v) for v in size[:3])
-    return dict(flash=text + data, ram=data + bss, text=text, data=data, bss=bss, map=mp, elf=elf)
+    # The firmware's pool, `g_mui_pool`, is all the memory that the library takes:
+    # the implementer sizes it, like a heap, so the RAM and the bss leave it out.
+    out = subprocess.run([prefix + "nm", "-S", elf], capture_output=True, text=True).stdout
+    m = re.search(r"^[0-9a-f]+ ([0-9a-f]+) [bBdD] g_mui_pool$", out, re.M)
+    pool = int(m.group(1), 16) if m else 0
+    return dict(flash=text + data, ram=data + bss - pool, text=text, data=data, bss=bss - pool, pool=pool, map=mp, elf=elf)
 
 
 MERGED = "strings of all files, merged"
@@ -112,7 +117,7 @@ def symbols(elf, prefix, limit=40):
     rows = []
     for line in out.splitlines():
         p = line.split(None, 3)
-        if len(p) == 4 and p[2] in "tTrRdDbB":
+        if len(p) == 4 and p[2] in "tTrRdDbB" and p[3] != "g_mui_pool":     # the firmware's pool isn't the library's
             rows.append((int(p[1], 16), p[3], p[2]))
     rows.sort(reverse=True)
     return rows[:limit], rows
@@ -126,7 +131,7 @@ def layer(obj):
     if obj in ("mui_sc_vm", "mui_rt_sc"):
         return "muis"
     if obj in ("mui_rt", "mui_rt_bundle", "mui_rt_assets", "mui_rt_nav", "mui_rt_props", "mui_rt_tags", "mui_rt_widgets",
-               "mui_rt_script", "mui_rt_target"):
+               "mui_rt_script", "mui_rt_target", "mui_rt_pool"):
         return "runtime"
     if obj == "main":
         return "firmware"
@@ -139,7 +144,8 @@ def booleans():
     seen = []
     for header in ("/include/mui/mui_config.h", "/rt/include/mui/mui_rt.h", "/rt/sc/mui_sc.h"):
         for m in re.finditer(r"^#ifndef (MUI_(?:CFG|USE|RT|SC)_[A-Z0-9_]+)\s*\n#define \1 1\b", open(ROOT + header).read(), re.M):
-            if m[1] not in seen and not re.search(r"_(MAX|DEPTH|STACK|SIZE|MS|ID|TEXT|PERSIST|FIXED_[WH])$", m[1]):
+            # every build uses the pool, with `MUI_CFG_STDLIB_ALLOC` at 0
+            if m[1] not in seen and m[1] != "MUI_CFG_STDLIB_ALLOC" and not re.search(r"_(MAX|DEPTH|STACK|SIZE|MS|ID|TEXT|PERSIST|FIXED_[WH])$", m[1]):
                 seen.append(m[1])
     return seen
 
@@ -273,6 +279,7 @@ def main():
               [(k, n(v["flash"]), n(v["ram"]), n(v["text"]), n(v["data"]), n(v["bss"])) for k, v in built.items()]))
     full = built["full"]
     per = parse_map(full["map"])
+    per["main"]["bss"] -= full["pool"]          # the pool isn't static RAM of the library
     by_layer = collections.defaultdict(lambda: collections.Counter())
     for obj, kinds in per.items():
         for k, v in kinds.items():

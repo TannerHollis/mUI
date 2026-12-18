@@ -21,7 +21,8 @@ python rt/prototype/loader/measure.py --gcc-prefix PATH/arm-none-eabi-
 
 ## Status
 
-The user chose both steps, and both are built. The rest of this page is the
+The user chose both steps, and both are built, with the rule of
+[static memory](#design-rule-static-memory) on top. The rest of this page is the
 study as it was written, before either step.
 
 | Stage | `tests/arm_sc` flash | RAM |
@@ -29,6 +30,12 @@ study as it was written, before either step.
 | Before the study | 48,474 B | 3,644 B |
 | Step 1: `flex` and `grid` link only when you register their tags, and the loader doesn't copy script text | 46,426 B | 3,644 B |
 | Step 2: format 2, the operations of [the compiled screen](SCREEN_BUNDLE_DESIGN.md#the-compiled-screen) | 42,414 B | 3,640 B |
+| Static memory: the loader reads in place or through a fixed window | 42,622 B | 3,644 B |
+| Static memory: the pool, no `malloc()`, and one page at a time | 42,220 B | 3,248 B |
+
+The RAM column is static RAM. It leaves out the memory that the library takes
+while it runs: the heap before the pool, and the pool after it. The test
+firmware's pool is 4 KB.
 
 Step 2 saved 4,012 B. The study estimated about 41,800 B for this firmware, and
 the build is 614 B above that: the prototype left out templates, lists, and error
@@ -38,6 +45,48 @@ style-sheet parser, and the color names left the firmware, and the compiler
 loaded 51 screens with the old and the new runtime: every example, every test
 screen of Studio, and cases for each tag and attribute. The trees and the
 pixels are the same.
+
+## Design rule: static memory
+
+RAM on the target microcontrollers is small, so the runtime is static except
+for the screen.
+
+- **Everything is a resource.** Screens, scripts, fonts, images, and data come
+  from the bundle. The loader reads a resource in place from memory that the
+  processor maps, or streams it from storage through a fixed buffer. It never
+  copies a whole resource, such as a script's text or an image, into RAM.
+- **Only the screen is dynamic.** The element tree and its state (ids,
+  handlers, styles, kept text, list rows, and widget buffers) come from one
+  pool that you give with `mui_rt_set_pool()`, or from your own allocator with
+  `mui_set_allocator()`. The display's band buffers and the storage buffer
+  come from it once, at start.
+- **Everything else is fixed or yours.** The loader, the engine, timers, pages,
+  animations, and style tables allocate nothing. The VM block is yours, in
+  `mui_rt_sc_config_t`.
+- **A full pool is an error, not a crash.** The allocation fails,
+  `MUI_ERR_NO_MEMORY` goes to the error handler, and the load fails with
+  `MUI_RT_E_MEMORY` and gives back all that it took.
+- **The firmware links no `malloc()`.** Build with `MUI_CFG_STDLIB_ALLOC=0`.
+
+How it's built:
+
+| Part | Memory |
+| --- | --- |
+| The loader | Stack only, freed when the load ends: a window of `MUI_RT_WINDOW` (288) bytes, frames of 12 B for `MUI_RT_DEPTH_MAX` (16) levels, and about 64 B of locals. That is about 550 B. A screen in mapped memory doesn't use the window. |
+| A page change | Unloads the old page, then loads the new one, so the pool holds one page at a time. |
+| The pool | First fit, with a header of 4 B on each block (8 B on a 64-bit host). It merges free neighbors, so a page that loads and unloads leaves the pool as it was. `mui_rt_pool_usage()` gives the bytes in use and the peak. |
+
+Measured on `tests/arm_sc`: the window costs 208 B of flash and 4 B of RAM. The
+pool in place of `malloc()` saves 466 B of flash and 396 B of RAM, because the
+C library's allocator and its `stdio` tables leave the link. Swapping pages one
+at a time costs 64 B of flash. With link-time optimization, the firmware is
+36,592 B of flash and 3,156 B of RAM. For each user of
+RAM, static or per screen, see
+[Size breakdown](RUNTIME_SIZE_BREAKDOWN.md#ram).
+
+Still allocating, outside the runtime: the core's image drawing takes a row
+buffer, and a palette copy, from the allocator while it draws a scaled or
+compressed image. The core team owns that code.
 
 ## Results
 

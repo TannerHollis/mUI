@@ -183,7 +183,7 @@ name. All numbers are little-endian.
 
 | Part | Contents |
 |---|---|
-| Header, 16 bytes | Magic `MUV2`; format 2; the needs, 3 bytes; the file size, 4 bytes; the longest operation, 2 bytes; the deepest nesting, 1 byte; 1 spare byte |
+| Header, 16 bytes | Magic `MUV2`; format 2; the needs, 3 bytes; the file size, 4 bytes; the window, 2 bytes: the most bytes from the start of an operation to the end of its last string, at most 288; the deepest nesting, 1 byte; 1 spare byte |
 | Operations | 1 byte of code, 2 of length, and the data |
 
 The *needs* are the `MUI_RT_NEED_*` bits of what the screen uses (see
@@ -213,14 +213,26 @@ uses, and a `NEW` with a number that isn't registered fails with
 `MUI_RT_E_TAG` and the tag `#` and the number. Numbers from 128 are for your
 own tags.
 
-The loader reads one operation at a time into one buffer, which it allocates
-with the frames of the nesting when the load starts. The header gives both
-sizes, so a screen never sits in RAM whole, and the board has no fixed limits of
-the compiler. It checks every length, the nesting, and every read of an
+The loader allocates nothing. From memory that the processor maps, it reads the
+operations in place. From external storage, it reads each operation through a
+window of `MUI_RT_WINDOW` bytes (288) on the stack, so a screen never sits in
+RAM whole. A tag's numbers and bytes stream past the window, and a list's rows
+go straight from storage into the element's memory with `mui_rt_bytes()`. Each
+string stays whole in the window: the compiler puts every string of an
+operation in its first 288 bytes, and refuses an element whose strings are
+longer. The frames of the nesting are on the stack too, `MUI_RT_DEPTH_MAX` (16)
+of them. The loader refuses, with `MUI_RT_E_MEMORY`, a screen whose header asks
+for a deeper nesting (tag `depth`) or, in external storage, a larger window
+(tag `window`). It checks every length, the nesting, and every read of an
 argument: a read past the end of an operation gives 0, or an empty string.
 
+A list, such as the `items` of a `listbox`, is the count (2 bytes), the bytes
+of its rows (2 bytes), and the rows, each with its zero.
+
 A tag reads its arguments with `mui_rt_u8()`, `mui_rt_i16()`, `mui_rt_u32()`,
-and `mui_rt_str()`, in the order that the compiler writes them. The compiler
+and `mui_rt_str()`, and copies bytes with `mui_rt_bytes()`, in the order that
+the compiler writes them. A string from `mui_rt_str()` is valid only during
+the tag's hook, until the tag reads past it. The compiler
 (`tag_args()` in `rt/tools/mui_screen_write.c`) and each tag's `create` hook
 are the two halves of one format, so change both together, and bump
 `MUI_BUNDLE_VERSION` and the format byte.

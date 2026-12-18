@@ -141,21 +141,8 @@ static const uint8_t app[] __attribute__((aligned(4))) = {
 };
 #endif
 
-#if !MUI_CFG_STDLIB_ALLOC
-/* The library has no allocator without the standard one: a pool of the firmware's own */
-static uint32_t g_pool[2048];
-static size_t g_used;
-static void *pool_alloc(size_t n, void *ctx)
-{
-    (void)ctx;
-    n = (n + 3u) & ~(size_t)3u;
-    if (g_used + n > sizeof g_pool) return NULL;
-    void *p = (uint8_t *)g_pool + g_used;
-    g_used += n;
-    return p;
-}
-static void pool_free(void *p, void *ctx) { (void)p; (void)ctx; }
-#endif
+/* All the memory that the library takes. The size check reports it apart from the RAM. */
+static uint32_t g_mui_pool[2048];
 
 int main(void)
 {
@@ -166,9 +153,7 @@ int main(void)
 #endif
 
     d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
-#if !MUI_CFG_STDLIB_ALLOC
-    mui_set_allocator(pool_alloc, pool_free, NULL);
-#endif
+    mui_rt_set_pool(g_mui_pool, sizeof g_mui_pool);
     mui_init(&d);
     mui_rt_register(tags, sizeof tags / sizeof tags[0]);
 #if MUI_ARM_ENGINE

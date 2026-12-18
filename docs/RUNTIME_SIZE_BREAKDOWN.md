@@ -4,12 +4,16 @@ This page measures what the runtime costs on a Cortex-M0+, so that you can decid
 what to remove. Nothing here is estimated: each number comes from a build.
 
 - Date: 2026-12-18
-- Commit: format 2 of the compiled screen, on top of `2408473`
+- Commit: static memory (the loader allocates nothing, and the library takes its
+  memory from one pool), on top of `a806a46`
 - Compiler: GCC 13.3.1 (`arm-none-eabi-gcc`), `-mcpu=cortex-m0plus -mthumb -Os
   -ffunction-sections -fdata-sections`, linked with `--gc-sections`, newlib-nano
 - Firmware: `tests/arm_sc/main.c` for the totals, layers, files, and symbols (a
-  scripted screen from a bundle, two tags: `label` and `button`, and 1 KB of script
-  memory), and `tests/arm_all/main.c` for the switches (every tag registered)
+  scripted screen from a bundle, two tags: `label` and `button`, 1 KB of script
+  memory, and a pool of 4 KB), and `tests/arm_all/main.c` for the switches (every
+  tag registered, and a pool of 8 KB)
+- Allocator: every build uses the pool, with `MUI_CFG_STDLIB_ALLOC=0`, so no
+  firmware links `malloc()` or `free()`
 
 The board loads format 2 of the compiled screen: operations that the compiler
 resolved on your computer. For what that saved at each step, see
@@ -24,7 +28,9 @@ python rt/tools/size_breakdown.py --gcc-prefix PATH/arm-none-eabi- --out out/siz
 
 The tool writes `out/size/breakdown.md`, which holds the same tables without the
 tags. Flash is code, constants, and initialized data. RAM is initialized data and
-`bss`: the static RAM that the firmware has before it loads a screen.
+`bss`: the static RAM that the firmware has before it loads a screen. It leaves
+out the firmware's pool (`g_mui_pool`), which you size like a heap: see
+[The pool](#the-pool).
 
 Each line has a tag:
 
@@ -36,10 +42,10 @@ Each line has a tag:
 
 | Build | Flash (B) | RAM (B) | Code and constants | Data | Bss |
 | --- | --- | --- | --- | --- | --- |
-| full | 42,414 | 3,640 | 42,202 | 212 | 3,428 |
-| lean | 40,818 | 3,616 | 40,606 | 212 | 3,404 |
-| full, no float | 37,274 | 3,640 | 37,062 | 212 | 3,428 |
-| lean, no float | 35,490 | 3,616 | 35,278 | 212 | 3,404 |
+| full | 42,220 | 3,248 | 42,096 | 124 | 3,124 |
+| lean | 40,644 | 3,224 | 40,520 | 124 | 3,100 |
+| full, no float | 37,080 | 3,248 | 36,956 | 124 | 3,124 |
+| lean, no float | 35,316 | 3,224 | 35,192 | 124 | 3,100 |
 
 "Lean" turns off `MUI_SC_ASSETS`, `MUI_RT_PROPS_EXTRA`, `MUI_RT_WATCH`,
 `MUI_RT_THEME`, `MUI_CFG_PANEL_NONE`, `MUI_CFG_TOUCH_THROUGH`, `MUI_CFG_CLICK_UP`,
@@ -50,12 +56,12 @@ and `MUI_CFG_SLIDE_OFF`. The test firmware has no `float` in its script, so
 
 | Layer | Code | Constants | Data | Bss | Flash |
 | --- | --- | --- | --- | --- | --- |
-| core | 14,936 | 480 | 121 | 926 | 15,537 |
+| core | 14,948 | 480 | 113 | 934 | 15,541 |
 | muis | 11,260 | 347 | 0 | 491 | 11,607 |
-| runtime | 6,806 | 160 | 0 | 543 | 6,966 |
-| libraries | 6,426 | 136 | 80 | 361 | 6,642 |
-| strings | 0 | 1,128 | 0 | 0 | 1,128 |
-| firmware | 152 | 337 | 0 | 1,072 | 489 |
+| runtime | 7,288 | 160 | 0 | 561 | 7,448 |
+| libraries | 5,810 | 136 | 0 | 32 | 5,946 |
+| strings | 0 | 1,136 | 0 | 0 | 1,136 |
+| firmware | 164 | 337 | 0 | 1,072 | 501 |
 
 - **core** is the library: the object tree, drawing, 2D, the display, images, fonts,
   and the widgets that the two registered tags use.
@@ -65,8 +71,7 @@ and `MUI_CFG_SLIDE_OFF`. The test firmware has no `float` in its script, so
 - **libraries** is what the linker takes from the C library and `libgcc`: soft float
   (`__aeabi_fadd`, `fsub`, `fmul`, `fdiv`, and the compare and convert routines, about
   5.2 kB with the VM's own float code), integer divide (`__divsi3`, `__udivsi3`: the
-  Cortex-M0+ has no divide instruction), `malloc` and `free` (about 0.7 kB), the
-  `stdio` tables that the start-up code pulls in (`__sf`, 312 B of RAM), `memcpy`,
+  Cortex-M0+ has no divide instruction), `memcpy`,
   `memmove`, `memset`, `memcmp`, `memchr`, `strcmp`, `strncmp`, `strlen`, `strchr`, and
   `strcpy`. The engine uses no `printf()` or `strtol()`.
 - **strings** is the text of every file, merged by the linker: error and log
@@ -81,7 +86,7 @@ Files under 100 B are left out. The constants of a file don't include its string
 | File | Layer | Code | Constants | Data | Bss | Flash | Tag |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | mui_sc_vm | muis | 9,024 | 212 | 0 | 0 | 9,236 | N for the interpreter. S: `MUI_SC_FLOAT`, `MUI_SC_STRINGS`, `MUI_SC_TEMPLATES`, `MUI_SC_ATTACH`, `MUI_SC_LISTS`, `MUI_SC_ARRAYS`, `MUI_SC_ASSETS` remove 9.0 kB of it in sum. C: shorten `run()` (see [Ideas](#ideas-that-need-work)) |
-| mui_rt | runtime | 3,638 | 24 | 0 | 59 | 3,662 | N for the loader. S: `MUI_RT_STYLE_ATTRS`, `MUI_RT_PERCENT`, `MUI_RT_THEME`, `MUI_RT_IDS`, `MUI_RT_HANDLERS` |
+| mui_rt | runtime | 3,840 | 24 | 0 | 61 | 3,864 | N for the loader. S: `MUI_RT_STYLE_ATTRS`, `MUI_RT_PERCENT`, `MUI_RT_THEME`, `MUI_RT_IDS`, `MUI_RT_HANDLERS` |
 | mui_obj | core | 2,888 | 384 | 112 | 34 | 3,384 | N. S: `MUI_CFG_KINETIC`, `MUI_CFG_MULTITOUCH`, `MUI_CFG_CLICK_UP` |
 | mui_image | core | 2,956 | 0 | 0 | 311 | 2,956 | S: `MUI_USE_IMAGE`, `MUI_CFG_IMG_*`. N for text drawing: glyph and font code is in this file |
 | mui_draw | core | 2,600 | 0 | 0 | 0 | 2,600 | N |
@@ -89,27 +94,26 @@ Files under 100 B are left out. The constants of a file don't include its string
 | mui_rt_sc | muis | 2,236 | 135 | 0 | 491 | 2,371 | N for the engine. S: `MUI_RT_TIMERS`, `MUI_SC_ATTACH`, `MUI_SC_LISTS`, `MUI_SC_TEMPLATES` |
 | mui_display | core | 1,796 | 0 | 0 | 138 | 1,796 | N |
 | libgcc.a(subsf3.o) | libraries | 1,224 | 0 | 0 | 0 | 1,224 | S: `MUI_SC_FLOAT` |
-| strings of all files, merged | strings | 0 | 1,128 | 0 | 0 | 1,128 | N: the linker merges the strings of every file into one block, so no file's share is known. C: shorter texts (see [Text](#text)) |
+| strings of all files, merged | strings | 0 | 1,136 | 0 | 0 | 1,136 | N: the linker merges the strings of every file into one block, so no file's share is known. C: shorter texts (see [Text](#text)) |
 | libgcc.a(addsf3.o) | libraries | 996 | 0 | 0 | 0 | 996 | S: `MUI_SC_FLOAT` |
 | mui_rt_props | runtime | 896 | 0 | 0 | 4 | 896 | N for scripts. S: `MUI_RT_PROPS_EXTRA` (196 B) |
 | mui_rt_bundle | runtime | 836 | 0 | 0 | 4 | 836 | S: `MUI_RT_PAGES` |
 | libgcc.a(mulsf3.o) | libraries | 692 | 0 | 0 | 0 | 692 | S: `MUI_SC_FLOAT` |
+| mui_rt_nav | runtime | 688 | 0 | 0 | 170 | 688 | S: `MUI_RT_PAGES` |
 | libgcc.a(divsf3.o) | libraries | 556 | 124 | 0 | 0 | 680 | S: `MUI_SC_FLOAT` |
-| mui_rt_nav | runtime | 624 | 0 | 0 | 170 | 624 | S: `MUI_RT_PAGES` |
 | mui_asset | core | 584 | 0 | 0 | 42 | 584 | N for fonts and images from storage |
 | label | core | 530 | 32 | 0 | 0 | 562 | S: `MUI_USE_LABEL` |
+| main | firmware | 164 | 337 | 0 | 1,072 | 501 | The firmware: its bundle (389 B), 1 KB of script memory, and the display |
 | button | core | 466 | 32 | 0 | 0 | 498 | S: `MUI_USE_BUTTON` |
-| main | firmware | 152 | 337 | 0 | 1,072 | 489 | The firmware: its bundle (389 B), 1 KB of script memory, and the display |
 | libgcc.a(_divsi3.o) | libraries | 468 | 0 | 0 | 0 | 468 | N: integer divide for a CPU without a divide instruction |
 | mui_anim | core | 436 | 0 | 0 | 352 | 436 | S: `MUI_CFG_ANIM` |
 | mui_rt_tags | runtime | 296 | 80 | 0 | 0 | 376 | N for the tags that you register. S: `MUI_USE_*` |
-| libc_nano.a(libc_a-mallocr.o) | libraries | 324 | 0 | 0 | 8 | 324 | S: `MUI_CFG_STDLIB_ALLOC=0` and your own allocator |
 | mui_rt_script | runtime | 296 | 0 | 0 | 294 | 296 | S: `MUI_RT_TIMERS`, `MUI_RT_SCRIPTS` |
 | libgcc.a(_udivsi3.o) | libraries | 276 | 0 | 0 | 0 | 276 | N: as above |
-| mui_sys | core | 202 | 0 | 8 | 20 | 210 | N |
+| mui_rt_pool | runtime | 216 | 0 | 0 | 16 | 216 | N: links only if you call `mui_rt_set_pool()` |
+| mui_sys | core | 214 | 0 | 0 | 28 | 214 | N |
 | mui_rt_assets | runtime | 188 | 0 | 0 | 12 | 188 | S: `MUI_SC_ASSETS` |
 | libgcc.a(floatsisf.o) | libraries | 160 | 0 | 0 | 0 | 160 | N: a library routine that the code above needs |
-| libc_nano.a(libc_a-freer.o) | libraries | 148 | 0 | 0 | 0 | 148 | S: as above |
 | libgcc.a(gesf2.o) | libraries | 144 | 0 | 0 | 0 | 144 | N: a library routine that the code above needs |
 | libgcc.a(lesf2.o) | libraries | 144 | 0 | 0 | 0 | 144 | N: a library routine that the code above needs |
 | libgcc.a(floatunsisf.o) | libraries | 140 | 0 | 0 | 0 | 140 | N: a library routine that the code above needs |
@@ -122,7 +126,7 @@ Files under 100 B are left out. The constants of a file don't include its string
 | Symbol | Bytes | Kind | Tag |
 | --- | --- | --- | --- |
 | run.constprop.0 | 5,720 | code | N. C: see Ideas |
-| screen_read | 1,280 | code | N: the loader, with the code of each operation inlined. S: the operations of the switches above |
+| screen_read | 1,392 | code | N: the loader, with the code of each operation inlined. S: the operations of the switches above |
 | __aeabi_fsub | 1,224 | code | S: `MUI_SC_FLOAT` |
 | memory | 1,024 | bss | Set by the firmware: the script memory |
 | __aeabi_fadd | 994 | code | S: `MUI_SC_FLOAT` |
@@ -150,7 +154,6 @@ Files under 100 B are left out. The constants of a file don't include its string
 | app | 325 | const | The firmware's bundle |
 | mui_2d_blend_mask | 320 | code | N |
 | glyph_read | 320 | code | N |
-| __sf | 312 | bss | C: own start-up code |
 | font_info | 304 | code | N |
 | mui_rt_on | 292 | code | N |
 | g_timer | 288 | bss | S: `MUI_RT_TIMERS`, `MUI_RT_TIMER_MAX` |
@@ -161,27 +164,28 @@ Files under 100 B are left out. The constants of a file don't include its string
 | mui_init | 260 | code | N |
 | mui_2d_blend_argb | 260 | code | S: `MUI_CFG_IMG_ARGB` |
 | mui_rt_prop_animate | 256 | code | S: `MUI_CFG_ANIM` |
+| id_of | 256 | code | N for scripts |
 
 ## Switches, one at a time
 
-The firmware is `tests/arm_all` (every tag registered, with the engine; 72,198 B of flash, 3,684 B of RAM). Flash and RAM are what turning the switch off saves. "Also off" lists the switches that need it.
+The firmware is `tests/arm_all` (every tag registered, with the engine; 72,100 B of flash, 3,292 B of RAM). Flash and RAM are what turning the switch off saves. "Also off" lists the switches that need it.
 
 | Switch | Flash saved | RAM saved | Also off | Note | What you give up |
 | --- | --- | --- | --- | --- | --- |
 | `MUI_SC_FLOAT` | 5,140 | 0 |  |  | The `float` type. |
-| `MUI_RT_PAGES` | 3,564 | 188 |  | without the engine | Named pages, `goto`, `back`, and loading screens from a bundle. The engine needs it. |
+| `MUI_RT_PAGES` | 3,756 | 188 |  | without the engine | Named pages, `goto`, `back`, and loading screens from a bundle. The engine needs it. |
 | `MUI_USE_IMAGE` | 3,356 | 164 | MUI_CFG_IMG_NINE, MUI_CFG_IMG_RLE, MUI_CFG_IMG_SCALE |  | The `<image>` tag and image drawing. |
 | `MUI_USE_TEXTAREA` | 2,872 | 16 |  |  | The widget or option of the name. |
-| `MUI_USE_LISTBOX` | 2,344 | 0 | MUI_USE_COMBOBOX |  | The widget or option of the name. |
+| `MUI_USE_LISTBOX` | 2,348 | 0 | MUI_USE_COMBOBOX |  | The widget or option of the name. |
 | `MUI_USE_LABEL` | 2,216 | 0 |  |  | The widget or option of the name. |
-| `MUI_CFG_OBJ_STYLE` | 1,844 | 4 | MUI_CFG_BORDER, MUI_CFG_SHADOW, MUI_RT_STYLE_ATTRS |  | Per-element style: `bg`, `color`, borders, shadows, and themes. |
+| `MUI_CFG_OBJ_STYLE` | 1,876 | 4 | MUI_CFG_BORDER, MUI_CFG_SHADOW, MUI_RT_STYLE_ATTRS |  | Per-element style: `bg`, `color`, borders, shadows, and themes. |
 | `MUI_USE_CHART` | 1,680 | 0 |  |  | The widget or option of the name. |
 | `MUI_SC_STRINGS` | 1,680 | 0 |  |  | `print`, `format`, and the string functions. |
 | `MUI_USE_SCROLLBAR` | 1,648 | 0 |  |  | The widget or option of the name. |
 | `MUI_USE_KEYBOARD` | 1,616 | 0 |  |  | The widget or option of the name. |
 | `MUI_USE_BUTTON` | 1,520 | 0 |  |  | The widget or option of the name. |
 | `MUI_USE_FLEX` | 1,424 | 0 | MUI_CFG_FLEX_WRAP |  | The widget or option of the name. |
-| `MUI_USE_PANEL` | 1,384 | 8 | MUI_CFG_PANEL_NONE |  | The widget or option of the name. |
+| `MUI_USE_PANEL` | 1,380 | 8 | MUI_CFG_PANEL_NONE |  | The widget or option of the name. |
 | `MUI_USE_ROLLER` | 1,372 | 0 |  |  | The widget or option of the name. |
 | `MUI_CFG_KINETIC` | 1,300 | 0 |  |  | Flick scrolling. |
 | `MUI_CFG_SHADOW` | 1,296 | 0 |  |  | `shadow`. |
@@ -200,8 +204,7 @@ The firmware is `tests/arm_all` (every tag registered, with the engine; 72,198 B
 | `MUI_USE_COMBOBOX` | 876 | 0 |  |  | The widget or option of the name. |
 | `MUI_USE_SLIDER` | 760 | 0 |  |  | The widget or option of the name. |
 | `MUI_USE_RADIO` | 728 | 0 |  |  | The widget or option of the name. |
-| `MUI_CFG_STDLIB_ALLOC` | 634 | -7,784 |  |  | Nothing: you supply an allocator. The RAM figure is the test firmware's own pool of 8 KB, not a cost of the library. |
-| `MUI_CFG_OPACITY` | 600 | 4 |  |  | `opacity`. |
+| `MUI_CFG_OPACITY` | 604 | 4 |  |  | `opacity`. |
 | `MUI_SC_ASSETS` | 588 | 12 |  |  | `asset()` and its readers. |
 | `MUI_USE_TOOLTIP` | 508 | 0 |  |  | The widget or option of the name. |
 | `MUI_CFG_FONT_CACHE` | 476 | 156 |  |  | Faster text drawing. |
@@ -213,12 +216,12 @@ The firmware is `tests/arm_all` (every tag registered, with the engine; 72,198 B
 | `MUI_USE_SPINNER` | 352 | 0 |  |  | The widget or option of the name. |
 | `MUI_RT_HANDLERS` | 348 | 12 | MUI_RT_WATCH, MUI_SC_ATTACH | without the engine | `onclick` and the other handlers. The engine needs it. |
 | `MUI_RT_TIMERS` | 348 | 292 |  |  | `after()`, `every()`, `cancel()`. |
+| `MUI_CFG_BORDER` | 344 | 0 |  |  | The widget or option of the name. |
 | `MUI_CFG_IMG_PALETTE` | 340 | 0 |  |  | The widget or option of the name. |
 | `MUI_SC_ATTACH` | 336 | 0 |  |  | `e->on()` and `e->off()`. |
-| `MUI_CFG_BORDER` | 332 | 0 |  |  | The widget or option of the name. |
-| `MUI_RT_SCRIPTS` | 308 | 300 | MUI_RT_TIMERS | without the engine | `<script>`. The engine needs it. |
+| `MUI_RT_SCRIPTS` | 320 | 300 | MUI_RT_TIMERS | without the engine | `<script>`. The engine needs it. |
 | `MUI_CFG_IMG_ARGB` | 276 | 0 |  |  | The widget or option of the name. |
-| `MUI_RT_STYLE_ATTRS` | 232 | 0 |  |  | `bg`, `color`, `radius` and the style attributes in markup. |
+| `MUI_RT_STYLE_ATTRS` | 264 | 0 |  |  | `bg`, `color`, `radius` and the style attributes in markup. |
 | `MUI_CFG_RLE_STOPS` | 216 | 164 |  |  | The widget or option of the name. |
 | `MUI_CFG_IMG_ALPHA` | 212 | 0 |  |  | The widget or option of the name. |
 | `MUI_SC_LISTS` | 212 | 0 |  |  | `e->items()` and chart points. |
@@ -228,15 +231,15 @@ The firmware is `tests/arm_all` (every tag registered, with the engine; 72,198 B
 | `MUI_USE_SEPARATOR` | 192 | 0 |  |  | The widget or option of the name. |
 | `MUI_CFG_FONT_KERNING` | 176 | 0 |  |  | The widget or option of the name. |
 | `MUI_SC_ARRAYS` | 176 | 0 |  |  | Indexing arrays and copying structs. |
-| `MUI_RT_IDS` | 172 | 0 |  | without the engine | `id` and finding elements. The engine needs it. |
-| `MUI_RT_WATCH` | 172 | 4 |  |  | `bind`. |
+| `MUI_RT_IDS` | 168 | 0 |  | without the engine | `id` and finding elements. The engine needs it. |
+| `MUI_RT_WATCH` | 168 | 4 |  |  | `bind`. |
 | `MUI_CFG_FOCUS_OUTLINE` | 140 | 0 |  |  | The widget or option of the name. |
 | `MUI_CFG_FLEX_WRAP` | 136 | 0 |  |  | The widget or option of the name. |
 | `MUI_CFG_STATE_ANIM` | 124 | 0 |  |  | The widget or option of the name. |
 | `MUI_CFG_PANEL_NONE` | 84 | 0 |  |  | The widget or option of the name. |
-| `MUI_CFG_TOUCH_THROUGH` | 72 | 0 |  |  | The widget or option of the name. |
+| `MUI_CFG_TOUCH_THROUGH` | 76 | 0 |  |  | The widget or option of the name. |
 | `MUI_CFG_GRADIENT` | 44 | 0 |  |  | The widget or option of the name. |
-| `MUI_RT_PERCENT` | 40 | 0 |  |  | `w="50%"`. |
+| `MUI_RT_PERCENT` | 44 | 0 |  |  | `w="50%"`. |
 | `MUI_CFG_AA` | 28 | 0 |  |  | The widget or option of the name. |
 | `MUI_CFG_EASING_EXTRA` | 24 | 0 |  |  | The widget or option of the name. |
 | `MUI_CFG_MULTITOUCH` | 16 | 4 |  |  | The widget or option of the name. |
@@ -257,7 +260,7 @@ switches that need it. Every row is tag S.
 | --- | --- | --- |
 | The status texts of the VM (`mui_sc_status_text()`) | 328 |  |
 | The error texts of the loader (`mui_rt_error_text()`) | 180 |  |
-| The names of the switches in a load error (`mui_rt_need_name()`) | 288 |  |
+| The names of the switches in a load error (`mui_rt_need_name()`) | 284 |  |
 | The log text of the engine (`report()` and the start check) | 16 |  |
 | All four together | 828 |  |
 
@@ -274,13 +277,11 @@ a sentence.
 | memory | 1,024 | Set by the firmware: the script memory |
 | g_vm | 456 | N for scripts |
 | g_pool | 352 | S: `MUI_CFG_ANIM_MAX` |
-| __sf | 312 | C: own start-up code |
 | g_timer | 288 | S: `MUI_RT_TIMERS`, `MUI_RT_TIMER_MAX` |
 | g_rle | 160 | S: `MUI_CFG_IMG_RLE` |
 | g_hdr | 136 | S: `MUI_CFG_FONT_CACHE` |
 | d | 132 | N |
 | g_stack | 96 | S: `MUI_RT_PAGES`, `MUI_RT_NAV_DEPTH` |
-| _impure_data | 76 | N |
 | g_style | 64 | N |
 | g_screen | 48 | N |
 | bundle.0 | 48 | N |
@@ -289,26 +290,49 @@ a sentence.
 | g_target | 24 | N |
 | g_name | 24 | N |
 | g_drv | 20 | N |
+| g_pool | 16 | N: the screen pool's state |
 | g_image | 8 | N |
-| heap_end.0 | 4 | N |
 | g_watch | 4 | N |
 | g_ticks | 4 | N |
 | g_texts | 4 | N |
 | g_templates | 4 | N |
 | g_target | 4 | N |
+| g_tags | 4 | N |
+| g_start | 4 | N |
 
 The `memory` block is what the firmware gives to the VM (`mui_rt_sc_config_t.memory`):
 1 KB here, for the globals, the stack frames, and the arrays of the scripts. `g_vm` is
-the VM block. `g_pool` is the animation pool (`MUI_CFG_ANIM_MAX` slots), `g_timer` the
-timers (`MUI_RT_TIMER_MAX`), `g_stack` the page history (`MUI_RT_NAV_DEPTH`), and
-`g_hdr` and `g_rle` the font and run-length caches. `__sf` and `_impure_data` belong to
-the C library. There are no queues: events run at once, and the library keeps
-`MUI_CFG_DIRTY_MAX` rectangles in the display structure (`d`).
+the VM block. The `g_pool` of 352 B is the animation pool (`MUI_CFG_ANIM_MAX` slots),
+and the `g_pool` of 16 B is the state of the screen pool. `g_timer` is the timers
+(`MUI_RT_TIMER_MAX`), `g_stack` the page history (`MUI_RT_NAV_DEPTH`), and `g_hdr`
+and `g_rle` the font and run-length caches. The C library has no RAM left: its
+`stdio` tables (`__sf`, 312 B) and `_impure_data` came in only with `malloc()`.
+There are no queues: events run at once, and the library keeps `MUI_CFG_DIRTY_MAX`
+rectangles in the display structure (`d`).
+
+### Every user of RAM
+
+Each user is static, fixed when the firmware links; on the stack, while a load
+runs; or in the pool, which holds the display's buffers from the start and the
+page that is loaded. Only the page changes. The bytes are for `tests/arm_sc`.
+
+| User | Bytes | Kind |
+| --- | --- | --- |
+| The fixed state of the library, the runtime, and the engine: the symbols above but `memory` and `bundle.0` | 2,176 | Static |
+| The VM block (`memory`) and the bundle structure (`bundle.0`) | 1,072 | Static, the firmware's |
+| The loader: the window, the frames, and its locals | about 550 | Stack, during a load |
+| The display's band buffer: 128 pixels &times; 2 bytes &times; 8 lines, and its header | 2,052 | Pool, from `mui_init()` |
+| The storage buffer of `mui_storage_init()` | 4 + its size | Pool, from the start; `arm_sc` has none |
+| The page: its document, root, elements, ids, handlers, and texts | 280 | Pool, per screen |
+| Rows and a palette copy while the core draws a scaled or compressed image | A row or two of the image | Pool, while it draws; to be removed by the core |
+
+The pool of `arm_sc` holds 2,332 B of its 4,096 B.
 
 ### Per element, per screen, and per timer
 
-These come from the heap that you give the library (`malloc` or `mui_set_allocator()`),
-and they are in bytes on a Cortex-M0+.
+These are the sizes of the structures, in bytes on a Cortex-M0+. A timer and an
+animation slot are in static tables. The rest come from the pool, as blocks:
+see [The pool](#the-pool).
 
 | Structure | Bytes |
 | --- | --- |
@@ -335,6 +359,57 @@ A screen costs its structure, plus each element: its widget structure, plus 12 f
 `id`, plus 20 for handlers, plus 68 for a style. A `label` with an `id` and an `onclick`
 costs 72 + 12 + 20 = 104 B, and its text is kept by the document.
 
+### The pool
+
+Every block in the pool costs its size rounded up to 4 bytes, and 4 bytes of
+header: `block(n)` = 4 + `n` rounded up to 4. On a 64-bit host it is 8 + `n`
+rounded up to 8. Size the pool as the display, the storage buffer, and the
+largest page:
+
+- **The display:** `block(stride × band_lines)`, where `stride` is the bytes of
+  one line (`MUI_STRIDE(width)`). Twice that with `double_buffer`. None with a
+  `framebuffer`.
+- **The storage buffer:** `block(buf_size)`, with `buf_size` rounded down to 8, if
+  you call `mui_storage_init()`.
+- **The page:** `block(24)` for the document and `block(48)` for its root. Then,
+  for each element, including those that its templates and scripts add at run
+  time:
+
+| Part | Cost |
+| --- | --- |
+| The element | `block(widget)`, with the widget from the next table |
+| Its text, in a `label`, `button`, or tab title | `block(len + 1)` |
+| An `id` | `block(12 + len)` |
+| Handlers | `block(20 + n)`, where `n` is the bytes of the three names, each with its zero |
+| A style of its own, from attributes, a class, or a `<style>` rule | `block(68)` |
+| Text that the tag keeps (`checkbox`, `radio`, `tooltip`) | `block(4 + len + 1)` |
+| A `grid`'s tracks | `block(4 + 2 × tracks)` |
+| List rows (`listbox`, `combobox`, `roller`) | `block(4 + 4 × rows + bytes of the rows)` |
+| A `chart` | `block(2 × points × series)` |
+| A `textfield` or `textarea` | `block(capacity)` |
+| A `dialog` | A `label` each for the title and the message, and a `button` for each choice, each with its text |
+| A `tabview` | A `panel` for each tab |
+| A `combobox` that is open | A `listbox` and its rows, and `block(8)` |
+
+| Widget | Bytes | Widget | Bytes | Widget | Bytes |
+| --- | --- | --- | --- | --- | --- |
+| element (`separator`, `mui`) | 48 | `arc` | 60 | `button` | 56 |
+| `chart` | 76 | `checkbox` | 68 | `combobox` | 64 |
+| `dialog` | 52 | `row`, `column` | 56 | `grid` | 60 |
+| `image` | 64 | `keyboard` | 52 | `label` | 72 |
+| `listbox` | 80 | `panel`, `tab` | 56 | `progress` | 52 |
+| `radio` | 60 | `roller` | 72 | `scrollbar` | 64 |
+| `scrollview` | 76 | `slider` | 56 | `spinner` | 52 |
+| `tabview` | 100 | `textarea` | 92 | `textfield` | 64 |
+| `toggle` | 52 | `tooltip` | 60 | | |
+
+Pages swap one at a time, so the largest page counts, not the sum. For example,
+the page of `arm_sc` is a document and its root (28 + 52), a `label` with an
+`id` and its text "Hi" (76 + 20 + 8), and a `button` with its text and one
+handler (60 + 8 + 28): 280 B. With the display, the pool needs 2,332 B. Studio's
+build report gives this size for a project. To check it on the board, load your
+largest page and read the `peak` of `mui_rt_pool_usage()`.
+
 ## Ideas that need work
 
 These are not switches today. Each is tagged C.
@@ -342,7 +417,7 @@ These are not switches today. Each is tagged C.
 | Idea | Flash saved | Effort | What you give up |
 | --- | --- | --- | --- |
 | Error and log text behind a switch | 0.8 kB (see Text) | Small | Readable errors |
-| Own start-up code instead of the library's | about 0.4 kB flash, 0.4 kB RAM (`stdio` tables) | Small, in your firmware | Nothing |
+| No `malloc()`: the pool | Done: 466 B of flash and 396 B of RAM in `tests/arm_sc` | | Nothing |
 | Trusted image: skip the structure checks in `mui_sc_init()` | 0.3 to 0.5 kB | Small | A corrupt image can run |
 | Shorter `run()`: merge the load and store opcodes, call helpers for the checks | 0.3 to 0.6 kB | Large: changes the bytecode | Nothing, but every test and golden file changes |
 | A screen format that Studio resolves: typed fields instead of attribute names ([the loader study](LOADER_STUDY.md)) | Done: 4,012 B in `tests/arm_sc` | | Old screens and bundles, and your own tags must be ported |

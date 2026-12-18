@@ -292,6 +292,49 @@ static void test_runtime_errors(void)
     mui_deinit();
 }
 
+/* The pool: every allocation comes from one block, a screen gives all of its
+ * memory back when it unloads, and a full pool fails the load cleanly */
+static void test_pool(void)
+{
+    static uint64_t memory[8192];       /* 64 KB */
+    static const char screen[] = "<mui><label id=\"a\">one</label><button onclick=\"on_ok\">two</button>"
+                                 "<listbox items=\"x|y|z\"/><textfield capacity=\"40\" text=\"hi\"/></mui>";
+    size_t base, used, peak;
+    mui_rt_error_t err;
+    CHECK(!mui_rt_set_pool(memory, 8));
+    CHECK(mui_rt_set_pool((uint8_t *)memory + 1, sizeof memory - 1));  /* it aligns the start */
+    start();
+    mui_rt_pool_usage(&base, NULL);
+    CHECK(base > 0);                    /* the display's buffer */
+    mui_rt_doc_t *d = load_text(mui_screen(), screen, sizeof screen - 1, &err);
+    CHECK(d != NULL);
+    mui_rt_pool_usage(&used, &peak);
+    CHECK(used > base && peak >= used);
+    mui_rt_unload(d);
+    mui_refresh();
+    mui_rt_pool_usage(&used, NULL);
+    CHECK(used == base);
+    for (int i = 0; i < 50; i++) {      /* load and unload: freed blocks merge, so the pool never runs out */
+        d = load_text(mui_screen(), screen, sizeof screen - 1, &err);
+        CHECK(d != NULL);
+        mui_rt_unload(d);
+    }
+    mui_rt_pool_usage(&used, NULL);
+    CHECK(used == base);
+    mui_deinit();
+    mui_rt_pool_usage(&used, NULL);
+    CHECK(used == 0);
+    /* a pool with room for the display and half the screen */
+    const size_t need = peak;
+    CHECK(mui_rt_set_pool(memory, base + (need - base) / 2));
+    start();
+    CHECK(!load_text(mui_screen(), screen, sizeof screen - 1, &err) && err.status == MUI_RT_E_MEMORY);
+    mui_rt_pool_usage(&used, NULL);
+    CHECK(used == base);                /* the failed load gave everything back */
+    mui_deinit();
+    mui_set_allocator(count_alloc, count_free, NULL);
+}
+
 /* A tag of your own: the compiler writes the arguments that its list names, and
  * the tag reads them in the same order */
 static char g_gauge[64];
@@ -715,6 +758,9 @@ int main(void)
     test_runtime_errors();
 #if MUI_USE_LABEL
     test_own_tag();
+#endif
+#if MUI_USE_LABEL && MUI_USE_BUTTON && MUI_USE_LISTBOX && MUI_USE_TEXTFIELD
+    test_pool();
 #endif
 #if MUI_USE_FLEX && MUI_USE_GRID
     test_layout();

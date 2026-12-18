@@ -129,12 +129,45 @@ mui_rt_set_resolver(resolve, NULL);
 
 ## Memory
 
-The runtime uses the allocator that you gave the core. A load allocates one
-block for the deepest nesting and the longest operation of the screen, as its
-header says, and frees it when the load ends. A small screen needs about 100
-bytes. A tag whose widget
-keeps a pointer to its text, such as `checkbox`, must copy the text with
-`mui_rt_keep()`. The copy lives as long as the document.
+Everything in the runtime is static except the screen. Give the library one
+block of memory, the pool, and every allocation comes from it: the display's
+band buffers when `mui_init()` runs, the storage buffer, and each screen's
+elements and state. Nothing else allocates. Timers, pages, animations, styles,
+and the script engine have fixed tables, and the engine's block is yours.
+
+```c
+static uint32_t pool[1024];             /* 4 KB */
+
+mui_rt_set_pool(pool, sizeof pool);     /* before mui_init() */
+mui_init(&display);
+```
+
+Build with `MUI_CFG_STDLIB_ALLOC=0`, and the firmware links no `malloc()` or
+`free()`. That saves 466 B of flash and 396 B of RAM in the test firmware. To
+use an allocator of your own instead, call `mui_set_allocator()`.
+
+When the pool is full, the allocation fails, the library reports
+`MUI_ERR_NO_MEMORY`, and a load fails with `MUI_RT_E_MEMORY` and gives back all
+that it took. Size the pool for the display, the storage buffer, and your
+largest page. Pages swap one at a time, so the pool never holds two. Studio's
+build report gives the size for a project. On the board, call
+`mui_rt_pool_usage()` after your largest page loads: `peak` is the most that
+the pool held.
+
+A load reads a screen where it is. From memory that the processor maps, such as
+internal flash, it reads the operations in place and copies nothing. From
+external storage, it reads each operation through a window of `MUI_RT_WINDOW`
+bytes (288) on the stack, and copies a list's rows straight into the element's
+memory. A load takes about `MUI_RT_WINDOW` + 12 &times; `MUI_RT_DEPTH_MAX` + 64
+bytes of stack, about 550 B, and frees it when it ends. A screen that nests
+deeper than `MUI_RT_DEPTH_MAX` (16) fails with `MUI_RT_E_MEMORY` and the tag
+`depth`. The compiler puts every string of an operation in its first 288 bytes,
+and refuses an element whose strings are longer.
+
+A tag whose widget keeps a pointer to its text, such as `checkbox`, must copy
+the text with `mui_rt_keep()`, because the window moves on. The copy lives as
+long as the document. A tag of your own that reads many bytes, such as a table,
+can copy them with `mui_rt_bytes()`.
 
 ## Style a document
 
@@ -381,9 +414,10 @@ For a button that only changes the page, skip the script: write
 `<button goto="settings">` or `<button back>`.
 
 `navigate()` and `back()` take effect in the next `mui_rt_tick()`, so a handler
-can call them on its own page. The old page unloads and its timers stop. The
-last `MUI_RT_NAV_DEPTH` pages stay on the back stack. If the new page fails to
-load, the old page comes back, and the error goes to the log. A screen's
+can call them on its own page. The old page unloads and its timers stop, and
+then the new page loads, so the memory holds one page at a time. The last
+`MUI_RT_NAV_DEPTH` pages stay on the back stack. If the new page fails to
+load, the old page loads again, and the error goes to the log. A screen's
 variables that aren't `static` or `persist` start again each time it loads.
 Turn pages off with `MUI_RT_PAGES`.
 
@@ -460,7 +494,9 @@ Register `&tag_gauge` with the built-in tags. The compiler writes the attributes
 that the list names, and the attributes that every element has, such as `x`,
 `id`, and `bg`. A read past the arguments gives 0, or an empty string, so a
 `create` that reads one too many gets a default and never reads outside the
-data. Studio needs the same entry to compile your screens. If you change the list,
+data. A string is valid until the tag reads past the strings of its element:
+from external storage, a later read can move the window. Use the strings, or
+copy them with `mui_rt_keep()`, before you read the numbers after them. Studio needs the same entry to compile your screens. If you change the list,
 compile the screens again.
 
 ## Compiled screens
@@ -555,6 +591,9 @@ and saves the screen.
 - The compiler reads a small markup language: no DTDs and no namespaces. Its buffers
   have fixed sizes that you set with `MUI_XML_BUF_MAX`, `MUI_XML_ATTR_MAX`,
   `MUI_XML_DEPTH_MAX`, and `MUI_XML_TEXT_MAX`.
+- A load reads a screen from external storage through a window of
+  `MUI_RT_WINDOW` bytes, and elements nest at most `MUI_RT_DEPTH_MAX` deep.
+  The strings of one element fit in 288 bytes.
 - The tests include a mutation fuzzer that loads thousands of damaged
   documents under the sanitizers.
 - Scripts run in the main context, and timers run from `mui_rt_tick()`. The

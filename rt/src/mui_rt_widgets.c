@@ -17,19 +17,17 @@ const mui_rt_tag_t mui_rt_tag_scrollview = { MUI_RT_TAG_SCROLLVIEW, create_scrol
 #endif
 
 #if MUI_USE_LISTBOX || MUI_USE_ROLLER
-/* Reads the rows, a count and then the strings, into copies that the document
- * owns, because the widget keeps them. Returns NULL if there are no rows, or no
- * memory for them. */
+/* Reads the rows, a count, their bytes, and then the strings, straight into
+ * memory that the document owns, because the widget keeps them. Returns NULL if
+ * there are no rows, or no memory for them. */
 static const char *const *keep_items(mui_rt_args_t *a, uint16_t *count)
 {
     const uint16_t n = (uint16_t)mui_rt_i16(a);
-    const uint8_t *text = a->at;
-    while (a->at < a->end) a->at++;     /* the rows are the last argument */
-    const size_t len = (size_t)(a->at - text);
+    const size_t len = (uint16_t)mui_rt_i16(a);
     const char **rows = n ? (const char **)mui_rt_keep_data(NULL, n * sizeof *rows + len + 1) : NULL;
     char *p = rows ? (char *)(rows + n) : NULL;
     if (!p) return NULL;
-    memcpy(p, text, len);
+    mui_rt_bytes(a, p, (uint32_t)len);
     p[len] = 0;
     for (uint16_t i = 0; i < n; i++) {
         rows[i] = p;

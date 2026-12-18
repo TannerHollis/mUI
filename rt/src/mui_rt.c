@@ -55,7 +55,25 @@ static const mui_rt_tag_t *find_tag(uint8_t id)
 
 /* ---------------------------------------------------------------- arguments */
 
-uint8_t mui_rt_u8(mui_rt_args_t *a) { return a->at < a->end ? *a->at++ : 0; }
+/* Reads the next bytes of an operation from storage into the window. Returns
+ * false at the end of the operation. */
+static bool refill(mui_rt_args_t *a)
+{
+    if (!a->asset || a->pos >= a->stop) return false;
+    const uint32_t n = a->stop - a->pos < MUI_RT_WINDOW ? a->stop - a->pos : MUI_RT_WINDOW;
+    mui_asset_read(a->asset, a->pos, a->window, n);
+    a->window[n] = 0;
+    a->pos += n;
+    a->at = a->window;
+    a->end = a->window + n;
+    return true;
+}
+
+uint8_t mui_rt_u8(mui_rt_args_t *a)
+{
+    if (a->at >= a->end && !refill(a)) return 0;
+    return *a->at++;
+}
 
 int16_t mui_rt_i16(mui_rt_args_t *a)
 {
@@ -71,11 +89,31 @@ uint32_t mui_rt_u32(mui_rt_args_t *a)
 
 const char *mui_rt_str(mui_rt_args_t *a)
 {
+    if (a->at >= a->end) refill(a);
     const char *s = (const char *)a->at;
-    if (a->at >= a->end) return "";
-    a->at += strlen(s) + 1;             /* the loader ends every operation with a zero */
-    if (a->at > a->end) a->at = a->end;
+    const uint8_t *zero = a->at < a->end ? (const uint8_t *)memchr(a->at, 0, (size_t)(a->end - a->at)) : NULL;
+    if (!zero) {                        /* none left, or damaged: a string never crosses the window */
+        a->at = a->end;
+        return "";
+    }
+    a->at = zero + 1;
     return s;
+}
+
+void mui_rt_bytes(mui_rt_args_t *a, void *dst, uint32_t len)
+{
+    uint8_t *d = (uint8_t *)dst;
+    uint32_t n = a->at < a->end ? (uint32_t)(a->end - a->at) : 0;
+    if (n > len) n = len;
+    memcpy(d, a->at, n);
+    a->at += n;
+    d += n;
+    len -= n;
+    n = a->asset && a->stop > a->pos ? a->stop - a->pos : 0;    /* the rest, straight from storage */
+    if (n > len) n = len;
+    if (n) mui_asset_read(a->asset, a->pos, d, n);
+    a->pos += n;
+    memset(d + n, 0, len - n);
 }
 
 /* ----------------------------------------------------------------- documents */
@@ -118,6 +156,10 @@ static void *doc_alloc(mui_rt_doc_t *d, size_t size)
 }
 
 static mui_rt_doc_t *g_creating;     /* the document whose tag is running `create` */
+/* The allocations that the pool refused, which `mui_rt_pool.c` counts. A widget
+ * that can't get memory for its own parts may still return its object, so a
+ * load checks this count after each operation. */
+uint16_t mui_rt_pool_failures;
 
 const void *mui_rt_keep_data(const void *data, size_t size)
 {
@@ -272,11 +314,14 @@ void mui_rt_changed(mui_obj_t *obj) { if (g_watch) g_watch(obj); }
 /* HANDLERS: the names for a click, a change, and a submit, of `len` bytes. An
  * empty name is no handler. The compiler writes `goto` and `back` as the names
  * "@goto:page" and "@back". */
-static bool put_handlers(mui_rt_doc_t *doc, mui_obj_t *obj, const uint8_t *data, uint16_t len)
+static bool put_handlers(mui_rt_doc_t *doc, mui_obj_t *obj, mui_rt_args_t *a)
 {
+    if (a->at >= a->end) refill(a);
+    const size_t len = (size_t)(a->end - a->at);    /* only strings: all in the window */
     handler_blk_t *h = (handler_blk_t *)doc_alloc(doc, sizeof *h + len);
     if (!h) return false;
-    memcpy(h->text, data, len + 1u);                /* with the zero that ends the operation */
+    memcpy(h->text, a->at, len);
+    h->text[len] = 0;
     const char *t = h->text, *end = h->text + len;
     for (int i = 0; i < 3; i++) {
         h->name[i] = t < end && *t ? t : NULL;
@@ -431,18 +476,17 @@ static void put_rect(mui_obj_t *obj, mui_obj_t *parent, mui_rt_args_t *a, uint8_
     mui_obj_set_size(obj, v[2], v[3]);
 }
 
-/* Runs one operation of `len` bytes at `data`, which ends with a zero. Returns
- * false if the screen is damaged, or `L->error` says what failed. */
-static bool run_op(struct mui_rt_load *L, frame_t *stack, uint8_t deepest, uint8_t op, const uint8_t *data, uint16_t len)
+/* Runs one operation, whose data `a` reads. Returns false if the screen is
+ * damaged, or `L->error` says what failed. */
+static bool run_op(struct mui_rt_load *L, frame_t *stack, uint8_t op, mui_rt_args_t a)
 {
     frame_t *f = &stack[L->depth];
     mui_obj_t *obj = f->obj, *parent = obj ? obj : L->base;
-    mui_rt_args_t a = { data, data + len };
     char name[8];
     if (op == OP_NEW) {
         const uint8_t id = mui_rt_u8(&a);
         const mui_rt_tag_t *tag = find_tag(id);
-        if (L->depth >= deepest) return false;
+        if (L->depth >= MUI_RT_DEPTH_MAX) return false;
         number_text(name, id);
         if (!tag) return set_error(L, MUI_RT_E_TAG, name);
         f[1].tag = tag;
@@ -470,27 +514,29 @@ static bool run_op(struct mui_rt_load *L, frame_t *stack, uint8_t deepest, uint8
     parent = stack[L->depth - 1].obj ? stack[L->depth - 1].obj : L->base;
     switch (op) {
     case OP_RECT: put_rect(obj, parent, &a, &f->fixed); break;
-    case OP_FLAGS:
-        if (data[0] & 1u) mui_obj_set_hidden(obj, true);
-        if (data[0] & 2u) mui_obj_set_enabled(obj, false);
+    case OP_FLAGS: {
+        const uint8_t flags = mui_rt_u8(&a);
+        if (flags & 1u) mui_obj_set_hidden(obj, true);
+        if (flags & 2u) mui_obj_set_enabled(obj, false);
         break;
+    }
 #if MUI_CFG_TOUCH_THROUGH
-    case OP_TOUCH: mui_obj_set_touch(obj, (mui_touch_t)data[0]); break;
+    case OP_TOUCH: mui_obj_set_touch(obj, (mui_touch_t)mui_rt_u8(&a)); break;
 #endif
 #if MUI_CFG_OPACITY
-    case OP_OPACITY: mui_obj_set_opacity(obj, data[0]); break;
+    case OP_OPACITY: mui_obj_set_opacity(obj, mui_rt_u8(&a)); break;
 #endif
     case OP_FONT:
         if (g_resolve) {
-            const mui_font_t *font = (const mui_font_t *)g_resolve('f', (const char *)data, g_resolve_user);
+            const mui_font_t *font = (const mui_font_t *)g_resolve('f', mui_rt_str(&a), g_resolve_user);
             if (font) mui_obj_set_font(obj, font);
         }
         break;
 #if MUI_RT_IDS
-    case OP_ID: return add_id(L->doc, obj, L->copy, (const char *)data) || set_error(L, MUI_RT_E_MEMORY, "id");
+    case OP_ID: return add_id(L->doc, obj, L->copy, mui_rt_str(&a)) || set_error(L, MUI_RT_E_MEMORY, "id");
 #endif
 #if MUI_RT_HANDLERS
-    case OP_HANDLERS: return put_handlers(L->doc, obj, data, len) || set_error(L, MUI_RT_E_MEMORY, "handler");
+    case OP_HANDLERS: return put_handlers(L->doc, obj, &a) || set_error(L, MUI_RT_E_MEMORY, "handler");
 #endif
     case OP_PLACE:
         /* a child of a flex container or a grid: the container's tag places it */
@@ -504,7 +550,7 @@ static bool run_op(struct mui_rt_load *L, frame_t *stack, uint8_t deepest, uint8
     case OP_STYLE: return put_style(L->doc, obj, &a) || set_error(L, MUI_RT_E_MEMORY, "style");
 #endif
     case OP_TEXT:
-        if (f->tag->text) f->tag->text(obj, (const char *)data, f->fixed);
+        if (f->tag->text) f->tag->text(obj, mui_rt_str(&a), f->fixed);
         break;
     default: return false;              /* an operation that this firmware leaves out: the needs say which */
     }
@@ -523,15 +569,17 @@ static bool screen_read(struct mui_rt_load *L, const mui_asset_t *asset, uint32_
     const uint32_t missing = (uint32_t)(h[5] | (h[6] << 8) | ((uint32_t)h[7] << 16)) & ~mui_rt_have_mask();
     for (unsigned bit = 0; missing && bit < MUI_RT_NEED_COUNT; bit++)
         if (missing & (1u << bit)) return set_error(L, MUI_RT_E_FEATURE, mui_rt_need_name(bit));
-    /* the open elements, then the longest operation and a zero */
-    const uint16_t longest = (uint16_t)(h[12] | (h[13] << 8));
-    const uint8_t deepest = h[14];
-    frame_t *stack = (frame_t *)mui_malloc((deepest + 1u) * sizeof *stack + longest + 1u);
-    if (!stack) return set_error(L, MUI_RT_E_MEMORY, NULL);
-    uint8_t *data = (uint8_t *)(stack + deepest + 1);
+    /* fixed limits, on the stack: the open elements, and the window that holds
+     * the strings of an operation; the head says what the screen needs */
+    const uint16_t window = (uint16_t)(h[12] | (h[13] << 8));
+    if (h[14] > MUI_RT_DEPTH_MAX) return set_error(L, MUI_RT_E_MEMORY, "depth");
+    if (!asset->mem && window > MUI_RT_WINDOW) return set_error(L, MUI_RT_E_MEMORY, "window");
+    frame_t stack[MUI_RT_DEPTH_MAX + 1];
+    uint8_t data[MUI_RT_WINDOW + 1];
     stack[0].obj = NULL;
     stack[0].tag = NULL;
     L->depth = 0;
+    const uint16_t failures = mui_rt_pool_failures;
     bool ok = true;
     for (uint32_t off = SCREEN_HEAD; ok && off < size;) {
         uint8_t r[3];
@@ -540,15 +588,29 @@ static bool screen_read(struct mui_rt_load *L, const mui_asset_t *asset, uint32_
         if (ok) {
             mui_asset_read(asset, off, r, sizeof r);
             len = (uint16_t)(r[1] | (r[2] << 8));
-            ok = len <= longest && len <= size - off - sizeof r;
+            ok = len <= size - off - sizeof r;
         }
         if (!ok) break;
-        mui_asset_read(asset, off + (uint32_t)sizeof r, data, len);
-        data[len] = 0;
-        off += (uint32_t)sizeof r + len;
-        ok = run_op(L, stack, deepest, r[0], data, len);
+        off += (uint32_t)sizeof r;
+        mui_rt_args_t a;
+        a.window = data;
+        if (asset->mem) {               /* mapped: the operation in place */
+            a.at = asset->mem + off;
+            a.end = a.at + len;
+            a.asset = NULL;
+        } else {                        /* storage: through the window */
+            a.at = a.end = data;
+            a.asset = asset;
+        }
+        a.pos = off;
+        a.stop = off + len;
+        off += len;
+        ok = run_op(L, stack, r[0], a);
+        if (mui_rt_pool_failures != failures) {     /* memory ran out, whatever the tag said */
+            L->error.status = MUI_RT_OK;
+            ok = set_error(L, MUI_RT_E_MEMORY, NULL);
+        }
     }
-    mui_free(stack);
     return ok && !L->depth;
 }
 

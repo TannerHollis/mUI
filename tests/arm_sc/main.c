@@ -5,6 +5,9 @@
 #include <mui/mui_rt_sc.h>
 
 static uint32_t memory[256];
+/* All the memory that the library takes: the display's band, and the screen.
+ * The size check reports it apart from the RAM, as it reported the heap. */
+static uint32_t g_mui_pool[1024];
 
 static void flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len)
 {
@@ -48,6 +51,7 @@ int main(void)
     mui_rt_sc_config_t config;
 
     d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
+    mui_rt_set_pool(g_mui_pool, sizeof g_mui_pool);
     mui_init(&d);
     mui_rt_register(tags, sizeof tags / sizeof tags[0]);
     const mui_asset_t file = MUI_ASSET_MEM(app);

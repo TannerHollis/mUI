@@ -89,24 +89,30 @@ static mui_rt_doc_t *load_page(const char *name)
     return doc;
 }
 
-/* Swaps the current page for another. If the new page fails to load, the old
- * one comes back, loaded again, because its scripts were reset. */
+/* Swaps the current page for another. The old page goes first, so the memory
+ * holds one page at a time. If the new page fails to load, the old one comes
+ * back, loaded again: it fits, because a failed load gives back all it took. */
 static bool show(const char *name)
 {
+    size_t len = 0;
+    if (!(g_source && g_source(name, NULL, NULL, NULL)) && !(g_pages && g_pages(name, &len, g_pages_user))) {
+        NAV_LOG("no such page");        /* the old page stays as it is */
+        return false;
+    }
     mui_rt_doc_t *old = mui_rt_page();
     char old_name[MUI_RT_PAGE_NAME];
     memcpy(old_name, g_name, sizeof old_name);
+    if (old) mui_rt_unload(old);
+    g_current = NULL;
     mui_rt_doc_t *doc = load_page(name);
     if (!doc) {
         if (old) {
             mui_rt_doc_t *again = load_page(old_name);
-            mui_rt_unload(old);
             g_current = again;
             if (again && g_shown) g_shown(old_name);
         }
         return false;
     }
-    if (old) mui_rt_unload(old);
     g_current = doc;
     memcpy(g_name, name, strlen(name) + 1);
     if (g_shown) g_shown(g_name);

@@ -9,10 +9,83 @@
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
 
+static uint32_t g_hash = 2166136261u;
 static void flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len)
 {
-    (void)ctx; (void)area; (void)pixels; (void)len;
+    (void)ctx; (void)area;
+    for (uint32_t i = 0; i < len; i++) g_hash = (g_hash ^ pixels[i]) * 16777619u;
     mui_display_flush_done();
+}
+
+static uint8_t flash[16384];
+static void read_async(void *ctx, uint32_t addr, void *dst, uint32_t len)
+{
+    (void)ctx;
+    memcpy(dst, flash + addr, len);
+    mui_storage_read_done();
+}
+
+/* Loads `bin` from memory, in place, or from storage, through the window, and
+ * returns the hash of the pixels, or 0 */
+static uint32_t load_hash(const uint8_t *bin, uint32_t size, bool external, mui_rt_error_t *e)
+{
+    mui_asset_t a = MUI_ASSET_MEM(bin);
+    if (external) {
+        memcpy(flash + 64, bin, size);
+        a = (mui_asset_t)MUI_ASSET_EXT(64);
+    }
+    mui_rt_doc_t *d = mui_rt_load_screen(mui_screen(), &a, size, e);
+    if (!d) return 0;
+    g_hash = 2166136261u;
+    mui_invalidate_all();
+    mui_refresh();
+    const uint32_t h = g_hash;
+    mui_rt_unload(d);
+    mui_refresh();
+    return h;
+}
+
+/* A screen with long rows, a long chart, and long text builds the same from
+ * memory and from storage: the rows and the numbers stream past the window */
+static void two_ways(void)
+{
+    static const mui_storage_t storage = { read_async, NULL, NULL, NULL, 0 };
+    char text[4096];
+    size_t n = (size_t)snprintf(text, sizeof text, "<mui><label w=\"120\" wrap=\"words\" align=\"center\">");
+    for (int i = 0; i < 300; i++) text[n++] = (char)('a' + i % 26);
+    /* a tag's attributes fit in `MUI_XML_BUF_MAX` (384) bytes, and these pass the window of 288 */
+    n += (size_t)snprintf(text + n, sizeof text - n, "</label><listbox y=\"20\" w=\"100\" h=\"60\" items=\"");
+    for (int i = 0; i < 30; i++) n += (size_t)snprintf(text + n, sizeof text - n, "%srow %04d", i ? "|" : "", i);
+    n += (size_t)snprintf(text + n, sizeof text - n, "\"/><chart y=\"80\" w=\"120\" h=\"40\" max=\"10\" values=\"");
+    for (int i = 0; i < 170; i++) n += (size_t)snprintf(text + n, sizeof text - n, "%s%d", i ? "," : "", (i * 7) % 10);
+    n += (size_t)snprintf(text + n, sizeof text - n, "\"/><dialog open=\"true\" title=\"Title\" message=\"A message\" buttons=\"Yes,No\"/></mui>");
+    uint8_t *bin = NULL;
+    uint32_t size = 0;
+    char why[96];
+    mui_rt_error_t e;
+    CHECK(mui_bundle_compile_screen(text, n, &bin, &size, why));
+    if (!bin) { printf("%s\n", why); return; }
+    CHECK(size + 64 <= sizeof flash);
+    CHECK(mui_storage_init(&storage, 512));
+    const uint32_t in_place = load_hash(bin, size, false, &e);
+    CHECK(in_place != 0);
+    CHECK(load_hash(bin, size, true, &e) == in_place);
+    /* a head that asks for more window than the firmware has: only storage needs one */
+    bin[12] = 0xFF;
+    bin[13] = 0x7F;
+    CHECK(load_hash(bin, size, true, &e) == 0 && e.status == MUI_RT_E_MEMORY && !strcmp(e.tag, "window"));
+    CHECK(load_hash(bin, size, false, &e) == in_place);
+    bin[14] = MUI_RT_DEPTH_MAX + 1;     /* deeper than the firmware's frames */
+    CHECK(load_hash(bin, size, false, &e) == 0 && e.status == MUI_RT_E_MEMORY && !strcmp(e.tag, "depth"));
+    free(bin);
+    /* strings past 288 bytes in one element are refused when the screen compiles */
+    char big[700];
+    n = (size_t)snprintf(big, sizeof big, "<mui><dialog title=\"");
+    for (int i = 0; i < 150; i++) big[n++] = 't';
+    n += (size_t)snprintf(big + n, sizeof big - n, "\" message=\"");
+    for (int i = 0; i < 150; i++) big[n++] = 'm';
+    n += (size_t)snprintf(big + n, sizeof big - n, "\"/></mui>");
+    CHECK(!mui_bundle_compile_screen(big, n, &bin, &size, why) && strstr(why, "288 bytes"));
 }
 
 static const char screen[] =
@@ -134,14 +207,70 @@ static void bundle(void)
     free(n);
 }
 
+/* Pages in a pool that holds one page: navigation frees the old page before
+ * it loads the next, and a page that doesn't fit leaves the old one */
+static void pooled_pages(void)
+{
+    static uint64_t memory[4096];
+    char text[3][700];
+    uint8_t *bin[3];
+    uint32_t size[3];
+    char why[96];
+    for (int k = 0; k < 3; k++) {       /* "a" and "b" are alike, "big" is three times as big */
+        size_t n = (size_t)snprintf(text[k], sizeof text[k], "<mui><button id=\"%s\" goto=\"b\">Go</button>", k == 1 ? "b" : "go");
+        for (int i = 0; i < (k == 2 ? 30 : 10); i++) n += (size_t)snprintf(text[k] + n, sizeof text[k] - n, "<label>row %d</label>", i);
+        n += (size_t)snprintf(text[k] + n, sizeof text[k] - n, "</mui>");
+        CHECK(mui_bundle_compile_screen(text[k], n, &bin[k], &size[k], why));
+        if (!bin[k]) return;
+    }
+    const mui_bundle_item_t items[] = {
+        { "a", MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, bin[0], size[0], 1 },
+        { "b", MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, bin[1], size[1], 2 },
+        { "big", MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, bin[2], size[2], 3 },
+    };
+    mui_bundle_image_t img;
+    mui_bundle_t b;
+    CHECK(mui_bundle_write(items, 3, NULL, &img));
+    mui_asset_t file = MUI_ASSET_MEM(img.file);
+    mui_display_t d = { 0 };
+    d.width = 128; d.height = 128; d.band_lines = 8; d.flush = flush;
+    size_t base, one;
+    /* measure one page in a large pool */
+    CHECK(mui_rt_set_pool(memory, sizeof memory) && mui_init(&d));
+    mui_rt_pool_usage(&base, NULL);
+    CHECK(mui_bundle_open(&b, &file) && mui_rt_set_bundle(&b));
+    CHECK(mui_rt_navigate("a"));
+    mui_rt_poll();
+    mui_rt_pool_usage(&one, NULL);
+    mui_rt_unload(mui_rt_page());
+    mui_deinit();
+    /* room for one page and a half */
+    CHECK(mui_rt_set_pool(memory, base + (one - base) * 3 / 2) && mui_init(&d));
+    for (int i = 0; i < 4; i++) {
+        CHECK(mui_rt_navigate(i % 2 ? "b" : "a"));
+        mui_rt_poll();
+        CHECK(mui_rt_page() && mui_rt_find(mui_rt_page(), i % 2 ? "b" : "go"));
+    }
+    CHECK(mui_rt_navigate("big"));      /* too big: "b" comes back */
+    mui_rt_poll();
+    CHECK(mui_rt_page() && mui_rt_find(mui_rt_page(), "b"));
+    mui_rt_unload(mui_rt_page());
+    CHECK(mui_rt_set_bundle(NULL));
+    mui_deinit();
+    mui_bundle_free(&img);
+    for (int k = 0; k < 3; k++) free(bin[k]);
+}
+
 int main(void)
 {
     mui_display_t d = { 0 };
     d.width = 128; d.height = 128; d.band_lines = 8; d.flush = flush;
     CHECK(mui_init(&d));
     static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button,
-                                                &mui_rt_tag_checkbox, &mui_rt_tag_slider };
-    mui_rt_register(tags, 6);
+                                                &mui_rt_tag_checkbox, &mui_rt_tag_slider, &mui_rt_tag_listbox,
+                                                &mui_rt_tag_chart, &mui_rt_tag_dialog };
+    mui_rt_register(tags, 9);
+    two_ways();
     damage();
     fuzz();
     bundle();
@@ -151,6 +280,7 @@ int main(void)
     char why[96];
     CHECK(!mui_bundle_compile_screen("<mui><label></mui>", 20, &bin, &size, why) && !bin && why[0]);
     mui_deinit();
+    pooled_pages();
     printf(failures ? "%d failures\n" : "rt_screen: all passed\n", failures);
     return failures != 0;
 }

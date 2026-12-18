@@ -67,7 +67,7 @@ def build(args, name, defines, engine):
     files += [ROOT + "/tests/arm_all/main.c"]
     flags = ["-mcpu=cortex-m0plus", "-mthumb", "-Os", "-std=gnu11", "-ffunction-sections", "-fdata-sections",
              "-Wall", "-Wextra", "-Werror", "-I" + ROOT + "/include", "-I" + ROOT + "/rt/include", "-I" + ROOT + "/rt/sc",
-             "-DMUI_ARM_ENGINE=%d" % (1 if engine else 0)] + ["-D%s=0" % d for d in sorted(defines)]
+             "-DMUI_ARM_ENGINE=%d" % (1 if engine else 0), "-DMUI_CFG_STDLIB_ALLOC=0"] + ["-D%s=0" % d for d in sorted(defines)]
     objs = []
     for i, src in enumerate(files):
         obj = os.path.join(work, "%d.o" % i)
@@ -89,7 +89,14 @@ def build(args, name, defines, engine):
         return name, None, "link: " + (undefined[0] if undefined else p.stderr.strip()[:160])
     size = subprocess.run([prefix + "size", elf], capture_output=True, text=True).stdout.splitlines()[1].split()
     text, data, bss = (int(v) for v in size[:3])
-    return name, (text + data, data + bss), ""
+    return name, (text + data, data + bss - pool_size(prefix, elf)), ""
+
+
+def pool_size(prefix, elf):
+    """The bytes of the firmware's pool, `g_mui_pool`, which the RAM leaves out, as it left out the heap."""
+    out = subprocess.run([prefix + "nm", "-S", elf], capture_output=True, text=True).stdout
+    m = re.search(r"^[0-9a-f]+ ([0-9a-f]+) [bBdD] g_mui_pool$", out, re.M)
+    return int(m.group(1), 16) if m else 0
 
 
 def main():
