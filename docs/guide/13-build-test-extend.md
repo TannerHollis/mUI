@@ -112,8 +112,8 @@ The following table shows a whole linked firmware: the parts of the core that it
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
-| Every feature on (`size_muis_m0`) | 42,276 bytes | 3,268 bytes |
-| Lean: asset calls, optional runtime properties, watching, themes, and touch options off (`size_muis_lean_m0`) | 40,700 bytes | 3,244 bytes |
+| Every feature on (`size_muis_m0`) | 42,500 bytes | 2,268 bytes |
+| Lean: asset calls, optional runtime properties, watching, themes, and touch options off (`size_muis_lean_m0`) | 40,924 bytes | 2,244 bytes |
 | The five language groups and the asset calls off (`size_muis_groups_off_m0`) | 37,956 bytes | 3,240 bytes |
 | The same, and `MUI_SC_FLOAT=0` (`size_muis_groups_off_nofloat_m0`) | 33,316 bytes | 3,240 bytes |
 | Every feature on, `MUI_SC_FLOAT=0` (`size_muis_nofloat_m0`) | 37,136 bytes | 3,268 bytes |
@@ -121,14 +121,15 @@ The following table shows a whole linked firmware: the parts of the core that it
 | Every feature on, link-time optimization (`size_muis_lto_m0`) | 36,588 bytes | 3,164 bytes |
 | Link-time optimization and `MUI_SC_FLOAT=0` (`size_muis_lto_nofloat_m0`) | 31,477 bytes | 3,164 bytes |
 
-These figures are from commit `6295bd8`, with GCC 13.3. The RAM doesn't count the 4,096 bytes of
-screen memory. Since commit `2ee8ceb`, the script block also counts with the memory blocks, so the
-RAM of each firmware is about 1 KB less: the full firmware is 42,500 bytes and 2,268 bytes. For what each memory profile costs, see [Memory](04-core.md#memory).
+The first two rows are from commit `60284ac`, and the others from `6295bd8`, with GCC 13.3. The RAM
+doesn't count the memory blocks, such as the 4,096 bytes of screen memory. Since `2ee8ceb` the script
+block counts with the blocks, so the older rows show about 1 KB more RAM than a build today. For what
+each memory profile costs, see [Memory](04-core.md#memory).
 
 The runtime also names three starting points for a firmware, which Studio's target profile offers.
-At commit `55d95bf` on a Cortex-M0+, **Minimal** (panels, labels, buttons, and rows and columns) is
-18,316 bytes of flash and 488 bytes of RAM, **Standard** is 50,044 and 3,296, and **Full** is 72,296
-and 3,312. `mui_rt_target_presets()` returns them.
+At commit `60284ac` on a Cortex-M0+, built with the Constrained memory profile and without the
+memory blocks, **Minimal** (panels, labels, buttons, and rows and columns) is 18,472 bytes of flash
+and 492 bytes of RAM, **Standard** is 50,204 and 2,280, and **Full** is 72,464 and 2,296. `mui_rt_target_presets()` returns them.
 
 For where the runtime's flash goes, see the
 [runtime size breakdown](../RUNTIME_SIZE_BREAKDOWN.md). It has the totals, the cost of each layer,
