@@ -111,6 +111,7 @@ Studio has three layers. The following table lists the main files of each one, i
 | `core/ScriptProgram`, `core/ScriptIntel`, `core/ScriptCheck` | Checks scripts while you type, and completes names |
 | `core/EventTester` | Runs board events in the scripts without a board |
 | `render/Renderer`, `render/Quantizer` | Draws the canvas with the library, and reduces the colors to those of the display |
+| `render/canvas565` | Draws the canvas of an RGB565 project with the library built for RGB565 |
 | `ui/MainWindow` | The window, the menus, and the tabs |
 | `ui/DesignCanvas`, `ui/PropertyGrid`, `ui/ScriptEdit` | The canvas, the property panel, and the script editor |
 

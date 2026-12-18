@@ -271,7 +271,9 @@ The table leads to these conclusions:
 
 Compressed images have a trap. A line needs the rows above it, so the library
 remembers where it stopped in two images. If more than two compressed images
-share a line, raise `MUI_CFG_SCAN_RLE`, or store them without `--rle`.
+share a line, raise `MUI_CFG_SCAN_RLE`, or store them without `--rle`. Band drawing
+keeps the same stops, so each band continues where the last one stopped.
+`MUI_CFG_RLE_STOPS=0` turns that off for band drawing and saves its RAM.
 
 To find the expensive lines of your own page, put it in `tests/bench_scan.c` in
 place of the test scene. It prints times for your PC, which tell you which lines

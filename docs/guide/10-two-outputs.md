@@ -84,8 +84,8 @@ the two ends of the range.
 
 | Build | Flash | Static RAM |
 |---|---|---|
-| Core, every feature on | 50,848 bytes | 967 bytes |
-| Core, optional features off | 28,454 bytes | 516 bytes |
+| Core, every feature on | 52,000 bytes | 1,128 bytes |
+| Core, optional features off | 28,776 bytes | 677 bytes |
 
 Both rows are for Cortex-M0 with clang 22 and `-Os`, in the RGB565 format, before the linker drops
 the widgets that a program doesn't use. They don't include band buffers or objects. For the
@@ -105,6 +105,10 @@ with the file and the line, and the script editor marks it with a "C export" war
 - **At most 32 copies of templates on a screen.** An add past that gives `NULL`, and
   `muis_print()` names the limit. Compile with `-DUI_COPIES=64`, for example, to change it. A
   removed copy frees its place.
+- **Small tables for what scripts attach.** `UI_ROWS`, 8 by default, counts the lists that have
+  rows from `items()`, with at most 32 rows each. `UI_ON`, 8 by default, counts the elements that
+  have a handler from `on()`. Past a limit, the call returns false and `muis_print()` names the
+  macro to set, such as `-DUI_ON=16`. A script that uses `items()` needs `mui_malloc()`.
 - **A template has one top element** without `grow`, `margin`, `self`, `row`, `col`, `row-span`,
   `col-span`, or `cell`, and it can't add a `tooltip`.
 - **No rules at run time.** Studio folds `class` attributes and `<style>` rules into each

@@ -100,10 +100,12 @@ by itself. If a row places a child at x 37, the canvas knows because the library
 The canvas is the same code as the device, with these differences that you need to know:
 
 - **Color depth.** `studio_mui` is built for 32-bit color (`MUI_CFG_FORMAT=MUI_FMT_ARGB8888`). For
-  another display format, `Quantizer` (`studio/src/render/Quantizer.cpp`) reduces the finished
-  frame to the colors of that format. A device blends in its own format, so a blended pixel can
-  differ by one step. The status bar shows **preview** when this applies. The Studio tests
-  compare the two for RGB565 and for 1-bit displays. For the details, see
+  an RGB565 display, a second build of the library, the shared library `studio_canvas565`, draws
+  the canvas in RGB565, so it blends as the device does, pixel for pixel. For the other formats,
+  `Quantizer` (`studio/src/render/Quantizer.cpp`) reduces the finished 32-bit frame to the colors of
+  that format, so a blended pixel can differ by one step. The status bar shows **preview** when
+  this applies. The Studio tests compare the canvas and the device for RGB565 and for 1-bit
+  displays. For the details, see
   [Canvas and device differences](../../studio/EXPORT.md#canvas-and-device-differences).
 - **Dialogs.** The renderer calls `mui_rt_set_preview(true)`, so every dialog is drawn open. On a
   device, a dialog is closed until something opens it.
@@ -263,6 +265,7 @@ The following table says what each element of the file means.
 | `resource` | One font or image: a name, the source file, the memory that holds it, and the settings for the baker. |
 | `bundle` | The layout of the bundle: one file or split, and the memories. |
 | `scripts` | The file names of the global script and the board declarations. |
+| `target` | What the firmware offers. `float="false"` means a firmware built with `MUI_SC_FLOAT=0`, so a script that uses `float` is an error in the editor and in the build. |
 
 Paths in the file are relative to the file. An older project names a file for each screen, as in
 `<screen src="main.screen"/>`, whatever the suffix of the file. Studio still opens it, and saves it in the new form. The screen files
@@ -299,7 +302,7 @@ Studio runs the baker in three places, for three purposes:
 
 | Where | Why | How |
 | --- | --- | --- |
-| `Renderer` | To draw your fonts and images on the canvas. | In the background. Images are baked as 32-bit, because the canvas draws in 32-bit color. |
+| `Renderer` | To draw your fonts and images on the canvas. | In the background. Images are baked as 32-bit, and also as RGB565 for an RGB565 project. |
 | `MemoryMap` | To know the size of each resource for the memory map, before you build. | In the background. |
 | `Exporter` | To write the real files. | When you choose **Project > Build Resources** (**F7**), in the format of your display. |
 
@@ -419,6 +422,13 @@ Studio writes two outputs from one project:
 **Project > Build Resources** (**F7**), written by `Exporter.cpp`, bakes the fonts, images, and
 data into the memories that both outputs use.
 
+After **Build Bundle** or **Export C Code**, the build log lists what the firmware needs: the tags
+to register, the switches to leave on, the limits, the image formats, and whether a script uses
+`float`. It reads the runtime's own tables and the compiled screens. You choose what the firmware
+includes; [Choose what your firmware includes](13-build-test-extend.md#choose-what-your-firmware-includes)
+explains the errors for anything left out. To build for a firmware without `float`, clear
+**Scripts can use float** in **Project > Project Properties**.
+
 To choose between them, and for what each one costs on the device, see
 [The two outputs](10-two-outputs.md).
 
@@ -441,6 +451,7 @@ The build makes the following targets:
 | Target | What it is |
 | --- | --- |
 | `studio_mui` | The library, the runtime, and the compiler and virtual machine of `muis`, for 32-bit color. |
+| `studio_canvas565` | A second build of the library and the runtime for RGB565, as a shared library, which draws the canvas of an RGB565 project. |
 | `studio_bake` | The baker, `mui_bake`. |
 | `studio_core` | Everything in `studio/src/core/` and `studio/src/render/`: the model, the exporters, and the renderer. No window. |
 | `mui-studio` | The program: `studio_core` and `studio/src/ui/`. |
@@ -450,9 +461,9 @@ Most tests link `studio_core` only, so they need no window.
 
 The tests in `studio/tests/` are of three kinds:
 
-- **Unit tests** (`test_core.cpp`, `test_project.cpp`, `test_ts.cpp`, `test_sc.cpp`,
-  `test_undo.cpp`, `test_bundle.cpp`) check the model, the round trip of the file, undo, the project
-  file, the transpiler, the script check, and the bundle settings.
+- **Unit tests** (`test_core.cpp`, `test_project.cpp`, `test_sc.cpp`, `test_undo.cpp`,
+  `test_bundle.cpp`, `test_docs.cpp`) check the model, the round trip of the file, undo, the project
+  file, the script check, the bundle settings, and the docs.
 - **Export tests** export a fixture project, compile the generated C with the library, and run
   it on the PC. `test_export.cpp` then compares the frame of the exported program with what the
   renderer draws for the same screen, for 32-bit color, RGB565, and 1-bit. Other programs run
