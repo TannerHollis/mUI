@@ -1,13 +1,13 @@
 # Choose what the firmware includes
 
-The designer decides what the runtime includes, not the screens. You list the
-tags and switches that the firmware has. A screen, an image, or a script that
+You, the firmware developer, decide what the runtime includes, not the screens.
+You list the tags that you register and define the switches that the firmware has. A screen, an image, or a script that
 needs something that you left out is an error, at build time if a tool checks it,
 and at load time if not. Nothing is ignored silently.
 
 This page lists every tag and switch that matters, what each needs, what each
 costs, and what happens when a document needs one that is missing. It is the
-reference for a tool that generates a registration list and a config header,
+reference for choosing them, and for a tool that reports what a project needs,
 such as mUI Studio.
 
 ## What happens when something is missing
