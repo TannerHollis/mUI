@@ -1,0 +1,13 @@
+<mui>
+  <label id="seen" x="10" y="10">-</label>
+  <label id="out" x="10" y="30">-</label>
+  <button x="10" y="50" onclick="on_who">Who</button>
+  <dialog id="ask" title="Save?" buttons="No,Yes" open="true" onchoice="on_pick"/>
+  <script type="muis"><![CDATA[
+    void on_open(void) { char t[4]; format(t, "%d", ask->choice); seen->text = t; }
+    void on_pick(dialog *self) { char t[4]; format(t, "%d", self->choice); out->text = t; }
+    void on_who(button *self) {
+      if (event_source() == NULL) out->text = "no id";
+    }
+  ]]></script>
+</mui>

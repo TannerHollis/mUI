@@ -425,6 +425,38 @@ What you see:
 - When you tap "Load", the list shows three pumps with the third one selected,
   and the label shows the chart's last value, 70.
 
+## Read a dialog's button
+
+A dialog's `choice` is -1 until the user presses a button, and then the number of
+that button, starting at 0. Read it in the `onchoice` handler: the dialog deletes
+itself when the user answers, and after that, or for a dialog that isn't open,
+reading `choice` stops the handler with an error.
+
+Works in: runtime and export.
+
+<!-- snippet:dialog-choice -->
+```html
+<mui>
+  <label id="seen" x="10" y="10">-</label>
+  <label id="out" x="10" y="30">-</label>
+  <button x="10" y="50" onclick="on_who">Who</button>
+  <dialog id="ask" title="Save?" buttons="No,Yes" open="true" onchoice="on_pick"/>
+  <script type="muis"><![CDATA[
+    void on_open(void) { char t[4]; format(t, "%d", ask->choice); seen->text = t; }
+    void on_pick(dialog *self) { char t[4]; format(t, "%d", self->choice); out->text = t; }
+    void on_who(button *self) {
+      if (event_source() == NULL) out->text = "no id";
+    }
+  ]]></script>
+</mui>
+```
+
+What you see:
+
+- The top label shows -1. When you tap "Yes", the second label shows 1.
+- When you tap "Who", the label shows "no id", because `event_source()` returns
+  `NULL` for an element without an `id`.
+
 ## Call your C code with `call`
 
 To call C from a script, declare a `board` function. In `muis` there is no

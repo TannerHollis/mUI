@@ -25,7 +25,7 @@ static void flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
 }
 
 static const mui_rt_tag_t *const tags[] = {
-    &mui_rt_tag_mui, &mui_rt_tag_listbox, &mui_rt_tag_chart, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_toggle,
+    &mui_rt_tag_mui, &mui_rt_tag_dialog, &mui_rt_tag_listbox, &mui_rt_tag_chart, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_toggle,
     &mui_rt_tag_slider, &mui_rt_tag_progress, &mui_rt_tag_column,
 };
 
@@ -277,6 +277,18 @@ static void example_lists(void)
     CHECK(mui_focused() == el("pumps"));
 }
 
+static void example_dialog_choice(void)
+{
+    start("dialog-choice", NULL);
+    CHECK(label_is("seen", "-1"));                                        /* before an answer */
+    mui_obj_t *who = el("out")->next;
+    tap(el("ask")->child->next->next);                                    /* "Yes", after the title and "No" */
+    mui_rt_tick(0);
+    CHECK(label_is("out", "1"));
+    tap(who);
+    CHECK(label_is("out", "no id"));                                       /* event_source() was NULL */
+}
+
 static void example_errors(void)
 {
     start("errors", NULL);
@@ -323,6 +335,7 @@ int main(void)
     example_call_native();
     example_arrays_loops();
     example_errors();
+    example_dialog_choice();
     example_lists();
     example_attach();
     example_open_close();

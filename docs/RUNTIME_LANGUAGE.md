@@ -27,8 +27,12 @@ types, element ids, and member names, so a mistake fails the build and not the
 device.
 
 A script holds variables and functions. To run code when a screen loads, define
-`void on_open(void)` in its script. `void on_close(void)` runs before the screen
-goes away, but not when your C code unloads the document itself. A variable of a screen that isn't `static`
+`void on_open(void)` in its script. It runs after the screen's variables are set,
+and before its `bind` statements first run. `void on_close(void)` runs before the
+screen goes away, but not when your C code unloads the document itself. Only a
+screen's script has these two: in the root script or a template's script, they
+are a build error. A text that a script writes to an element holds at most 63
+bytes. A variable of a screen that isn't `static`
 or `persist` starts again each time the screen loads.
 
 ## Methods, templates, bindings, handlers, and the store
@@ -52,7 +56,7 @@ these:
 | `e->focus()` | Gives the element the focus. |
 | `e->on("click", f)`, `e->off("click")` | Attaches or detaches the handler of `"click"`, `"change"`, or `"submit"`. `f` takes nothing, or the element. |
 | `e->get(name)`, `e->set(name, value)` | Reads or writes a number member whose name is a text. The compiler can't check the name: a member that the element lacks reads 0. |
-| `e->animate("x", to, ms, "inout")` | Changes `x`, `y`, `w`, `h`, or `opacity` over time. The easing is optional: `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or `"bounce"`. The last two need `MUI_CFG_EASING_EXTRA`. |
+| `e->animate("x", to, ms, "inout")` | Changes `x`, `y`, `w`, `h`, or `opacity` over time. The easing is optional: `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or `"bounce"`. The last two need `MUI_CFG_EASING_EXTRA`. Another name is a build error. |
 
 A **template** is a screen with one element. `template("Name")` makes a copy in
 the current screen, and `template("Name", e)` makes it in `e`. It returns a
@@ -89,7 +93,7 @@ and `size_muis_lean_m0` report these sizes.
 |---|---|
 | `template("Name", e)` | Makes a copy of a template, or returns `NULL`. `e` is optional. |
 | `find("id")` | Returns the element, or `NULL`. |
-| `event_source()`, `event_stop()` | The element where the event started, and stops the event at it. |
+| `event_source()`, `event_stop()` | The element where the event started, or `NULL` if it has no `id`, and stops the event at it. |
 | `after(ms, f)`, `every(ms, f)` | Runs `void f(void)` once, or again and again. Returns a timer. |
 | `cancel(timer)` | Stops a timer. |
 | `navigate("name")`, `back()` | Changes the screen after the handler returns. |

@@ -2681,7 +2681,10 @@ static void write_image(comp_t *c)
         le32(p, name_add(c, f->name->s, (size_t)f->name->len));
         le32(p + 4, signature(c, f));
         if (f->board) continue;
-        if (f->screen && (tok_is(f->name, "on_open") || tok_is(f->name, "on_close")) && (f->nparams || f->ret != T_VOID))
+        const bool hook = tok_is(f->name, "on_open") || tok_is(f->name, "on_close");
+        if (hook && !f->screen)
+            fail(c, f->name, "`%.*s` belongs in the script of a screen: nothing else calls it", f->name->len, f->name->s);
+        if (hook && (f->nparams || f->ret != T_VOID))
             fail(c, f->name, "`%.*s` is `void %.*s(void)`: the screen calls it", f->name->len, f->name->s, f->name->len, f->name->s);
         le32(p + 8, f->code + before[f->screen]);
         le16(p + 12, f->frame);
