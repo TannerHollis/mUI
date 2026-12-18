@@ -48,7 +48,7 @@ Each bit is in exactly one row.
 
 ## Read the tables
 
-`mui_rt_target.h` declares three tables of plain data. They have no dependencies, so
+`mui_rt_target.h` declares four tables of plain data. They have no dependencies, so
 a C or C++ program can compile `rt/src/mui_rt_target_tables.c` into its own build.
 
 ```c
@@ -56,6 +56,7 @@ unsigned count;
 const mui_rt_target_tag_t *tags = mui_rt_target_tags(&count);
 const mui_rt_target_switch_t *switches = mui_rt_target_switches(&count);
 const mui_rt_target_limit_t *limits = mui_rt_target_limits(&count);
+const mui_rt_target_preset_t *presets = mui_rt_target_presets(&count);
 ```
 
 | Function | What it does | Called from |
@@ -63,6 +64,7 @@ const mui_rt_target_limit_t *limits = mui_rt_target_limits(&count);
 | `mui_rt_target_tags()` | Returns the tags, with the C name to register, the switch that builds the widget, the switch that it needs, and the screen need bits of its children. | Any context. |
 | `mui_rt_target_switches()` | Returns the switches, with the switch that each needs, what it enables, what it saves, and its screen need bits and script bits. | Any context. |
 | `mui_rt_target_limits()` | Returns the limits: the macro that sets each, or none for a value that the firmware gives at run time; its default; what happens past it; and where a tool can check it (`MUI_RT_CHECK_*`: at run time only, in a screen, in a script, or across the project). | Any context. |
+| `mui_rt_target_presets()` | Returns the presets Minimal, Standard, and Full: the switches that each turns off, whether it has the engine, and the measured flash and RAM. See [Presets](#presets). | Any context. |
 | `mui_rt_have_mask()` | Returns the `MUI_RT_NEED_*` flags that this build of the runtime has. | Any context. |
 | `mui_rt_need_name()` | Returns the name of the switch for one `MUI_RT_NEED_*` bit. | Any context. |
 
@@ -205,10 +207,37 @@ The tables name these in the `Needs` column. A document that uses `border`,
 `shadow`, or `bg="none"` also needs `MUI_RT_STYLE_ATTRS`, so a firmware without it
 refuses the screen and names `MUI_RT_STYLE_ATTRS` first.
 
+## Presets
+
+A preset is a named list of switches to turn off, with the size of the firmware
+it makes. Each list includes every switch that needs one that is off, so a tool
+can apply it as it is.
+
+| Preset | For | Engine | Flash | RAM |
+| --- | --- | --- | --- | --- |
+| Minimal | Screens of labels, buttons, panels, images, rows, and simple controls, handled in C. No scripts, pages, themes, or animation. | No | 18,388 | 492 |
+| Standard | Most products: scripts with whole numbers, pages, and the common widgets. It leaves out `float`, shadows, nine-patch and scaled images, flick scrolling, and the arc, chart, keyboard, roller, scrollbar, spinner, textarea, and tooltip widgets. | Yes | 50,072 | 3,300 |
+| Full | Every widget and feature. | Yes | 72,320 | 3,316 |
+
+The sizes are bytes of `tests/arm_all` for a Cortex-M0+ at `-Os`, without the
+pool. RAM is static RAM; add the pool that your screens need, as
+[The pool](RUNTIME_SIZE_BREAKDOWN.md#the-pool) describes. To measure them again
+after a change, run the next command and paste its rows into
+`rt/src/mui_rt_target_tables.c`:
+
+```powershell
+python rt/tools/size_matrix.py --gcc-prefix PATH/arm-none-eabi- presets --table
+```
+
+The command also fails if a list lacks a switch that needs one it turns off.
+`rt_feature_full` checks the same without the ARM compiler, and checks that a
+preset with the engine keeps the switches that the engine needs.
+
 ## Test the switches
 
 `rt/tools/size_matrix.py` reads the tables and builds `tests/arm_all` for a
-Cortex-M0+ with `-Wall -Wextra -Werror` for the runtime. It has three modes:
+Cortex-M0+ with `-Wall -Wextra -Werror` for the runtime. It has three modes to
+test, and `presets` to measure the [presets](#presets):
 
 ```powershell
 python rt/tools/size_matrix.py --gcc-prefix PATH/arm-none-eabi- singles

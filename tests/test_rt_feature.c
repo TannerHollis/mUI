@@ -111,10 +111,54 @@ static void table_limits(void)
     }
 }
 
+/* Whether the space-separated list `off` has the word `macro` */
+static bool has_word(const char *off, const char *macro)
+{
+    const size_t n = strlen(macro);
+    for (const char *p = strstr(off, macro); p; p = strstr(p + 1, macro))
+        if ((p == off || p[-1] == ' ') && (p[n] == ' ' || !p[n])) return true;
+    return false;
+}
+
+/* Each preset names known switches, has every switch that needs one it turns
+ * off, keeps what the engine needs when it has the engine, and has its sizes */
+static void table_presets(void)
+{
+    unsigned np, nt, ns;
+    const mui_rt_target_preset_t *p = mui_rt_target_presets(&np);
+    const mui_rt_target_tag_t *t = mui_rt_target_tags(&nt);
+    const mui_rt_target_switch_t *s = mui_rt_target_switches(&ns);
+    CHECK(np == 3 && !strcmp(p[np - 1].name, "Full") && !p[np - 1].off[0]);
+    for (unsigned i = 0; i < np; i++) {
+        CHECK(p[i].flash && p[i].ram && (!i || p[i].flash > p[i - 1].flash));
+        char word[48];
+        for (const char *w = p[i].off; *w; ) {
+            size_t n = strcspn(w, " ");
+            CHECK(n < sizeof word);
+            memcpy(word, w, n);
+            word[n] = 0;
+            bool known = false;
+            for (unsigned k = 0; k < nt; k++) known = known || !strcmp(t[k].macro, word);
+            for (unsigned k = 0; k < ns; k++) known = known || !strcmp(s[k].macro, word);
+            CHECK(known || (printf("%s: unknown %s\n", p[i].name, word), 0));
+            w += n;
+            while (*w == ' ') w++;
+        }
+        for (unsigned k = 0; k < nt; k++)
+            if (t[k].requires[0] && has_word(p[i].off, t[k].requires)) CHECK(has_word(p[i].off, t[k].macro));
+        for (unsigned k = 0; k < ns; k++) {
+            if (s[k].requires[0] && has_word(p[i].off, s[k].requires))
+                CHECK(has_word(p[i].off, s[k].macro) || (printf("%s lacks %s\n", p[i].name, s[k].macro), 0));
+            if (p[i].engine && s[k].engine) CHECK(!has_word(p[i].off, s[k].macro));
+        }
+    }
+}
+
 int main(void)
 {
     table_needs();
     table_limits();
+    table_presets();
     mui_display_t d = { 0 };
     static const mui_rt_tag_t *const tags[] = {
         &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button,

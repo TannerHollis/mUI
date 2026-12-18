@@ -14,9 +14,12 @@ Usage:
   python size_matrix.py --gcc-prefix PATH/arm-none-eabi- singles --no-engine
   python size_matrix.py --gcc-prefix PATH/arm-none-eabi- random --count 20 --seed 1
   python size_matrix.py --gcc-prefix PATH/arm-none-eabi- all-off
+  python size_matrix.py --gcc-prefix PATH/arm-none-eabi- presets --table
 
 The prefix may come from the environment variable MUI_ARM_GCC_PREFIX instead.
-`--table` prints the result as the rows of `mui_rt_target_tables.c`.
+`presets` builds the presets of the tables, Minimal, Standard, and Full, each
+with or without the engine as its row says. With `--table` it prints their rows
+of `mui_rt_target_tables.c`, with the sizes, to paste in place of the old ones.
 """
 import argparse, concurrent.futures as cf, glob, os, random, re, subprocess, sys, tempfile
 
@@ -31,6 +34,35 @@ def read_tables():
     for m in re.finditer(r'^\s*\{ "(MUI_\w+)", "(\w+)", "([^"]*)", "((?:[^"\\]|\\.)*)", (\d+), (-?\d+), (\d)(?:, \w+)* \},', text, re.M):
         switches.append(dict(macro=m[1], group=m[2], requires=m[3], flash=int(m[5]), ram=int(m[6]), engine=m[7] == "1"))
     return tags, switches
+
+
+def read_presets():
+    """The presets of the tables: name, its two strings, the engine flag, and the rest of the row as written."""
+    text = open(os.path.join(ROOT, "rt", "src", "mui_rt_target_tables.c"), encoding="utf-8").read()
+    block = text[text.index("g_presets[] = {"):]
+    block = block[:block.index("\n};")]
+    presets = []
+    for m in re.finditer(r'\{ "(\w+)", ("(?:[^"\\]|\\.)*"),\s*((?:"[^"]*"\s*)+), (\d), (\d+), (\d+) \},', block):
+        off = "".join(re.findall(r'"([^"]*)"', m[3])).split()
+        presets.append(dict(name=m[1], about=m[2], off=off, engine=m[4] == "1"))
+    return presets
+
+
+def preset_row(p, result):
+    """A row of `g_presets`, in the layout of the file, with the measured sizes."""
+    words, lines, line = list(p["off"]), [], ""
+    for w in words:
+        if len(line) + len(w) + 1 > 110:
+            lines.append(line)
+            line = ""
+        line += w + " "
+    if line:
+        lines.append(line)
+    if lines:
+        lines[-1] = lines[-1][:-1]
+    off = "\n      ".join('"%s"' % l for l in lines) or '""'
+    head = '    { "%s", %s,\n      ' % (p["name"], p["about"]) if lines else '    { "%s", %s, ' % (p["name"], p["about"])
+    return "%s%s, %d, %d, %d }," % (head, off, 1 if p["engine"] else 0, result[0], result[1])
 
 
 def macros(tags, switches):
@@ -99,9 +131,33 @@ def pool_size(prefix, elf):
     return int(m.group(1), 16) if m else 0
 
 
+def presets(args, table):
+    """Builds each preset, checks that its list is complete, and prints its size."""
+    failed = 0
+    rows = read_presets()
+    for p in rows:
+        missing = close_off(set(p["off"]), table) - set(p["off"])
+        unknown = set(p["off"]) - set(table)
+        if missing or unknown:
+            print("%-10s its list lacks %s, or has unknown %s" % (p["name"], " ".join(sorted(missing)) or "-", " ".join(sorted(unknown)) or "-"))
+            failed += 1
+    with cf.ThreadPoolExecutor(max_workers=args.jobs) as ex:
+        results = list(ex.map(lambda p: build(args, p["name"], set(p["off"]), p["engine"]), rows))
+    for p, (name, result, error) in zip(rows, results):
+        if not result:
+            failed += 1
+            print("%-10s FAIL  %s" % (name, error))
+        elif args.table:
+            print(preset_row(p, result))
+        else:
+            print("%-10s flash %6d  ram %5d  engine %s  off %d" % (name, result[0], result[1], "yes" if p["engine"] else "no", len(p["off"])))
+    print("%d of %d builds failed" % (failed, len(rows)))
+    return 1 if failed else 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=["singles", "random", "all-off"])
+    ap.add_argument("mode", choices=["singles", "random", "all-off", "presets"])
     ap.add_argument("--gcc-prefix", default=os.environ.get("MUI_ARM_GCC_PREFIX"))
     ap.add_argument("--no-engine", action="store_true", help="build without the muis engine")
     ap.add_argument("--count", type=int, default=20)
@@ -117,6 +173,8 @@ def main():
     table = macros(tags, switches)
     keep = {m for m, s in table.items() if engine and s["engine"]}     # the engine needs these
     jobs = {"base": set()}
+    if args.mode == "presets":
+        return presets(args, table)
     if args.mode == "singles":
         for m in table:
             if m not in keep:

@@ -116,6 +116,16 @@ typedef struct {
     const char *over;               /* What happens past it. */
 } mui_rt_target_limit_t;
 
+/* A named set of switches to turn off, with the size of the firmware it makes */
+typedef struct {
+    const char *name;               /* "Minimal", "Standard", or "Full". */
+    const char *about;              /* What it is for, in plain words. */
+    const char *off;                /* The `MUI_USE_*` and other switches that it turns off, separated by spaces. It includes each switch that needs one that is off. */
+    uint8_t engine;                 /* 1 if it has the muis engine, for scripts. */
+    uint32_t flash;                 /* Bytes of flash of `tests/arm_all` on a Cortex-M0+, measured by `rt/tools/size_matrix.py presets`. */
+    uint32_t ram;                   /* Bytes of static RAM of the same firmware, without its pool. */
+} mui_rt_target_preset_t;
+
 /* The tags that a firmware can register. Returns the table, and sets `*count`.
  * Any context may call it. */
 const mui_rt_target_tag_t *mui_rt_target_tags(unsigned *count);
@@ -127,6 +137,10 @@ const mui_rt_target_switch_t *mui_rt_target_switches(unsigned *count);
 /* The limits that a firmware sets, or that it has, with their defaults.
  * Returns the table, and sets `*count`. Any context may call it. */
 const mui_rt_target_limit_t *mui_rt_target_limits(unsigned *count);
+
+/* The presets, from the smallest to the largest. Returns the table, and sets
+ * `*count`. Any context may call it. */
+const mui_rt_target_preset_t *mui_rt_target_presets(unsigned *count);
 
 #ifdef __cplusplus
 }
