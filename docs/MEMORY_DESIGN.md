@@ -163,8 +163,10 @@ Note that an all-`STATIC` firmware with screens still links the pool code,
 with every page compiled to C, avoids it.
 
 The pool code moves from `rt/src/mui_rt_pool.c` into the core, in a file of its
-own that a build compiles only when some consumer uses an arena or `POOL`. So
-the lean core, which uses neither, doesn't grow.
+own. Its body sits inside `#if` on the modes, so it compiles to nothing when no
+consumer uses an arena or `POOL`. The size test sums every object in `src/`, so
+a file that is only left out of the link isn't enough. So the lean core, which
+uses neither, doesn't grow.
 
 ## Studio
 
