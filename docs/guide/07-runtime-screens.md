@@ -158,6 +158,17 @@ command writes a C array `home_screen` to `home.h`:
 mui_screen home.screen home.h home_screen
 ```
 
+To check the screen against what your firmware includes, give the tool a profile of it. The
+following command compiles for the **Standard** preset with the grid left out and at most 4 tabs:
+
+```sh
+mui_screen --preset Standard --off "MUI_USE_GRID" --limit MUI_CFG_TABS_MAX=4 home.screen home.bin
+```
+
+The compiler then refuses the first element that the firmware would refuse, with its line. In C,
+`mui_bundle_set_profile()` sets the same profile before `mui_bundle_compile_screen()`. For the rules,
+see [Check screens and scripts against a firmware](../RUNTIME_TARGET.md#check-screens-and-scripts-against-a-firmware).
+
 On the device, `mui_rt_load_screen()` loads the compiled screen from an asset in memory or in
 external storage. The result is a `mui_rt_doc_t *`, which stands for the loaded screen:
 
