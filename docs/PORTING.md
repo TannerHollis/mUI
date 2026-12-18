@@ -917,8 +917,11 @@ try again.
 Drawing needs short-lived memory for a compressed image, a scaled image, and
 the palette of an image in external storage. Give `mui_display_t` a `work`
 buffer and `work_size`, and that memory comes from it, so the heap or pool
-doesn't depend on your images. Size it as `mui_scan_t.work`, plus 4 bytes for
-each color of a palette in storage. Without a work buffer it comes from the
+doesn't depend on your images. It needs what the largest image takes in one
+draw: a decoded row for a compressed image, a row of `(w + 2) × n` pixels for an
+image scaled by `n`, and 4 bytes for each color of a palette in storage. Each
+piece rounds up to 8 bytes. [Memory](guide/04-core.md#memory) has the exact
+rules. Video output always needs `mui_scan_t.work`. Without a work buffer it comes from the
 allocator. If either has no room, the library skips the image for that refresh
 and reports the error. `MUI_CFG_IMG_WORK=0` leaves the work buffer out of band
 drawing.

@@ -169,9 +169,18 @@ The library allocates memory at these times:
 - **At the start.** `mui_init()` allocates the band buffers, and `mui_storage_init()` allocates the streaming buffer.
 - **When you create a widget**, and when you set a text that the widget copies.
 - **While it draws** some images: a compressed image, a scaled image, or a palette in external storage needs a short-lived buffer.
-  Give `mui_display_t` a `work` buffer and `work_size`, and these come from it, so the heap or pool doesn't depend on your images. The
-  buffer needs one decoded row plus one row at the scaled width, with one byte more for each pixel of a transparent image, and 4 bytes
-  for each color of a palette in storage. If it's too small, the image is skipped and `MUI_ERR_NO_MEMORY` is reported.
+  Give `mui_display_t` a `work` buffer and `work_size`, and these come from it, so the heap or pool doesn't depend on your images.
+  Images draw one at a time, so the buffer needs what the largest image takes in one draw. Each piece rounds up to 8 bytes, and the
+  start of the buffer can lose up to 7 bytes to alignment:
+  - A palette image (P1 to P8) in external storage: 4 bytes for each color, on every draw.
+  - A compressed image: one decoded row of its full width `w`, in its own format: `MUI_STRIDE(w)` for the display format, `w × 4` for
+    ARGB, `MUI_STRIDE(w) + w` for the display format with alpha, and `w` times its bits for each pixel, divided by 8 and rounded up,
+    for a palette or a mask.
+  - A scaled image, by a factor `n`: one row of `(w + 2) × n` pixels in its own format, at most. With alpha, add one byte for each of
+    those pixels.
+
+  If it's too small, the image is skipped and `MUI_ERR_NO_MEMORY` is reported. Studio computes the size for a project: see
+  [Set what your board supports](11-studio.md#set-what-your-board-supports).
 
 Any of these can fail, so the rules for a failure are part of the design:
 

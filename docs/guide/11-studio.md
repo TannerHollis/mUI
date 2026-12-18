@@ -474,7 +474,11 @@ Studio then keeps the project inside the profile:
 
 The profile also chooses where the library's memory comes from: a static pool, the default,
 `malloc()`, or your own allocator. The exported `config.h` sets `MUI_CFG_STDLIB_ALLOC` to match, and
-in pool mode the exported C carries a small pool and gives it to the library in `ui_init()`. For
+in pool mode the exported C carries a small pool and gives it to the library in `ui_init()`. Set
+**Image work buffer** to the size of the `work` buffer that your firmware gives `mui_display_t`, and
+the build report says whether your images fit in it, or how much the pool needs for them. Studio
+assumes that no image is scaled, because the scale is a call in your C code, so add the scaled row
+yourself if you scale an image. For
 what each choice costs, see [Memory](04-core.md#memory).
 
 The build log says what the profile is and what it saves, and the `config.h` of the C export repeats
