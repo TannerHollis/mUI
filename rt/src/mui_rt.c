@@ -1265,7 +1265,12 @@ bool mui_rt_on(mui_obj_t *obj, mui_event_t ev, const char *function)
     size_t total;
     handler_blk_t *h;
     char *p;
-    if (!doc || ev > MUI_EV_SUBMIT || !function || !*function) return false;
+    if (!doc || ev > MUI_EV_SUBMIT) return false;
+    if (!function || !*function) {                      /* detach, in place: nothing to allocate */
+        if (old) ((handler_blk_t *)obj->user)->name[ev] = NULL;
+        return true;
+    }
+    if (old && old->name[ev] && !strcmp(old->name[ev], function)) return true;
     total = strlen(function) + 1;
     for (int i = 0; old && i < 3; i++)
         if (i != (int)ev && old->name[i]) total += strlen(old->name[i]) + 1;

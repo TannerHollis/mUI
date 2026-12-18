@@ -47,6 +47,8 @@ these:
 |---|---|
 | `e->remove()` | Deletes the element and everything under it. |
 | `e->clear()` | Deletes everything under the element. |
+| `e->on("click", f)`, `e->off("click")` | Attaches or detaches the handler of `"click"`, `"change"`, or `"submit"`. `f` takes nothing, or the element. |
+| `e->get(name)`, `e->set(name, value)` | Reads or writes a number member whose name is a text. The compiler can't check the name: a member that the element lacks reads 0. |
 | `e->animate("x", to, ms, "inout")` | Changes `x`, `y`, `w`, `h`, or `opacity` over time. The easing is optional: `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or `"bounce"`. The last two need `MUI_CFG_EASING_EXTRA`. |
 
 A **template** is a screen with one element. `template("Name")` makes a copy in

@@ -375,8 +375,9 @@ bool mui_rt_remove_obj(mui_obj_t *obj);
 /* Sets the function that runs for an event of an element, as `onclick`,
  * `onchange`, and `onsubmit` do for an element in a document. `ev` is
  * `MUI_EV_CLICKED`, `MUI_EV_CHANGED`, or `MUI_EV_SUBMIT`. The name is copied, and
- * it lives as long as the document. Each call takes a few bytes until the
- * document unloads. Returns false if `obj` isn't in a document. */
+ * it lives as long as the document. A call that changes the handler takes a few
+ * bytes until the document unloads. NULL detaches, and takes none. Returns false
+ * if `obj` isn't in a document. */
 bool mui_rt_on(mui_obj_t *obj, mui_event_t ev, const char *function);
 #endif
 

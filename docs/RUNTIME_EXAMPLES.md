@@ -349,6 +349,45 @@ What you see:
 - The first time, the label says "Visit 1, left 0".
 - When you tap "Next page" and then "Back", it says "Visit 2, left 1".
 
+## Attach and detach a handler
+
+`e->on("click", f)` makes `f` the handler of an event, and `e->off("click")`
+removes it. The events are `"click"`, `"change"`, and `"submit"`. `e->get(name)`
+and `e->set(name, value)` reach a number member whose name is in a variable.
+
+Works in: runtime and export.
+
+<!-- snippet:attach -->
+```html
+<mui>
+  <button id="a" x="10" y="10">A</button>
+  <button id="stop" x="60" y="10" onclick="on_stop">Stop</button>
+  <label id="out" x="10" y="40">-</label>
+  <slider id="level" x="10" y="60" w="100" h="14" min="0" max="100" value="30"/>
+  <script type="muis"><![CDATA[
+    static int count = 0;
+    void on_a(button *self) {
+      char text[8];
+      count += 1;
+      format(text, "%d", count);
+      out->text = text;
+    }
+    void on_open(void) { a->on("click", on_a); }
+    void on_stop(button *self) {
+      a->off("click");
+      char member[8];
+      strcpy(member, "value");              // a name that the script builds
+      level->set(member, level->get(member) + count);
+    }
+  ]]></script>
+</mui>
+```
+
+What you see:
+
+- Each tap on A raises the label by one.
+- After you tap "Stop", A does nothing, and the slider moves up by the count.
+
 ## Call your C code with `call`
 
 To call C from a script, declare a `board` function. In `muis` there is no

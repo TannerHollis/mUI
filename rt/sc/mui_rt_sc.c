@@ -105,6 +105,10 @@ static int32_t copy_number(const mui_obj_t *copy)
     return id && id[0] == '#' ? (int32_t)strtol(id + 1, NULL, 10) : 0;
 }
 
+#if MUI_RT_HANDLERS
+static const mui_event_t handler_events[] = { MUI_EV_CLICKED, MUI_EV_CHANGED, MUI_EV_SUBMIT };
+#endif
+
 static bool sys(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result, void *user)
 {
     (void)user;
@@ -158,6 +162,27 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
     mui_obj_t *o = element(texts[0]);
     if (!o) return false;
     switch (what) {
+#if MUI_RT_HANDLERS
+    case MUI_SC_SYS_ON:
+        *result = mui_rt_on(o, handler_events[numbers[0] % 3], texts[1]);
+        return true;
+    case MUI_SC_SYS_OFF:
+        *result = mui_rt_on(o, handler_events[numbers[0] % 3], NULL);
+        return true;
+#endif
+    case MUI_SC_SYS_GET: {
+        int32_t n = 0;
+        const char *text = NULL;
+#if MUI_RT_WATCH
+        if (g_binding) mui_rt_watch(o);
+#endif
+        *result = mui_rt_prop_get(o, texts[1], &n, &text) == MUI_RT_PROP_NUM ? n : 0;
+        return true;
+    }
+    case MUI_SC_SYS_SET:
+        *result = mui_rt_prop_set_num(o, texts[1], numbers[0]);
+        if (*result) g_dirty = true;
+        return true;
     case MUI_SC_SYS_REMOVE:
         *result = mui_rt_remove_obj(o);
         return true;

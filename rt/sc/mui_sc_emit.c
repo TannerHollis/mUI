@@ -790,7 +790,7 @@ static bool header(emit_t *e, const mui_sc_input_t *in, text_t *h)
     }
     static const char *const sys_name[MUI_SC_SYS_COUNT] = { "AFTER", "EVERY", "CANCEL", "NAVIGATE", "BACK", "REMOVE",
                                                             "CLEAR", "ADD", "ANIMATE", "FIND", "IS", "SOURCE",
-                                                            "STOP", "COPY" };
+                                                            "STOP", "COPY", "ON", "OFF", "GET", "SET" };
     str(h, "/* What `muis_system()` is asked, as `mui_sc_sys_t` says. */\nenum {");
     for (int i = 0; i < MUI_SC_SYS_COUNT; i++) out(h, " MUIS_SYS_%s,", sys_name[i]);
     str(h, " };\n#define MUIS_SYS_ARGS {");

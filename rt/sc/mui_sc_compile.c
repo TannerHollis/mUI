@@ -1238,14 +1238,45 @@ static val_t read_member(comp_t *c, const tok_t *at, uint8_t prop)
 
 static bool is_method(const tok_t *t)
 {
-    return tok_is(t, "remove") || tok_is(t, "clear") || tok_is(t, "animate");
+    return tok_is(t, "remove") || tok_is(t, "clear") || tok_is(t, "animate") || tok_is(t, "on") || tok_is(t, "off") ||
+           tok_is(t, "get") || tok_is(t, "set");
 }
 
 /* `element->name(...)`, with the element on the stack */
 static val_t method(comp_t *c, const tok_t *name)
 {
     expect(c, "(");
-    if (tok_is(name, "remove")) {
+    if (tok_is(name, "on") || tok_is(name, "off")) {
+        static const char *const events[] = { "\"click\"", "\"change\"", "\"submit\"" };
+        const tok_t *t = cur(c);
+        int ev = 0;
+        while (ev < 3 && !(t->kind == TK_STRING && (size_t)t->len == strlen(events[ev]) && !memcmp(t->s, events[ev], (size_t)t->len))) ev++;
+        if (ev == 3) fail(c, t, "an event is \"click\", \"change\", or \"submit\"");
+        advance(c);
+        push(c, ev);
+        if (tok_is(name, "off")) {
+            sys(c, MUI_SC_SYS_OFF);
+        } else {
+            expect(c, ",");
+            const tok_t *h = cur(c);
+            func_t *f = h->kind == TK_NAME ? find_func(c, h) : NULL;
+            if (!f || f->board || f->ret != T_VOID || f->nparams > 1 || (f->nparams && f->params[0].base != T_ELEM))
+                fail(c, h, "a handler is a `void` function that takes nothing, or the element");
+            advance(c);
+            push(c, (int32_t)name_add(c, h->s, (size_t)h->len));
+            sys(c, MUI_SC_SYS_ON);
+        }
+    } else if (tok_is(name, "get")) {
+        string_arg(c, "`get`");
+        sys(c, MUI_SC_SYS_GET);
+        expect(c, ")");
+        return value(T_INT);
+    } else if (tok_is(name, "set")) {
+        string_arg(c, "`set`");
+        expect(c, ",");
+        int_arg(c);
+        sys(c, MUI_SC_SYS_SET);
+    } else if (tok_is(name, "remove")) {
         sys(c, MUI_SC_SYS_REMOVE);
     } else if (tok_is(name, "clear")) {
         sys(c, MUI_SC_SYS_CLEAR);

@@ -69,6 +69,10 @@ static const mui_rt_lang_func_t functions[] = {
 };
 
 static const mui_rt_lang_func_t methods[] = {
+    { "on", "Attaches a handler to `\"click\"`, `\"change\"`, or `\"submit\"`.", { "event", "function" }, { T, F }, 2, 2, V, 1 },
+    { "off", "Detaches the handler of an event.", { "event" }, { T }, 1, 1, V, 1 },
+    { "get", "Reads a number member whose name the script builds.", { "member" }, { T }, 1, 1, N, 1 },
+    { "set", "Writes a number member whose name the script builds.", { "member", "value" }, { T, N }, 2, 2, V, 1 },
     { "remove", "Deletes the element.", P0, { 0 }, 0, 0, V, 1 },
     { "clear", "Deletes all the children of the element.", P0, { 0 }, 0, 0, V, 1 },
     { "animate", "Changes a member over time.", { "member", "to", "ms", "ease" }, { T, N, N, T }, 4, 3, V, 1 },

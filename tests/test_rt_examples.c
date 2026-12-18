@@ -255,6 +255,18 @@ static void example_open_close(void)
     CHECK(label_is("note", "Visit 2, left 1"));                          /* and `on_close` */
 }
 
+static void example_attach(void)
+{
+    start("attach", NULL);
+    tap(el("a"));
+    tap(el("a"));
+    CHECK(label_is("out", "2"));
+    tap(el("stop"));
+    tap(el("a"));
+    CHECK(label_is("out", "2"));                                          /* detached */
+    CHECK(mui_slider_value(el("level")) == 32);                           /* set by a built name */
+}
+
 static void example_errors(void)
 {
     start("errors", NULL);
@@ -301,6 +313,7 @@ int main(void)
     example_call_native();
     example_arrays_loops();
     example_errors();
+    example_attach();
     example_open_close();
     example_script_type();
 

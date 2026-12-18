@@ -95,7 +95,8 @@ enum {
  * are as in a function signature. An argument `s` is a string, address and
  * length; `f` is a function name, as an offset in the names; `a` is the address
  * of the `MUI_SC_ID` bytes that keep the `id` that `find` found. */
-#define MUI_SC_SYS_ARGS { "iif", "iif", "bi", "bs", "b", "be", "be", "ief", "besiii", "eas", "eei", "ea", "v", "i" }
+#define MUI_SC_SYS_ARGS { "iif", "iif", "bi", "bs", "b", "be", "be", "ief", "besiii", "eas", "eei", "ea", "v", "i", \
+                          "beif", "bei", "ies", "besi" }
 
 /* The fourth argument of `animate`. The host receives the index. */
 #define MUI_SC_EASE_NAMES { "linear", "in", "out", "inout", "overshoot", "bounce" }

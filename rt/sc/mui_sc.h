@@ -228,6 +228,10 @@ typedef enum {
                              * element where the event started, and set the result to 1. */
     MUI_SC_SYS_STOP,        /* Keeps the current click from going to the parents. */
     MUI_SC_SYS_COPY,        /* Result: the number of the copy where the event started, or 0. */
+    MUI_SC_SYS_ON,          /* texts: id, handler; numbers: 0 click, 1 change, 2 submit. Result: 1 if attached. */
+    MUI_SC_SYS_OFF,         /* texts: id; numbers: as above. Result: 1 if there is no handler now. */
+    MUI_SC_SYS_GET,         /* texts: id, member name. Result: the number, or 0 if the element has none. */
+    MUI_SC_SYS_SET,         /* texts: id, member name; numbers: value. Result: 1 if it's written. */
     MUI_SC_SYS_COUNT
 } mui_sc_sys_t;
 
