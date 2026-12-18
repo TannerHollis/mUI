@@ -147,8 +147,10 @@ static bool clip_to(const mui_surface_t *dst, mui_rect_t *r, int *sx, int *sy)
 #define FAST_ROW 1
 #if defined(__GNUC__) || defined(__clang__)
 typedef uint32_t __attribute__((may_alias)) word_t;
+typedef uint16_t __attribute__((may_alias)) half_t;
 #else
 typedef uint32_t word_t;
+typedef uint16_t half_t;
 #endif
 
 /* Fills one row with whole words. That beats a copy of the row above, which a
@@ -201,6 +203,38 @@ void mui_2d_fill(const mui_surface_t *dst, mui_rect_t r, mui_color_t color, uint
     }
 }
 
+#if MUI_BPP >= 8
+/* Copies one row. Small C libraries move byte by byte, so rows that don't
+ * overlap and share an alignment go a word or a half-word at a time. */
+static void copy_row(uint8_t *d, const uint8_t *s, uint32_t n)
+{
+    uintptr_t gap = (uintptr_t)d > (uintptr_t)s ? (uintptr_t)d - (uintptr_t)s : (uintptr_t)s - (uintptr_t)d;
+#ifdef FAST_ROW
+    if (gap >= n && n >= 16 && !(((uintptr_t)d ^ (uintptr_t)s) & 3u)) {
+        while ((uintptr_t)d & 3u) { *d++ = *s++; n--; }
+        word_t *dw = (word_t *)(void *)d;
+        const word_t *sw = (const word_t *)(const void *)s;
+        for (; n >= 16; n -= 16, dw += 4, sw += 4) { dw[0] = sw[0]; dw[1] = sw[1]; dw[2] = sw[2]; dw[3] = sw[3]; }
+        for (; n >= 4; n -= 4) *dw++ = *sw++;
+        d = (uint8_t *)dw;
+        s = (const uint8_t *)sw;
+        while (n--) *d++ = *s++;
+        return;
+    }
+#if MUI_BPP == 16
+    if (gap >= n && !(((uintptr_t)d | (uintptr_t)s) & 1u)) {
+        half_t *dh = (half_t *)(void *)d;
+        const half_t *sh = (const half_t *)(const void *)s;
+        for (n /= 2; n; n--) *dh++ = *sh++;
+        return;
+    }
+#endif
+#endif
+    (void)gap;
+    memmove(d, s, n);
+}
+#endif
+
 void mui_2d_copy(const mui_surface_t *dst, mui_rect_t r, const uint8_t *src, uint32_t src_stride, int16_t src_x)
 {
     int sx, sy;
@@ -227,8 +261,8 @@ void mui_2d_copy(const mui_surface_t *dst, mui_rect_t r, const uint8_t *src, uin
         const uint8_t *s = src + (uint32_t)y * src_stride;
         uint8_t *t = d + (uint32_t)y * dst->stride;
 #if MUI_BPP >= 8
-        memmove(t + (uint32_t)r.x * (MUI_BPP / 8), s + (uint32_t)src_x * (MUI_BPP / 8),
-                (uint32_t)r.w * (MUI_BPP / 8));
+        copy_row(t + (uint32_t)r.x * (MUI_BPP / 8), s + (uint32_t)src_x * (MUI_BPP / 8),
+                 (uint32_t)r.w * (MUI_BPP / 8));
 #else
         /* Rows only overlap when source and destination are the same row of
          * one buffer. Copy right to left when the pixels move right. */
