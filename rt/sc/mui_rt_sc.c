@@ -1,6 +1,4 @@
 /* Joins the script VM to the runtime: handlers, elements, and screens. */
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "mui_sc_bc.h"
@@ -24,13 +22,29 @@ static uint32_t g_runs;            /* `g_vm.runs` when the bindings last ran */
 
 #define BIND_PASSES 4               /* Rounds of bindings in one tick, for one that reads what another writes. */
 
+/* This file builds its few short texts itself, so that the firmware needs no
+ * `printf()`. `add_text()` copies at most `max` bytes and returns the new end. */
+static char *add_text(char *to, const char *text, size_t max)
+{
+    while (max-- && *text) *to++ = *text++;
+    *to = 0;
+    return to;
+}
+
+static char *add_number(char *to, uint32_t n)
+{
+    char digits[11], *d = digits + sizeof digits - 1;
+    *d = 0;
+    do *--d = (char)('0' + n % 10u); while ((n /= 10u) != 0);
+    return add_text(to, d, sizeof digits);
+}
+
 static void report(const char *what, mui_sc_status_t status)
 {
-    char text[96];
-    if (g_vm.fault_line)
-        snprintf(text, sizeof text, "%.32s: %s, line %u", what, mui_sc_status_text(status), (unsigned)g_vm.fault_line);
-    else
-        snprintf(text, sizeof text, "%.32s: %s", what, mui_sc_status_text(status));
+    char text[128], *p = add_text(text, what, 32);
+    p = add_text(p, ": ", 2);
+    p = add_text(p, mui_sc_status_text(status), 64);
+    if (g_vm.fault_line) add_number(add_text(p, ", line ", 7), g_vm.fault_line);
     mui_rt_log(text);
 }
 
@@ -103,7 +117,10 @@ static bool set(const char *id, const char *property, int32_t number, const char
 static int32_t copy_number(const mui_obj_t *copy)
 {
     const char *id = copy ? mui_rt_id(copy) : NULL;
-    return id && id[0] == '#' ? (int32_t)strtol(id + 1, NULL, 10) : 0;
+    int32_t n = 0;
+    if (id && id[0] == '#')
+        for (const char *p = id + 1; *p >= '0' && *p <= '9' && n < 100000000; p++) n = n * 10 + (*p - '0');
+    return n;
 }
 
 #if MUI_RT_HANDLERS
@@ -197,8 +214,8 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
         if ((uint32_t)numbers[0] > 255 || numbers[1] < -1 || numbers[1] > 0xFFFF) return false;
         const bool write = what == MUI_SC_SYS_POINT_SET;
         int32_t value = write ? numbers[2] : 0;
-        if (numbers[1] < 0) snprintf(point, sizeof point, "+%d", (int)numbers[0]);
-        else snprintf(point, sizeof point, "#%d.%d", (int)numbers[0], (int)numbers[1]);
+        char *p = add_number(add_text(point, numbers[1] < 0 ? "+" : "#", 1), (uint32_t)numbers[0]);
+        if (numbers[1] >= 0) add_number(add_text(p, ".", 1), (uint32_t)numbers[1]);
         if (!mui_rt_member(o, point, write, &value)) return false;
         *result = write ? 1 : value;
         return true;
@@ -252,7 +269,7 @@ static const void *screen_code(unsigned screen, uint32_t size, void *user)
     char name[8];
     mui_asset_t a;
     uint32_t n;
-    snprintf(name, sizeof name, "@%u", screen);
+    add_number(add_text(name, "@", 1), screen & 255u);
     if (!mui_bundle_find(g_bundle, name, MUI_BUNDLE_SCRIPT, &a, &n) || n != size) return NULL;
     if (a.mem) return a.mem;
     if (size > g_code_size) return NULL;
