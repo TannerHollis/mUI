@@ -123,6 +123,11 @@ The following table shows a whole linked firmware: the parts of the core that it
 
 These figures are from commit `66d3816`, with GCC 13.3.
 
+For where the runtime's flash goes, see the
+[runtime size breakdown](../RUNTIME_SIZE_BREAKDOWN.md). It has the totals, the cost of each layer,
+file, and large symbol, each switch measured on its own, and the RAM, at commit `6ea2ceb`. It also
+gives the one command that measures them again, `rt/tools/size_breakdown.py`.
+
 ## Choose what your firmware includes
 
 You decide what the firmware includes, not the screens. You register the tags that you want, and
