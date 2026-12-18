@@ -156,7 +156,7 @@ def requires():
     need = {}
     for m in re.finditer(r'^\s*\{ "(MUI_\w+)", "\w+", "([^"]*)",', text, re.M):
         need[m[1]] = m[2]
-    for m in re.finditer(r'^\s*\{ "[\w]+", "mui_rt_tag_\w+", "(MUI_\w+)", "([^"]*)", \d+ \},', text, re.M):
+    for m in re.finditer(r'^\s*\{ "[\w]+", "mui_rt_tag_\w+", "(MUI_\w+)", "([^"]*)", \d+(?:, \w+)* \},', text, re.M):
         if m[2]:
             need[m[1]] = m[2]
     return need

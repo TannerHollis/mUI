@@ -38,8 +38,31 @@ static const struct { const char *markup; uint32_t need; } cases[] = {
     { "<mui><grid><label row=\"0\" col=\"1\">x</label></grid></mui>", MUI_RT_NEED_GRID_ITEM },
 };
 
+/* Each need bit belongs to exactly one row of the target tables, the row of
+ * the switch that `mui_rt_need_name()` names, so a tool can read the tables */
+static void table_needs(void)
+{
+    unsigned nt, ns, seen = 0;
+    const mui_rt_target_tag_t *t = mui_rt_target_tags(&nt);
+    const mui_rt_target_switch_t *s = mui_rt_target_switches(&ns);
+    for (unsigned bit = 0; bit < MUI_RT_NEED_COUNT; bit++) {
+        const uint32_t m = 1u << bit;
+        const char *name = mui_rt_need_name(bit);
+        unsigned rows = 0;
+        for (unsigned i = 0; i < ns; i++)
+            if (s[i].need & m) { rows++; CHECK(!strcmp(s[i].macro, name) || (printf("bit %u: %s\n", bit, s[i].macro), 0)); }
+        if (!rows)                      /* a tag's children, such as `grow` in a `row` */
+            for (unsigned i = 0; i < nt; i++)
+                if (t[i].need & m) { rows = 1; CHECK(!strcmp(t[i].macro, name)); }
+        CHECK(rows == 1 || (printf("bit %u (%s): %u rows\n", bit, name, rows), 0));
+        seen |= m;
+    }
+    for (unsigned i = 0; i < ns; i++) CHECK(!(s[i].need & ~seen));
+}
+
 int main(void)
 {
+    table_needs();
     mui_display_t d = { 0 };
     static const mui_rt_tag_t *const tags[] = {
         &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button,

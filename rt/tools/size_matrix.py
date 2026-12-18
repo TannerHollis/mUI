@@ -26,9 +26,9 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 def read_tables():
     text = open(os.path.join(ROOT, "rt", "src", "mui_rt_target_tables.c"), encoding="utf-8").read()
     tags, switches = [], []
-    for m in re.finditer(r'^\s*\{ "([^"]*)", "(mui_rt_tag_\w+)", "([^"]*)", "([^"]*)", (\d+) \},', text, re.M):
+    for m in re.finditer(r'^\s*\{ "([^"]*)", "(mui_rt_tag_\w+)", "([^"]*)", "([^"]*)", (\d+)(?:, \w+)* \},', text, re.M):
         tags.append(dict(name=m[1], symbol=m[2], macro=m[3], requires=m[4], flash=int(m[5])))
-    for m in re.finditer(r'^\s*\{ "(MUI_\w+)", "(\w+)", "([^"]*)", "((?:[^"\\]|\\.)*)", (\d+), (-?\d+), (\d) \},', text, re.M):
+    for m in re.finditer(r'^\s*\{ "(MUI_\w+)", "(\w+)", "([^"]*)", "((?:[^"\\]|\\.)*)", (\d+), (-?\d+), (\d)(?:, \w+)* \},', text, re.M):
         switches.append(dict(macro=m[1], group=m[2], requires=m[3], flash=int(m[5]), ram=int(m[6]), engine=m[7] == "1"))
     return tags, switches
 

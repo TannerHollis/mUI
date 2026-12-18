@@ -36,6 +36,28 @@ extern "C" {
 #define MUI_RT_NEED_GRID_ITEM   0x002000u   /* `row`, `col`, `row-span`, `col-span`, `cell`: `MUI_USE_GRID` */
 #define MUI_RT_NEED_COUNT 14
 
+/* The features of a script that a firmware can leave out. Give the bits of the
+ * switches that your firmware turns off to the script compiler, in
+ * `mui_sc_input_t.without` (and `MUI_SC_FLOAT` also as `no_float`). The first use
+ * of one is then an error at its line, with the text `MUI_RT_SCRIPT_ERROR` and
+ * the switch's name. The bits are in the head of a script image, so they change
+ * only with the image's format. */
+#define MUI_RT_SCRIPT_FLOAT     0x0001u     /* `float`: `MUI_SC_FLOAT` */
+#define MUI_RT_SCRIPT_TIMERS    0x0002u     /* `after()`, `every()`, `cancel()`: `MUI_RT_TIMERS` */
+#define MUI_RT_SCRIPT_ANIM      0x0004u     /* `e->animate()`: `MUI_CFG_ANIM` */
+#define MUI_RT_SCRIPT_ASSETS    0x0008u     /* `asset()` and the functions that read one: `MUI_SC_ASSETS` */
+#define MUI_RT_SCRIPT_WATCH     0x0010u     /* `bind`: `MUI_RT_WATCH` */
+#define MUI_RT_SCRIPT_EASING    0x0020u     /* the easings "overshoot" and "bounce": `MUI_CFG_EASING_EXTRA` */
+#define MUI_RT_SCRIPT_ARRAYS    0x0040u     /* indexing arrays and copying structs: `MUI_SC_ARRAYS` */
+#define MUI_RT_SCRIPT_STRINGS   0x0080u     /* `print`, `format`, and the string functions: `MUI_SC_STRINGS` */
+#define MUI_RT_SCRIPT_TEMPLATES 0x0100u     /* `template()` and copies of a template: `MUI_SC_TEMPLATES` */
+#define MUI_RT_SCRIPT_ATTACH    0x0200u     /* `e->on()` and `e->off()`: `MUI_SC_ATTACH` */
+#define MUI_RT_SCRIPT_LISTS     0x0400u     /* `e->items()` and the points of a chart: `MUI_SC_LISTS` */
+#define MUI_RT_SCRIPT_COUNT 11
+/* The error of a script that uses a feature that the firmware leaves out, as a
+ * `printf()` format whose `%s` is the switch, such as "MUI_SC_STRINGS". */
+#define MUI_RT_SCRIPT_ERROR "this firmware leaves this out: it is built with `%s=0`"
+
 /* The name of the switch for one bit, such as "MUI_RT_PERCENT", or "?". `bit` is a
  * bit number, 0 to `MUI_RT_NEED_COUNT` - 1. */
 const char *mui_rt_need_name(unsigned bit);
@@ -64,6 +86,7 @@ typedef struct {
     const char *macro;              /* The switch that builds its widget, or "" if it is always there. */
     const char *requires;           /* A second switch that it needs, or "". */
     uint16_t flash;                 /* Bytes of flash that leaving it out saves. 0 for a tag that shares code. */
+    uint32_t need;                  /* The `MUI_RT_NEED_*` bits of the attributes that its children get, or 0. */
 } mui_rt_target_tag_t;
 
 typedef struct {
@@ -74,6 +97,8 @@ typedef struct {
     uint16_t flash;                 /* Bytes of flash that leaving it out saves. */
     int16_t ram;                    /* Bytes of RAM that it saves. */
     uint8_t engine;                 /* 1 if the muis engine needs it: the engine fails to build without it. */
+    uint32_t need;                  /* The `MUI_RT_NEED_*` bits of a screen that it allows, or 0: a screen that uses one fails to load without it. */
+    uint16_t script;                /* The `MUI_RT_SCRIPT_*` bits of a script that it allows, or 0: give them to the compiler in `without` when it is off. */
 } mui_rt_target_switch_t;
 
 /* The tags that a firmware can register. Returns the table, and sets `*count`.

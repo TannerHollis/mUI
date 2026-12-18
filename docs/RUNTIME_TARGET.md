@@ -32,12 +32,19 @@ out to the compiler, and a script that uses it is an error at the first use:
 | Field of `mui_sc_input_t` | Effect |
 | --- | --- |
 | `no_float` | `float` is an error. |
-| `without` | The `MUI_SC_NEEDS_*` bits of `mui_sc_bc.h` that are an error: `TIMERS`, `ANIM`, `ASSETS`, `WATCH`, `EASING`, `ARRAYS`, `STRINGS`, `TEMPLATES`, `ATTACH`, `LISTS`. |
+| `without` | The `MUI_RT_SCRIPT_*` bits of `mui_rt_target.h` that are an error: `FLOAT`, `TIMERS`, `ANIM`, `ASSETS`, `WATCH`, `EASING`, `ARRAYS`, `STRINGS`, `TEMPLATES`, `ATTACH`, `LISTS`. Each switch row gives its bit in `script`. |
+
+The error is `MUI_RT_SCRIPT_ERROR` with the switch's name, for example:
+``this firmware leaves this out: it is built with `MUI_SC_STRINGS=0` ``. To make the
+mask, or together the `script` field of each switch that the firmware turns off.
 
 For screens, read the bytes 5 to 7 of the compiled screen as a little-endian
 number. Each bit set is a `MUI_RT_NEED_*` flag of `mui_rt_target.h`.
 `mui_rt_need_name(bit)` gives the switch for bit number `bit`. The switch that
-the screen needs is missing if the firmware leaves that macro out.
+the screen needs is missing if the firmware leaves that macro out. In the
+tables, the `need` field of a switch row gives its bits, and the `need` field of
+the `row`, `column`, and `grid` tags gives the attributes of their children.
+Each bit is in exactly one row.
 
 ## Read the tables
 
@@ -52,8 +59,8 @@ const mui_rt_target_switch_t *switches = mui_rt_target_switches(&count);
 
 | Function | What it does | Called from |
 | --- | --- | --- |
-| `mui_rt_target_tags()` | Returns the tags, with the C name to register, the switch that builds the widget, and the switch that it needs. | Any context. |
-| `mui_rt_target_switches()` | Returns the switches, with the switch that each needs, what it enables, and what it saves. | Any context. |
+| `mui_rt_target_tags()` | Returns the tags, with the C name to register, the switch that builds the widget, the switch that it needs, and the screen need bits of its children. | Any context. |
+| `mui_rt_target_switches()` | Returns the switches, with the switch that each needs, what it enables, what it saves, and its screen need bits and script bits. | Any context. |
 | `mui_rt_have_mask()` | Returns the `MUI_RT_NEED_*` flags that this build of the runtime has. | Any context. |
 | `mui_rt_need_name()` | Returns the name of the switch for one `MUI_RT_NEED_*` bit. | Any context. |
 

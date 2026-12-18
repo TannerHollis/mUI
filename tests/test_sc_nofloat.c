@@ -5,6 +5,7 @@
 
 #include "mui_sc.h"
 #include "mui_sc_bc.h"
+#include "mui/mui_rt_target.h"
 
 static int failures;
 #define CHECK(x) do { if (!(x)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #x); failures++; } } while (0)
@@ -60,10 +61,12 @@ int main(void)
             { "void f(void) { char s[8]; format(s, \"%d\", 3); }", MUI_SC_NEEDS_STRINGS },
             { "void f(button *b) { b->on(\"click\", f); }", MUI_SC_NEEDS_ATTACH },
             { "void f(listbox *l) { l->items(\"a|b\"); }", MUI_SC_NEEDS_LISTS },
+            { "bind b->text = \"x\";", MUI_SC_NEEDS_WATCH },
+            { "void f(button *b) { b->animate(\"x\", 5, 100, \"bounce\"); }", MUI_SC_NEEDS_EASING },
         };
         static const mui_sc_element_t els[] = { { "b", "button", 1 }, { "l", "listbox", 1 } };
         for (size_t i = 0; i < sizeof uses / sizeof uses[0]; i++) {
-            const mui_sc_source_t unit = { "test", uses[i].source, strlen(uses[i].source), 1, 0, NULL };
+            const mui_sc_source_t unit = { "test", uses[i].source, strlen(uses[i].source), 1, 1, NULL };
             mui_sc_input_t in;
             memset(&in, 0, sizeof in);
             in.units = &unit;
@@ -76,6 +79,35 @@ int main(void)
             in.without = uses[i].without;
             if (mui_sc_compile(&in, &r)) printf("case %d: not refused\n", (int)i);
             CHECK(r.error_count && strstr(r.diags[0].message, "=0"));
+            mui_sc_result_free(&r);
+        }
+    }
+    /* the target table gives each switch its bit, and the error names the switch:
+     * a tool such as Studio can say what the firmware leaves out */
+    {
+        static const char *const names[] = MUI_SC_NEEDS_NAMES;
+        unsigned n, all = 0;
+        const mui_rt_target_switch_t *s = mui_rt_target_switches(&n);
+        CHECK(MUI_RT_SCRIPT_COUNT == MUI_SC_NEEDS_COUNT);
+        for (unsigned i = 0; i < n; i++) {
+            if (!s[i].script) continue;
+            int bit = 0;
+            while (!(s[i].script >> bit & 1u)) bit++;
+            CHECK(s[i].script == 1u << bit && !strcmp(names[bit], s[i].macro));
+            all |= s[i].script;
+        }
+        CHECK(all == (1u << MUI_SC_NEEDS_COUNT) - 1u);   /* every feature has its row */
+        char want[120];
+        snprintf(want, sizeof want, MUI_RT_SCRIPT_ERROR, "MUI_SC_STRINGS");
+        {
+            static const char text[] = "void f(void) { print(\"x\"); }";
+            const mui_sc_source_t unit = { "test", text, sizeof text - 1, 1, 0, NULL };
+            mui_sc_input_t in;
+            memset(&in, 0, sizeof in);
+            in.units = &unit;
+            in.unit_count = 1;
+            in.without = MUI_RT_SCRIPT_STRINGS;
+            CHECK(!mui_sc_compile(&in, &r) && r.error_count && !strcmp(r.diags[0].message, want));
             mui_sc_result_free(&r);
         }
     }
