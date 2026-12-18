@@ -58,28 +58,44 @@ def build(work, name, firmware, defs, prefix, engine=True, replace=None):
     return dict(flash=text + data, ram=data + bss, text=text, data=data, bss=bss, map=mp, elf=elf)
 
 
+MERGED = "strings of all files, merged"
+
+
 def parse_map(path):
-    """Bytes of each input file, split into code, constants, data, and bss."""
+    """Bytes of each input file, split into code, constants, data, and bss.
+
+    The linker merges equal strings of all files, so the map gives no true size
+    for one file's strings. This puts them in one row: the size of the output
+    `.rodata` less the other constants in it."""
     text = open(path, errors="ignore").read()
     text = text[text.index("Linker script and memory map"):]
     per = collections.defaultdict(lambda: collections.Counter())
     section = None
+    rodata_out, other_const = 0, 0
     for line in text.splitlines():
+        m = re.match(r"^\.rodata\s+0x[0-9a-f]+\s+(0x[0-9a-f]+)", line)
+        if m:
+            rodata_out = int(m[1], 16)
+            continue
         m = re.match(r"^ (\.[\w.$]+)\s*$", line)
         if m:
             section = m[1]
             continue
-        m = re.match(r"^ (\.[\w.$]+)\s+0x[0-9a-f]+\s+(0x[0-9a-f]+)\s+(\S+)", line)
+        m = re.match(r"^ (\.[\w.$]+)\s+(0x[0-9a-f]+)\s+(0x[0-9a-f]+)\s+(\S+)", line)
         if m:
-            name, size, obj = m[1], int(m[2], 16), m[3]
+            name, addr, size, obj = m[1], int(m[2], 16), int(m[3], 16), m[4]
         else:
-            m = re.match(r"^\s+0x[0-9a-f]+\s+(0x[0-9a-f]+)\s+(\S+)", line)
+            m = re.match(r"^\s+(0x[0-9a-f]+)\s+(0x[0-9a-f]+)\s+(\S+)", line)
             if not (m and section):
                 continue
-            name, size, obj = section, int(m[1], 16), m[2]
+            name, addr, size, obj = section, int(m[1], 16), int(m[2], 16), m[3]
             section = None
         if not size:
             continue
+        if ".str1." in name or name.endswith(".str1"):
+            continue                                    # counted at the end
+        if name.startswith(".rodata"):
+            other_const += size
         obj = obj.replace("\\", "/")
         obj = obj.split("/")[-1]
         obj = re.sub(r"\.c\.o$|\.o$", "", obj) if "(" not in obj else obj
@@ -87,6 +103,7 @@ def parse_map(path):
                 else "data" if name.startswith(".data") else "bss" if name.startswith((".bss", "COMMON")) else None)
         if kind:
             per[obj][kind] += size
+    per[MERGED]["const"] = rodata_out - other_const
     return per
 
 
@@ -102,6 +119,8 @@ def symbols(elf, prefix, limit=40):
 
 
 def layer(obj):
+    if obj == MERGED:
+        return "strings"
     if obj.startswith(("libgcc", "libc", "libm", "crt", "libnosys")):
         return "libraries"
     if obj in ("mui_sc_vm", "mui_rt_sc"):
