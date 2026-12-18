@@ -1,0 +1,15 @@
+<mui>
+  <label id="note" x="10" y="10"></label>
+  <button x="10" y="30" goto="open-close-next">Next page</button>
+  <script type="muis"><![CDATA[
+    static int visits = 0;
+    static int left = 0;
+    void on_open(void) {
+      char text[32];
+      visits += 1;
+      format(text, "Visit %d, left %d", visits, left);
+      note->text = text;
+    }
+    void on_close(void) { left += 1; }
+  ]]></script>
+</mui>

@@ -26,27 +26,28 @@ see [The language](SCRIPT_LANGUAGE_DESIGN.md#the-language). The compiler checks
 types, element ids, and member names, so a mistake fails the build and not the
 device.
 
-A script holds variables and functions. No statement runs when a screen opens.
-To show a value on open, use `bind`. A variable of a screen that isn't `static`
+A script holds variables and functions. To run code when a screen loads, define
+`void on_open(void)` in its script. `void on_close(void)` runs before the screen
+goes away, but not when your C code unloads the document itself. A variable of a screen that isn't `static`
 or `persist` starts again each time the screen loads.
 
 ## Methods, templates, bindings, handlers, and the store
 
 A handler is the function that an `onclick`, `onchange`, or `onsubmit`
 attribute names. It takes nothing, or the element that sent the event:
-`void on_ok(button *self)`. A handler that takes the element needs the
-element to have an `id`. Without one, the handler does not run, and the log
-says "no such function".
+`void on_ok(button *self)`.
 
 Every `id` of the screen is a name in its script. The members are `x`, `y`,
 `w`, `h`, `hidden`, `enabled`, `opacity`, `checked`, `value`, `selected`, and
-`text`. The methods are these:
+`text`. A `dialog` also has `choice`, the number of the button that the user
+pressed, starting at 0, or -1 for Esc. You can't write it. The methods are
+these:
 
 | Method | Does |
 |---|---|
 | `e->remove()` | Deletes the element and everything under it. |
 | `e->clear()` | Deletes everything under the element. |
-| `e->animate("x", to, ms)` | Changes `x`, `y`, `w`, `h`, or `opacity` over time. |
+| `e->animate("x", to, ms, "inout")` | Changes `x`, `y`, `w`, `h`, or `opacity` over time. The easing is optional: `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or `"bounce"`. The last two need `MUI_CFG_EASING_EXTRA`. |
 
 A **template** is a screen with one element. `template("Name")` makes a copy in
 the current screen, and `template("Name", e)` makes it in `e`. It returns a

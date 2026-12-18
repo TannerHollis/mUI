@@ -51,7 +51,7 @@ Works in: runtime and export.
 ```html
 <mui>
   <label id="status" x="10" y="10">Ready</label>
-  <button id="go" x="10" y="30" onclick="on_go">Start</button>
+  <button x="10" y="30" onclick="on_go">Start</button>
   <script type="muis"><![CDATA[
     void on_go(button *self) {
       status->text = "Started";
@@ -274,7 +274,8 @@ What you see:
 
 ## Animate an element and change pages
 
-`box->animate("x", 100, 300);` moves the element to x=100 in 300 milliseconds.
+`box->animate("x", 100, 300, "inout");` moves the element to x=100 in 300
+milliseconds, and the last argument sets the easing.
 The attributes `goto` and `back` change pages. A page that you return to loads
 again from its screen, so it starts from the beginning.
 
@@ -287,7 +288,7 @@ Works in: runtime and export.
   <button id="slide" x="10" y="50" onclick="on_slide">Slide</button>
   <button id="next" x="10" y="80" goto="animate-pages-next">Next page</button>
   <script type="muis"><![CDATA[
-    void on_slide(button *self) { box->animate("x", 100, 300); }
+    void on_slide(button *self) { box->animate("x", 100, 300, "inout"); }
   ]]></script>
 </mui>
 ```
@@ -307,6 +308,46 @@ What you see:
 - When you tap "Slide", the square moves to the right and stops at x=100.
 - When you tap "Next page", the second page shows. When you tap "Back", the
   first page returns, and the square is at x=10 again.
+
+## Run code when a screen opens and closes
+
+A screen's script can have `void on_open(void)` and `void on_close(void)`. The
+first runs each time the screen loads, and the second before it goes away.
+
+Works in: runtime and export.
+
+<!-- snippet:open-close -->
+```html
+<mui>
+  <label id="note" x="10" y="10"></label>
+  <button x="10" y="30" goto="open-close-next">Next page</button>
+  <script type="muis"><![CDATA[
+    static int visits = 0;
+    static int left = 0;
+    void on_open(void) {
+      char text[32];
+      visits += 1;
+      format(text, "Visit %d, left %d", visits, left);
+      note->text = text;
+    }
+    void on_close(void) { left += 1; }
+  ]]></script>
+</mui>
+```
+
+The second page:
+
+<!-- snippet:open-close-next -->
+```html
+<mui>
+  <button id="return" x="10" y="30" back>Back</button>
+</mui>
+```
+
+What you see:
+
+- The first time, the label says "Visit 1, left 0".
+- When you tap "Next page" and then "Back", it says "Visit 2, left 1".
 
 ## Call your C code with `call`
 

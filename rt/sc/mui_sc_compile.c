@@ -423,7 +423,8 @@ static bool has_member(uint8_t tag, uint8_t prop)
                              !strcmp(t, "scrollbar");
     case PR_SELECTED: return !strcmp(t, "tabview") || !strcmp(t, "listbox") || !strcmp(t, "combobox") ||
                              !strcmp(t, "roller");
-    case PR_TEXT:     return !strcmp(t, "label") || !strcmp(t, "button") || !strcmp(t, "textfield");
+    case PR_TEXT:     return !strcmp(t, "label") || !strcmp(t, "button") || !strcmp(t, "textfield") || !strcmp(t, "textarea");
+    case PR_CHOICE:   return !strcmp(t, "dialog");
     default:          return true;
     }
 }
@@ -1254,6 +1255,18 @@ static val_t method(comp_t *c, const tok_t *name)
         int_arg(c);
         expect(c, ",");
         int_arg(c);
+        int ease = MUI_SC_EASE_OUT;
+        if (eat(c, ",")) {                  /* the easing, by name, checked here */
+            static const char *const names[] = MUI_SC_EASE_NAMES;
+            const tok_t *t = cur(c);
+            const int count = (int)(sizeof names / sizeof names[0]);
+            for (ease = 0; ease < count; ease++)
+                if (t->kind == TK_STRING && (size_t)t->len == strlen(names[ease]) + 2 &&
+                    !memcmp(t->s + 1, names[ease], (size_t)t->len - 2)) break;
+            if (ease == count) fail(c, t, "an easing is \"linear\", \"in\", \"out\", \"inout\", \"overshoot\", or \"bounce\"");
+            advance(c);
+        }
+        push(c, ease);
         sys(c, MUI_SC_SYS_ANIMATE);
     }
     expect(c, ")");
@@ -1293,6 +1306,7 @@ static val_t member(comp_t *c, const tok_t *at, val_t element)
     advance(c);
     for (int i = 0; i < ASSIGNS; i++)
         if (is(c, assigns[i])) {
+            if (prop == PR_CHOICE) fail(c, name, "`choice` is read-only");
             val_t v = value(bool_member(prop) ? T_BOOL : prop == PR_TEXT ? T_CHAR : T_INT);
             v.kind = V_MEMBER;
             v.prop = prop;
@@ -2303,6 +2317,7 @@ static void binding(comp_t *c)
     const tok_t *member_name = cur(c);
     uint8_t prop = 0;
     while (prop < PR_COUNT && !tok_is(member_name, props[prop])) prop++;
+    if (prop == PR_CHOICE) fail(c, member_name, "`choice` is read-only");
     if (member_name->kind != TK_NAME || prop == PR_COUNT || !has_member(element.t.tag, prop))
         fail(c, member_name, "a `%s` has no member `%.*s`", element.t.tag < TAGS ? tags[element.t.tag] : "element",
              member_name->len, member_name->s);
@@ -2608,6 +2623,8 @@ static void write_image(comp_t *c)
         le32(p, name_add(c, f->name->s, (size_t)f->name->len));
         le32(p + 4, signature(c, f));
         if (f->board) continue;
+        if (f->screen && (tok_is(f->name, "on_open") || tok_is(f->name, "on_close")) && (f->nparams || f->ret != T_VOID))
+            fail(c, f->name, "`%.*s` is `void %.*s(void)`: the screen calls it", f->name->len, f->name->s, f->name->len, f->name->s);
         le32(p + 8, f->code + before[f->screen]);
         le16(p + 12, f->frame);
         p[14] = f->cells;

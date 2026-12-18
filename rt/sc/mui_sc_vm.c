@@ -571,7 +571,7 @@ enter:
             NEED(cells);
             sp -= cells;
             const int32_t *v = s + sp;
-            int32_t numbers[2] = { 0, 0 }, result = 0;
+            int32_t numbers[3] = { 0, 0, 0 }, result = 0;
             uint8_t *keep = NULL;
             bool null = false;
             for (const char *k = args + 1; *k; k++, v++) {
@@ -609,7 +609,7 @@ enter:
             const uint32_t name = U16;
             NEED(1);
             const char *texts[4] = { id_of(vm, s[sp - 1]), name_at(vm, name), "", "" };
-            const int32_t numbers[2] = { 0, 0 };
+            const int32_t numbers[3] = { 0, 0, 0 };
             int32_t result = 0;
             if (s[sp - 1] == MUI_SC_NULL || !vm->hooks.sys || !vm->hooks.sys(MUI_SC_SYS_ADD, numbers, texts, &result, vm->hooks.user))
                 TRAP(MUI_SC_E_ELEMENT);
@@ -628,7 +628,7 @@ enter:
             OPERAND(2);
             const uint32_t name = U16;
             const char *texts[4] = { "", "", "", "" };
-            const int32_t numbers[2] = { 0, 0 };
+            const int32_t numbers[3] = { 0, 0, 0 };
             int32_t result = 0;
             if (!vm->hooks.sys || !vm->hooks.sys(MUI_SC_SYS_COPY, numbers, texts, &result, vm->hooks.user) ||
                 result <= 0 || result >= 0x1000)
@@ -680,9 +680,24 @@ static mui_sc_status_t start(mui_sc_vm_t *vm, unsigned func)
 
 static const uint8_t *screen_entry(const mui_sc_vm_t *vm, unsigned i) { return vm->screens_tab + i * MUI_SC_SCREEN; }
 
+/* Runs the current screen's function with this name, if it has one */
+static mui_sc_status_t run_named(mui_sc_vm_t *vm, const char *name)
+{
+    mui_sc_status_t status = MUI_SC_OK;
+    for (unsigned i = 1; vm->screen_code && i < vm->nfuncs && status == MUI_SC_OK; i++) {
+        const uint8_t *f = vm->funcs + i * MUI_SC_FUNC;
+        if (f[15] != vm->screen || strcmp(name_at(vm, rd32(f)), name)) continue;
+        vm->sp = 0;
+        status = start(vm, i);
+        persist_save(vm);
+    }
+    return status;
+}
+
 mui_sc_status_t mui_sc_enter(mui_sc_vm_t *vm, unsigned screen)
 {
     if (vm->running) return MUI_SC_E_BUSY;
+    const mui_sc_status_t left = run_named(vm, "on_close");     /* a failure doesn't keep the screen */
     vm->screen = 0;
     vm->screen_code = NULL;
     if (screen > 255u) return MUI_SC_E_NAME;
@@ -710,15 +725,9 @@ mui_sc_status_t mui_sc_enter(mui_sc_vm_t *vm, unsigned screen)
         break;
     }
     vm->screen = (uint8_t)screen;           /* a screen with no script has no code to load */
-    mui_sc_status_t status = MUI_SC_OK;
-    for (unsigned i = 1; vm->screen_code && i < vm->nfuncs && status == MUI_SC_OK; i++) {
-        const uint8_t *f = vm->funcs + i * MUI_SC_FUNC;
-        if (f[15] != vm->screen || strcmp(name_at(vm, rd32(f)), "@enter")) continue;
-        vm->sp = 0;
-        status = start(vm, i);
-        persist_save(vm);
-    }
-    return status;
+    mui_sc_status_t status = run_named(vm, "@enter");
+    if (status == MUI_SC_OK) status = run_named(vm, "on_open");
+    return status != MUI_SC_OK ? status : left;
 }
 
 mui_sc_status_t mui_sc_bindings(mui_sc_vm_t *vm)

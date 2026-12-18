@@ -77,7 +77,7 @@ The compiler doesn't read screen markup. You give it a list of `{id, tag, screen
 | `find("id")` | The element, or `NULL`. The `id` holds at most 31 bytes. |
 | `template("Name")`, `template("Name", e)` | Makes a copy of a template in the current screen, or in `e`. A `Name *`, or `NULL` if it can't. |
 | `e->remove()`, `e->clear()` | Removes `e`, or everything inside `e`. |
-| `e->animate("x", to, ms)` | Changes a member over time. |
+| `e->animate("x", to, ms)` | Changes a member over time. An easing name is an optional fourth argument. |
 | `event_source()` | The element where the current click or change started, or `NULL` if it has no `id`, or if a timer or the firmware called you. |
 | `event_stop()` | Keeps the current click from going to the parents. |
 

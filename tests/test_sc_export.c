@@ -28,7 +28,9 @@ static char part_text[16];          /* the `text` of the one part that the test 
 bool muis_element_get(const char *id, const char *property, int32_t *number, const char **text)
 {
     if (id[0] == '#') { put("get ", id); *text = part_text; return true; }
-    if (!strcmp(id, "level") && !strcmp(property, "value")) *number = level;
+    if (!strcmp(id, "ask") && !strcmp(property, "choice")) *number = 1;
+    else if (!strcmp(id, "memo") && !strcmp(property, "text")) *text = "m";
+    else if (!strcmp(id, "level") && !strcmp(property, "value")) *number = level;
     else if (!strcmp(id, "go") && !strcmp(property, "hidden")) *number = hidden;
     else if (!strcmp(id, "status") && !strcmp(property, "text")) *text = status;
     else return false;
@@ -38,7 +40,7 @@ bool muis_element_set(const char *id, const char *property, int32_t number, cons
 {
     put("set ", id);
     if (id[0] == '#') { if (text) snprintf(part_text, sizeof part_text, "%s", text); return true; }
-    if (!strcmp(property, "x")) return true;
+    if (!strcmp(property, "x") || !strcmp(id, "memo")) return true;
     if (!strcmp(id, "level")) level = number;
     else if (!strcmp(id, "go")) hidden = number;
     else if (!strcmp(id, "status") && text) snprintf(status, sizeof status, "%s", text);
@@ -59,7 +61,7 @@ void board_log_cells(const board_Cell_t *all, size_t n) { char t[32]; snprintf(t
 bool muis_system(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result)
 {
     char line[96];
-    snprintf(line, sizeof line, "%u %ld %ld %s %s", what, (long)numbers[0], (long)numbers[1], texts[0], texts[1]);
+    snprintf(line, sizeof line, "%u %ld %ld %ld %s %s", what, (long)numbers[0], (long)numbers[1], (long)numbers[2], texts[0], texts[1]);
     put("sys ", line);
     if (what == MUIS_SYS_FIND) *result = !strcmp(texts[0], "level");
     else if (what == MUIS_SYS_IS) *result = numbers[0] == 8;     /* only `value` */
@@ -69,7 +71,7 @@ bool muis_system(unsigned what, const int32_t *numbers, const char *const *texts
 /* the templates of the C export: the same questions, so that the two logs match */
 int muis_add_Row(const char *parent_id)
 {
-    const int32_t numbers[2] = { 0, 0 };
+    const int32_t numbers[3] = { 0, 0, 0 };
     const char *const texts[2] = { parent_id, "Row" };
     int32_t result = 0;
     muis_system(MUIS_SYS_ADD, numbers, texts, &result);
@@ -77,7 +79,7 @@ int muis_add_Row(const char *parent_id)
 }
 int muis_event_copy(void)
 {
-    const int32_t numbers[2] = { 0, 0 };
+    const int32_t numbers[3] = { 0, 0, 0 };
     const char *const texts[2] = { "", "" };
     int32_t result = 0;
     muis_system(MUIS_SYS_COPY, numbers, texts, &result);
@@ -250,6 +252,7 @@ int main(void)
     CHECK(!muis_call("bump", "vi", plain) && !muis_call("absent", "v", NULL));
 
     CHECK(!strcmp(from_vm, logged));
+    CHECK(strstr(logged, ";opened;") && strstr(logged, ";closed;opened;") && strstr(logged, " 4 50 5 status y;"));
     if (strcmp(from_vm, logged)) printf("VM: %s\nC:  %s\n", from_vm, logged);
     CHECK(strstr(logged, "144;") && strstr(logged, "note done;"));     /* it did run */
     CHECK(strstr(logged, ";n=-7 005 -2147483648|-12.346 -12.35 3 2|okz 100%;ab123;0;"));

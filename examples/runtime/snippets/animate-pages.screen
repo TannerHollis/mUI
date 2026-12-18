@@ -3,6 +3,6 @@
   <button id="slide" x="10" y="50" onclick="on_slide">Slide</button>
   <button id="next" x="10" y="80" goto="animate-pages-next">Next page</button>
   <script type="muis"><![CDATA[
-    void on_slide(button *self) { box->animate("x", 100, 300); }
+    void on_slide(button *self) { box->animate("x", 100, 300, "inout"); }
   ]]></script>
 </mui>

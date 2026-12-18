@@ -3,6 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "mui_sc_bc.h"
+
 #include "mui/mui_rt_sc.h"
 #include "mui/mui_rt_assets.h"
 
@@ -32,6 +34,9 @@ static void report(const char *what, mui_sc_status_t status)
     mui_rt_log(text);
 }
 
+#define SELF "~self"                /* names `g_target` when it has no `id` */
+static mui_obj_t *g_target;          /* the object of the handler that runs */
+
 /* Runs a handler. `obj` is the element that sent the event, or NULL. */
 static bool run(const char *name, const mui_obj_t *obj)
 {
@@ -43,13 +48,13 @@ static bool run(const char *name, const mui_obj_t *obj)
         status = mui_sc_call(&g_vm, name, "v", NULL, NULL);
     } else if (signature && !strcmp(signature, "ve")) {
         const char *id = obj ? mui_rt_id(obj) : NULL;
+        if (obj && !id) id = SELF;          /* an element with no `id` can still be `self` */
         if (id && mui_sc_element(&g_vm, id, &self)) status = mui_sc_call(&g_vm, name, "ve", &self, NULL);
     }
     if (status != MUI_SC_OK) report(name, status);
     return status == MUI_SC_OK;
 }
 
-static mui_obj_t *g_target;          /* the object of the handler that runs */
 
 static void dispatch(mui_obj_t *obj, mui_event_t event, const char *name, void *user)
 {
@@ -63,6 +68,7 @@ static void dispatch(mui_obj_t *obj, mui_event_t event, const char *name, void *
 
 static mui_obj_t *element(const char *id)
 {
+    if (!strcmp(id, SELF)) return g_target;
     mui_rt_doc_t *page = mui_rt_page();
     return page ? mui_rt_find(page, id) : mui_rt_find_any(id);
 }
@@ -165,12 +171,13 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
 #if MUI_CFG_ANIM
     case MUI_SC_SYS_ANIMATE:
         if (numbers[1] < 0 || numbers[1] > 65535) return false;
-        *result = mui_rt_prop_animate(o, texts[1], numbers[0], (uint16_t)numbers[1], NULL);
+        static const char *const eases[] = MUI_SC_EASE_NAMES;
+        *result = mui_rt_prop_animate(o, texts[1], numbers[0], (uint16_t)numbers[1],
+                                      (uint32_t)numbers[2] < sizeof eases / sizeof eases[0] ? eases[numbers[2]] : NULL);
         return true;
 #endif
     case MUI_SC_SYS_IS: {
-        static const char *const names[] = { "x", "y", "w", "h", "hidden", "enabled", "opacity", "checked", "value",
-                                             "selected", "text" };
+        static const char *const names[] = MUI_SC_PROP_NAMES;
         int32_t n;
         const char *text;
         if ((uint32_t)numbers[0] >= sizeof names / sizeof names[0]) return false;
@@ -246,7 +253,8 @@ static bool engine_call(void *user, const char *function) { (void)user; return r
 static void engine_reset(void *user)
 {
     (void)user;
-    mui_sc_enter(&g_vm, 0);
+    mui_sc_status_t status = mui_sc_enter(&g_vm, 0);     /* runs the page's `on_close` */
+    if (status != MUI_SC_OK) report("on_close", status);
 }
 
 static void engine_tick(void *user, uint32_t ms)

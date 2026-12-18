@@ -441,7 +441,7 @@ Three more tags need their widget, `MUI_USE_TABVIEW`, `MUI_USE_DIALOG`, or
   has `open="true"`. A script opens one by adding a template that holds
   it, for example `template("Confirm")`. The `onchoice` handler runs
   when the user answers. A `muis` script
-  can't read which button the user pressed. A dialog belongs to the
+  reads `self->choice`, the number of the button, starting at 0, or -1 for Esc. A dialog belongs to the
   page that opened it, so it closes when that page unloads, for example when you
   navigate to another page.
 

@@ -26,6 +26,9 @@ mui_rt_prop_t mui_rt_prop_get(mui_obj_t *o, const char *n, int32_t *num, const c
 #if MUI_USE_TEXTFIELD
         if (mui_is_textfield(o)) t = mui_textfield_text(o);
 #endif
+#if MUI_USE_TEXTAREA && MUI_RT_PROPS_EXTRA
+        if (mui_is_textarea(o)) t = mui_textarea_text(o);
+#endif
         if (!t) return MUI_RT_PROP_NONE;
         *str = t;
         return MUI_RT_PROP_STR;
@@ -93,6 +96,9 @@ bool mui_rt_prop_set_str(mui_obj_t *o, const char *n, const char *v)
 #endif
 #if MUI_USE_TEXTFIELD
     if (mui_is_textfield(o)) { mui_textfield_set(o, v); return true; }
+#endif
+#if MUI_USE_TEXTAREA && MUI_RT_PROPS_EXTRA
+    if (mui_is_textarea(o)) { mui_textarea_set(o, v); return true; }
 #endif
     (void)o; (void)v;
     return false;

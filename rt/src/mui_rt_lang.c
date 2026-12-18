@@ -71,7 +71,7 @@ static const mui_rt_lang_func_t functions[] = {
 static const mui_rt_lang_func_t methods[] = {
     { "remove", "Deletes the element.", P0, { 0 }, 0, 0, V, 1 },
     { "clear", "Deletes all the children of the element.", P0, { 0 }, 0, 0, V, 1 },
-    { "animate", "Changes a member over time.", { "member", "to", "ms" }, { T, N, N }, 3, 3, V, 1 },
+    { "animate", "Changes a member over time.", { "member", "to", "ms", "ease" }, { T, N, N, T }, 4, 3, V, 1 },
 };
 
 static const mui_rt_lang_event_t events[] = {

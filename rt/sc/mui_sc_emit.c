@@ -495,7 +495,7 @@ static const char sys_code[] =
     "static MUIS_UNUSED int32_t sys_(unsigned what, const int32_t *v)\n{\n"
     "    static const char *const args[] = MUIS_SYS_ARGS;\n"
     "    const char *k, *texts[2] = { \"\", \"\" };\n"
-    "    int32_t numbers[2] = { 0, 0 }, result = 0;\n    const int32_t *const start = v;\n"
+    "    int32_t numbers[3] = { 0, 0, 0 }, result = 0;\n    const int32_t *const start = v;\n"
     "    uint8_t *keep = NULL;\n    int nt = 0, nn = 0, null = 0;\n"
     "    for (k = args[what] + 1; *k; k++, v++) {\n"
     "        if (*k == 'i') numbers[nn++] = *v;\n"
@@ -542,7 +542,7 @@ static const char asset_code[] =
 /* Only for a script that uses elements */
 static const char element_code[] =
     "static const char *const g_property[] = { \"x\", \"y\", \"w\", \"h\", \"hidden\", \"enabled\", \"opacity\", \"checked\",\n"
-    "                                          \"value\", \"selected\", \"text\" };\n"
+    "                                          \"value\", \"selected\", \"choice\", \"text\" };\n"
     "static MUIS_UNUSED int32_t made_(int n)\n{\n"
     "    return n > 0 && n < 0x1000 ? 0x1000FFFF + (n << 16) : INT32_MIN;\n}\n"
     "static MUIS_UNUSED int32_t part_(int32_t e, unsigned name)\n{\n"
@@ -691,11 +691,24 @@ static void program(emit_t *e)
     str(t, "    g_running = 0;\n    return true;\n}\n\n");
 
     str(t, "bool muis_enter(unsigned screen)\n{\n    if (g_running || screen > 255) return false;\n"
-           "    g_screen = (uint8_t)screen;\n    muis_fault = MUIS_OK;\n    g_running = 1;\n"
+           "    muis_fault = MUIS_OK;\n    g_running = 1;\n");
+    /* as the VM does it: a failure in `on_close` doesn't keep the screen */
+    for (uint32_t i = 1; i < e->nfuncs; i++) {
+        const uint8_t *f = e->funcs + i * MUI_SC_FUNC;
+        if (!strcmp(name_at(e, rd32(f)), "on_close") && f[15])
+            out(t, "    if (g_screen == %u) { if (!setjmp(g_trap)) f%u(); else { g_depth = 0; g_top = MUIS_GLOBALS; } }\n",
+                (unsigned)f[15], (unsigned)i);
+    }
+    str(t, "    g_screen = (uint8_t)screen;\n"
            "    if (setjmp(g_trap)) { g_running = 0; g_depth = 0; g_top = MUIS_GLOBALS; save_(); return false; }\n");
     for (uint32_t i = 1; i < e->nfuncs; i++) {
         const uint8_t *f = e->funcs + i * MUI_SC_FUNC;
         if (!strcmp(name_at(e, rd32(f)), "@enter")) out(t, "    if (screen == %u) f%u();\n", (unsigned)f[15], (unsigned)i);
+    }
+    for (uint32_t i = 1; i < e->nfuncs; i++) {
+        const uint8_t *f = e->funcs + i * MUI_SC_FUNC;
+        if (!strcmp(name_at(e, rd32(f)), "on_open") && f[15])
+            out(t, "    if (screen == %u) f%u();\n", (unsigned)f[15], (unsigned)i);
     }
     str(t, "    save_();\n    g_running = 0;\n    return true;\n}\n\n");
 

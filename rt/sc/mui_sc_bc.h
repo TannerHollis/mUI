@@ -18,13 +18,14 @@
  *
  * Function 0 sets the initial values of what stays for as long as the VM. A
  * function named "@enter" sets the other variables of its screen, and one named
- * "@bind" runs its `bind` statements. Elements and other things
+ * "@bind" runs its `bind` statements. The script's own `on_open` and
+ * `on_close` run when the screen is entered and left. Elements and other things
  * that a screen holds are never offsets or markup in the code, so the screen format
  * can change without changing the bytecode. */
 #ifndef MUI_SC_BC_H
 #define MUI_SC_BC_H
 
-#define MUI_SC_VERSION 8
+#define MUI_SC_VERSION 9
 #define MUI_SC_HEADER 40
 #define MUI_SC_SCREEN 20
 #define MUI_SC_FUNC   16
@@ -94,7 +95,11 @@ enum {
  * are as in a function signature. An argument `s` is a string, address and
  * length; `f` is a function name, as an offset in the names; `a` is the address
  * of the `MUI_SC_ID` bytes that keep the `id` that `find` found. */
-#define MUI_SC_SYS_ARGS { "iif", "iif", "bi", "bs", "b", "be", "be", "ief", "besii", "eas", "eei", "ea", "v", "i" }
+#define MUI_SC_SYS_ARGS { "iif", "iif", "bi", "bs", "b", "be", "be", "ief", "besiii", "eas", "eei", "ea", "v", "i" }
+
+/* The fourth argument of `animate`. The host receives the index. */
+#define MUI_SC_EASE_NAMES { "linear", "in", "out", "inout", "overshoot", "bounce" }
+#define MUI_SC_EASE_OUT 2
 
 enum { AS_FIND, AS_SIZE, AS_GET, AS_READ, AS_TEXT };
 
@@ -112,7 +117,7 @@ enum { AS_FIND, AS_SIZE, AS_GET, AS_READ, AS_TEXT };
 enum { FMT_INT, FMT_CHAR, FMT_FLOAT, FMT_FIXED };
 
 /* The properties of an element, in the order of the operand of `OP_EGET` */
-enum { PR_X, PR_Y, PR_W, PR_H, PR_HIDDEN, PR_ENABLED, PR_OPACITY, PR_CHECKED, PR_VALUE, PR_SELECTED, PR_TEXT, PR_COUNT };
-#define MUI_SC_PROP_NAMES { "x", "y", "w", "h", "hidden", "enabled", "opacity", "checked", "value", "selected", "text" }
+enum { PR_X, PR_Y, PR_W, PR_H, PR_HIDDEN, PR_ENABLED, PR_OPACITY, PR_CHECKED, PR_VALUE, PR_SELECTED, PR_CHOICE, PR_TEXT, PR_COUNT };
+#define MUI_SC_PROP_NAMES { "x", "y", "w", "h", "hidden", "enabled", "opacity", "checked", "value", "selected", "choice", "text" }
 
 #endif

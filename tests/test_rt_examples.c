@@ -1,4 +1,6 @@
+#ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
+#endif
 /* Runs every example of docs/RUNTIME_EXAMPLES.md: compiles the screen from
  * examples/runtime/snippets, sends it input, and checks what a user would see.
  * The page shows the same files, and the test `examples_doc` keeps them equal. */
@@ -129,9 +131,9 @@ static void example_label_button(void)
 {
     start("label-button", NULL);
     CHECK(label_is("status", "Ready"));
-    tap(el("go"));
+    tap(el("status")->next);                                              /* the button has no id */
     CHECK(label_is("status", "Started"));
-    CHECK(el("go")->flags & MUI_F_DISABLED);                                  /* the button turned itself off */
+    CHECK(el("status")->next->flags & MUI_F_DISABLED);                                  /* the button turned itself off */
 }
 
 static void example_store_counter(void)
@@ -242,6 +244,17 @@ static void example_arrays_loops(void)
     CHECK(label_is("verdict", "high"));
 }
 
+static void example_open_close(void)
+{
+    start("open-close", "open-close-next");
+    CHECK(label_is("note", "Visit 1, left 0"));                          /* `on_open` ran */
+    tap(el("note")->next);                                                /* a button with no id */
+    mui_rt_tick(0);
+    tap(el("return"));
+    mui_rt_tick(0);
+    CHECK(label_is("note", "Visit 2, left 1"));                          /* and `on_close` */
+}
+
 static void example_errors(void)
 {
     start("errors", NULL);
@@ -288,6 +301,7 @@ int main(void)
     example_call_native();
     example_arrays_loops();
     example_errors();
+    example_open_close();
     example_script_type();
 
     if (failures) { printf("%d failure(s)\n", failures); return 1; }

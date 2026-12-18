@@ -1,1 +1,1 @@
-<mui><label id="status"/><slider id="level"/><button id="go" onclick="on_go"/></mui>
+<mui><label id="status"/><dialog id="ask"/><textarea id="memo"/><slider id="level"/><button id="go" onclick="on_go"/></mui>
