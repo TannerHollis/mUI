@@ -131,8 +131,14 @@ void mui_display_forget_dirty(void);
 void mui_scan_deinit(void);
 bool mui_scan_unguarded(void);          /* the application doesn't hold the objects */
 bool mui_scan_drawing(void);
-void *mui_scan_alloc(size_t n);
-void mui_scan_free(void *p);
+#endif
+/* The driver's work buffer, which images draw with in place of the allocator
+ * (mui_image.c). */
+#define MUI_IMG_WORK (MUI_CFG_IMG_WORK || MUI_CFG_SCAN)
+#if MUI_IMG_WORK
+void mui_image_work(void *buf, uint32_t size);
+#else
+#define mui_image_work(buf, size) ((void)0)
 #endif
 #if MUI_CFG_IMG_RLE && (MUI_CFG_SCAN || MUI_CFG_RLE_STOPS)
 void mui_rle_forget(void);

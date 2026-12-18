@@ -62,6 +62,7 @@ bool mui_init(const mui_display_t *display)
     if (!display->framebuffer && (!display->flush || !display->band_lines)) return false;
     if (display->timeout_ms && !mui_has_clock()) return false;
     d.drv = *display;
+    mui_image_work(display->work, display->work_size);
     d.x_align = display->x_align ? display->x_align : 1;
     d.y_align = display->y_align ? display->y_align : 1;
 #if MUI_BPP < 8
@@ -90,6 +91,7 @@ void mui_deinit(void)
 {
     mui_display_wait();
     mui_2d_sync();
+    mui_image_work(NULL, 0);
 #if MUI_CFG_SCAN
     mui_scan_deinit();
     if (d.scan) mui_obj_delete(mui_screen());

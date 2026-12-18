@@ -17,14 +17,14 @@ static int failures;
 #define H 120
 static uint8_t panel[MUI_STRIDE(W) * H];
 static uint8_t ext[1024 * 1024];
-static int live_allocs;
+static int live_allocs, total_allocs;
 static struct { bool on; mui_rect_t a; const uint8_t *p; } tx;
 static struct { bool on; uint32_t addr, len; void *dst; } rx;
 static bool shared_violation, buffer_violation;
 static uint32_t tx_sum;
 static int reads;
 
-static void *count_alloc(size_t n, void *c) { (void)c; live_allocs++; return malloc(n); }
+static void *count_alloc(size_t n, void *c) { (void)c; live_allocs++; total_allocs++; return malloc(n); }
 static void count_free(void *p, void *c) { (void)c; live_allocs--; free(p); }
 
 static uint32_t checksum(const uint8_t *p, size_t n)
@@ -75,9 +75,13 @@ static const mui_font_t font_mem = MUI_FONT_MEM(test_font);
 static const mui_image_t image_mem = MUI_IMAGE_MEM(test_image);
 static const mui_image_t image_ext = MUI_IMAGE_EXT(0);
 
+static void *g_work;                    /* the display's work buffer for start() */
+static uint32_t g_work_size;
+
 static void start(uint16_t lines, bool dbl, bool shared, uint32_t stream)
 {
     mui_display_t d = { 0 };
+    d.work = g_work; d.work_size = g_work_size;
     mui_storage_t s = { .read_async = read_async, .idle = read_irq };
     d.width = W; d.height = H; d.band_lines = lines;
     d.double_buffer = dbl; d.shared_bus = shared; d.flush = flush; d.idle = flush_irq;
@@ -513,6 +517,28 @@ static void test_images(void)
     /* a compressed image has the same pixels as an uncompressed one */
     mui_image_t rle = MUI_IMAGE_MEM(test_rle);
     CHECK(image_sum(&rle, 4096) == plain);
+
+    /* with a work buffer, compressed images and palettes in storage draw the
+     * same and take nothing from the allocator while they draw */
+    {
+        static uint64_t work[512];
+        mui_image_t pal_ext = MUI_IMAGE_EXT(0x60000), pal_mem = MUI_IMAGE_MEM(test_pal4);
+        uint32_t pal_sum = image_sum(&pal_mem, 4096);
+        g_work = work; g_work_size = sizeof work;
+        memset(panel, 0, sizeof panel);
+        start(16, true, false, 4096);
+        mui_obj_set_pos(mui_image_create(mui_screen(), &rle), 5, 5);
+        int before = total_allocs;
+        mui_refresh();
+        CHECK(total_allocs == before);
+        CHECK(checksum(panel, sizeof panel) == plain);
+        mui_deinit();
+        CHECK(image_sum(&pal_ext, 4096) == pal_sum);
+        /* a work buffer that is too small skips the image */
+        g_work_size = 8;
+        CHECK(image_sum(&rle, 4096) == blank);
+        g_work = NULL; g_work_size = 0;
+    }
 
     /* a tiny stream buffer slices rows into pieces */
     mui_image_t pal4 = MUI_IMAGE_MEM(test_pal4), pal4_ext = MUI_IMAGE_EXT(0x60000);

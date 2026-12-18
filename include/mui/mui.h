@@ -262,6 +262,15 @@ typedef struct {
      * calls `flush`. `band_lines`, `double_buffer`, and `flush` are ignored,
      * and `frame_done` tells you that a frame is complete. */
     uint8_t *framebuffer;
+
+    /* Optional. Memory that drawing uses in place of the allocator, so that
+     * images need no heap or pool. Compressed and scaled images take one
+     * decoded row plus one row at the scaled width, with one byte more for
+     * each pixel of a transparent image. A palette image in external storage
+     * takes 4 bytes for each color. If it is too small, the image is skipped
+     * and `MUI_ERR_NO_MEMORY` is reported. Leave it NULL to use the allocator. */
+    void *work;
+    uint32_t work_size;
 } mui_display_t;
 
 /* Initializes the library and sizes the screen object. Returns false if the

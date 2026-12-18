@@ -92,6 +92,49 @@ static void blit(mui_canvas_t *c, int x, int y, int w, int h, const mui_asset_t 
     }
 }
 
+#if MUI_IMG_WORK
+/* Images draw with the driver's work buffer if it gave one, and free in the
+ * opposite order. Without one they use the allocator, except while video lines
+ * are drawn, when the application's allocator may be busy. */
+static uint8_t *g_work;
+static uint32_t g_work_size, g_work_used;
+
+void mui_image_work(void *buf, uint32_t size)
+{
+    uint8_t *start = (uint8_t *)(((uintptr_t)buf + 7u) & ~(uintptr_t)7u);
+    uint32_t skip = (uint32_t)(start - (uint8_t *)buf);
+    g_work = start;
+    g_work_size = buf && size > skip ? (size - skip) & ~7u : 0;   /* whole 8-byte blocks */
+    g_work_used = 0;
+}
+
+/* Every buffer that an image takes is written in full before it's read. */
+static void *img_alloc(uint32_t n)
+{
+    uint8_t *p = NULL;
+    if (!g_work_size) {
+#if MUI_CFG_SCAN
+        if (!mui_scan_drawing())
+#endif
+            return mui_malloc(n);
+    } else if (n <= g_work_size - g_work_used) {
+        p = g_work + g_work_used;
+        g_work_used += (n + 7u) & ~7u;
+    }
+    if (!p) mui_report(MUI_ERR_NO_MEMORY);
+    return p;
+}
+
+static void img_free(void *p)
+{
+    if (!g_work_size) mui_free(p);
+    else if (p) g_work_used = (uint32_t)((uint8_t *)p - g_work);
+}
+#else
+#define img_alloc(n) mui_malloc(n)
+#define img_free(p) mui_free(p)
+#endif
+
 #if MUI_CFG_IMG_SCALE
 /* Copies `count` pixels starting at pixel `first` of src into dst, with each pixel
  * repeated n times. Packed pixels (fewer than 8 bits) are most significant bit first. */
@@ -158,7 +201,7 @@ static void blit_scaled(mui_canvas_t *c, int x, int y, int w, int h, const mui_a
     uint32_t len = whole ? stride : ((uint32_t)(sx_a + count) * j->bpp + 7u) / 8u - byte0;
     int first = whole ? sx_a : (int)((first_bit % 8u) / j->bpp);
     if (!a->mem && len > mui_stream_capacity()) return;
-    uint8_t *buf = (uint8_t *)mui_malloc(scaled_row_bytes(j, vis.w, n));
+    uint8_t *buf = (uint8_t *)img_alloc(scaled_row_bytes(j, vis.w, n));
     if (!buf) return;
     for (int sy = sy_a; sy <= sy_b; sy++) {
         mui_stream_t s;
@@ -169,7 +212,7 @@ static void blit_scaled(mui_canvas_t *c, int x, int y, int w, int h, const mui_a
         while ((data = mui_stream_next(&s, &rows, &pitch)) != NULL)
             emit_scaled(c, j, buf, data, first, count, n, x, y, sy, sx_a, vis);
     }
-    mui_free(buf);
+    img_free(buf);
 }
 #endif
 
@@ -288,11 +331,11 @@ static void blit_rle(mui_canvas_t *c, int x, int y, int w, int h, const mui_asse
 {
     mui_rect_t vis = mui_rect(x, y, w * n, h * n);
     if (!mui_rect_intersect(&vis, c->clip)) return;
-    uint8_t *row = (uint8_t *)mui_malloc(row_bytes);
+    uint8_t *row = (uint8_t *)img_alloc(row_bytes);
     if (!row) return;
 #if MUI_CFG_IMG_SCALE
-    uint8_t *wide = n > 1 ? (uint8_t *)mui_malloc(scaled_row_bytes(j, vis.w, n)) : NULL;
-    if (n > 1 && !wide) { mui_free(row); return; }
+    uint8_t *wide = n > 1 ? (uint8_t *)img_alloc(scaled_row_bytes(j, vis.w, n)) : NULL;
+    if (n > 1 && !wide) { img_free(row); return; }
 #endif
 
     rle_t d;
@@ -317,7 +360,7 @@ static void blit_rle(mui_canvas_t *c, int x, int y, int w, int h, const mui_asse
             rle_read(&d, row, row_bytes);
             emit_scaled(c, j, wide, row, sx_a, count, n, x, y, sy, sx_a, vis);
         }
-        mui_free(wide);
+        img_free(wide);
     } else
 #endif
     for (int dy = vis.y; dy < vis.y + vis.h; dy++) {
@@ -327,7 +370,7 @@ static void blit_rle(mui_canvas_t *c, int x, int y, int w, int h, const mui_asse
 #if RLE_STOPS
     if (stop && n == 1) rle_keep(stop, &d, vis.y + vis.h - y);
 #endif
-    mui_free(row);
+    img_free(row);
 }
 #endif
 
@@ -430,7 +473,7 @@ static void draw_image(mui_canvas_t *c, int x, int y, const mui_image_t *img, mu
         if (img->asset.mem) {
             j.pal = img->asset.mem + IMG_HEADER;
         } else {
-            pal_copy = (uint8_t *)mui_malloc((uint32_t)m.pal_count * 4u);
+            pal_copy = (uint8_t *)img_alloc((uint32_t)m.pal_count * 4u);
             if (!pal_copy) return;
             mui_asset_read(&img->asset, IMG_HEADER, pal_copy, (uint32_t)m.pal_count * 4u);
             j.pal = pal_copy;
@@ -446,7 +489,7 @@ static void draw_image(mui_canvas_t *c, int x, int y, const mui_image_t *img, mu
         else
 #endif
         blit(c, x, y, m.w, m.h, &img->asset, m.data_off, row, &j);
-    mui_free(pal_copy);
+    img_free(pal_copy);
 }
 
 void mui_draw_image(mui_canvas_t *c, int16_t x, int16_t y, const mui_image_t *img, mui_color_t tint)

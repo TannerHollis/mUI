@@ -69,6 +69,12 @@
 #ifndef MUI_CFG_IMG_NINE
 #define MUI_CFG_IMG_NINE 1
 #endif
+/* Set to 1 so that images draw with the `work` buffer of `mui_display_t`, if
+ * you give one, in place of the allocator. 0 saves about 240 bytes of flash
+ * and 12 bytes of RAM. Video output always uses its work buffer. */
+#ifndef MUI_CFG_IMG_WORK
+#define MUI_CFG_IMG_WORK 1
+#endif
 #ifndef MUI_CFG_FONT_KERNING
 #define MUI_CFG_FONT_KERNING 1  /* Kerning pairs in fonts. */
 #endif

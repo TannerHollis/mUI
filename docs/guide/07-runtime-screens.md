@@ -214,9 +214,10 @@ mui_rt_navigate("home");
 for (;;) { mui_tick(ms); mui_rt_tick(ms); mui_refresh(); }
 ```
 
-`mui_rt_navigate()` and `mui_rt_back()` record a request. The next `mui_rt_tick()` loads the new page
-and unloads the old one, so a handler can change its own page. If the new page fails to load, the
-runtime loads the old page again and sends the error to the log. A button with `goto="settings"`
+`mui_rt_navigate()` and `mui_rt_back()` record a request. The next `mui_rt_tick()` unloads the old
+page and then loads the new one, so a handler can change its own page. A page that doesn't exist
+changes nothing. If the new page fails to load, the runtime loads the old page again and sends the
+error to the log. A button with `goto="settings"`
 or `back` changes the page with no handler. A bundle gives the runtime its pages without this
 function: see [Screens and bundles](09-screens-and-bundles.md).
 
@@ -448,15 +449,23 @@ name. The engine of the repository is the `muis` VM, which
 
 ## Count the memory
 
-The runtime uses the allocator that you gave the core, so screens share the heap with your widgets.
+Everything in the runtime is static except the screen. Give the library one pool with
+`mui_rt_set_pool()` before `mui_init()`: the band buffers, the storage buffer, and each screen's
+elements come from it. Timers, pages, animations, styles, and the script engine have fixed tables.
 
-- **While it loads.** The loader reads one operation at a time into one buffer, with the frames of
-  the nesting. The header of the screen gives both sizes, so the loader allocates them once when it
-  starts and frees them when the load ends.
+- **While it loads.** The loader allocates nothing. From memory that the processor maps, it reads
+  the operations in place. From external storage, it reads each one through a window of
+  `MUI_RT_WINDOW` bytes, 288, on the stack. A load takes about `MUI_RT_WINDOW` + 12 &times;
+  `MUI_RT_DEPTH_MAX` + 64 bytes of stack, about 550 bytes, and frees it when it ends.
 - **While it is loaded.** Besides the widgets, the screen keeps a small record, one block for
   each `id`, one for each element that has a handler, one for each element that has a style, and
   one for each text that a tag kept with `mui_rt_keep()`.
 - **After you unload it.** `mui_rt_unload()` frees all of it.
+
+When the pool is full, the load fails with `MUI_RT_E_MEMORY` and gives back all that it took. Size
+the pool for the display, the storage buffer, and your largest page: pages swap one at a time, so
+the pool never holds two. On the board, call `mui_rt_pool_usage()` after your largest page loads,
+and read `peak`. For the details, see [Memory](../RUNTIME.md#memory).
 
 > **Limitation:** What an added element needs for its style, handlers, and text stays with its
 > screen until you unload the screen, even after you remove the element. A page that adds and

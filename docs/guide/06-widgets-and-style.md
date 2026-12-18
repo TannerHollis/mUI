@@ -174,7 +174,7 @@ on by default, except video output.
 | Animation | The animator, extra curves, color fades, flick scrolling, the bounce at its ends | `MUI_CFG_ANIM`, `MUI_CFG_EASING_EXTRA`, `MUI_CFG_STATE_ANIM`, `MUI_CFG_KINETIC`, `MUI_CFG_BOUNCE` |
 | Layout | Flex container, wrapping, automatic size | `MUI_USE_FLEX`, `MUI_CFG_FLEX_WRAP`, `MUI_CFG_FLEX_AUTOSIZE` |
 | Text | Letter and line spacing, kerning, font cache | `MUI_CFG_TEXT_SPACING`, `MUI_CFG_FONT_KERNING`, `MUI_CFG_FONT_CACHE` |
-| Images | 32-bit, palette, transparent, and compressed images, whole-number scaling, nine-slice | `MUI_CFG_IMG_ARGB`, `MUI_CFG_IMG_PALETTE`, `MUI_CFG_IMG_ALPHA`, `MUI_CFG_IMG_RLE`, `MUI_CFG_IMG_SCALE`, `MUI_CFG_IMG_NINE` |
+| Images | 32-bit, palette, transparent, and compressed images, whole-number scaling, nine-slice, drawing from the display's work buffer | `MUI_CFG_IMG_ARGB`, `MUI_CFG_IMG_PALETTE`, `MUI_CFG_IMG_ALPHA`, `MUI_CFG_IMG_RLE`, `MUI_CFG_IMG_SCALE`, `MUI_CFG_IMG_NINE`, `MUI_CFG_IMG_WORK` |
 | Input | Long press, swipe, pinch, touches that pass labels and images, clicks that reach the parents, the look of a button when the finger leaves it | `MUI_CFG_LONG_PRESS`, `MUI_CFG_SWIPE`, `MUI_CFG_MULTITOUCH`, `MUI_CFG_TOUCH_THROUGH`, `MUI_CFG_CLICK_UP`, `MUI_CFG_SLIDE_OFF` |
 | Video output | Whole lines on request, for VGA, DVI, and RGB panels | `MUI_CFG_SCAN` |
 | Widgets | Each widget | `MUI_USE_BUTTON`, `MUI_USE_SLIDER`, and so on |

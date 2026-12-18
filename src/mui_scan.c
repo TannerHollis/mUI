@@ -18,17 +18,12 @@
 
 static volatile bool g_app, g_video;    /* who has the objects */
 static bool g_on, g_drawing;
-static uint8_t *g_work;                 /* what drawing allocates from */
-static uint32_t g_work_size, g_work_used;
 
 bool mui_scan_init(const mui_scan_t *scan)
 {
     mui_deinit();
     if (!scan || scan->width <= 0 || scan->height <= 0) return false;
-    uintptr_t start = ((uintptr_t)scan->work + 7u) & ~(uintptr_t)7u;
-    uint32_t skip = (uint32_t)(start - (uintptr_t)scan->work);
-    g_work = (uint8_t *)start;
-    g_work_size = scan->work && scan->work_size > skip ? scan->work_size - skip : 0;
+    mui_image_work(scan->work, scan->work_size);
     g_video = false;
     g_app = true;                       /* until the first mui_scan_unlock() */
     g_on = true;
@@ -90,7 +85,6 @@ bool mui_scan_lines(int16_t y, int16_t count, void *pixels)
     c.ox = 0;
     c.oy = y;
     c.clip = mui_rect(0, y, w, count);
-    g_work_used = 0;
     g_drawing = true;
     mui_tree_draw(&c);
     mui_2d_sync();
@@ -107,18 +101,6 @@ void mui_scan_end(void)
 /* While lines are drawn, memory comes from the work buffer, and never from the
  * allocator of the application, which may be busy in another context. */
 bool mui_scan_drawing(void) { return g_drawing; }
-
-void *mui_scan_alloc(size_t n)
-{
-    uint32_t size = ((uint32_t)n + 7u) & ~7u;
-    if (n > g_work_size || size > g_work_size - g_work_used) return NULL;
-    void *p = g_work + g_work_used;
-    g_work_used += size;
-    return p;
-}
-
-/* Drawing frees in the opposite order of its allocations. */
-void mui_scan_free(void *p) { g_work_used = (uint32_t)((uint8_t *)p - g_work); }
 
 #else
 typedef int mui_unused_t;

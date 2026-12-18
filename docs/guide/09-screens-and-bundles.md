@@ -34,7 +34,7 @@ The following table shows the layout. All numbers are little-endian.
 
 | Part | Contents |
 |---|---|
-| Header, 16 bytes | The magic `MUV2`, the format 2, the needs in 3 bytes, the file size in 4 bytes, the longest operation in 2 bytes, the deepest nesting in 1 byte, and 1 spare byte |
+| Header, 16 bytes | The magic `MUV2`, the format 2, the needs in 3 bytes, the file size in 4 bytes, the window in 2 bytes (the most bytes from the start of an operation to the end of its last string, at most 288), the deepest nesting in 1 byte, and 1 spare byte |
 | Operation | 1 byte of code, 2 bytes of length, and the data |
 
 The main operations are `NEW`, with a tag number and that tag's own arguments, and `END`, which
@@ -53,9 +53,11 @@ Keep the following properties in mind:
 - **The header says what the screen needs.** The *needs* are the `MUI_RT_NEED_*` bits of the
   features that the screen uses. The loader refuses a screen that needs a feature that the firmware
   leaves out, and a screen of another format.
-- **The loader keeps nothing whole.** The header gives the longest operation and the deepest
-  nesting, so the loader allocates one buffer of the right size when it starts and reads one
-  operation at a time. The device has no fixed limits of the compiler.
+- **The loader allocates nothing.** From memory that the processor maps, it reads the operations
+  in place. From external storage, it reads each one through a fixed window on the stack. It
+  refuses a screen that nests deeper than `MUI_RT_DEPTH_MAX`, with the tag `depth`, or whose window
+  is larger than `MUI_RT_WINDOW`, with the tag `window`. The compiler refuses an element whose
+  strings pass 288 bytes.
 - **The loader checks the data.** It checks every length, the nesting, and every read of an
   argument: a read past the end of an operation gives 0 or an empty string. Damaged data gives
   `MUI_RT_E_READ`, and the partial screen is discarded.
@@ -297,15 +299,14 @@ When the runtime applies a change, it does these steps in order:
 1. It asks the sources whether the page exists. If no source has it, nothing changes, and the log
    says "no such page".
 2. It stops every script timer and resets the script engine.
-3. It loads the new page.
-4. It unloads the old page, and puts the old name on the back stack.
+3. It unloads the old page, and puts the old name on the back stack.
+4. It loads the new page.
 
 Keep these rules in mind:
 
-- **Two pages exist for a moment.** The new page loads before the old one unloads, so the heap
-  must hold both.
-- **A page that fails to load doesn't replace the old one.** The old page's scripts were already
-  reset, so the runtime loads the old page again and then removes the first copy.
+- **One page at a time.** The old page unloads before the new one loads, so the pool holds only
+  one page.
+- **A page that fails to load brings the old one back.** The runtime loads the old page again.
 - **The back stack is short.** It holds `MUI_RT_NAV_DEPTH` names, which is 4 by default. When it is
   full, the runtime forgets the oldest name.
 - **A page name is short.** `MUI_RT_PAGE_NAME` is 24 bytes with the final zero, so a name has at

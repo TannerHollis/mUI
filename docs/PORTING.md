@@ -777,6 +777,7 @@ you can call them directly.
 |---|---|
 | `MUI_CFG_IMG_SCALE` | Whole-number scaling. |
 | `MUI_CFG_IMG_NINE` | Nine-slice, tiled, and part drawing. |
+| `MUI_CFG_IMG_WORK` | Images draw with the `work` buffer of `mui_display_t`. Video output always does. |
 
 ## Add dials, pickers, and charts
 
@@ -899,9 +900,11 @@ style's font.
 
 ## Manage memory
 
-All allocation goes through `mui_set_allocator()`. By default the library uses
-the standard `malloc`, and you can leave that out by building with
-`MUI_CFG_STDLIB_ALLOC=0`. Set the allocator before you call `mui_init()`.
+All allocation goes through one allocator. With the runtime, give the library
+one block of memory with `mui_rt_set_pool()`, and build with
+`MUI_CFG_STDLIB_ALLOC=0` so the firmware links no `malloc()`. To use an
+allocator of your own, call `mui_set_allocator()`. Do either before you call
+`mui_init()`.
 
 The library allocates the band buffers and the stream buffer once. It allocates
 a widget when you create it. A constructor returns `NULL` and reports
@@ -912,8 +915,13 @@ So after any failure the screen is still valid, and you can free memory and
 try again.
 
 Drawing needs short-lived memory for a compressed image, a scaled image, and
-the palette of an image in external storage. If that allocation fails, the
-library skips the image for that refresh and reports the error.
+the palette of an image in external storage. Give `mui_display_t` a `work`
+buffer and `work_size`, and that memory comes from it, so the heap or pool
+doesn't depend on your images. Size it as `mui_scan_t.work`, plus 4 bytes for
+each color of a palette in storage. Without a work buffer it comes from the
+allocator. If either has no room, the library skips the image for that refresh
+and reports the error. `MUI_CFG_IMG_WORK=0` leaves the work buffer out of band
+drawing.
 
 ## See a reference implementation
 

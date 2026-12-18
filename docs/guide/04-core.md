@@ -136,14 +136,19 @@ To check a type yourself, call the function for that widget, such as `mui_is_sli
 
 ## Memory
 
-All memory comes from one allocator. By default that is `malloc` and `free`. To use your own pool, call `mui_set_allocator()` before
-`mui_init()`, and build with `MUI_CFG_STDLIB_ALLOC=0` to leave the standard functions out.
+All memory comes from one allocator. With the runtime, give the library one block of memory with `mui_rt_set_pool()` before
+`mui_init()`, and build with `MUI_CFG_STDLIB_ALLOC=0`, so the firmware links no `malloc()` or `free()`. In the test firmware that saves
+466 bytes of flash and 396 bytes of RAM. To use an allocator of your own instead, call `mui_set_allocator()` before `mui_init()`. With
+`MUI_CFG_STDLIB_ALLOC=1` and neither call, the library uses `malloc()` and `free()`.
 
 The library allocates memory at these times:
 
 - **At the start.** `mui_init()` allocates the band buffers, and `mui_storage_init()` allocates the streaming buffer.
 - **When you create a widget**, and when you set a text that the widget copies.
 - **While it draws** some images: a compressed image, a scaled image, or a palette in external storage needs a short-lived buffer.
+  Give `mui_display_t` a `work` buffer and `work_size`, and these come from it, so the heap or pool doesn't depend on your images. The
+  buffer needs one decoded row plus one row at the scaled width, with one byte more for each pixel of a transparent image, and 4 bytes
+  for each color of a palette in storage. If it's too small, the image is skipped and `MUI_ERR_NO_MEMORY` is reported.
 
 Any of these can fail, so the rules for a failure are part of the design:
 
