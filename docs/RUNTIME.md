@@ -14,6 +14,7 @@ it.
 - [Script language reference](RUNTIME_LANGUAGE.md): keywords, functions, methods, and events.
 - [Tags and attributes reference](RUNTIME_TAGS.md): every tag and attribute, layout, tab views, dialogs, and the table that tools read.
 - [Script examples](RUNTIME_EXAMPLES.md): short documents that show how to use the script, from a label and a button to timers, bindings, and `persist`.
+- [Choose what the firmware includes](RUNTIME_TARGET.md): every tag and switch with its dependencies and flash cost, and the errors when a document needs one that you left out.
 - [The subset for a static export](RUNTIME_EXPORT.md): what the C export of Studio supports.
 
 ## Write a document
@@ -66,7 +67,7 @@ or use link-time optimization. A product that serves only labels and buttons
 then carries only those widgets and only that part of the runtime. The more tags you leave out, the smaller the firmware. Features
 such as ids, handlers, style attributes, and percentages have switches in
 `mui_rt.h`: `MUI_RT_IDS`, `MUI_RT_HANDLERS`, `MUI_RT_STYLE_ATTRS`, and
-`MUI_RT_PERCENT`.
+`MUI_RT_PERCENT`. [Choose what the firmware includes](RUNTIME_TARGET.md) lists them all, with what each costs. A screen that needs one that you left out fails to load with `MUI_RT_E_FEATURE`.
 
 ## Load a screen
 
