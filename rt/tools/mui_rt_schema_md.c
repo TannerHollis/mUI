@@ -97,11 +97,17 @@ int main(int argc, char **argv)
         if (!doc || fread(doc, 1, (size_t)size, f) != (size_t)size) return 2;
         fclose(f);
         doc[size] = 0;
+        {
+            /* Line endings don't count: a checkout with core.autocrlf, or git
+             * archive, writes the file with CRLF, and the generated text has LF. */
+            char *r = doc, *w = doc;
+            for (; *r; r++) if (*r != '\r') *w++ = *r;
+            *w = 0;
+        }
         b = strstr(doc, BEGIN);
         e = strstr(doc, END);
         if (!b || !e || e < b) { fprintf(stderr, "markers missing in %s\n", argv[1]); return 2; }
         b += strlen(BEGIN);
-        if (*b == '\r') b++;
         if (*b == '\n') b++;
         {
             /* the generated text sits between the line after BEGIN and the START of the END line */
