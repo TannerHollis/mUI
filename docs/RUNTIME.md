@@ -15,6 +15,7 @@ it.
 - [Tags and attributes reference](RUNTIME_TAGS.md): every tag and attribute, layout, tab views, dialogs, and the table that tools read.
 - [Script examples](RUNTIME_EXAMPLES.md): short documents that show how to use the script, from a label and a button to timers, bindings, and `persist`.
 - [Choose what the firmware includes](RUNTIME_TARGET.md): every tag and switch with its dependencies and flash cost, and the errors when a document needs one that you left out.
+- [Size breakdown](RUNTIME_SIZE_BREAKDOWN.md): what the runtime costs on a Cortex-M0+, by layer, file, symbol, and switch, and how to measure it again.
 - [The subset for a static export](RUNTIME_EXPORT.md): what the C export of Studio supports.
 
 ## Write a document
