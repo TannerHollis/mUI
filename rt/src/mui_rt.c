@@ -156,10 +156,10 @@ static void *doc_alloc(mui_rt_doc_t *d, size_t size)
 }
 
 static mui_rt_doc_t *g_creating;     /* the document whose tag is running `create` */
-/* The allocations that the pool refused, which `mui_rt_pool.c` counts. A widget
+/* The allocations that failed, which `mui_rt_mem.c` counts in every mode. A widget
  * that can't get memory for its own parts may still return its object, so a
  * load checks this count after each operation. */
-uint16_t mui_rt_pool_failures;
+uint16_t mui_rt_mem_failures;
 
 const void *mui_rt_keep_data(const void *data, size_t size)
 {
@@ -579,7 +579,7 @@ static bool screen_read(struct mui_rt_load *L, const mui_asset_t *asset, uint32_
     stack[0].obj = NULL;
     stack[0].tag = NULL;
     L->depth = 0;
-    const uint16_t failures = mui_rt_pool_failures;
+    const uint16_t failures = mui_rt_mem_failures;
     bool ok = true;
     for (uint32_t off = SCREEN_HEAD; ok && off < size;) {
         uint8_t r[3];
@@ -606,7 +606,7 @@ static bool screen_read(struct mui_rt_load *L, const mui_asset_t *asset, uint32_
         a.stop = off + len;
         off += len;
         ok = run_op(L, stack, r[0], a);
-        if (mui_rt_pool_failures != failures) {     /* memory ran out, whatever the tag said */
+        if (mui_rt_mem_failures != failures) {     /* memory ran out, whatever the tag said */
             L->error.status = MUI_RT_OK;
             ok = set_error(L, MUI_RT_E_MEMORY, NULL);
         }

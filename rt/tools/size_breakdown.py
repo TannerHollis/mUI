@@ -59,7 +59,7 @@ def build(work, name, firmware, defs, prefix, engine=True, replace=None):
     # and `g_mui_work` the display's work buffer for images: the implementer sizes
     # them, like a heap, so the RAM and the bss leave them out.
     out = subprocess.run([prefix + "nm", "-S", elf], capture_output=True, text=True).stdout
-    pool = sum(int(m.group(1), 16) for m in re.finditer(r"^[0-9a-f]+ ([0-9a-f]+) [bBdD] g_mui_(?:pool|work)$", out, re.M))
+    pool = sum(int(m.group(1), 16) for m in re.finditer(r"^[0-9a-f]+ ([0-9a-f]+) [bBdD] g_mui_(?:pool|work|arena)$", out, re.M))
     return dict(flash=text + data, ram=data + bss - pool, text=text, data=data, bss=bss - pool, pool=pool, map=mp, elf=elf)
 
 
@@ -117,7 +117,7 @@ def symbols(elf, prefix, limit=40):
     rows = []
     for line in out.splitlines():
         p = line.split(None, 3)
-        if len(p) == 4 and p[2] in "tTrRdDbB" and p[3] not in ("g_mui_pool", "g_mui_work"):     # the firmware's buffers aren't the library's
+        if len(p) == 4 and p[2] in "tTrRdDbB" and p[3] not in ("g_mui_pool", "g_mui_work", "g_mui_arena"):     # the firmware's buffers aren't the library's
             rows.append((int(p[1], 16), p[3], p[2]))
     rows.sort(reverse=True)
     return rows[:limit], rows
@@ -131,7 +131,7 @@ def layer(obj):
     if obj in ("mui_sc_vm", "mui_rt_sc"):
         return "muis"
     if obj in ("mui_rt", "mui_rt_bundle", "mui_rt_assets", "mui_rt_nav", "mui_rt_props", "mui_rt_tags", "mui_rt_widgets",
-               "mui_rt_script", "mui_rt_target", "mui_rt_pool"):
+               "mui_rt_script", "mui_rt_target", "mui_rt_mem"):
         return "runtime"
     if obj == "main":
         return "firmware"

@@ -255,6 +255,17 @@ endforeach()
 
 # A firmware that leaves features out refuses a screen that needs them. The test runs
 # with every feature, and with all of the optional ones off.
+# The runtime's memory, in each mode of MUI_RT_MEM: each build has its own copy
+# of mui_rt_mem.c, which takes the place of the library's.
+foreach(mode STATIC POOL HEAP)
+    string(TOLOWER ${mode} m)
+    add_executable(test_rt_mem_${m} test_rt_mem.c ${PROJECT_SOURCE_DIR}/rt/src/mui_rt_mem.c
+        ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
+    target_link_libraries(test_rt_mem_${m} mui_rt_rgb565)
+    target_compile_definitions(test_rt_mem_${m} PRIVATE MUI_RT_MEM=MUI_RT_MEM_${mode} MUI_RT_MEM_SIZE=16384)
+    add_test(NAME rt_mem_${m} COMMAND test_rt_mem_${m})
+endforeach()
+
 add_executable(test_rt_feature_full test_rt_feature.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
 target_link_libraries(test_rt_feature_full mui_rt_rgb565)
 target_include_directories(test_rt_feature_full PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
@@ -316,12 +327,14 @@ if(MUI_ARM_GCC AND MUI_ARM_SIZE)
         -DRAM_BUDGET=${MUI_SC_RAM_BUDGET} -DENGINE=muis "-DENGINE_FILES=${sc_files}"
         -DENGINE_INC=rt/sc -DFIRMWARE=tests/arm_sc/main.c
         -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
-    # The same firmware with its memory from a heap: malloc(), and the firmware's own functions.
-    foreach(mode heap_stdlib hooks)
-        if(mode STREQUAL "heap_stdlib")
-            set(defs "-DMUI_ARM_MEMORY=1$<SEMICOLON>-DMUI_CFG_STDLIB_ALLOC=1")
+    # The same firmware with its memory from the runtime's arena, malloc(), and the firmware's own functions.
+    foreach(mode static heap_stdlib hooks)
+        if(mode STREQUAL "static")
+            set(defs "-DMUI_RT_MEM=MUI_RT_MEM_STATIC")
+        elseif(mode STREQUAL "heap_stdlib")
+            set(defs "-DMUI_RT_MEM=MUI_RT_MEM_HEAP")
         else()
-            set(defs "-DMUI_ARM_MEMORY=2")
+            set(defs "-DMUI_RT_MEM=MUI_RT_MEM_HEAP$<SEMICOLON>-DMUI_ARM_OWN_HEAP=1")
         endif()
         add_test(NAME size_muis_${mode}_m0 COMMAND ${CMAKE_COMMAND}
             -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
@@ -488,8 +501,8 @@ add_test(NAME sc_export COMMAND test_sc_export)
 # Tests that load screen text compile it first, as a build does.
 foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
     string(TOLOWER ${FMT} fmt)
-    foreach(name test_rt_${fmt} fuzz_rt_${fmt} test_rt_sc_${fmt} test_rt_theme_${fmt} test_rt_examples test_rt_lto test_rt_feature_full test_rt_feature_bare test_rt_sc_feature_full test_rt_sc_feature_part)
-        if(TARGET ${name} AND (NOT name MATCHES "^test_rt_(examples|lto|feature_full|feature_bare|sc_feature_full|sc_feature_part)$" OR FMT STREQUAL "RGB565"))
+    foreach(name test_rt_${fmt} fuzz_rt_${fmt} test_rt_sc_${fmt} test_rt_theme_${fmt} test_rt_examples test_rt_lto test_rt_feature_full test_rt_feature_bare test_rt_sc_feature_full test_rt_sc_feature_part test_rt_mem_static test_rt_mem_pool test_rt_mem_heap)
+        if(TARGET ${name} AND (NOT name MATCHES "^test_rt_(examples|lto|feature_full|feature_bare|sc_feature_full|sc_feature_part|mem_static|mem_pool|mem_heap)$" OR FMT STREQUAL "RGB565"))
             get_target_property(have ${name} SOURCES)
             foreach(writer mui_screen_write.c mui_bundle_write.c)
                 if(NOT have MATCHES "${writer}")

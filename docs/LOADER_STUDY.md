@@ -74,7 +74,7 @@ How it's built:
 | --- | --- |
 | The loader | Stack only, freed when the load ends: a window of `MUI_RT_WINDOW` (288) bytes, frames of 12 B for `MUI_RT_DEPTH_MAX` (16) levels, and about 64 B of locals. That is about 550 B. A screen in mapped memory doesn't use the window. |
 | A page change | Unloads the old page, then loads the new one, so the pool holds one page at a time. |
-| The pool | First fit, with a header of 4 B on each block (8 B on a 64-bit host). It merges free neighbors, so a page that loads and unloads leaves the pool as it was. `mui_rt_pool_usage()` gives the bytes in use and the peak. |
+| The pool | First fit, with a header of 4 B on each block (8 B on a 64-bit host). It merges free neighbors, so a page that loads and unloads leaves the pool as it was. `mui_rt_mem_usage()` gives the bytes in use and the peak, in each mode of `MUI_RT_MEM`. |
 
 Measured on `tests/arm_sc`: the window costs 208 B of flash and 4 B of RAM. The
 pool in place of `malloc()` saves 466 B of flash and 396 B of RAM, because the

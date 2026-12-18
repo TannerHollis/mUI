@@ -237,11 +237,11 @@ static void pooled_pages(void)
     size_t base, one;
     /* measure one page in a large pool */
     CHECK(mui_rt_set_pool(memory, sizeof memory) && mui_init(&d));
-    mui_rt_pool_usage(&base, NULL);
+    mui_rt_mem_usage(&base, NULL);
     CHECK(mui_bundle_open(&b, &file) && mui_rt_set_bundle(&b));
     CHECK(mui_rt_navigate("a"));
     mui_rt_poll();
-    mui_rt_pool_usage(&one, NULL);
+    mui_rt_mem_usage(&one, NULL);
     mui_rt_unload(mui_rt_page());
     mui_deinit();
     /* room for one page and a half */

@@ -128,7 +128,7 @@ def pool_size(prefix, elf):
     """The bytes of the firmware's pool, `g_mui_pool`, and of its work buffer for images, `g_mui_work`,
     which the RAM leaves out, as it left out the heap."""
     out = subprocess.run([prefix + "nm", "-S", elf], capture_output=True, text=True).stdout
-    return sum(int(m.group(1), 16) for m in re.finditer(r"^[0-9a-f]+ ([0-9a-f]+) [bBdD] g_mui_(?:pool|work)$", out, re.M))
+    return sum(int(m.group(1), 16) for m in re.finditer(r"^[0-9a-f]+ ([0-9a-f]+) [bBdD] g_mui_(?:pool|work|arena)$", out, re.M))
 
 
 def presets(args, table):

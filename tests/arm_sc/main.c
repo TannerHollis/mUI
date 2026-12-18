@@ -4,17 +4,22 @@
 
 #include <mui/mui_rt_sc.h>
 
-#ifndef MUI_ARM_MEMORY
-#define MUI_ARM_MEMORY 0        /* 0: a pool; 1: malloc(), with MUI_CFG_STDLIB_ALLOC=1; 2: the firmware's own functions */
+/* The memory of the library is in the mode of `MUI_RT_MEM`. With
+ * `MUI_RT_MEM_HEAP`, `MUI_ARM_OWN_HEAP` 1 gives the firmware's own functions, and
+ * 0 `malloc()`. */
+#ifndef MUI_ARM_OWN_HEAP
+#define MUI_ARM_OWN_HEAP 0
 #endif
 
 static uint32_t memory[256];
+#if MUI_RT_MEM == MUI_RT_MEM_POOL || MUI_ARM_OWN_HEAP
 /* All the memory that the library takes: the display's band, and the screen.
- * The size check reports it apart from the RAM, as it reported the heap. With a
- * heap, it is the heap's own functions' memory. */
+ * The size check reports it apart from the RAM, as it reported the heap, and as
+ * it reports the runtime's arena. */
 static uint32_t g_mui_pool[1024];
+#endif
 
-#if MUI_ARM_MEMORY == 2
+#if MUI_RT_MEM == MUI_RT_MEM_HEAP && MUI_ARM_OWN_HEAP
 /* The firmware's own functions, as an RTOS gives them: here the smallest, which
  * takes from the end of a block and frees only the last block */
 static size_t g_heap_top;
@@ -76,12 +81,14 @@ int main(void)
     mui_rt_sc_config_t config;
 
     d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
-#if MUI_ARM_MEMORY == 0
+#if MUI_RT_MEM == MUI_RT_MEM_STATIC
+    mui_rt_set_arena();
+#elif MUI_RT_MEM == MUI_RT_MEM_POOL
     mui_rt_set_pool(g_mui_pool, sizeof g_mui_pool);
-#elif MUI_ARM_MEMORY == 1
-    mui_rt_set_heap(NULL, NULL, NULL);
-#else
+#elif MUI_ARM_OWN_HEAP
     mui_rt_set_heap(my_alloc, my_free, NULL);
+#else
+    mui_rt_set_heap(mui_rt_malloc, mui_rt_free, NULL);
 #endif
     mui_init(&d);
     mui_rt_register(tags, sizeof tags / sizeof tags[0]);

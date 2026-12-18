@@ -232,28 +232,51 @@ const void *mui_rt_keep_data(const void *data, size_t size);
 
 /* -------------------------------------------------------------- the memory */
 
-/* Every allocation of the library and the runtime, the display's buffers when
- * `mui_init()` runs, and each screen's elements and state, comes from one of
- * two places, which you choose before `mui_init()`, in place of
- * `mui_set_allocator()`. In both, the runtime counts what is in use, and when an
- * allocation fails, the library reports `MUI_ERR_NO_MEMORY` and a load fails with
- * `MUI_RT_E_MEMORY`, giving back everything that it took. */
+/* Every allocation of the library and the runtime comes from one place: the
+ * display's band when `mui_init()` runs, the storage buffer, image rows, and each
+ * screen's elements, records, and template copies. Everything else is a fixed
+ * array, sized by its own macro. Choose the place with `MUI_RT_MEM` when you
+ * build, and call the matching function before `mui_init()`. Only that mode's
+ * code compiles, so the others' functions don't exist. In every mode the runtime
+ * counts what is in use, and when an allocation fails, the library reports
+ * `MUI_ERR_NO_MEMORY` and a load fails with `MUI_RT_E_MEMORY`, giving back
+ * everything that it took. Leave `MUI_CFG_STDLIB_ALLOC` at 0: the runtime's modes
+ * don't use it. */
+#define MUI_RT_MEM_STATIC 0         /* An arena of `MUI_RT_MEM_SIZE` bytes that the runtime declares: `mui_rt_set_arena()`. */
+#define MUI_RT_MEM_POOL 1           /* A block that you give: `mui_rt_set_pool()`. */
+#define MUI_RT_MEM_HEAP 2           /* Your functions, or `malloc()`: `mui_rt_set_heap()`. */
+#ifndef MUI_RT_MEM
+#define MUI_RT_MEM MUI_RT_MEM_POOL
+#endif
+#ifndef MUI_RT_MEM_SIZE
+#define MUI_RT_MEM_SIZE 4096        /* The bytes of the arena, with `MUI_RT_MEM_STATIC`. */
+#endif
 
-/* A pool: one block of memory, so the memory is fixed when you build. Build with
- * `MUI_CFG_STDLIB_ALLOC=0` so that the firmware links no `malloc()`. `memory`
- * must stay valid. Returns false if `size` is too small for one allocation. */
+#if MUI_RT_MEM == MUI_RT_MEM_STATIC
+/* Makes the arena the library's memory, so the memory is fixed when you build,
+ * in `.bss`, and the firmware links no allocator. */
+void mui_rt_set_arena(void);
+#elif MUI_RT_MEM == MUI_RT_MEM_POOL
+/* Makes one block of memory that you give the library's memory, such as an array
+ * in a RAM bank of your choice. `memory` must stay valid. Returns false if `size`
+ * is too small for one allocation. */
 bool mui_rt_set_pool(void *memory, size_t size);
-/* A heap: your functions, such as an RTOS's, or with `alloc` NULL, `malloc()` and
- * `free()`. Screens then take what they need, and the memory isn't fixed. Each
- * allocation asks your `alloc` for 4 or 8 bytes more, where the runtime keeps
- * its size. `ctx` goes to both. Returns false if `alloc` is NULL and the build
- * has `MUI_CFG_STDLIB_ALLOC=0`. */
-bool mui_rt_set_heap(void *(*alloc)(size_t size, void *ctx), void (*release)(void *ptr, void *ctx), void *ctx);
+#else
+/* Makes your functions, such as an RTOS's heap, the library's memory. Screens
+ * then take what they need. Each allocation asks `alloc` for 4 or 8 bytes more,
+ * where the runtime keeps its size. `ctx` goes to both. For `malloc()` and
+ * `free()`, give `mui_rt_malloc` and `mui_rt_free`: a firmware that doesn't
+ * links no `malloc()`. */
+void mui_rt_set_heap(void *(*alloc)(size_t size, void *ctx), void (*release)(void *ptr, void *ctx), void *ctx);
+void *mui_rt_malloc(size_t size, void *ctx);
+void mui_rt_free(void *ptr, void *ctx);
+#endif
+
 /* The bytes in use now, and the most in use at one time since you chose the
- * memory. In a pool, the bytes of the pool, with the 4 or 8 bytes of each
- * block's header: run your largest screen and read `peak` to size the pool. In
+ * memory. In the arena or a pool, the bytes of the block, with the 4 or 8 bytes
+ * of each block's header: run your largest screen and read `peak` to size it. In
  * a heap, the bytes asked for, without the runtime's headers or the heap's own. */
-void mui_rt_pool_usage(size_t *used, size_t *peak);
+void mui_rt_mem_usage(size_t *used, size_t *peak);
 
 /* Asks the resolver for a resource. Custom tags use it. Returns NULL if there
  * is no resolver or it has no such name. */

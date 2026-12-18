@@ -133,22 +133,21 @@ mui_rt_set_resolver(resolve, NULL);
 
 ## Memory
 
-Everything in the runtime is static except the screen. Only these allocate: the
-display's band buffers when `mui_init()` runs, the storage buffer, and each
-screen's elements and state. Timers, pages, animations, styles, and the script
-engine have fixed tables, and the engine's block is yours. Choose where the
-allocations come from before `mui_init()`:
+Everything in the runtime is a fixed array except the dynamic memory: the
+display's band buffers when `mui_init()` runs, the storage buffer, the rows of a
+compressed or scaled image without a work buffer, and each screen's elements,
+records, and template copies. Choose where the dynamic memory comes from with
+`MUI_RT_MEM` when you build, and call the matching function before `mui_init()`.
+Only that mode's code compiles.
 
-| Memory | Call | Choose it when |
+| `MUI_RT_MEM` | Call | Choose it when |
 | --- | --- | --- |
-| A pool | `mui_rt_set_pool(block, size)` | You want the memory fixed when you build, and no `malloc()`. This is the default way, and the smallest. |
-| `malloc()` and `free()` | `mui_rt_set_heap(NULL, NULL, NULL)`, built with `MUI_CFG_STDLIB_ALLOC=1` | Your firmware already uses the C library's heap, and screens differ a lot in size, so a fixed pool would waste memory. |
-| Your own functions | `mui_rt_set_heap(my_alloc, my_free, ctx)` | Your RTOS or firmware has its own heap, and you want the screen to share it and grow as it needs. |
+| `MUI_RT_MEM_STATIC` | `mui_rt_set_arena()` | You want every byte placed when you build. The runtime declares an arena of `MUI_RT_MEM_SIZE` bytes (4096), and the firmware links no allocator. The smallest. |
+| `MUI_RT_MEM_POOL`, the default | `mui_rt_set_pool(block, size)` | As static, but you place the block, such as in a RAM bank of your choice, or size it at run time. |
+| `MUI_RT_MEM_HEAP` | `mui_rt_set_heap(my_alloc, my_free, ctx)`, or `mui_rt_set_heap(mui_rt_malloc, mui_rt_free, NULL)` | Your RTOS or firmware has a heap, and screens differ a lot in size, so a fixed block would waste memory. Screens take what they need. |
 
 ```c
-static uint32_t pool[1024];             /* 4 KB */
-
-mui_rt_set_pool(pool, sizeof pool);     /* before mui_init() */
+mui_rt_set_arena();                     /* MUI_RT_MEM_STATIC, before mui_init() */
 mui_init(&display);
 ```
 
@@ -156,23 +155,31 @@ The three behave the same. Every allocation passes one point in the runtime,
 which counts what is in use. When one fails, the library reports
 `MUI_ERR_NO_MEMORY`, and a load fails with `MUI_RT_E_MEMORY` and gives back all
 that it took. In a heap, each block has 4 bytes more, where the runtime keeps its
-size. Use these calls, not `mui_set_allocator()`, which bypasses the count, so
-a failed allocation inside a widget can go unnoticed.
+size. Use these calls, not `mui_set_allocator()`, which bypasses the count, so a
+failed allocation inside a widget can go unnoticed. The runtime doesn't use
+`MUI_CFG_STDLIB_ALLOC`: leave it at 0.
 
-On a Cortex-M0+, the scripted test firmware costs this much, without the
-memory that screens use:
+On a Cortex-M0+, the scripted test firmware costs this much, without the 4 KB
+of memory that its screens use:
 
-| Memory | Flash | Static RAM | Where screens' memory is |
+| `MUI_RT_MEM` | Flash | Static RAM | Where screens' memory is |
 | --- | --- | --- | --- |
-| A pool | 42,280 | 3,268 | The pool, which you size |
-| `malloc()` | 42,974 (+694) | 3,692 (+424) | The C library's heap, which the linker script sizes |
-| Your own functions | 42,304 (+24) | 3,284 (+16) | Your heap; the test's functions are the smallest possible |
+| `STATIC` | 42,244 | 3,268 | The runtime's arena, `MUI_RT_MEM_SIZE` bytes in `.bss` |
+| `POOL` | 42,276 (+32) | 3,268 | Your block |
+| `HEAP`, your functions | 42,276 (+32) | 3,276 (+8) | Your heap; the test's functions are the smallest possible |
+| `HEAP`, `mui_rt_malloc` | 42,914 (+670) | 3,684 (+416) | The C library's heap, which the linker script sizes |
 
-Size a pool for the display, the storage buffer, and your largest page. Pages swap one at a time, so the pool never holds two. Studio's
-build report gives the size for a project. On the board, call
-`mui_rt_pool_usage()` after your largest page loads: `peak` is the most that
-the pool held. In a heap, `mui_rt_pool_usage()` gives the bytes that the library
-asked for, without the headers.
+Size the arena or the pool for the display, the storage buffer, and your largest
+page, with the template copies that its scripts make. Pages swap one at a time,
+so it never holds two. Studio's build report gives the size for a project. On
+the board, call `mui_rt_mem_usage()` after your largest page loads: `peak` is the
+most that it held. In a heap, `mui_rt_mem_usage()` gives the bytes that the
+library asked for, without the headers.
+
+Everything else is a fixed array, sized by its macro: the timers, the
+animations, the page history, the script engine's state, and the caches.
+[The limits](RUNTIME_TARGET.md#read-the-tables) list each with its RAM, so a
+small board can shrink them.
 
 A load reads a screen where it is. From memory that the processor maps, such as
 internal flash, it reads the operations in place and copies nothing. From
