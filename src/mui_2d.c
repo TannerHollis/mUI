@@ -126,7 +126,7 @@ static bool clip_to(const mui_surface_t *dst, mui_rect_t *r, int *sx, int *sy)
     return true;
 }
 
-#if MUI_CFG_SCAN && (MUI_BPP == 8 || MUI_BPP == 16 || MUI_BPP == 32)
+#if MUI_BPP == 8 || MUI_BPP == 16 || MUI_BPP == 32
 #define FAST_ROW 1
 #if defined(__GNUC__) || defined(__clang__)
 typedef uint32_t __attribute__((may_alias)) word_t;
