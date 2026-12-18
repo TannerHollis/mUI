@@ -138,6 +138,12 @@ a script needs and the firmware leaves out is an error, not a silent gap:
   `MUI_SC_FLOAT` gives `MUI_SC_E_FLOAT`.
 
 The loader checks before it builds anything, so a refused screen leaves no half-built tree.
+
+Some switches need others, and `mui_rt.h` stops the build with `#error` if you break a pair:
+`MUI_USE_COMBOBOX` needs `MUI_USE_LISTBOX`, `MUI_RT_WATCH` needs `MUI_RT_HANDLERS`,
+`MUI_RT_STYLE_ATTRS` needs `MUI_CFG_OBJ_STYLE`, `MUI_RT_CLASSES` needs `MUI_RT_STYLE_ATTRS`, and
+`MUI_RT_TIMERS` needs `MUI_RT_SCRIPTS`. The tests `switches_*` build every switch on its own and
+in sets.
 [Choose what the firmware includes](../RUNTIME_TARGET.md) lists every tag and switch, what each
 one needs, and what each one costs in flash, and shows how to fail the build on your PC
 instead of the load on the device. After **Build Bundle** or **Export C Code**, Studio's build log
