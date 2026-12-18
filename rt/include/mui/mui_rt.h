@@ -371,6 +371,16 @@ bool mui_rt_remove(const char *id);
 /* Does what `mui_rt_remove()` does, for an element that you hold. */
 bool mui_rt_remove_obj(mui_obj_t *obj);
 
+/* Gives a list box, a roller, or a combo box its rows, as the text "a|b|c",
+ * and copies them into the element's document, in place of the rows that an
+ * earlier call set. Returns false for another widget, without memory, or if
+ * `obj` isn't in a document. Call it from the main loop. */
+bool mui_rt_set_items(mui_obj_t *obj, const char *items);
+/* For the `member` function of a tag whose widget has rows: when `name` is
+ * "items" and `write` is true, call this with the widget's setter, and put the
+ * result in `*value`. The rows live until the next call or the unload. */
+bool mui_rt_take_items(mui_obj_t *obj, void (*set)(mui_obj_t *o, const char *const *items, uint16_t count));
+
 #if MUI_RT_HANDLERS
 /* Sets the function that runs for an event of an element, as `onclick`,
  * `onchange`, and `onsubmit` do for an element in a document. `ev` is

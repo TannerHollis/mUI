@@ -54,6 +54,7 @@ static mui_obj_t *create_listbox(mui_obj_t *parent, const mui_rt_attrs_t *a)
 }
 static bool member_listbox(mui_obj_t *o, const char *name, bool write, int32_t *v)
 {
+    if (mui_is_listbox(o) && write && !strcmp(name, "items")) { *v = mui_rt_take_items(o, mui_listbox_set_items); return true; }
     if (!mui_is_listbox(o) || strcmp(name, "selected")) return false;
     if (write) mui_listbox_select(o, row_index(*v));
     else *v = mui_listbox_selected(o);
@@ -77,6 +78,7 @@ static mui_obj_t *create_combobox(mui_obj_t *parent, const mui_rt_attrs_t *a)
 }
 static bool member_combobox(mui_obj_t *o, const char *name, bool write, int32_t *v)
 {
+    if (mui_is_combobox(o) && write && !strcmp(name, "items")) { *v = mui_rt_take_items(o, mui_combobox_set_items); return true; }
     if (!mui_is_combobox(o) || strcmp(name, "selected")) return false;
     if (write) mui_combobox_select(o, row_index(*v));
     else *v = mui_combobox_selected(o);
@@ -100,6 +102,7 @@ static mui_obj_t *create_roller(mui_obj_t *parent, const mui_rt_attrs_t *a)
 }
 static bool member_roller(mui_obj_t *o, const char *name, bool write, int32_t *v)
 {
+    if (mui_is_roller(o) && write && !strcmp(name, "items")) { *v = mui_rt_take_items(o, mui_roller_set_items); return true; }
     if (!mui_is_roller(o) || strcmp(name, "selected")) return false;
     if (write) mui_roller_select(o, row_index(*v));
     else *v = mui_roller_selected(o);
@@ -290,5 +293,27 @@ static mui_obj_t *create_chart(mui_obj_t *parent, const mui_rt_attrs_t *a)
     }
     return o;
 }
-const mui_rt_tag_t mui_rt_tag_chart = { "chart", create_chart, NULL, NULL };
+static int16_t sample(int32_t v) { return (int16_t)(v < -32768 ? -32768 : v > 32767 ? 32767 : v); }
+
+/* A script reaches the values by name: "+S" adds one to series S, and "#S.I" is
+ * point I of series S */
+static bool member_chart(mui_obj_t *o, const char *name, bool write, int32_t *v)
+{
+    if (!mui_is_chart(o) || (name[0] != '+' && name[0] != '#')) return false;
+    uint32_t series = 0, index = 0;
+    const char *p = name + 1;
+    for (; *p >= '0' && *p <= '9'; p++) series = series * 10u + (uint32_t)(*p - '0');
+    if (*p == '.')
+        for (p++; *p >= '0' && *p <= '9'; p++) index = index * 10u + (uint32_t)(*p - '0');
+    if (series > 255u || index > 0xFFFFu) return false;
+    if (name[0] == '+') {
+        if (write) mui_chart_push(o, (uint8_t)series, sample(*v));
+    } else if (write) {
+        mui_chart_set(o, (uint8_t)series, (uint16_t)index, sample(*v));
+    } else {
+        *v = mui_chart_value(o, (uint8_t)series, (uint16_t)index);
+    }
+    return true;
+}
+const mui_rt_tag_t mui_rt_tag_chart = { "chart", create_chart, NULL, member_chart };
 #endif

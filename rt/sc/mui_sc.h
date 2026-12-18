@@ -232,6 +232,11 @@ typedef enum {
     MUI_SC_SYS_OFF,         /* texts: id; numbers: as above. Result: 1 if there is no handler now. */
     MUI_SC_SYS_GET,         /* texts: id, member name. Result: the number, or 0 if the element has none. */
     MUI_SC_SYS_SET,         /* texts: id, member name; numbers: value. Result: 1 if it's written. */
+    MUI_SC_SYS_ITEMS,       /* texts: id, the rows as "a|b|c". Result: 1 if they're set. */
+    MUI_SC_SYS_POINT_SET,   /* texts: id; numbers: series, index or -1 to push, value. Result: 1. */
+    MUI_SC_SYS_POINT,       /* texts: id; numbers: series, index. Result: the value of a chart point. */
+    MUI_SC_SYS_FOCUS,       /* texts: id. Result: 1. */
+    MUI_SC_SYS_MILLIS,      /* Result: milliseconds since the scripts started. It wraps. */
     MUI_SC_SYS_COUNT
 } mui_sc_sys_t;
 

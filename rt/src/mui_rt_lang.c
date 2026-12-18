@@ -40,6 +40,7 @@ static const mui_rt_lang_keyword_t keywords[] = {
 
 #define P0 { NULL, NULL, NULL, NULL }
 static const mui_rt_lang_func_t functions[] = {
+    { "millis", "Milliseconds since the scripts started.", P0, { 0 }, 0, 0, N, 1 },
     { "template", "Makes a copy of a template, or returns `NULL`. Without a parent, the copy goes into the current screen.", { "name", "parent" }, { T, E }, 2, 1, E, 1 },
     { "find", "Returns the element with an id, or `NULL`.", { "id" }, { T }, 1, 1, E, 1 },
     { "event_source", "Returns the element where the click or change started, or `NULL`.", P0, { 0 }, 0, 0, E, 1 },
@@ -69,6 +70,11 @@ static const mui_rt_lang_func_t functions[] = {
 };
 
 static const mui_rt_lang_func_t methods[] = {
+    { "items", "Sets the rows of a list box, roller, or combo box from `a|b|c`.", { "rows" }, { T }, 1, 1, V, 1 },
+    { "push", "Adds a value to a series of a chart.", { "series", "value" }, { N, N }, 2, 2, V, 1 },
+    { "set_point", "Sets a point of a chart.", { "series", "index", "value" }, { N, N, N }, 3, 3, V, 1 },
+    { "point", "Reads a point of a chart.", { "series", "index" }, { N, N }, 2, 2, N, 1 },
+    { "focus", "Gives the element the keyboard and encoder focus.", P0, { 0 }, 0, 0, V, 1 },
     { "on", "Attaches a handler to `\"click\"`, `\"change\"`, or `\"submit\"`.", { "event", "function" }, { T, F }, 2, 2, V, 1 },
     { "off", "Detaches the handler of an event.", { "event" }, { T }, 1, 1, V, 1 },
     { "get", "Reads a number member whose name the script builds.", { "member" }, { T }, 1, 1, N, 1 },

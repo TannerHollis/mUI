@@ -444,7 +444,7 @@ static bool reserved(const tok_t *t)
     static const char *const words[] = {
         "if", "else", "while", "for", "do", "break", "continue", "return", "static", "persist", "const", "board",
         "event", "struct", "switch", "case", "default", "true", "false", "print", "len", "parse_int", "strlen", "strcmp",
-        "strcpy", "strcat", "after", "every", "cancel", "navigate", "back", "find", "event_source", "event_stop", "NULL", "format", "bind", "template",
+        "strcpy", "strcat", "after", "every", "cancel", "navigate", "back", "find", "event_source", "event_stop", "millis", "NULL", "format", "bind", "template",
         "asset", "asset_size", "asset_read", "asset_text", "asset_u8", "asset_i8", "asset_u16", "asset_i16", "asset_i32",
     };
     for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
@@ -829,6 +829,9 @@ static val_t host_function(comp_t *c, const tok_t *name)
         sys(c, MUI_SC_SYS_NAVIGATE);
     } else if (tok_is(name, "back")) {
         sys(c, MUI_SC_SYS_BACK);
+    } else if (tok_is(name, "millis")) {
+        sys(c, MUI_SC_SYS_MILLIS);
+        r = value(T_INT);
     } else if (tok_is(name, "event_stop")) {
         sys(c, MUI_SC_SYS_STOP);
         r = value(T_VOID);
@@ -1021,7 +1024,7 @@ static val_t builtin(comp_t *c, const tok_t *name)
     val_t r = value(T_VOID);
     if (tok_is(name, "after") || tok_is(name, "every") || tok_is(name, "cancel") || tok_is(name, "navigate") ||
         tok_is(name, "back") || tok_is(name, "find") ||
-        tok_is(name, "event_source") || tok_is(name, "event_stop"))
+        tok_is(name, "event_source") || tok_is(name, "event_stop") || tok_is(name, "millis"))
         return host_function(c, name);
     if (tok_is(name, "template")) return template_call(c, name);
     if (is_asset_name(name)) return asset_function(c, name);
@@ -1170,7 +1173,7 @@ static val_t primary(comp_t *c)
         if (eat(c, "NULL")) { push(c, MUI_SC_NULL); return null_element(); }
         if (tok_is(t, "print") || tok_is(t, "len") || tok_is(t, "parse_int") || tok_is(t, "strlen") || tok_is(t, "strcmp") || tok_is(t, "strcpy") ||
             tok_is(t, "strcat") || tok_is(t, "after") || tok_is(t, "every") || tok_is(t, "cancel") ||
-            tok_is(t, "navigate") || tok_is(t, "back") || tok_is(t, "find") || tok_is(t, "event_source") || tok_is(t, "event_stop") || tok_is(t, "format") || tok_is(t, "template") ||
+            tok_is(t, "navigate") || tok_is(t, "back") || tok_is(t, "find") || tok_is(t, "event_source") || tok_is(t, "event_stop") || tok_is(t, "millis") || tok_is(t, "format") || tok_is(t, "template") ||
             is_asset_name(t)) {
             advance(c);
             return builtin(c, t);
@@ -1239,7 +1242,8 @@ static val_t read_member(comp_t *c, const tok_t *at, uint8_t prop)
 static bool is_method(const tok_t *t)
 {
     return tok_is(t, "remove") || tok_is(t, "clear") || tok_is(t, "animate") || tok_is(t, "on") || tok_is(t, "off") ||
-           tok_is(t, "get") || tok_is(t, "set");
+           tok_is(t, "get") || tok_is(t, "set") || tok_is(t, "items") || tok_is(t, "push") || tok_is(t, "point") ||
+           tok_is(t, "set_point") || tok_is(t, "focus");
 }
 
 /* `element->name(...)`, with the element on the stack */
@@ -1276,6 +1280,29 @@ static val_t method(comp_t *c, const tok_t *name)
         expect(c, ",");
         int_arg(c);
         sys(c, MUI_SC_SYS_SET);
+    } else if (tok_is(name, "items")) {
+        string_arg(c, "`items`");
+        sys(c, MUI_SC_SYS_ITEMS);
+    } else if (tok_is(name, "push") || tok_is(name, "set_point")) {
+        int_arg(c);                         /* the series */
+        expect(c, ",");
+        if (tok_is(name, "push")) {
+            push(c, -1);
+        } else {
+            int_arg(c);
+            expect(c, ",");
+        }
+        int_arg(c);
+        sys(c, MUI_SC_SYS_POINT_SET);
+    } else if (tok_is(name, "point")) {
+        int_arg(c);
+        expect(c, ",");
+        int_arg(c);
+        sys(c, MUI_SC_SYS_POINT);
+        expect(c, ")");
+        return value(T_INT);
+    } else if (tok_is(name, "focus")) {
+        sys(c, MUI_SC_SYS_FOCUS);
     } else if (tok_is(name, "remove")) {
         sys(c, MUI_SC_SYS_REMOVE);
     } else if (tok_is(name, "clear")) {

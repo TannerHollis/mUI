@@ -388,6 +388,43 @@ What you see:
 - Each tap on A raises the label by one.
 - After you tap "Stop", A does nothing, and the slider moves up by the count.
 
+## Fill a list and a chart
+
+`items()` replaces the rows of a list box, roller, or combo box, with `|` between
+them. A chart takes new values with `push()` and `set_point()`, and `point()`
+reads one. `focus()` moves the keyboard and encoder focus.
+
+Works in: runtime and export.
+
+<!-- snippet:lists -->
+```html
+<mui>
+  <listbox id="pumps" x="10" y="10" w="80" h="60" items="A|B"/>
+  <chart id="history" x="100" y="10" w="50" h="40" points="4" min="0" max="100"/>
+  <button id="load" x="10" y="80" onclick="on_load">Load</button>
+  <label id="out" x="60" y="80">-</label>
+  <script type="muis"><![CDATA[
+    void on_load(button *self) {
+      char rows[32];
+      format(rows, "Pump %d|Pump %d|Pump %d", 1, 2, 3);
+      pumps->items(rows);
+      pumps->selected = 2;
+      history->set_point(0, 0, 40);
+      history->push(0, 70);
+      char text[16];
+      format(text, "%d", history->point(0, 3));
+      out->text = text;
+      pumps->focus();
+    }
+  ]]></script>
+</mui>
+```
+
+What you see:
+
+- When you tap "Load", the list shows three pumps with the third one selected,
+  and the label shows the chart's last value, 70.
+
 ## Call your C code with `call`
 
 To call C from a script, declare a `board` function. In `muis` there is no

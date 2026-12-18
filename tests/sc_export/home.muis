@@ -32,7 +32,8 @@ void sys_calls(void) {
   print((slider *)find("level") != NULL); print((checkbox *)find("level") == NULL);
   status->remove(); status->clear(); status->animate("x", 3, 100); status->animate("y", 4, 50, "bounce");
   print(ask->choice); status->on("click", later); status->off("change");
-  char m[8]; strcpy(m, "value"); print(level->get(m)); level->set(m, 4); memo->text = "m"; print(memo->text);
+  char m[8]; strcpy(m, "value"); print(level->get(m)); level->set(m, 4);
+  status->items("x|y"); level->push(0, 5); level->set_point(1, 2, 3); print(level->point(1, 2)); level->focus(); print(millis()); memo->text = "m"; print(memo->text);
 }
 void on_open(void) { print("opened"); }
 void on_close(void) { print("closed"); }

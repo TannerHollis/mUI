@@ -47,6 +47,9 @@ these:
 |---|---|
 | `e->remove()` | Deletes the element and everything under it. |
 | `e->clear()` | Deletes everything under the element. |
+| `e->items("a\|b\|c")` | Sets the rows of a list box, roller, or combo box. |
+| `e->push(series, v)`, `e->set_point(series, i, v)`, `e->point(series, i)` | Write and read the values of a chart. |
+| `e->focus()` | Gives the element the focus. |
 | `e->on("click", f)`, `e->off("click")` | Attaches or detaches the handler of `"click"`, `"change"`, or `"submit"`. `f` takes nothing, or the element. |
 | `e->get(name)`, `e->set(name, value)` | Reads or writes a number member whose name is a text. The compiler can't check the name: a member that the element lacks reads 0. |
 | `e->animate("x", to, ms, "inout")` | Changes `x`, `y`, `w`, `h`, or `opacity` over time. The easing is optional: `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or `"bounce"`. The last two need `MUI_CFG_EASING_EXTRA`. |
@@ -92,6 +95,7 @@ and `size_muis_lean_m0` report these sizes.
 | `navigate("name")`, `back()` | Changes the screen after the handler returns. |
 | `print(value)` | Writes to the log. |
 | `format(dst, "...", values)` | Writes text into a `char` array. |
+| `millis()` | Milliseconds since the scripts started, counted by `mui_rt_tick()`. |
 | `len(a)` | The number of items in an array. |
 | `strlen`, `strcmp`, `strcpy`, `strcat`, `parse_int` | Work on text. |
 | `asset()`, `asset_size()`, `asset_read()`, and the others | Read [data assets](RUNTIME.md#data-assets). |

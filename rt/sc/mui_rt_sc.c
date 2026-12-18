@@ -36,6 +36,7 @@ static void report(const char *what, mui_sc_status_t status)
 
 #define SELF "~self"                /* names `g_target` when it has no `id` */
 static mui_obj_t *g_target;          /* the object of the handler that runs */
+static uint32_t g_millis;            /* what `millis()` returns */
 
 /* Runs a handler. `obj` is the element that sent the event, or NULL. */
 static bool run(const char *name, const mui_obj_t *obj)
@@ -151,6 +152,9 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
     case MUI_SC_SYS_COPY:
         *result = copy_number(mui_rt_copy_of(g_target));
         return true;
+    case MUI_SC_SYS_MILLIS:
+        *result = (int32_t)g_millis;
+        return true;
     case MUI_SC_SYS_STOP:
 #if MUI_CFG_CLICK_UP
         mui_event_stop();
@@ -182,6 +186,26 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
     case MUI_SC_SYS_SET:
         *result = mui_rt_prop_set_num(o, texts[1], numbers[0]);
         if (*result) g_dirty = true;
+        return true;
+    case MUI_SC_SYS_ITEMS:
+        *result = mui_rt_set_items(o, texts[1]);
+        g_dirty = true;
+        return true;
+    case MUI_SC_SYS_POINT_SET:
+    case MUI_SC_SYS_POINT: {                /* the chart's tag answers to these names */
+        char point[24];
+        if ((uint32_t)numbers[0] > 255 || numbers[1] < -1 || numbers[1] > 0xFFFF) return false;
+        const bool write = what == MUI_SC_SYS_POINT_SET;
+        int32_t value = write ? numbers[2] : 0;
+        if (numbers[1] < 0) snprintf(point, sizeof point, "+%d", (int)numbers[0]);
+        else snprintf(point, sizeof point, "#%d.%d", (int)numbers[0], (int)numbers[1]);
+        if (!mui_rt_member(o, point, write, &value)) return false;
+        *result = write ? 1 : value;
+        return true;
+    }
+    case MUI_SC_SYS_FOCUS:
+        mui_focus(o);
+        *result = 1;
         return true;
     case MUI_SC_SYS_REMOVE:
         *result = mui_rt_remove_obj(o);
@@ -285,7 +309,7 @@ static void engine_reset(void *user)
 static void engine_tick(void *user, uint32_t ms)
 {
     (void)user;
-    (void)ms;
+    g_millis += ms;
     if (g_vm.runs != g_runs) g_dirty = true;    /* a handler, a timer, or an event of the firmware ran */
     for (int pass = 0; g_dirty && pass < BIND_PASSES; pass++) {
         g_dirty = false;

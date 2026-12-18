@@ -1,0 +1,20 @@
+<mui>
+  <listbox id="pumps" x="10" y="10" w="80" h="60" items="A|B"/>
+  <chart id="history" x="100" y="10" w="50" h="40" points="4" min="0" max="100"/>
+  <button id="load" x="10" y="80" onclick="on_load">Load</button>
+  <label id="out" x="60" y="80">-</label>
+  <script type="muis"><![CDATA[
+    void on_load(button *self) {
+      char rows[32];
+      format(rows, "Pump %d|Pump %d|Pump %d", 1, 2, 3);
+      pumps->items(rows);
+      pumps->selected = 2;
+      history->set_point(0, 0, 40);
+      history->push(0, 70);
+      char text[16];
+      format(text, "%d", history->point(0, 3));
+      out->text = text;
+      pumps->focus();
+    }
+  ]]></script>
+</mui>

@@ -25,7 +25,7 @@ static void flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
 }
 
 static const mui_rt_tag_t *const tags[] = {
-    &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_toggle,
+    &mui_rt_tag_mui, &mui_rt_tag_listbox, &mui_rt_tag_chart, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_toggle,
     &mui_rt_tag_slider, &mui_rt_tag_progress, &mui_rt_tag_column,
 };
 
@@ -267,6 +267,16 @@ static void example_attach(void)
     CHECK(mui_slider_value(el("level")) == 32);                           /* set by a built name */
 }
 
+static void example_lists(void)
+{
+    start("lists", NULL);
+    tap(el("load"));
+    tap(el("load"));                                                      /* the rows are replaced */
+    CHECK(mui_listbox_selected(el("pumps")) == 2);
+    CHECK(label_is("out", "70"));
+    CHECK(mui_focused() == el("pumps"));
+}
+
 static void example_errors(void)
 {
     start("errors", NULL);
@@ -313,6 +323,7 @@ int main(void)
     example_call_native();
     example_arrays_loops();
     example_errors();
+    example_lists();
     example_attach();
     example_open_close();
     example_script_type();

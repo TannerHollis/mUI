@@ -198,10 +198,14 @@ typedef struct script_blk { struct script_blk *next; char type[16]; char source[
 
 typedef struct own_blk { struct own_blk *next; mui_obj_t *obj; } own_blk_t;
 
+/* The rows that `mui_rt_set_items()` gave a widget: pointers, then their text */
+typedef struct items_blk { struct items_blk *next; mui_obj_t *obj; } items_blk_t;
+
 struct mui_rt_doc {
     mui_obj_t *root;
     own_blk_t *owned;       /* popups that the document opened, outside its tree */
     blk_t *blocks;          /* styles and handler records */
+    items_blk_t *items;
     id_blk_t *ids;
     struct mui_rt_doc *live_next;               /* the list of loaded documents */
 #if MUI_RT_CLASSES
@@ -318,6 +322,7 @@ void mui_rt_unload(mui_rt_doc_t *doc)
     }
     mui_obj_delete(doc->root);
     while (doc->ids) { id_blk_t *n = doc->ids->next; mui_free(doc->ids); doc->ids = n; }
+    while (doc->items) { items_blk_t *n = doc->items->next; mui_free(doc->items); doc->items = n; }
     while (doc->blocks) { blk_t *n = doc->blocks->next; mui_free(doc->blocks); doc->blocks = n; }
     mui_free(doc);
 }
@@ -1086,6 +1091,50 @@ static mui_rt_doc_t *owner_of(const mui_obj_t *o)
         for (const own_blk_t *own = d->owned; own; own = own->next)
             if (own->obj == top) return d;
     return NULL;
+}
+
+static const char *g_rows;          /* the rows that `mui_rt_set_items()` is giving */
+
+bool mui_rt_set_items(mui_obj_t *obj, const char *text)
+{
+    /* the widget's tag does the work, so only the widgets that you register are linked */
+    int32_t done = 0;
+    g_rows = text;
+    const bool known = obj && mui_rt_member(obj, "items", true, &done);
+    g_rows = NULL;
+    return known && done;
+}
+
+bool mui_rt_take_items(mui_obj_t *obj, void (*set)(mui_obj_t *o, const char *const *items, uint16_t count))
+{
+    mui_rt_doc_t *doc = owner_of(obj);
+    const char *text = g_rows;
+    if (!doc || !text || !set) return false;
+    size_t len = strlen(text), count = len ? 1 : 0;
+    for (size_t i = 0; i < len; i++) count += text[i] == '|';
+    if (count > MUI_RT_ITEMS_MAX) count = MUI_RT_ITEMS_MAX;
+    items_blk_t *b = (items_blk_t *)mui_malloc(sizeof *b + count * sizeof(char *) + len + 1);
+    if (!b) return false;
+    const char **rows = (const char **)(b + 1);
+    char *p = (char *)(rows + count);
+    memcpy(p, text, len + 1);
+    for (size_t i = 0; i < count; i++) {
+        rows[i] = p;
+        p = strchr(p, '|');
+        if (p) *p++ = 0;
+    }
+    set(obj, rows, (uint16_t)count);
+    for (items_blk_t **old = &doc->items; *old; old = &(*old)->next)
+        if ((*old)->obj == obj) {                   /* the widget no longer points at them */
+            items_blk_t *gone = *old;
+            *old = gone->next;
+            mui_free(gone);
+            break;
+        }
+    b->obj = obj;
+    b->next = doc->items;
+    doc->items = b;
+    return true;
 }
 
 #if MUI_RT_IDS
