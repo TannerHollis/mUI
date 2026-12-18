@@ -62,7 +62,9 @@ event void alarm_raised(int code);
 The syntax is C: statements end with `;`, blocks use braces, and comments are `//` and `/* */`.
 A script holds only variables, functions, structs, and `bind` statements at its top level. To run code
 when a screen loads, define `void on_open(void)` in its script. `void on_close(void)` runs before
-the screen goes away, but not when your C code unloads the screen itself. The snippet
+the screen goes away, but not when your C code unloads the screen itself. `on_open` runs after the
+screen's variables are set and before its `bind` statements first run. Both belong only in a
+screen's script: in the root script or a template's script, they are a build error. The snippet
 `open-close.screen` counts visits this way.
 
 ## Compile and run
@@ -118,14 +120,16 @@ The compiler knows which tag has which member. `status->value` on a label is a c
 fault on the device. The members are `x`, `y`, `w`, `h`, `opacity`, `hidden`, `enabled`, `checked`,
 `value`, `selected`, and `text`. The members `hidden`, `enabled`, and `checked` are `bool`, `text`
 is a string, and the others are `int`. A `dialog` also has `choice`, which you can only read: the
-number of the button that the user pressed, from 0, or -1 for Esc.
+number of the button that the user pressed, from 0, or -1 for Esc. It is -1 until a button is
+pressed. Read it in the `onchoice` handler: an answered dialog deletes itself, so a read after that
+stops the handler with an error, and so does a read of a dialog that isn't open.
 
 The methods are these:
 
 - `remove()` and `clear()` delete the element, or everything inside it.
 - `animate("x", to, ms)` changes `x`, `y`, `w`, `h`, or `opacity` over time. An optional fourth
   argument names the easing: `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or
-  `"bounce"`. The last two need `MUI_CFG_EASING_EXTRA`.
+  `"bounce"`. The last two need `MUI_CFG_EASING_EXTRA`. Another name is a build error.
 - `items("a|b|c")` sets the rows of a list box, a roller, or a combo box.
 - `push(series, v)`, `set_point(series, i, v)`, and `point(series, i)` write and read the values of a
   chart.
@@ -137,7 +141,8 @@ The methods are these:
 
 A text needs care:
 
-- A text that a script reads or writes holds at most 63 bytes.
+- A text that a script writes keeps at most 63 bytes. A read is limited only by the array that
+  receives it.
 - To put a number into a text, format it first, as the following lines do:
 
 ```c
@@ -160,7 +165,8 @@ void on_more(void) { count += 1; }
 void on_ok(button *self) { self->text = "Again"; }
 ```
 
-A handler that takes the element works also for an element without an `id`. `event_source()` returns the element where the event started, and
+A handler that takes the element works also for an element without an `id`. `event_source()`
+returns the element where the event started, or `NULL` if that element has no `id`, and
 `event_stop()` stops the event there.
 
 A script can also attach a handler without an attribute. `e->on("click", f)` attaches `f` for

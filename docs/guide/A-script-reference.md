@@ -162,7 +162,7 @@ The following table lists the built-in functions. Their names are reserved.
 | `millis()` | `int` | The milliseconds since the scripts started, as `mui_rt_tick()` counts them. |
 | `find("id")` | `element *` | The element of the screen that shows now, or `NULL`. The `id` holds at most 31 bytes. |
 | `template("Name")`, `template("Name", parent)` | `Name *` | Adds a copy of a template to the current screen, or inside `parent`. `NULL` if it can't. |
-| `event_source()` | `element *` | The element where the event started. |
+| `event_source()` | `element *` | The element where the event started, or `NULL` if it has no `id`, or if a timer or the firmware made the call. |
 | `event_stop()` | `void` | Stops the event at that element. |
 | `asset("name")` | `int` | The handle of a data asset, or 0 if there is none. The name is a string literal. |
 | `asset_size(h)` | `int` | The size in bytes, or -1 for a bad handle. |
@@ -204,8 +204,8 @@ missing one traps when the script runs.
 | `checked` | `bool` | `checkbox`, `toggle` |
 | `value` | `int` | `slider`, `progress` |
 | `selected` | `int` | `tabview` |
-| `text` | String, at most 63 bytes | `label`, `button`, `textfield`, `textarea` |
-| `choice` | `int`, read only | `dialog`: the button that the user pressed, from 0, or -1 for Esc |
+| `text` | String. A write keeps at most 63 bytes | `label`, `button`, `textfield`, `textarea` |
+| `choice` | `int`, read only | `dialog`: -1 until a button is pressed, then its number from 0, or -1 for Esc. Read it in `onchoice`, because an answered dialog deletes itself. |
 
 The following table lists the methods. Each returns a `bool`.
 
@@ -218,7 +218,7 @@ The following table lists the methods. Each returns a `bool`.
 | `e->on("click", f)`, `e->off("click")` | Attaches or detaches the handler of `"click"`, `"change"`, or `"submit"`. `f` takes nothing, or the element. |
 | `e->get("name")`, `e->set("name", value)` | Reads or writes a number member whose name is a text. The compiler can't check the name, and a member that `e` lacks reads 0. |
 | `e->clear()` | Removes everything inside `e`. |
-| `e->animate("member", to, ms)`, `e->animate("member", to, ms, "easing")` | Changes `x`, `y`, `w`, `h`, or `opacity` over `ms` milliseconds, 0 to 65,535. The easing is `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or `"bounce"`; the last two need `MUI_CFG_EASING_EXTRA`. It needs `MUI_CFG_ANIM` in the core. |
+| `e->animate("member", to, ms)`, `e->animate("member", to, ms, "easing")` | Changes `x`, `y`, `w`, `h`, or `opacity` over `ms` milliseconds, 0 to 65,535. The easing is `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or `"bounce"`; the last two need `MUI_CFG_EASING_EXTRA`. Another name is a build error. It needs `MUI_CFG_ANIM` in the core. |
 
 There are no `show()`, `hide()`, `enable()`, and `disable()` methods: write `e->hidden = true;` or
 `e->enabled = false;`. A cast such as `(slider *)e` gives `NULL` if `e` lacks the member that sets
@@ -237,7 +237,7 @@ The following table lists the ways that a script function runs.
 | Source | The function |
 |---|---|
 | `onclick`, `onchange`, `onsubmit`, or `onchoice` in the screen | `void f(void)`, or `void f(button *self)` with the type of the element. |
-| The screen loads, or goes away | `void on_open(void)`, `void on_close(void)` in the screen's script. `on_close` doesn't run when your C code unloads the screen. |
+| The screen loads, or goes away | `void on_open(void)`, `void on_close(void)` in the screen's script, and a build error in another script. `on_open` runs before the screen's bindings first run. `on_close` doesn't run when your C code unloads the screen. |
 | A timer | `void f(void)` |
 | An `event` of the board file, raised with `board_raise_<name>()` | The parameters of the declaration |
 | `mui_sc_call()` from C | Scalar parameters only |
