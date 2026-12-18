@@ -353,8 +353,17 @@ The scripts are in `muis`: the `<script type="muis">` elements of the screens, t
 `global.muis`, and the board declarations `board.muis`. A project that still has a script of
 another type opens, and a build or an export names the screen and asks for `muis`. A new `board.muis`
 starts with a comment that says what the file is and what Studio generates from it
-(`board_api.h` and `board_api.c`), with commented examples of a function, a struct, and an event. A
-new `global.muis` starts with one comment line. Studio doesn't change files that already exist.
+(`board_api.h` and `board_api.c`), with commented examples of a function, a struct, and an event. The
+other new scripts start with commented sections that you fill in:
+
+- **The global script:** settings and constants, variables shared by all screens, shared functions,
+  and timers and startup helpers.
+- **A screen script:** screen state, open and close, event handlers, helpers, and creating
+  templates.
+- **A template script:** a note that it holds functions only.
+
+Each example compiles once you remove its comment marks, and a script with only comments adds
+nothing to a build. Studio doesn't change files that already exist.
 
 The following table shows where each kind of help gets its knowledge.
 
