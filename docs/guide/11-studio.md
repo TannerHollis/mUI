@@ -51,7 +51,9 @@ Each part of the window is one class in `studio/src/ui/`. The following table li
 | **Styles** | `StylePanel` | The text of the `<style>` element. |
 
 The panels are Qt dock widgets, so you can move them. Studio saves the layout in its settings,
-and **View > Reset Layout** puts every panel back.
+and **View > Reset Layout** puts every panel back. Studio also opens the window where you left it. If the saved
+place is smaller than 640 by 400, bigger than the screen, or off every screen, Studio ignores it
+and opens centered at 80% of the first screen, and at least 1280 by 800 where that fits.
 
 The panels don't connect to a screen directly. They connect to one `Session` object
 (`studio/src/core/Session.h`), which holds the screen that is on show and the selection in it.
