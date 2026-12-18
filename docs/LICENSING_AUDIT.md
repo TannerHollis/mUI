@@ -95,6 +95,15 @@ GPL-3.0 program. Studio compiles from the source tree today:
 
 No file sits in the wrong tree.
 
+## What the runtime tools write
+
+The runtime's tools also write into your project. `mui_sc_export` writes `muis_scripts.h` and a C
+file with the scripts' bytecode, texts, and tables, and `mui_screen` writes a C array of a compiled
+screen. Their header comments come from `rt/sc/mui_sc_emit.c` and `rt/tools/mui_screen.c`. The
+`.screen` and bundle files hold only your own content. None of this states a license today. Like
+Studio's output, phase 2 starts each generated file with `SPDX-License-Identifier: Apache-2.0`, so
+one rule covers everything that any mUI tool writes.
+
 ## The split
 
 ### How Studio takes the core and the runtime
