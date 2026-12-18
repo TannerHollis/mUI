@@ -71,6 +71,40 @@ static const mui_rt_target_switch_t g_switches[] = {
     { "MUI_SC_LISTS", "script", "", "`e->items()` and the points of a chart", 212, 0, 0, 0, MUI_RT_SCRIPT_LISTS },
 };
 
+/* The defaults are the values in the headers. `tests/test_rt_feature.c` checks
+ * them, and fails if a header has a limit that the table lacks. */
+static const mui_rt_target_limit_t g_limits[] = {
+    { "MUI_CFG_TABS_MAX", "display", "Tabs in one `tabview`", 6, MUI_RT_CHECK_SCREEN, "The screen fails to load, with `MUI_RT_E_ATTR`." },
+    { "MUI_CFG_CHART_SERIES_MAX", "display", "Series in one `chart`", 3, MUI_RT_CHECK_SCREEN, "The chart keeps the first series." },
+    { "MUI_CFG_GRID_MAX", "display", "Rows or columns of one `grid`", 8, MUI_RT_CHECK_SCREEN, "The screen fails to load, with `MUI_RT_E_ATTR`." },
+    { "MUI_CFG_ANIM_MAX", "display", "Animations at one time", 8, MUI_RT_CHECK_RUN, "A new animation doesn't start." },
+    { "MUI_CFG_DIRTY_MAX", "display", "Changed areas that the library tracks before it draws", 4, MUI_RT_CHECK_RUN, "Areas merge, and more pixels are drawn." },
+    { "MUI_CFG_FONT_RANGES_MAX", "display", "Glyph ranges that the library reads from one font", 4, MUI_RT_CHECK_PROJECT, "The extra ranges are ignored, and their glyphs don't draw." },
+    { "MUI_CFG_FONT_CACHE_FONTS", "display", "Fonts that the glyph cache holds", 2, MUI_RT_CHECK_PROJECT, "Text in other fonts draws without the cache, more slowly." },
+    { "MUI_RT_DEPTH_MAX", "runtime", "How deep a screen's elements nest", 16, MUI_RT_CHECK_SCREEN, "The screen fails to load, with `MUI_RT_E_MEMORY` and `depth`." },
+    { "MUI_RT_WINDOW", "runtime", "Bytes of the strings of one element, read from external storage", 288, MUI_RT_CHECK_SCREEN, "The screen fails to load from storage, with `MUI_RT_E_MEMORY` and `window`." },
+    { "MUI_RT_ITEMS_MAX", "runtime", "Rows that a script gives one widget", 32, MUI_RT_CHECK_RUN, "The widget keeps the first rows." },
+    { "MUI_RT_NAV_DEPTH", "runtime", "Pages that `back()` can return to", 4, MUI_RT_CHECK_RUN, "The oldest page is forgotten." },
+    { "MUI_RT_PAGE_NAME", "runtime", "Bytes of a page's name, with the final zero", 24, MUI_RT_CHECK_PROJECT, "`navigate()` to that page fails." },
+    { "MUI_RT_TIMER_MAX", "runtime", "Timers that run at one time", 8, MUI_RT_CHECK_RUN, "`after()` and `every()` fail, and return 0." },
+    { "MUI_RT_TIMER_NAME", "runtime", "Bytes of the name of a function that a timer calls, with the final zero", 24, MUI_RT_CHECK_SCRIPT, "The timer fails to start." },
+    { "MUI_SC_DEPTH", "script", "How deep script calls go", 16, MUI_RT_CHECK_RUN, "The script stops with `MUI_SC_E_STACK`." },
+    { "MUI_SC_STACK", "script", "Values that expressions and arguments hold at once", 48, MUI_RT_CHECK_RUN, "The script stops with `MUI_SC_E_STACK`." },
+    { "MUI_SC_TEXT", "script", "Bytes of an element's text that a script reads or writes, with the final zero", 64, MUI_RT_CHECK_RUN, "A longer text is cut to fit." },
+    { "MUI_SC_ID", "script", "Bytes of an `id` that a script finds, with the final zero", 32, MUI_RT_CHECK_SCREEN, "The script doesn't find the element." },
+    { "", "runtime", "Copies of templates that exist at one time", 4095, MUI_RT_CHECK_RUN, "Numbers come round again, and skip copies that still exist." },
+    { "", "firmware", "Bytes of the pool, from `mui_rt_set_pool()`", 0, MUI_RT_CHECK_PROJECT, "A screen that doesn't fit fails to load, with `MUI_RT_E_MEMORY`." },
+    { "", "firmware", "Bytes of the script memory, from `mui_rt_sc_config_t.memory_size`", 0, MUI_RT_CHECK_PROJECT, "`mui_rt_sc_start()` fails, with `MUI_SC_E_MEMORY`." },
+    { "", "firmware", "Bytes of the storage buffer, from `mui_storage_init()`", 0, MUI_RT_CHECK_PROJECT, "Assets read in more pieces. Below 64, `mui_storage_init()` fails." },
+    { "", "compiler", "Bytes of the text inside an element, and of one string", 255, MUI_RT_CHECK_SCREEN, "The compiler cuts it." },
+    { "", "compiler", "Bytes of all the strings of one element", 288, MUI_RT_CHECK_SCREEN, "The compiler refuses the element." },
+    { "", "compiler", "Points of one series of a `chart`", 1024, MUI_RT_CHECK_SCREEN, "The compiler keeps the first points." },
+    { "", "compiler", "Tracks of a `grid`", 16, MUI_RT_CHECK_SCREEN, "The compiler keeps the first tracks." },
+    { "MUI_XML_BUF_MAX", "compiler", "Bytes of a tag's name, attribute names, and values", 384, MUI_RT_CHECK_SCREEN, "The compiler refuses the element." },
+    { "MUI_XML_ATTR_MAX", "compiler", "Attributes on one element", 16, MUI_RT_CHECK_SCREEN, "The compiler refuses the element." },
+    { "MUI_XML_DEPTH_MAX", "compiler", "How deep the markup nests", 16, MUI_RT_CHECK_SCREEN, "The compiler refuses the screen." },
+};
+
 const mui_rt_target_tag_t *mui_rt_target_tags(unsigned *count)
 {
     *count = (unsigned)(sizeof g_tags / sizeof g_tags[0]);
@@ -81,4 +115,10 @@ const mui_rt_target_switch_t *mui_rt_target_switches(unsigned *count)
 {
     *count = (unsigned)(sizeof g_switches / sizeof g_switches[0]);
     return g_switches;
+}
+
+const mui_rt_target_limit_t *mui_rt_target_limits(unsigned *count)
+{
+    *count = (unsigned)(sizeof g_limits / sizeof g_limits[0]);
+    return g_limits;
 }

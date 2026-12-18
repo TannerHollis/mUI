@@ -101,6 +101,21 @@ typedef struct {
     uint16_t script;                /* The `MUI_RT_SCRIPT_*` bits of a script that it allows, or 0: give them to the compiler in `without` when it is off. */
 } mui_rt_target_switch_t;
 
+/* Where a tool can check a limit before the board does */
+#define MUI_RT_CHECK_RUN 0          /* Only at run time: it depends on what the scripts and the user do. */
+#define MUI_RT_CHECK_SCREEN 1       /* In one screen's markup, or in its compiled head. */
+#define MUI_RT_CHECK_SCRIPT 2       /* In the source of a script. */
+#define MUI_RT_CHECK_PROJECT 3      /* Across the project: its pages, its fonts, or the firmware's settings. */
+
+typedef struct {
+    const char *macro;              /* The macro that sets it, such as "MUI_RT_TIMER_MAX", or "" for a value that the firmware gives at run time or a fixed one. */
+    const char *group;              /* "display", "runtime", "script", "firmware" (given at run time), or "compiler" (on your computer). */
+    const char *name;               /* What it limits, in plain words. */
+    int32_t value;                  /* The default, or the fixed value. 0 for a value that only the firmware gives. */
+    uint8_t check;                  /* `MUI_RT_CHECK_*`. */
+    const char *over;               /* What happens past it. */
+} mui_rt_target_limit_t;
+
 /* The tags that a firmware can register. Returns the table, and sets `*count`.
  * Any context may call it. */
 const mui_rt_target_tag_t *mui_rt_target_tags(unsigned *count);
@@ -108,6 +123,10 @@ const mui_rt_target_tag_t *mui_rt_target_tags(unsigned *count);
 /* The switches that matter. Returns the table, and sets `*count`. Any context
  * may call it. */
 const mui_rt_target_switch_t *mui_rt_target_switches(unsigned *count);
+
+/* The limits that a firmware sets, or that it has, with their defaults.
+ * Returns the table, and sets `*count`. Any context may call it. */
+const mui_rt_target_limit_t *mui_rt_target_limits(unsigned *count);
 
 #ifdef __cplusplus
 }

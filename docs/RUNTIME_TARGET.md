@@ -48,24 +48,27 @@ Each bit is in exactly one row.
 
 ## Read the tables
 
-`mui_rt_target.h` declares two tables of plain data. They have no dependencies, so
+`mui_rt_target.h` declares three tables of plain data. They have no dependencies, so
 a C or C++ program can compile `rt/src/mui_rt_target_tables.c` into its own build.
 
 ```c
 unsigned count;
 const mui_rt_target_tag_t *tags = mui_rt_target_tags(&count);
 const mui_rt_target_switch_t *switches = mui_rt_target_switches(&count);
+const mui_rt_target_limit_t *limits = mui_rt_target_limits(&count);
 ```
 
 | Function | What it does | Called from |
 | --- | --- | --- |
 | `mui_rt_target_tags()` | Returns the tags, with the C name to register, the switch that builds the widget, the switch that it needs, and the screen need bits of its children. | Any context. |
 | `mui_rt_target_switches()` | Returns the switches, with the switch that each needs, what it enables, what it saves, and its screen need bits and script bits. | Any context. |
+| `mui_rt_target_limits()` | Returns the limits: the macro that sets each, or none for a value that the firmware gives at run time; its default; what happens past it; and where a tool can check it (`MUI_RT_CHECK_*`: at run time only, in a screen, in a script, or across the project). | Any context. |
 | `mui_rt_have_mask()` | Returns the `MUI_RT_NEED_*` flags that this build of the runtime has. | Any context. |
 | `mui_rt_need_name()` | Returns the name of the switch for one `MUI_RT_NEED_*` bit. | Any context. |
 
-Both tables stay out of a firmware that doesn't call them: they are in their own
-file for that reason.
+The tables stay out of a firmware that doesn't call them: they are in their own
+file for that reason. A test fails if a default in the limits table differs from
+its header, or if a header has a limit that the table lacks.
 
 ## Generate the files
 

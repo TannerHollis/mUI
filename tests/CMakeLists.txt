@@ -257,6 +257,8 @@ endforeach()
 # with every feature, and with all of the optional ones off.
 add_executable(test_rt_feature_full test_rt_feature.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
 target_link_libraries(test_rt_feature_full mui_rt_rgb565)
+target_include_directories(test_rt_feature_full PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
+target_compile_definitions(test_rt_feature_full PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}" $<$<C_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
 add_test(NAME rt_feature_full COMMAND test_rt_feature_full)
 set(bare MUI_RT_IDS=0 MUI_RT_HANDLERS=0 MUI_RT_WATCH=0 MUI_RT_STYLE_ATTRS=0 MUI_RT_PERCENT=0 MUI_RT_SCRIPTS=0
          MUI_RT_TIMERS=0 MUI_RT_THEME=0 MUI_RT_PAGES=0 MUI_CFG_OBJ_STYLE=0 MUI_CFG_BORDER=0 MUI_CFG_SHADOW=0 MUI_CFG_OPACITY=0
@@ -266,6 +268,8 @@ target_compile_definitions(mui_bare PUBLIC ${bare})
 mui_add_rt(mui_rt_bare mui_bare)
 add_executable(test_rt_feature_bare test_rt_feature.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
 target_link_libraries(test_rt_feature_bare mui_rt_bare)
+target_include_directories(test_rt_feature_bare PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
+target_compile_definitions(test_rt_feature_bare PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}" $<$<C_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
 add_test(NAME rt_feature_bare COMMAND test_rt_feature_bare)
 
 # Scripts that need timers, animation, or bindings are refused when the firmware leaves them out.
