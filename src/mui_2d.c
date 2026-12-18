@@ -98,6 +98,23 @@ static inline uint32_t mix8(uint32_t s, uint32_t d, uint32_t a)
 static inline void px_blend(uint8_t *row, int x, mui_color_t c, uint32_t a)
 {
     if (a == 0) return;
+#if MUI_CFG_FORMAT == MUI_FMT_RGB565
+    /* Mixes in 5-6-5 form, red and blue in one multiply: a pixel needs no
+     * conversion to 8-bit channels and back. */
+    if (a < 255) {
+        uint8_t *p = row + x * 2;
+        uint32_t b = (uint32_t)p[MUI_CFG_RGB565_SWAP] | ((uint32_t)p[1 - MUI_CFG_RGB565_SWAP] << 8);
+        uint32_t f = ((c >> 8) & 0xF800u) | ((c >> 5) & 0x07E0u) | ((c >> 3) & 0x001Fu);
+        uint32_t a5 = (a + 4u) >> 3;
+        f = (f | f << 16) & 0x07E0F81Fu;
+        b = (b | b << 16) & 0x07E0F81Fu;
+        b = ((f * a5 + b * (32u - a5)) >> 5) & 0x07E0F81Fu;
+        b |= b >> 16;
+        p[MUI_CFG_RGB565_SWAP] = (uint8_t)b;
+        p[1 - MUI_CFG_RGB565_SWAP] = (uint8_t)(b >> 8);
+        return;
+    }
+#endif
     if (a < 255) {
         mui_color_t d = px_read(row, x);
         c = MUI_RGB(mix8((c >> 16) & 255u, (d >> 16) & 255u, a),
