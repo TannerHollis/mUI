@@ -285,7 +285,7 @@ firmware leaves the code out:
 | Switch | What it leaves out | Flash saved |
 | --- | --- | --- |
 | `MUI_SC_STRINGS` | `print`, `format`, `parse_int()`, `strlen()`, `strcmp()`, `strcpy()`, `strcat()` | about 1.7 kB |
-| `MUI_SC_TEMPLATES` | `new`, `part`, `add()`, and `copy` | about 1 kB |
+| `MUI_SC_TEMPLATES` | `template()`, copies of a template, and their parts | about 1 kB |
 | `MUI_SC_ATTACH` | `e->on()` and `e->off()` | about 0.3 kB |
 | `MUI_SC_LISTS` | `e->items()` and the points of a chart | about 0.2 kB |
 | `MUI_SC_ARRAYS` | Indexing arrays and copying structs | about 0.2 kB |

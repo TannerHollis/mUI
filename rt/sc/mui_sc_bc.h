@@ -34,7 +34,7 @@
 #define MUI_SC_NEEDS_EASING 32u /* `"overshoot"` and `"bounce"`: `MUI_CFG_EASING_EXTRA` */
 #define MUI_SC_NEEDS_ARRAYS 64u     /* indexing arrays and copying structs: `MUI_SC_ARRAYS` */
 #define MUI_SC_NEEDS_STRINGS 128u   /* `print`, `format`, `strlen()` and the other text functions: `MUI_SC_STRINGS` */
-#define MUI_SC_NEEDS_TEMPLATES 256u /* `new` and `part`, and `add` and `copy`: `MUI_SC_TEMPLATES` */
+#define MUI_SC_NEEDS_TEMPLATES 256u /* `template()`, copies of a template, and their parts: `MUI_SC_TEMPLATES` */
 #define MUI_SC_NEEDS_ATTACH 512u    /* `e->on()` and `e->off()`: `MUI_SC_ATTACH` */
 #define MUI_SC_NEEDS_LISTS 1024u    /* `e->items()` and the chart points: `MUI_SC_LISTS` */
 #define MUI_SC_NEEDS_COUNT 11

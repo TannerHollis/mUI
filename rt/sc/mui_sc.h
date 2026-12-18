@@ -203,7 +203,7 @@ typedef enum {
 #define MUI_SC_STRINGS 1        /* `print`, `format`, `strlen()`, `strcmp()`, `strcpy()`, `strcat()`, and `parse_int()`. */
 #endif
 #ifndef MUI_SC_TEMPLATES
-#define MUI_SC_TEMPLATES 1      /* `new`, `part`, `add()`, and `copy`. */
+#define MUI_SC_TEMPLATES 1      /* `template()`, copies of a template, and their parts. */
 #endif
 #ifndef MUI_SC_ATTACH
 #define MUI_SC_ATTACH 1         /* `e->on()` and `e->off()`. */

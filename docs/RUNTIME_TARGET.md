@@ -174,7 +174,7 @@ engine. A firmware that has the engine has to keep these on: `MUI_RT_SCRIPTS`,
 | `MUI_SC_ASSETS` |  | `asset()` and the functions that read one | 620 | 12 |
 | `MUI_SC_ARRAYS` |  | Indexing arrays and copying structs | 196 |  |
 | `MUI_SC_STRINGS` |  | `print`, `format`, `parse_int()`, and the string functions | 1,680 |  |
-| `MUI_SC_TEMPLATES` |  | `new`, `part`, `add()`, and `copy` | 1,020 | 12 |
+| `MUI_SC_TEMPLATES` |  | `template()`, copies of a template, and their parts | 1,020 | 12 |
 | `MUI_SC_ATTACH` | `MUI_RT_HANDLERS` | `e->on()` and `e->off()` | 324 |  |
 | `MUI_SC_LISTS` |  | `e->items()` and the points of a chart | 212 |  |
 
