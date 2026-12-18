@@ -38,8 +38,8 @@ int main(void)
     mui_display_t d = { 0 };
     d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
     CHECK(mui_init(&d));
-    static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &mui_rt_tag_label, &mui_rt_tag_mgui };
-    mui_rt_register(tags, 3);
+    static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &mui_rt_tag_label };
+    mui_rt_register(tags, 2);
 
     for (size_t i = 0; i < sizeof themes / sizeof themes[0]; i++) {
         const char *name = themes[i].name;
@@ -78,14 +78,12 @@ int main(void)
         free(screen);
     }
 
-    /* a document from before the rename has the root tag `mgui`, and loads when that tag is registered */
+    /* the root tag's name from before the rename is an unknown element */
     {
-        static const char old[] = "<mgui theme=\"dark\"><label text=\"a\"/></mgui>";
-        mui_rt_error_t err;
-        mui_style_dark();
-        const mui_style_t want = style_now();
-        mui_style_light();
-        expect(&want, load_text(mui_screen(), old, sizeof old - 1, &err), "old root tag", "dark");
+        uint8_t *screen = NULL;
+        uint32_t size = 0;
+        char why[96];
+        CHECK(!mui_bundle_compile_screen("<mgui/>", 7, &screen, &size, why) && strstr(why, "unknown element <mgui>"));
     }
 
     /* no theme, or an unknown one, keeps the one that is set */

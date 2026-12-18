@@ -23,8 +23,10 @@ static const struct { const char *markup; uint32_t need; } cases[] = {
     { "<mui><panel bg=\"#102030\"/></mui>", MUI_RT_NEED_STYLE },
     { "<mui><panel border=\"2\"/></mui>", MUI_RT_NEED_BORDER | MUI_RT_NEED_STYLE },
     { "<mui><panel shadow=\"4\"/></mui>", MUI_RT_NEED_SHADOW | MUI_RT_NEED_STYLE },
-    { "<mui><label class=\"a\">x</label></mui>", MUI_RT_NEED_CLASSES },
-    { "<mui><style> label { color: red } </style><label>x</label></mui>", MUI_RT_NEED_CLASSES },
+    /* the compiler applies the rules: a screen needs what they set, and a class that matches no rule needs nothing */
+    { "<mui><label class=\"a\">x</label></mui>", 0 },
+    { "<mui><style> label { color: red } </style><label>x</label></mui>", MUI_RT_NEED_STYLE },
+    { "<mui><style> .b { border: 2 } </style><label class=\"b\">x</label></mui>", MUI_RT_NEED_BORDER | MUI_RT_NEED_STYLE },
     { "<mui><panel w=\"50%\"/></mui>", MUI_RT_NEED_PERCENT },
     { "<mui><script type=\"muis\">int n;</script></mui>", MUI_RT_NEED_SCRIPTS },
     { "<mui theme=\"dark\"/>", MUI_RT_NEED_THEME },

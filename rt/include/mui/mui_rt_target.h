@@ -16,24 +16,25 @@ extern "C" {
 #endif
 
 /* The features of a screen that a firmware can leave out. The bits are in the
- * header of a compiled screen, so they never change. A tag that a firmware doesn't
+ * head of a compiled screen, so they change only with the screen's format. The
+ * compiler sets a bit for what the screen uses after it applies the style
+ * rules, so a `border` from a class counts. A tag that a firmware doesn't
  * register fails differently, with `MUI_RT_E_TAG`. */
 #define MUI_RT_NEED_IDS         0x000001u   /* `id`: `MUI_RT_IDS` */
 #define MUI_RT_NEED_HANDLERS    0x000002u   /* `onclick`, `onchange`, `onsubmit`, `onchoice`: `MUI_RT_HANDLERS` */
 #define MUI_RT_NEED_STYLE       0x000004u   /* `bg`, `color`, `radius`: `MUI_RT_STYLE_ATTRS` */
 #define MUI_RT_NEED_BORDER      0x000008u   /* `border`, `border-color`: `MUI_CFG_BORDER` */
 #define MUI_RT_NEED_SHADOW      0x000010u   /* `shadow`: `MUI_CFG_SHADOW` */
-#define MUI_RT_NEED_CLASSES     0x000020u   /* `class` and `<style>`: `MUI_RT_CLASSES` */
-#define MUI_RT_NEED_PERCENT     0x000040u   /* `w="50%"`: `MUI_RT_PERCENT` */
-#define MUI_RT_NEED_SCRIPTS     0x000080u   /* `<script>`: `MUI_RT_SCRIPTS` */
-#define MUI_RT_NEED_THEME       0x000100u   /* `theme`: `MUI_RT_THEME` */
-#define MUI_RT_NEED_OPACITY     0x000200u   /* `opacity`: `MUI_CFG_OPACITY` */
-#define MUI_RT_NEED_TOUCH       0x000400u   /* `touch`: `MUI_CFG_TOUCH_THROUGH` */
-#define MUI_RT_NEED_PAGES       0x000800u   /* `goto` and `back`: `MUI_RT_PAGES` */
-#define MUI_RT_NEED_PANEL_NONE  0x001000u   /* `bg="none"`: `MUI_CFG_PANEL_NONE` */
-#define MUI_RT_NEED_FLEX_ITEM   0x002000u   /* `grow`, `margin`, `self`: `MUI_USE_FLEX` */
-#define MUI_RT_NEED_GRID_ITEM   0x004000u   /* `row`, `col`, `row-span`, `col-span`, `cell`: `MUI_USE_GRID` */
-#define MUI_RT_NEED_COUNT 15
+#define MUI_RT_NEED_PERCENT     0x000020u   /* `w="50%"`: `MUI_RT_PERCENT` */
+#define MUI_RT_NEED_SCRIPTS     0x000040u   /* `<script>`: `MUI_RT_SCRIPTS` */
+#define MUI_RT_NEED_THEME       0x000080u   /* `theme`: `MUI_RT_THEME` */
+#define MUI_RT_NEED_OPACITY     0x000100u   /* `opacity`: `MUI_CFG_OPACITY` */
+#define MUI_RT_NEED_TOUCH       0x000200u   /* `touch`: `MUI_CFG_TOUCH_THROUGH` */
+#define MUI_RT_NEED_PAGES       0x000400u   /* `goto` and `back`: `MUI_RT_PAGES` */
+#define MUI_RT_NEED_PANEL_NONE  0x000800u   /* `bg="none"`: `MUI_CFG_PANEL_NONE` */
+#define MUI_RT_NEED_FLEX_ITEM   0x001000u   /* `grow`, `margin`, `self`: `MUI_USE_FLEX` */
+#define MUI_RT_NEED_GRID_ITEM   0x002000u   /* `row`, `col`, `row-span`, `col-span`, `cell`: `MUI_USE_GRID` */
+#define MUI_RT_NEED_COUNT 14
 
 /* The name of the switch for one bit, such as "MUI_RT_PERCENT", or "?". `bit` is a
  * bit number, 0 to `MUI_RT_NEED_COUNT` - 1. */

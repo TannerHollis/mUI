@@ -86,42 +86,42 @@ build with a message if you leave one on without what it needs, such as
 
 ## Tags
 
-The cost is the flash that the firmware saves when only this tag is left out.
-It isn't a sum: tags share code. `<column>`, `<tab>`, and `<mgui>` share their
+The cost is the flash that the firmware saves when only this tag is left out,
+with the switches that need it: `<image>` includes `MUI_CFG_IMG_NINE`,
+`MUI_CFG_IMG_SCALE`, and `MUI_CFG_IMG_RLE`. It isn't a sum: tags share code. `<column>` and `<tab>` share their
 code with another tag. The numbers are for a Cortex-M0+, `-Os`, GCC 13.3, with the
 text and number members that the tag brings.
 
 | Element | Registration name | Switch | Needs | Flash saved |
 | --- | --- | --- | --- | --- |
 | `<mui>` | `mui_rt_tag_mui` | none |  | shared |
-| `<mgui>` | `mui_rt_tag_mgui` | none |  | shared |
-| `<label>` | `mui_rt_tag_label` | `MUI_USE_LABEL` |  | 2,400 |
-| `<button>` | `mui_rt_tag_button` | `MUI_USE_BUTTON` |  | 1,628 |
-| `<image>` | `mui_rt_tag_image` | `MUI_USE_IMAGE` |  | 1,580 |
-| `<panel>` | `mui_rt_tag_panel` | `MUI_USE_PANEL` |  | 1,428 |
-| `<separator>` | `mui_rt_tag_separator` | `MUI_USE_SEPARATOR` |  | 196 |
-| `<progress>` | `mui_rt_tag_progress` | `MUI_USE_PROGRESS` |  | 452 |
-| `<slider>` | `mui_rt_tag_slider` | `MUI_USE_SLIDER` |  | 796 |
-| `<toggle>` | `mui_rt_tag_toggle` | `MUI_USE_TOGGLE` |  | 472 |
-| `<checkbox>` | `mui_rt_tag_checkbox` | `MUI_USE_CHECKBOX` |  | 944 |
-| `<radio>` | `mui_rt_tag_radio` | `MUI_USE_RADIO` |  | 764 |
-| `<textfield>` | `mui_rt_tag_textfield` | `MUI_USE_TEXTFIELD` |  | 912 |
-| `<listbox>` | `mui_rt_tag_listbox` | `MUI_USE_LISTBOX` |  | 2,372 |
-| `<combobox>` | `mui_rt_tag_combobox` | `MUI_USE_COMBOBOX` | `MUI_USE_LISTBOX` | 892 |
-| `<scrollbar>` | `mui_rt_tag_scrollbar` | `MUI_USE_SCROLLBAR` |  | 1,760 |
-| `<tooltip>` | `mui_rt_tag_tooltip` | `MUI_USE_TOOLTIP` |  | 560 |
-| `<grid>` | `mui_rt_tag_grid` | `MUI_USE_GRID` |  | 1,432 |
-| `<textarea>` | `mui_rt_tag_textarea` | `MUI_USE_TEXTAREA` |  | 2,904 |
-| `<arc>` | `mui_rt_tag_arc` | `MUI_USE_ARC` |  | 1,312 |
-| `<spinner>` | `mui_rt_tag_spinner` | `MUI_USE_SPINNER` |  | 392 |
-| `<roller>` | `mui_rt_tag_roller` | `MUI_USE_ROLLER` |  | 1,384 |
-| `<chart>` | `mui_rt_tag_chart` | `MUI_USE_CHART` |  | 2,036 |
-| `<dialog>` | `mui_rt_tag_dialog` | `MUI_USE_DIALOG` |  | 956 |
-| `<tabview>` | `mui_rt_tag_tabview` | `MUI_USE_TABVIEW` |  | 1,120 |
+| `<label>` | `mui_rt_tag_label` | `MUI_USE_LABEL` |  | 2,216 |
+| `<button>` | `mui_rt_tag_button` | `MUI_USE_BUTTON` |  | 1,520 |
+| `<image>` | `mui_rt_tag_image` | `MUI_USE_IMAGE` |  | 3,356 |
+| `<panel>` | `mui_rt_tag_panel` | `MUI_USE_PANEL` |  | 1,384 |
+| `<separator>` | `mui_rt_tag_separator` | `MUI_USE_SEPARATOR` |  | 192 |
+| `<progress>` | `mui_rt_tag_progress` | `MUI_USE_PROGRESS` |  | 436 |
+| `<slider>` | `mui_rt_tag_slider` | `MUI_USE_SLIDER` |  | 760 |
+| `<toggle>` | `mui_rt_tag_toggle` | `MUI_USE_TOGGLE` |  | 460 |
+| `<checkbox>` | `mui_rt_tag_checkbox` | `MUI_USE_CHECKBOX` |  | 916 |
+| `<radio>` | `mui_rt_tag_radio` | `MUI_USE_RADIO` |  | 728 |
+| `<textfield>` | `mui_rt_tag_textfield` | `MUI_USE_TEXTFIELD` |  | 876 |
+| `<listbox>` | `mui_rt_tag_listbox` | `MUI_USE_LISTBOX` |  | 2,344 |
+| `<combobox>` | `mui_rt_tag_combobox` | `MUI_USE_COMBOBOX` | `MUI_USE_LISTBOX` | 876 |
+| `<scrollbar>` | `mui_rt_tag_scrollbar` | `MUI_USE_SCROLLBAR` |  | 1,648 |
+| `<tooltip>` | `mui_rt_tag_tooltip` | `MUI_USE_TOOLTIP` |  | 508 |
+| `<grid>` | `mui_rt_tag_grid` | `MUI_USE_GRID` |  | 1,084 |
+| `<textarea>` | `mui_rt_tag_textarea` | `MUI_USE_TEXTAREA` |  | 2,872 |
+| `<arc>` | `mui_rt_tag_arc` | `MUI_USE_ARC` |  | 1,240 |
+| `<spinner>` | `mui_rt_tag_spinner` | `MUI_USE_SPINNER` |  | 352 |
+| `<roller>` | `mui_rt_tag_roller` | `MUI_USE_ROLLER` |  | 1,372 |
+| `<chart>` | `mui_rt_tag_chart` | `MUI_USE_CHART` |  | 1,680 |
+| `<dialog>` | `mui_rt_tag_dialog` | `MUI_USE_DIALOG` |  | 880 |
+| `<tabview>` | `mui_rt_tag_tabview` | `MUI_USE_TABVIEW` |  | 1,104 |
 | `<tab>` | `mui_rt_tag_tab` | `MUI_USE_TABVIEW` |  | shared |
 | `<keyboard>` | `mui_rt_tag_keyboard` | `MUI_USE_KEYBOARD` |  | 1,616 |
-| `<scrollview>` | `mui_rt_tag_scrollview` | `MUI_USE_SCROLLVIEW` |  | 980 |
-| `<row>` | `mui_rt_tag_row` | `MUI_USE_FLEX` |  | 1,768 |
+| `<scrollview>` | `mui_rt_tag_scrollview` | `MUI_USE_SCROLLVIEW` |  | 952 |
+| `<row>` | `mui_rt_tag_row` | `MUI_USE_FLEX` |  | 1,424 |
 | `<column>` | `mui_rt_tag_column` | `MUI_USE_FLEX` |  | shared |
 
 ## Switches
@@ -135,47 +135,46 @@ engine. A firmware that has the engine has to keep these on: `MUI_RT_SCRIPTS`,
 
 | Switch | Needs | What it enables | Flash saved | RAM saved |
 | --- | --- | --- | --- | --- |
-| `MUI_CFG_ANIM` |  | `animate()` in scripts, `<animate>` | 932 | 352 |
+| `MUI_CFG_ANIM` |  | `animate()` in scripts, `<animate>` | 920 | 352 |
 | `MUI_CFG_STATE_ANIM` | `MUI_CFG_ANIM` | Fades between the states of a widget | 124 |  |
-| `MUI_CFG_EASING_EXTRA` | `MUI_CFG_ANIM` | The easings `"overshoot"` and `"bounce"` | 40 |  |
-| `MUI_CFG_OBJ_STYLE` |  | Per-object style, which `bg`, `color`, `radius`, `class`, and themes set | 1,140 | 4 |
-| `MUI_CFG_BORDER` | `MUI_CFG_OBJ_STYLE` | `border`, `border-color` | 364 |  |
-| `MUI_CFG_SHADOW` | `MUI_CFG_OBJ_STYLE` | `shadow` | 1,316 |  |
-| `MUI_CFG_OPACITY` |  | `opacity` | 636 | 4 |
-| `MUI_CFG_PANEL_NONE` | `MUI_USE_PANEL` | `bg="none"` on a panel | 108 |  |
-| `MUI_CFG_TOUCH_THROUGH` |  | `touch="pass"` | 132 |  |
+| `MUI_CFG_EASING_EXTRA` | `MUI_CFG_ANIM` | The easings `"overshoot"` and `"bounce"` | 24 |  |
+| `MUI_CFG_OBJ_STYLE` |  | Per-object style, which `bg`, `color`, `radius`, and themes set | 1,844 | 4 |
+| `MUI_CFG_BORDER` | `MUI_CFG_OBJ_STYLE` | `border`, `border-color` | 332 |  |
+| `MUI_CFG_SHADOW` | `MUI_CFG_OBJ_STYLE` | `shadow` | 1,296 |  |
+| `MUI_CFG_OPACITY` |  | `opacity` | 600 | 4 |
+| `MUI_CFG_PANEL_NONE` | `MUI_USE_PANEL` | `bg="none"` on a panel | 84 |  |
+| `MUI_CFG_TOUCH_THROUGH` |  | `touch="pass"` | 72 |  |
 | `MUI_CFG_IMG_NINE` | `MUI_USE_IMAGE` | Nine-patch images | 1,176 |  |
 | `MUI_CFG_IMG_SCALE` | `MUI_USE_IMAGE` | Scaled images | 1,180 |  |
 | `MUI_CFG_IMG_RLE` | `MUI_USE_IMAGE` | Run-length compressed images | 936 | 164 |
 | `MUI_CFG_FONT_CACHE` |  | A glyph cache that speeds up text | 476 | 156 |
 | `MUI_CFG_KINETIC` |  | Flick scrolling | 1,300 |  |
-| `MUI_CFG_FLEX_WRAP` | `MUI_USE_FLEX` | Wrapping rows and columns | 144 |  |
+| `MUI_CFG_FLEX_WRAP` | `MUI_USE_FLEX` | Wrapping rows and columns | 136 |  |
 
 ### Runtime switches
 
 | Switch | Needs | What it enables | Flash saved | RAM saved |
 | --- | --- | --- | --- | --- |
-| `MUI_RT_IDS` |  | `id`, `mui_rt_find()`, and everything in scripts that names an element | 264\* |  |
-| `MUI_RT_HANDLERS` |  | `onclick`, `onchange`, `onsubmit`, `onchoice` | 536\* | 12 |
-| `MUI_RT_WATCH` | `MUI_RT_HANDLERS` | `bind` and `mui_rt_watch()` | 184 | 4 |
-| `MUI_RT_STYLE_ATTRS` | `MUI_CFG_OBJ_STYLE` | `bg`, `color`, `radius`, `border`, `shadow` in markup | 872 |  |
-| `MUI_RT_CLASSES` | `MUI_RT_STYLE_ATTRS` | `<style>` and `class` | 900 |  |
-| `MUI_RT_PERCENT` |  | `w="50%"` | 108 |  |
-| `MUI_RT_SCRIPTS` |  | `<script>` and the engine hook | 588\* | 304 |
-| `MUI_RT_TIMERS` | `MUI_RT_SCRIPTS` | `after()`, `every()`, `cancel()` | 364 | 292 |
-| `MUI_RT_THEME` |  | `theme` on `<mui>` | 568 |  |
-| `MUI_RT_PAGES` |  | `goto`, `back`, `mui_rt_navigate()`, and a bundle of screens | 6,724\* | 192 |
+| `MUI_RT_IDS` |  | `id`, `mui_rt_find()`, and everything in scripts that names an element | 172\* |  |
+| `MUI_RT_HANDLERS` |  | `onclick`, `onchange`, `onsubmit`, `onchoice` | 348\* | 12 |
+| `MUI_RT_WATCH` | `MUI_RT_HANDLERS` | `bind` and `mui_rt_watch()` | 172 | 4 |
+| `MUI_RT_STYLE_ATTRS` | `MUI_CFG_OBJ_STYLE` | `bg`, `color`, `radius`, `border`, `shadow` in markup | 232 |  |
+| `MUI_RT_PERCENT` |  | `w="50%"` | 40 |  |
+| `MUI_RT_SCRIPTS` |  | `<script>` and the engine hook | 308\* | 300 |
+| `MUI_RT_TIMERS` | `MUI_RT_SCRIPTS` | `after()`, `every()`, `cancel()` | 348 | 292 |
+| `MUI_RT_THEME` |  | `theme` on `<mui>` | 472 |  |
+| `MUI_RT_PAGES` |  | `goto`, `back`, `mui_rt_navigate()`, and a bundle of screens | 3,564\* | 188 |
 
 ### Script switches
 
 | Switch | Needs | What it enables | Flash saved | RAM saved |
 | --- | --- | --- | --- | --- |
-| `MUI_SC_FLOAT` |  | The `float` type | 5,160 |  |
-| `MUI_SC_ASSETS` |  | `asset()` and the functions that read one | 620 | 12 |
-| `MUI_SC_ARRAYS` |  | Indexing arrays and copying structs | 196 |  |
+| `MUI_SC_FLOAT` |  | The `float` type | 5,140 |  |
+| `MUI_SC_ASSETS` |  | `asset()` and the functions that read one | 588 | 12 |
+| `MUI_SC_ARRAYS` |  | Indexing arrays and copying structs | 176 |  |
 | `MUI_SC_STRINGS` |  | `print`, `format`, `parse_int()`, and the string functions | 1,680 |  |
-| `MUI_SC_TEMPLATES` |  | `template()`, copies of a template, and their parts | 1,020 | 12 |
-| `MUI_SC_ATTACH` | `MUI_RT_HANDLERS` | `e->on()` and `e->off()` | 324 |  |
+| `MUI_SC_TEMPLATES` |  | `template()`, copies of a template, and their parts | 952 | 12 |
+| `MUI_SC_ATTACH` | `MUI_RT_HANDLERS` | `e->on()` and `e->off()` | 336 |  |
 | `MUI_SC_LISTS` |  | `e->items()` and the points of a chart | 212 |  |
 
 Everything else in `mui_config.h` and `mui_rt.h` is a limit, a format, or a
@@ -189,7 +188,6 @@ stay at their defaults in the tables.
 | `MUI_USE_COMBOBOX` | `MUI_USE_LISTBOX` | The build stops with an error. |
 | `MUI_RT_WATCH` | `MUI_RT_HANDLERS` | The build stops with an error. |
 | `MUI_RT_STYLE_ATTRS` | `MUI_CFG_OBJ_STYLE` | The build stops with an error. |
-| `MUI_RT_CLASSES` | `MUI_RT_STYLE_ATTRS` | The build stops with an error. |
 | `MUI_RT_TIMERS` | `MUI_RT_SCRIPTS` | The build stops with an error. |
 | The muis engine | `MUI_RT_SCRIPTS`, `MUI_RT_HANDLERS`, `MUI_RT_IDS`, `MUI_RT_PAGES` | The build of `mui_rt_sc.c` stops with an error. |
 

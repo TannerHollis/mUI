@@ -31,7 +31,7 @@ uint32_t mui_bundle_crc(uint32_t crc, const void *data, uint32_t len)
 static int32_t header(const mui_bundle_t *b, uint8_t h[HEADER])
 {
     mui_asset_read(&b->table, 0, h, HEADER);
-    if (memcmp(h, "MUB1", 4) || h[4] != 3 || h[5] != MUI_BUNDLE_SECTIONS) return -1;
+    if (memcmp(h, "MUB1", 4) || h[4] != MUI_BUNDLE_VERSION || h[5] != MUI_BUNDLE_SECTIONS) return -1;
     return (int32_t)(h[6] | (h[7] << 8));
 }
 

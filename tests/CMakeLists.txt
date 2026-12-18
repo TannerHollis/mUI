@@ -257,7 +257,7 @@ endforeach()
 add_executable(test_rt_feature_full test_rt_feature.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
 target_link_libraries(test_rt_feature_full mui_rt_rgb565)
 add_test(NAME rt_feature_full COMMAND test_rt_feature_full)
-set(bare MUI_RT_IDS=0 MUI_RT_HANDLERS=0 MUI_RT_WATCH=0 MUI_RT_STYLE_ATTRS=0 MUI_RT_CLASSES=0 MUI_RT_PERCENT=0 MUI_RT_SCRIPTS=0
+set(bare MUI_RT_IDS=0 MUI_RT_HANDLERS=0 MUI_RT_WATCH=0 MUI_RT_STYLE_ATTRS=0 MUI_RT_PERCENT=0 MUI_RT_SCRIPTS=0
          MUI_RT_TIMERS=0 MUI_RT_THEME=0 MUI_RT_PAGES=0 MUI_CFG_OBJ_STYLE=0 MUI_CFG_BORDER=0 MUI_CFG_SHADOW=0 MUI_CFG_OPACITY=0
          MUI_CFG_TOUCH_THROUGH=0 MUI_CFG_PANEL_NONE=0 MUI_USE_FLEX=0 MUI_USE_GRID=0)
 mui_add_library(mui_bare RGB565)

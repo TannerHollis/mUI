@@ -5,6 +5,7 @@
 
 #include <mui/mui_rt.h>
 #include "load_text.h"
+#include <mui/mui_xml.h>
 #include <mui/mui_rt_schema.h>
 
 extern const uint8_t test_font[];
@@ -259,9 +260,28 @@ static void test_runtime_errors(void)
     mui_rt_error_t err;
     start();
     int before = live;
-    CHECK(!load_text(mui_screen(), "<mui><bogus/></mui>", strlen("<mui><bogus/></mui>"), &err) && err.status == MUI_RT_E_TAG && !strcmp(err.tag, "bogus"));
-    CHECK(!load_text(mui_screen(), "<mui><label>x</mui>", strlen("<mui><label>x</mui>"), &err));    /* the build refuses it */
-    CHECK(!load_text(mui_screen(), "<mui><slider min=\"5\" max=\"1\"/></mui>", strlen("<mui><slider min=\"5\" max=\"1\"/></mui>"), &err) && err.status == MUI_RT_E_ATTR);
+    /* the build refuses what is wrong in the markup, with the line */
+    static const struct { const char *text, *why; } bad[] = {
+        { "<mui>\n<bogus/></mui>", "line 2: unknown element <bogus>" },
+        { "<mui><label>x</mui>", "line 1:" },
+        { "<mui><slider min=\"5\" max=\"1\"/></mui>", "max must be above min in <slider>" },
+        { "<mui><arc min=\"5\" max=\"5\"/></mui>", "max must be above min in <arc>" },
+        { "<mui><script type=\"muis\"><label/></script></mui>", "inside <script>" },
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        uint8_t *screen = NULL;
+        uint32_t size = 0;
+        char why[96];
+        CHECK(!mui_bundle_compile_screen(bad[i].text, strlen(bad[i].text), &screen, &size, why) && !screen);
+        if (!strstr(why, bad[i].why)) printf("compile error %u: %s\n", (unsigned)i, why);
+        CHECK(strstr(why, bad[i].why) != NULL);
+    }
+    /* a tag that the firmware doesn't register: the error names its number */
+    static const mui_rt_tag_t *const root_only[] = { &mui_rt_tag_mui };
+    mui_rt_register(root_only, 1);
+    CHECK(!load_text(mui_screen(), "<mui><label>x</label></mui>", strlen("<mui><label>x</label></mui>"), &err) &&
+          err.status == MUI_RT_E_TAG && !strcmp(err.tag, "#2"));
+    mui_rt_register(all_tags, sizeof all_tags / sizeof all_tags[0]);
     CHECK(mui_rt_error_text(&err)[0] != 0);
     CHECK(live == before);              /* a failed load frees everything */
     CHECK(!load_text(NULL, "<mui/>", strlen("<mui/>"), &err));
@@ -272,7 +292,54 @@ static void test_runtime_errors(void)
     mui_deinit();
 }
 
-#if MUI_RT_CLASSES && MUI_CFG_OBJ_STYLE
+/* A tag of your own: the compiler writes the arguments that its list names, and
+ * the tag reads them in the same order */
+static char g_gauge[64];
+static mui_obj_t *create_gauge(mui_obj_t *parent, mui_rt_args_t *a)
+{
+    int16_t value = mui_rt_i16(a);
+    const char *caption = mui_rt_str(a);
+    unsigned on = mui_rt_u8(a), level = mui_rt_u8(a);
+    uint32_t color = mui_rt_u32(a);
+    snprintf(g_gauge, sizeof g_gauge, "%d %s %u %u %06x", value, caption, on, level, (unsigned)color);
+    return mui_label_create(parent, "");
+}
+static void text_gauge(mui_obj_t *o, const char *text, uint8_t fixed)
+{
+    (void)fixed;
+    mui_label_set_text(o, text);
+}
+static const mui_rt_tag_t tag_gauge = { 130, create_gauge, text_gauge, NULL, NULL };
+
+static void test_own_tag(void)
+{
+    static const mui_bundle_tag_t own[] = {
+        { "gauge", 130, "value:i caption:s on:b level:u tint:c", true },
+        { "broken", 131, "value:q", false },
+    };
+    static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &tag_gauge };
+    static const char doc[] = "<mui><gauge id=\"g\" value=\"-7\" caption=\"fuel\" on=\"\" tint=\"#102030\"> half  full </gauge></mui>";
+    uint8_t *screen = NULL;
+    uint32_t size = 0;
+    char why[96];
+    mui_rt_error_t err;
+    CHECK(!mui_bundle_compile_screen(doc, sizeof doc - 1, &screen, &size, why) && strstr(why, "unknown element <gauge>"));
+    mui_bundle_set_tags(own, 2);
+    CHECK(!mui_bundle_compile_screen("<mui><broken/></mui>", 20, &screen, &size, why) && strstr(why, "argument list"));
+    start();
+    mui_rt_register(tags, 2);
+    mui_rt_doc_t *d = load_text(mui_screen(), doc, sizeof doc - 1, &err);
+    CHECK(d != NULL);
+    CHECK(!strcmp(g_gauge, "-7 fuel 1 0 102030"));
+#if MUI_RT_IDS
+    CHECK(d && !strcmp(mui_label_text(mui_rt_find(d, "g")), "half full"));
+#endif
+    mui_rt_unload(d);
+    mui_bundle_set_tags(NULL, 0);
+    mui_deinit();
+}
+
+#if MUI_RT_STYLE_ATTRS && MUI_CFG_OBJ_STYLE && MUI_CFG_BORDER
 static void test_classes(void)
 {
     mui_rt_error_t err;
@@ -510,10 +577,10 @@ static void test_widget_tags(void)
 }
 #endif
 
-/* Every attribute that the runtime's source reads is in the table */
+/* Every attribute that the compiler reads is in the table */
 static void test_schema_attributes(void)
 {
-    static const char *const sources[] = { "rt/src/mui_rt.c", "rt/src/mui_rt_tags.c", "rt/src/mui_rt_nav.c" };
+    static const char *const sources[] = { "rt/tools/mui_screen_write.c" };
     int scanned = 0;
     for (size_t f = 0; f < sizeof sources / sizeof sources[0]; f++) {
         char path[512];
@@ -530,15 +597,15 @@ static void test_schema_attributes(void)
         text = (char *)malloc((size_t)size + 1);
         if (text && fread(text, 1, (size_t)size, fp) == (size_t)size) {
             text[size] = 0;
-            for (const char *p = text; (p = strstr(p, "mui_rt_attr")) != NULL; p++) {
-                const char *open = strchr(p, '(');
-                const char *comma = open ? strchr(open, ',') : NULL;
-                const char *q1, *q2;
+            /* `attr(a, n, "name")` and `style_value(w, tag, a, n, "name")` */
+            static const char *const calls[] = { "attr(", "style_value(" };
+            for (int c = 0; c < 2; c++)
+            for (const char *p = text; (p = strstr(p, calls[c])) != NULL; p++) {
+                const char *close = strchr(p, ')');
+                const char *q1 = strchr(p, '"'), *q2;
                 char name[24];
                 bool found = false;
-                if (!comma) continue;
-                for (q1 = comma + 1; *q1 == ' '; q1++) {}
-                if (*q1 != '"') continue;                           /* the name isn't a literal */
+                if (!close || !q1 || q1 > close || (p > text && (p[-1] == '_' || (p[-1] >= 'a' && p[-1] <= 'z')))) continue;
                 q2 = strchr(q1 + 1, '"');
                 if (!q2 || q2 - q1 > (long)sizeof name) continue;
                 memcpy(name, q1 + 1, (size_t)(q2 - q1 - 1));
@@ -555,7 +622,7 @@ static void test_schema_attributes(void)
         free(text);
         fclose(fp);
     }
-    CHECK(scanned > 40);                                    /* the scan really found them */
+    CHECK(scanned > 60);                                    /* the scan really found them */
 }
 
 #if MUI_USE_TEXTAREA
@@ -646,10 +713,13 @@ int main(void)
     test_runtime();
     test_click_on_panel();
     test_runtime_errors();
+#if MUI_USE_LABEL
+    test_own_tag();
+#endif
 #if MUI_USE_FLEX && MUI_USE_GRID
     test_layout();
 #endif
-#if MUI_RT_CLASSES && MUI_CFG_OBJ_STYLE
+#if MUI_RT_STYLE_ATTRS && MUI_CFG_OBJ_STYLE && MUI_CFG_BORDER
     test_classes();
 #endif
 #if MUI_CFG_OBJ_STYLE && MUI_USE_PANEL && MUI_USE_SLIDER && MUI_USE_PROGRESS && MUI_USE_FLEX

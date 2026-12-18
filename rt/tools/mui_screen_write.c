@@ -1,22 +1,124 @@
-/* Compiles a screen into records, for `mui_rt_load_screen()`. It runs
- * on the host. It uses the parser and the limits of the runtime, so a screen
- * that compiles is one that the board can read, if both have the same
- * `MUI_XML_*` settings. */
+/* Compiles a screen into the operations that `mui_rt_load_screen()` runs. It
+ * runs on the host, and does all the work that doesn't need the board: it finds
+ * each tag's number, reads every attribute into its type, applies the `<style>`
+ * rules and the classes, and trims the text. The device only creates widgets.
+ *
+ * A compiled screen is a head of 16 bytes:
+ *   "MUV2", the format (2), the needs (3 bytes, `MUI_RT_NEED_*`), the size (4),
+ *   the length of the longest operation (2), how deep elements nest (1), and 0,
+ * and then operations: a code, a length of 2 bytes, and the data. An element is
+ * NEW, its parts, its children, TEXT, and END. `rt/src/mui_rt.c` reads them, and
+ * each tag in `rt/src/mui_rt_tags.c` and `rt/src/mui_rt_widgets.c` reads its own
+ * arguments in the order that `tag_args()` writes them. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "mui/mui_bundle.h"
+#include "mui/mui_rt.h"
 #include "mui/mui_rt_target.h"
+#include "mui/mui_xml.h"
+
+/* The operations and the style bits, as `rt/src/mui_rt.c` reads them */
+enum { OP_NEW = 1, OP_END, OP_RECT, OP_FLAGS, OP_TOUCH, OP_OPACITY, OP_FONT, OP_ID, OP_HANDLERS, OP_PLACE, OP_STYLE, OP_TEXT };
+#define S_ACCENT  0x01
+#define S_PANEL   0x02
+#define S_TEXT    0x04
+#define S_SURFACE 0x08
+#define S_RADIUS  0x10
+#define S_BORDER  0x20
+#define S_BCOLOR  0x40
+#define S_SHADOW  0x80
+
+/* Values of the core library that the format holds. They are here because
+ * `mui.h` defines some only when a widget is on, and a compiled screen doesn't
+ * depend on the switches of the build that compiles it. */
+#define TEXT_LEFT 0             /* `MUI_TEXT_LEFT` */
+#define WRAP_NONE 0             /* `MUI_WRAP_NONE`, then `MUI_WRAP_ELLIPSIS` and `MUI_WRAP_WORDS` */
+#define FLEX_START 0            /* `FLEX_START`, and `MUI_FLEX_ALIGN_START` */
+#define FLEX_SELF_AUTO 0xFFu    /* `FLEX_SELF_AUTO` */
+#define ALIGN_FILL 0            /* `MUI_ALIGN_FILL` */
+#define TOUCH_BLOCK 1           /* `MUI_TOUCH_BLOCK` */
+#define TOUCH_PASS 2            /* `MUI_TOUCH_PASS` */
+#define FR(n) ((int16_t)-(n))   /* `MUI_FR()` */
+
+#define TEXT_MAX 255            /* the longest text inside an element */
+#define RULE_DECLS 8            /* declarations in one rule */
+#define CHART_POINTS_MAX 1024
+
+/* The tags, by number: the order of `MUI_RT_TAG_*` */
+static const char *const k_tags[MUI_RT_TAG_COUNT] = {
+    "mui", "panel", "label", "button", "checkbox", "toggle", "slider", "progress", "separator", "textfield",
+    "image", "row", "column", "grid", "tabview", "tab", "keyboard", "dialog", "scrollview", "listbox",
+    "radio", "combobox", "textarea", "roller", "arc", "spinner", "scrollbar", "tooltip", "chart",
+};
+
+static const mui_bundle_tag_t *g_own;            /* your own tags: `mui_bundle_set_tags()` */
+static size_t g_own_count;
+
+void mui_bundle_set_tags(const mui_bundle_tag_t *tags, size_t count)
+{
+    g_own = tags;
+    g_own_count = tags ? count : 0;
+}
+
+static const mui_bundle_tag_t *own_tag(uint8_t id)
+{
+    for (size_t i = 0; i < g_own_count; i++)
+        if (g_own[i].id == id) return &g_own[i];
+    return NULL;
+}
+
+static const char *tag_name(uint8_t tag)
+{
+    if (tag < MUI_RT_TAG_COUNT) return k_tags[tag];
+    const mui_bundle_tag_t *own = own_tag(tag);
+    return own ? own->name : "";
+}
+
+typedef struct rule {
+    struct rule *next;
+    char sel[24];                               /* "tag" or ".class" */
+    uint8_t n;
+    struct { char key[14]; char val[24]; } decl[RULE_DECLS];
+} rule_t;
+
+typedef struct {
+    uint8_t tag;                /* `MUI_RT_TAG_*`, or the number of one of your own tags */
+    bool has_text;              /* a label or a button: its text goes in TEXT */
+} frame_t;
 
 typedef struct {
     uint8_t *data;
     size_t size, cap;
-    char *text;                 /* the text since the last tag */
-    size_t text_len, text_cap;
+    uint8_t op[3 + 65535];      /* the operation being written */
+    size_t op_len;
     const char *why;
+    char why_buf[96];
+    const mui_xml_t *x;
     uint32_t needs;             /* `MUI_RT_NEED_*` of what the screen uses */
+    size_t longest;
+    uint8_t depth, deepest;     /* open elements */
+    frame_t stack[MUI_XML_DEPTH_MAX + 1];
+    char text[TEXT_MAX + 1];    /* the text since the last tag, with runs of white space as one space */
+    size_t text_len;
+    uint8_t collect;            /* 1 inside `<script>`, 2 inside `<style>` */
+    char *sheet;                /* the text of a `<style>` */
+    size_t sheet_len;
+    rule_t *rules, *rules_tail;
 } writer_t;
+
+/* ------------------------------------------------------------------ output */
+
+static bool fail(writer_t *w, const char *what, const char *name)
+{
+    if (!w->why) {
+        snprintf(w->why_buf, sizeof w->why_buf, "line %u: %s%s%s%s", (unsigned)(w->x ? w->x->line : 0), what,
+                 name ? " <" : "", name ? name : "", name ? ">" : "");
+        w->why = w->why_buf;
+    }
+    return false;
+}
 
 static bool append(writer_t *w, const void *data, size_t len)
 {
@@ -24,7 +126,7 @@ static bool append(writer_t *w, const void *data, size_t len)
         size_t cap = w->cap ? w->cap : 256;
         while (cap < w->size + len) cap *= 2;
         uint8_t *grown = (uint8_t *)realloc(w->data, cap);
-        if (!grown) { w->why = "out of memory"; return false; }
+        if (!grown) return fail(w, "out of memory", NULL);
         w->data = grown;
         w->cap = cap;
     }
@@ -33,134 +135,761 @@ static bool append(writer_t *w, const void *data, size_t len)
     return true;
 }
 
-static bool record(writer_t *w, uint8_t kind, const void *data, size_t len)
+static void begin(writer_t *w, uint8_t code) { w->op[0] = code; w->op_len = 3; }
+
+static void put(writer_t *w, const void *data, size_t len)
 {
-    uint8_t r[3] = { kind, (uint8_t)len, (uint8_t)(len >> 8) };
-    return append(w, r, sizeof r) && append(w, data, len);
+    if (w->op_len + len > sizeof w->op) {
+        w->op_len = sizeof w->op + 1;           /* too big: `finish()` says so */
+        return;
+    }
+    memcpy(w->op + w->op_len, data, len);
+    w->op_len += len;
 }
 
-/* Writes the text before a tag. White space alone says nothing to the runtime. */
-static bool flush_text(writer_t *w)
+static void put_u8(writer_t *w, unsigned v) { uint8_t b = (uint8_t)v; put(w, &b, 1); }
+static void put_i16(writer_t *w, int32_t v) { uint8_t b[2] = { (uint8_t)v, (uint8_t)((uint32_t)v >> 8) }; put(w, b, 2); }
+static void put_u32(writer_t *w, uint32_t v)
 {
-    size_t i = 0, len = w->text_len;
-    w->text_len = 0;
-    while (i < len && strchr(" \t\r\n", w->text[i])) i++;
-    if (i == len) return true;
-    for (size_t at = 0; at < len; at += MUI_XML_TEXT_MAX) {
-        size_t n = len - at < MUI_XML_TEXT_MAX ? len - at : MUI_XML_TEXT_MAX;
-        if (!record(w, 2, w->text + at, n)) return false;
+    uint8_t b[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) };
+    put(w, b, 4);
+}
+static void put_str(writer_t *w, const char *s) { put(w, s ? s : "", strlen(s ? s : "") + 1); }
+
+static bool finish(writer_t *w)
+{
+    if (w->op_len > sizeof w->op) return fail(w, "an element is too big", NULL);
+    size_t len = w->op_len - 3;
+    w->op[1] = (uint8_t)len;
+    w->op[2] = (uint8_t)(len >> 8);
+    if (len > w->longest) w->longest = len;
+    return append(w, w->op, w->op_len);
+}
+
+/* --------------------------------------------------------- reading values */
+
+static const char *attr(const mui_xml_attr_t *a, uint8_t n, const char *name)
+{
+    for (uint8_t i = 0; i < n; i++)
+        if (!strcmp(a[i].name, name)) return a[i].value;
+    return NULL;
+}
+
+static bool parse_int(const char *s, int32_t *out)
+{
+    bool neg = false, any = false;
+    int32_t v = 0;
+    if (*s == '-') { neg = true; s++; }
+    for (; *s >= '0' && *s <= '9'; s++) { v = v * 10 + (*s - '0'); any = true; if (v > 1000000) return false; }
+    if (!any || *s) return false;
+    /* Every number is kept in 16 bits, because the widgets store them so: 40000 is 32767, and not -25536 */
+    *out = neg ? (v > 32768 ? -32768 : -v) : (v > 32767 ? 32767 : v);
+    return true;
+}
+
+static int32_t num(const char *v, int32_t fallback)
+{
+    int32_t n;
+    return v && parse_int(v, &n) ? n : fallback;
+}
+
+static int32_t range(const char *v, int32_t fallback, int32_t lo, int32_t hi)
+{
+    int32_t n = num(v, fallback);
+    return n < lo ? lo : n > hi ? hi : n;
+}
+
+/* A bare attribute, "true", "1", and "yes" are true; "false", "0", and "no" are false */
+static bool boolean(const char *v, bool fallback)
+{
+    if (!v) return fallback;
+    if (!*v || !strcmp(v, "true") || !strcmp(v, "1") || !strcmp(v, "yes")) return true;
+    if (!strcmp(v, "false") || !strcmp(v, "0") || !strcmp(v, "no")) return false;
+    return fallback;
+}
+
+static bool is_boolean(const char *v) { return v && boolean(v, true) == boolean(v, false); }
+
+/* The place of `v` in `words`, separated by commas, or `fallback` */
+static unsigned choice(const char *v, const char *words, unsigned fallback)
+{
+    unsigned i = 0;
+    for (const char *w = words; v && *w; i++) {
+        size_t n = strcspn(w, ",");
+        if (strlen(v) == n && !memcmp(v, w, n)) return i;
+        w += n + (w[n] == ',');
+    }
+    return fallback;
+}
+
+static int hex_digit(char c)
+{
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+}
+
+/* "#rgb", "#rrggbb", or a name such as "red" */
+static bool parse_color(const char *s, uint32_t *out)
+{
+    static const struct { const char *name; uint32_t color; } names[] = {
+        { "black", 0x000000 }, { "white", 0xFFFFFF }, { "red", 0xD32F2F }, { "green", 0x388E3C },
+        { "blue", 0x1976D2 }, { "yellow", 0xFBC02D }, { "orange", 0xF57C00 }, { "purple", 0x7B1FA2 },
+        { "gray", 0x808080 }, { "grey", 0x808080 }, { "cyan", 0x00ACC1 }, { "magenta", 0xC2185B },
+    };
+    if (!s) return false;
+    if (*s == '#') {
+        size_t n = strlen(s + 1);
+        uint32_t v = 0;
+        for (const char *p = s + 1; *p; p++) {
+            int d = hex_digit(*p);
+            if (d < 0) return false;
+            v = v * 16u + (uint32_t)d;
+        }
+        if (n == 6) { *out = v & 0xFFFFFFu; return true; }
+        if (n == 3) { *out = MUI_RGB(((v >> 8) & 15u) * 17u, ((v >> 4) & 15u) * 17u, (v & 15u) * 17u); return true; }
+        return false;
+    }
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+        if (!strcmp(s, names[i].name)) { *out = names[i].color; return true; }
+    return false;
+}
+
+/* A position or a size: a number, or a percentage of the parent, which the device works out */
+static bool dimension(const char *s, int32_t *out, bool *percent)
+{
+    size_t len = strlen(s);
+    *percent = len && s[len - 1] == '%';
+    if (*percent) {
+        char tmp[12];
+        if (len >= sizeof tmp) return false;
+        memcpy(tmp, s, len - 1);
+        tmp[len - 1] = 0;
+        return parse_int(tmp, out);
+    }
+    return parse_int(s, out);
+}
+
+/* ------------------------------------------------------------ style rules */
+
+static char *trim(char *s, char **end_out)
+{
+    char *e = s + strlen(s);
+    while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n') s++;
+    while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n')) e--;
+    *end_out = e;
+    return s;
+}
+
+static bool add_rule(writer_t *w, const char *sel, size_t sel_len, const rule_t *decls)
+{
+    if (!sel_len || sel_len >= sizeof decls->sel) return true;
+    rule_t *r = (rule_t *)malloc(sizeof *r);
+    if (!r) return fail(w, "out of memory", NULL);
+    *r = *decls;
+    memcpy(r->sel, sel, sel_len);
+    r->sel[sel_len] = 0;
+    r->next = NULL;
+    if (w->rules_tail) w->rules_tail->next = r; else w->rules = r;
+    w->rules_tail = r;
+    return true;
+}
+
+/* Reads a style sheet: `selector, selector { key: value; ... }`. A rule that it
+ * can't read is skipped, like a rule that CSS can't read. */
+static bool read_sheet(writer_t *w, char *p)
+{
+    bool ok = true;
+    while (ok && p && *p) {
+        char *open = strchr(p, '{');
+        char *close = open ? strchr(open, '}') : NULL;
+        if (!close) break;
+        *open = 0;
+        *close = 0;
+        rule_t decls;
+        memset(&decls, 0, sizeof decls);
+        char *d = open + 1;
+        while (*d && decls.n < RULE_DECLS) {
+            char *semi = strchr(d, ';');
+            if (semi) *semi = 0;
+            char *colon = strchr(d, ':');
+            if (colon) {
+                *colon = 0;
+                char *ke, *ve;
+                char *k = trim(d, &ke), *v = trim(colon + 1, &ve);
+                size_t kl = (size_t)(ke - k), vl = (size_t)(ve - v);
+                if (kl && kl < sizeof decls.decl[0].key && vl < sizeof decls.decl[0].val) {
+                    memcpy(decls.decl[decls.n].key, k, kl);
+                    memcpy(decls.decl[decls.n].val, v, vl);
+                    decls.n++;
+                }
+            }
+            if (!semi) break;
+            d = semi + 1;
+        }
+        for (char *s = p;;) {                       /* the selectors, separated by commas */
+            char *comma = strchr(s, ',');
+            if (comma) *comma = 0;
+            char *se;
+            char *sel = trim(s, &se);
+            ok = add_rule(w, sel, (size_t)(se - sel), &decls);
+            if (!comma || !ok) break;
+            s = comma + 1;
+        }
+        p = close + 1;
+    }
+    return ok;
+}
+
+/* The value of a style key for an element: its own attribute first, then the
+ * class rules, and last the tag rules. A rule later in the sheet beats an
+ * earlier one. */
+static const char *style_value(const writer_t *w, const char *tag, const mui_xml_attr_t *a, uint8_t n, const char *key)
+{
+    const char *own = attr(a, n, key), *cls = attr(a, n, "class");
+    if (own) return own;
+    for (int pass = 0; pass < 2; pass++) {
+        const char *found = NULL;
+        for (const rule_t *r = w->rules; r; r = r->next) {
+            bool match = false;
+            if (pass == 0 && r->sel[0] == '.' && cls) {
+                size_t sl = strlen(r->sel + 1);
+                for (const char *c = cls; *c;) {
+                    while (*c == ' ') c++;
+                    size_t cl = 0;
+                    while (c[cl] && c[cl] != ' ') cl++;
+                    if (cl == sl && !memcmp(c, r->sel + 1, cl)) match = true;
+                    c += cl;
+                }
+            } else if (pass == 1 && r->sel[0] != '.') {
+                match = !strcmp(r->sel, tag);
+            }
+            for (uint8_t j = 0; match && j < r->n; j++)
+                if (!strcmp(r->decl[j].key, key)) found = r->decl[j].val;
+        }
+        if (found) return found;
+    }
+    return NULL;
+}
+
+/* --------------------------------------------------------------- the tags */
+
+/* Splits `s` at `sep` into strings, after a count of 2 bytes */
+static void put_list(writer_t *w, const char *s, char sep)
+{
+    uint16_t n = s && *s ? 1 : 0;
+    for (const char *p = s; n && *p; p++) n += *p == sep;
+    put_i16(w, n);
+    for (const char *p = s; n && p;) {
+        const char *end = strchr(p, sep);
+        size_t len = end ? (size_t)(end - p) : strlen(p);
+        put(w, p, len);
+        put_u8(w, 0);
+        p = end ? end + 1 : NULL;
+    }
+}
+
+/* Track sizes such as "40, 1fr, 2fr": a count, then pixels, or shares of what is left */
+static void put_tracks(writer_t *w, const char *s)
+{
+    int16_t t[16];
+    uint8_t n = 0;
+    while (s && *s && n < 16) {
+        while (*s == ' ' || *s == ',') s++;
+        if (!*s) break;
+        int32_t v = 0;
+        bool any = false;
+        while (*s >= '0' && *s <= '9') { v = v * 10 + (*s - '0'); any = true; s++; if (v > 30000) v = 30000; }
+        if (!any) break;
+        if (s[0] == 'f' && s[1] == 'r') { t[n++] = FR(v ? v : 1); s += 2; }
+        else t[n++] = (int16_t)v;
+    }
+    put_u8(w, n);
+    for (uint8_t i = 0; i < n; i++) put_i16(w, t[i]);
+}
+
+/* The number at `*p` of a chart's values, and moves `*p` past it. Returns false at the end of a series. */
+static bool next_value(const char **p, int16_t *out)
+{
+    const char *s = *p;
+    while (*s == ' ' || *s == ',') s++;
+    bool minus = *s == '-';
+    if (minus) s++;
+    int32_t v = 0;
+    bool any = false;
+    for (; *s >= '0' && *s <= '9'; s++, any = true)
+        if (v <= 32767) v = v * 10 + (*s - '0');
+    *p = s;
+    if (v > 32767) v = 32767;
+    *out = (int16_t)(minus ? -v : v);
+    return any;
+}
+
+/* `values="1,2,3|4,5"` is two series. `colors="red|#00f"` colors them in turn. */
+static void put_chart(writer_t *w, const mui_xml_attr_t *a, uint8_t n)
+{
+    const char *values = attr(a, n, "values"), *p = values ? values : "", *c = attr(a, n, "colors");
+    int series = 1, count = 0, longest = 0;
+    int16_t v;
+    for (;;) {
+        if (next_value(&p, &v)) { if (++count > longest) longest = count; continue; }
+        if (*p != '|') break;
+        p++;
+        series++;
+        count = 0;
+    }
+    put_i16(w, range(attr(a, n, "points"), longest > 1 ? longest : 20, 2, CHART_POINTS_MAX));
+    put_u8(w, (unsigned)(series > 255 ? 255 : series));
+    put_u8(w, choice(attr(a, n, "type"), "line,bar", 0));
+    put_i16(w, range(attr(a, n, "min"), 0, -32768, 32767));
+    put_i16(w, range(attr(a, n, "max"), 100, -32768, 32767));
+    put_u8(w, (unsigned)range(attr(a, n, "grid"), 0, 0, 255));
+    uint32_t colors[255];
+    unsigned nc = 0;
+    while (c && nc < 255) {
+        char name[12];
+        const char *end = strchr(c, '|');
+        size_t len = end ? (size_t)(end - c) : strlen(c);
+        colors[nc] = 0xFFFFFFFFu;
+        if (len < sizeof name) {
+            memcpy(name, c, len);
+            name[len] = 0;
+            if (!parse_color(name, &colors[nc])) colors[nc] = 0xFFFFFFFFu;
+        }
+        nc++;
+        c = end ? end + 1 : NULL;
+    }
+    put_u8(w, nc);
+    for (unsigned i = 0; i < nc; i++) put_u32(w, colors[i]);
+    p = values ? values : "";
+    for (int i = 0; i < series && i < 255; i++) {
+        int16_t got[CHART_POINTS_MAX];
+        uint16_t k = 0;
+        while (next_value(&p, &v)) if (k < CHART_POINTS_MAX) got[k++] = v;
+        put_i16(w, k);
+        for (uint16_t j = 0; j < k; j++) put_i16(w, got[j]);
+        if (*p != '|') {
+            for (i++; i < series && i < 255; i++) put_i16(w, 0);
+            break;
+        }
+        p++;
+    }
+}
+
+/* Writes the arguments of a tag, in the order that its `create` reads them */
+static bool tag_args(writer_t *w, uint8_t tag, const mui_xml_attr_t *a, uint8_t n, bool panel_none)
+{
+    const char *text = attr(a, n, "text");
+    switch (tag) {
+    case MUI_RT_TAG_MUI: put_u8(w, choice(attr(a, n, "theme"), "light,dark,mono,mui-light,mui-dark", 255)); break;
+    case MUI_RT_TAG_PANEL: put_u8(w, panel_none); break;
+    case MUI_RT_TAG_LABEL:
+        put_str(w, text);
+        put_u8(w, choice(attr(a, n, "align"), "left,center,right", TEXT_LEFT));
+        put_u8(w, attr(a, n, "wrap") ? choice(attr(a, n, "wrap"), "none,ellipsis,words", WRAP_NONE) : 255);
+        break;
+    case MUI_RT_TAG_BUTTON: put_str(w, text); break;
+    case MUI_RT_TAG_CHECKBOX: put_str(w, text); put_u8(w, boolean(attr(a, n, "checked"), false)); break;
+    case MUI_RT_TAG_TOGGLE: put_u8(w, boolean(attr(a, n, "on"), false)); break;
+    case MUI_RT_TAG_SLIDER:
+    case MUI_RT_TAG_ARC: {
+        int32_t min = num(attr(a, n, "min"), 0), max = num(attr(a, n, "max"), 100);
+        if (max <= min) return fail(w, "max must be above min in", k_tags[tag]);
+        put_i16(w, min);
+        put_i16(w, max);
+        put_i16(w, num(attr(a, n, "value"), min));
+        if (tag == MUI_RT_TAG_ARC) {
+            put_i16(w, attr(a, n, "width") ? range(attr(a, n, "width"), 0, 0, 255) : -1);
+            put_u8(w, boolean(attr(a, n, "readonly"), false));
+        }
+        break;
+    }
+    case MUI_RT_TAG_PROGRESS: put_i16(w, num(attr(a, n, "value"), 0)); break;
+    case MUI_RT_TAG_TEXTFIELD:
+    case MUI_RT_TAG_TEXTAREA:
+        put_i16(w, range(attr(a, n, "capacity"), tag == MUI_RT_TAG_TEXTFIELD ? 64 : 128, 1, 4095));
+        put_str(w, text);
+        break;
+    case MUI_RT_TAG_IMAGE: put_str(w, attr(a, n, "src")); break;
+    case MUI_RT_TAG_ROW:
+    case MUI_RT_TAG_COLUMN: {
+        put_u8(w, (unsigned)range(attr(a, n, "gap"), 0, 0, 255));
+        put_u8(w, (unsigned)range(attr(a, n, "padding"), 0, 0, 255));
+        put_u8(w, choice(attr(a, n, "justify"), "start,center,end,between,around", FLEX_START));
+        put_u8(w, choice(attr(a, n, "align"), "start,center,end,stretch", FLEX_START));
+        put_u8(w, boolean(attr(a, n, "wrap"), false));
+        /* 2: the device makes it fit its content if its parent is a flex container,
+         * unless the screen gives it a size */
+        const char *autosize = attr(a, n, "autosize");
+        put_u8(w, is_boolean(autosize) ? boolean(autosize, false) : !attr(a, n, "w") && !attr(a, n, "h") ? 2u : 0u);
+        break;
+    }
+    case MUI_RT_TAG_GRID:
+        put_tracks(w, attr(a, n, "rows"));
+        put_tracks(w, attr(a, n, "cols"));
+        put_u8(w, (unsigned)range(attr(a, n, "gap"), 0, 0, 255));
+        break;
+    case MUI_RT_TAG_TABVIEW: put_u8(w, (unsigned)range(attr(a, n, "selected"), 0, 0, 255)); break;
+    case MUI_RT_TAG_TAB: put_str(w, attr(a, n, "title")); break;
+    case MUI_RT_TAG_DIALOG: {
+        const char *title = attr(a, n, "title"), *message = attr(a, n, "message"), *list = attr(a, n, "buttons");
+        char text[96];
+        const char *names[6];
+        uint8_t count = 0;
+        put_u8(w, (boolean(attr(a, n, "open"), false) ? 1u : 0u) | (title ? 2u : 0u) | (message ? 4u : 0u));
+        put_str(w, title);
+        put_str(w, message);
+        /* up to 6 names, separated by commas: the sixth keeps the rest */
+        snprintf(text, sizeof text, "%s", list && *list ? list : "OK");
+        for (char *p = text; count < 6;) {
+            names[count++] = p;
+            p = strchr(p, ',');
+            if (!p) break;
+            *p++ = 0;
+        }
+        put_u8(w, count);
+        for (uint8_t i = 0; i < count; i++) put_str(w, names[i]);
+        break;
+    }
+    case MUI_RT_TAG_LISTBOX:
+    case MUI_RT_TAG_COMBOBOX:
+    case MUI_RT_TAG_ROLLER:
+        put_i16(w, num(attr(a, n, "selected"), tag == MUI_RT_TAG_ROLLER ? 0 : -1));
+        put_list(w, attr(a, n, "items"), '|');
+        break;
+    case MUI_RT_TAG_RADIO:
+        put_str(w, text);
+        put_u8(w, (unsigned)range(attr(a, n, "group"), 0, 0, 255));
+        put_u8(w, boolean(attr(a, n, "checked"), false));
+        break;
+    case MUI_RT_TAG_SPINNER: put_i16(w, attr(a, n, "period") ? range(attr(a, n, "period"), 1000, 1, 65535) : 0); break;
+    case MUI_RT_TAG_SCROLLBAR:
+        put_str(w, attr(a, n, "for"));
+        put_i16(w, num(attr(a, n, "total"), 100));
+        put_i16(w, num(attr(a, n, "page"), 10));
+        put_i16(w, num(attr(a, n, "value"), 0));
+        break;
+    case MUI_RT_TAG_TOOLTIP:
+        put_str(w, attr(a, n, "for"));
+        put_str(w, text);
+        put_i16(w, range(attr(a, n, "delay"), 500, 0, 65535));
+        break;
+    case MUI_RT_TAG_CHART: put_chart(w, a, n); break;
+    default: break;                     /* separator, keyboard, scrollview: none */
+    }
+    if (tag < MUI_RT_TAG_COUNT) return true;
+    /* your own tag: each argument of its list, in order */
+    const mui_bundle_tag_t *own = own_tag(tag);
+    for (const char *p = own ? own->args : ""; p && *p;) {
+        char key[32];
+        size_t k = 0;
+        while (*p == ' ') p++;
+        if (!*p) break;
+        while (*p && *p != ':' && *p != ' ' && k < sizeof key - 1) key[k++] = *p++;
+        key[k] = 0;
+        if (*p != ':' || !k || !p[1] || (p[2] && p[2] != ' ')) return fail(w, "a bad argument list in the tag", own->name);
+        const char *v = attr(a, n, key);
+        uint32_t color = 0;
+        switch (p[1]) {
+        case 's': put_str(w, v); break;
+        case 'b': put_u8(w, boolean(v, false)); break;
+        case 'u': put_u8(w, (unsigned)range(v, 0, 0, 255)); break;
+        case 'i': put_i16(w, range(v, 0, INT16_MIN, INT16_MAX)); break;
+        case 'c': put_u32(w, parse_color(v, &color) ? color : 0); break;
+        default: return fail(w, "a bad argument list in the tag", own->name);
+        }
+        p += 2;
     }
     return true;
 }
 
-/* Notes what the screen uses, for the header */
-static void note_needs(writer_t *w, const char *name, const mui_xml_attr_t *attrs, uint8_t count)
+/* ------------------------------------------------------------ an element */
+
+/* Notes what the screen uses, for the head */
+static void note_needs(writer_t *w, const mui_xml_attr_t *attrs, uint8_t count)
 {
     static const struct { const char *name; uint32_t need; } by_name[] = {
         { "id", MUI_RT_NEED_IDS }, { "onclick", MUI_RT_NEED_HANDLERS }, { "onchange", MUI_RT_NEED_HANDLERS },
         { "onsubmit", MUI_RT_NEED_HANDLERS }, { "onchoice", MUI_RT_NEED_HANDLERS },
-        { "bg", MUI_RT_NEED_STYLE }, { "color", MUI_RT_NEED_STYLE }, { "radius", MUI_RT_NEED_STYLE },
-        { "border", MUI_RT_NEED_BORDER | MUI_RT_NEED_STYLE }, { "border-color", MUI_RT_NEED_BORDER | MUI_RT_NEED_STYLE },
-        { "shadow", MUI_RT_NEED_SHADOW | MUI_RT_NEED_STYLE },
-        { "class", MUI_RT_NEED_CLASSES }, { "theme", MUI_RT_NEED_THEME }, { "opacity", MUI_RT_NEED_OPACITY },
+        { "theme", MUI_RT_NEED_THEME }, { "opacity", MUI_RT_NEED_OPACITY },
         { "touch", MUI_RT_NEED_TOUCH }, { "goto", MUI_RT_NEED_PAGES | MUI_RT_NEED_HANDLERS },
         { "back", MUI_RT_NEED_PAGES | MUI_RT_NEED_HANDLERS },
         { "grow", MUI_RT_NEED_FLEX_ITEM }, { "margin", MUI_RT_NEED_FLEX_ITEM }, { "self", MUI_RT_NEED_FLEX_ITEM },
         { "row", MUI_RT_NEED_GRID_ITEM }, { "col", MUI_RT_NEED_GRID_ITEM }, { "row-span", MUI_RT_NEED_GRID_ITEM },
         { "col-span", MUI_RT_NEED_GRID_ITEM }, { "cell", MUI_RT_NEED_GRID_ITEM },
     };
-    if (!strcmp(name, "script")) w->needs |= MUI_RT_NEED_SCRIPTS;
-    if (!strcmp(name, "style")) w->needs |= MUI_RT_NEED_CLASSES;
-    for (uint8_t i = 0; i < count; i++) {
-        const char *a = attrs[i].name, *v = attrs[i].value;
+    for (uint8_t i = 0; i < count; i++)
         for (size_t k = 0; k < sizeof by_name / sizeof by_name[0]; k++)
-            if (!strcmp(a, by_name[k].name)) w->needs |= by_name[k].need;
-        if (!strcmp(a, "bg") && !strcmp(v, "none")) w->needs |= MUI_RT_NEED_PANEL_NONE;
-        if ((!strcmp(a, "x") || !strcmp(a, "y") || !strcmp(a, "w") || !strcmp(a, "h")) && strchr(v, '%'))
-            w->needs |= MUI_RT_NEED_PERCENT;
-    }
+            if (!strcmp(attrs[i].name, by_name[k].name)) w->needs |= by_name[k].need;
 }
+
+/* HANDLERS: the names for a click, a change, and a submit. `goto` and `back` are
+ * a click that needs no script. */
+static void put_handlers(writer_t *w, const mui_xml_attr_t *a, uint8_t n)
+{
+    static const char *const names[3] = { "onclick", "onchange", "onsubmit" };
+    const char *v[3];
+    char nav[MUI_RT_PAGE_NAME + 6];
+    bool any = false;
+    for (int i = 0; i < 3; i++) {
+        v[i] = attr(a, n, names[i]);
+        if (v[i] && !*v[i]) v[i] = NULL;
+    }
+    if (!v[0]) {                                    /* `onchoice` on a dialog is its click */
+        v[0] = attr(a, n, "onchoice");
+        if (v[0] && !*v[0]) v[0] = NULL;
+    }
+    if (!v[0]) {
+        const char *page = attr(a, n, "goto");
+        if (page && *page && strlen(page) < MUI_RT_PAGE_NAME) {
+            snprintf(nav, sizeof nav, "@goto:%s", page);
+            v[0] = nav;
+        } else if (attr(a, n, "back")) {
+            v[0] = "@back";
+        }
+    }
+    for (int i = 0; i < 3; i++) any = any || v[i];
+    if (!any) return;
+    begin(w, OP_HANDLERS);
+    for (int i = 0; i < 3; i++) put_str(w, v[i]);
+}
+
+/* STYLE: the six style keys, from the element and the rules. A panel's `bg` is
+ * its own color; a button's `color` is also the `surface` its label uses. */
+static bool put_style(writer_t *w, uint8_t tag, const mui_xml_attr_t *a, uint8_t n)
+{
+    const char *name = tag_name(tag);
+    const char *bg = style_value(w, name, a, n, "bg"), *color = style_value(w, name, a, n, "color");
+    const char *radius = style_value(w, name, a, n, "radius"), *border = style_value(w, name, a, n, "border");
+    const char *bcolor = style_value(w, name, a, n, "border-color"), *shadow = style_value(w, name, a, n, "shadow");
+    uint32_t c_bg = 0, c_text = 0, c_border = 0;
+    int32_t r = 0, b = 0;
+    uint8_t m = 0;
+    if (!bg && !color && !radius && !border && !bcolor && !shadow) return true;
+    w->needs |= MUI_RT_NEED_STYLE;
+    if (parse_color(bg, &c_bg)) m |= tag == MUI_RT_TAG_PANEL ? S_PANEL : S_ACCENT;
+    if (parse_color(color, &c_text)) m |= S_TEXT | (tag == MUI_RT_TAG_BUTTON ? S_SURFACE : 0);
+    if (radius && parse_int(radius, &r)) m |= S_RADIUS;
+    if (border && parse_int(border, &b)) m |= S_BORDER;
+    if (parse_color(bcolor, &c_border)) m |= S_BCOLOR;
+    if (shadow) m |= S_SHADOW;
+    if (border || bcolor) w->needs |= MUI_RT_NEED_BORDER;
+    if (shadow) w->needs |= MUI_RT_NEED_SHADOW;
+    begin(w, OP_STYLE);
+    put_u8(w, m);
+    if (m & (S_ACCENT | S_PANEL)) put_u32(w, c_bg);
+    if (m & S_TEXT) put_u32(w, c_text);
+    if (m & S_SURFACE) put_u32(w, c_text);
+    if (m & S_RADIUS) put_u8(w, (unsigned)(r < 0 ? 0 : r > 255 ? 255 : r));
+    if (m & S_BORDER) put_u8(w, (unsigned)(b < 0 ? 0 : b > 255 ? 255 : b));
+    if (m & S_BCOLOR) put_u32(w, c_border);
+    if (m & S_SHADOW) put_u8(w, (unsigned)range(shadow, 0, 0, 255));
+    return finish(w);
+}
+
+static bool element(writer_t *w, uint8_t tag, const mui_xml_attr_t *a, uint8_t n)
+{
+    const char *s;
+    const char *bg = style_value(w, tag_name(tag), a, n, "bg");
+    uint32_t unused;
+    const bool panel_none = tag == MUI_RT_TAG_PANEL && bg && !parse_color(bg, &unused) && !strcmp(bg, "none");
+    if (panel_none) w->needs |= MUI_RT_NEED_PANEL_NONE;
+    note_needs(w, a, n);
+
+    begin(w, OP_NEW);
+    put_u8(w, tag);
+    if (!tag_args(w, tag, a, n, panel_none) || !finish(w)) return false;
+
+    /* RECT: always, as the device always sets the position and the size */
+    static const char *const keys[4] = { "x", "y", "w", "h" };
+    uint8_t mask = 0;
+    int32_t v[4];
+    for (int i = 0; i < 4; i++) {
+        bool percent;
+        if ((s = attr(a, n, keys[i])) && dimension(s, &v[i], &percent)) {
+            mask |= (uint8_t)(1u << i);
+            if (percent) {
+                mask |= (uint8_t)(1u << (i + 4));
+                w->needs |= MUI_RT_NEED_PERCENT;
+            }
+        }
+    }
+    begin(w, OP_RECT);
+    put_u8(w, mask);
+    for (int i = 0; i < 4; i++)
+        if ((mask >> i) & 1u) put_i16(w, v[i]);
+    if (!finish(w)) return false;
+
+    const unsigned flags = (boolean(attr(a, n, "hidden"), false) ? 1u : 0u) | (boolean(attr(a, n, "disabled"), false) ? 2u : 0u);
+    if (flags) {
+        begin(w, OP_FLAGS);
+        put_u8(w, flags);
+        if (!finish(w)) return false;
+    }
+    if ((s = attr(a, n, "touch")) && (!strcmp(s, "pass") || !strcmp(s, "block"))) {
+        begin(w, OP_TOUCH);
+        put_u8(w, !strcmp(s, "pass") ? TOUCH_PASS : TOUCH_BLOCK);
+        if (!finish(w)) return false;
+    }
+    if ((s = attr(a, n, "opacity"))) {
+        int32_t o;
+        bool percent;
+        if (dimension(s, &o, &percent)) {
+            if (percent) o = 255 * o / 100;
+            begin(w, OP_OPACITY);
+            put_u8(w, (unsigned)(o < 0 ? 0 : o > 255 ? 255 : o));
+            if (!finish(w)) return false;
+        }
+    }
+    if ((s = attr(a, n, "font"))) {
+        begin(w, OP_FONT);
+        put_str(w, s);
+        if (!finish(w)) return false;
+    }
+    if ((s = attr(a, n, "id")) && *s) {
+        begin(w, OP_ID);
+        put_str(w, s);
+        if (!finish(w)) return false;
+    }
+    w->op_len = 0;
+    put_handlers(w, a, n);
+    if (w->op_len && !finish(w)) return false;
+    /* PLACE: for a container's tag, which checks that it is the parent */
+    if (attr(a, n, "grow") || attr(a, n, "margin") || attr(a, n, "self")) {
+        begin(w, OP_PLACE);
+        put_u8(w, MUI_RT_PLACE_FLEX);
+        put_u8(w, (unsigned)range(attr(a, n, "grow"), 0, 0, 255));
+        put_u8(w, (unsigned)range(attr(a, n, "margin"), 0, 0, 255));
+        put_u8(w, choice(attr(a, n, "self"), "start,center,end,stretch", FLEX_SELF_AUTO));
+        if (!finish(w)) return false;
+    }
+    if (attr(a, n, "row") || attr(a, n, "col")) {
+        begin(w, OP_PLACE);
+        put_u8(w, MUI_RT_PLACE_GRID);
+        put_u8(w, (unsigned)range(attr(a, n, "row"), 0, 0, 255));
+        put_u8(w, (unsigned)range(attr(a, n, "col"), 0, 0, 255));
+        put_u8(w, (unsigned)range(attr(a, n, "row-span"), 1, 1, 255));
+        put_u8(w, (unsigned)range(attr(a, n, "col-span"), 1, 1, 255));
+        put_u8(w, choice(attr(a, n, "cell"), "fill,center,left,right,top,bottom,top-left,top-right,bottom-left,bottom-right",
+                         ALIGN_FILL));
+        if (!finish(w)) return false;
+    }
+    return put_style(w, tag, a, n);
+}
+
+/* --------------------------------------------------------- parser events */
 
 static bool on_start(void *user, const char *name, const mui_xml_attr_t *attrs, uint8_t count)
 {
     writer_t *w = (writer_t *)user;
-    char data[MUI_XML_BUF_MAX + 1];
-    size_t n = 0;
-    if (!strcmp(name, "script")) {      /* `muis` is the only script language */
-        const char *type = NULL;
-        for (uint8_t i = 0; i < count; i++)
-            if (!strcmp(attrs[i].name, "type")) type = attrs[i].value;
-        if (!type || !*type || !strcmp(type, "tinyscript")) {
-            w->why = "<script> needs type=\"muis\": TinyScript was removed";
-            return false;
-        }
+    uint8_t tag = 255;
+    if (w->collect) return fail(w, "no element can be inside <script> or <style>:", name);
+    w->text_len = 0;
+    if (!strcmp(name, "script")) {      /* `muis` is the only script language, and the bundle holds it compiled */
+        const char *type = attr(attrs, count, "type");
+        if (!type || strcmp(type, "muis")) return fail(w, "<script> needs type=\"muis\"", NULL);
+        w->needs |= MUI_RT_NEED_SCRIPTS;
+        w->collect = 1;
+    } else if (!strcmp(name, "style")) {
+        w->collect = 2;
+        w->sheet_len = 0;
+    } else {
+        for (uint8_t i = 0; i < MUI_RT_TAG_COUNT; i++)
+            if (!strcmp(k_tags[i], name)) tag = i;
+        for (size_t i = 0; i < g_own_count && tag == 255; i++)
+            if (!strcmp(g_own[i].name, name) && g_own[i].id >= 128 && g_own[i].id < 255) tag = g_own[i].id;
+        if (tag == 255) return fail(w, "unknown element", name);
+        if (!element(w, tag, attrs, count)) return false;
+        w->depth++;
+        if (w->depth > w->deepest) w->deepest = w->depth;
+        w->stack[w->depth].tag = tag;
+        w->stack[w->depth].has_text = tag == MUI_RT_TAG_LABEL || tag == MUI_RT_TAG_BUTTON ||
+                                      (tag >= MUI_RT_TAG_COUNT && own_tag(tag)->content);
     }
-    note_needs(w, name, attrs, count);
-    data[n++] = (char)count;
-    for (int i = -1; i < 2 * count; i++) {
-        const char *s = i < 0 ? name : i & 1 ? attrs[i / 2].value : attrs[i / 2].name;
-        size_t len = strlen(s) + 1;
-        if (len > sizeof data - n) { w->why = "an element is too big"; return false; }
-        memcpy(data + n, s, len);
-        n += len;
-    }
-    return flush_text(w) && record(w, 1, data, n);
+    return true;
 }
 
 static bool on_end(void *user, const char *name)
 {
     writer_t *w = (writer_t *)user;
     (void)name;
-    return flush_text(w) && record(w, 3, NULL, 0);
+    if (w->collect) {
+        bool ok = true;
+        if (w->collect == 2 && w->sheet) {
+            w->sheet[w->sheet_len] = 0;
+            ok = read_sheet(w, w->sheet);
+        }
+        w->collect = 0;
+        return ok;
+    }
+    if (w->stack[w->depth].has_text && w->text_len) {
+        if (w->text[w->text_len - 1] == ' ') w->text_len--;
+        w->text[w->text_len] = 0;
+        begin(w, OP_TEXT);
+        put_str(w, w->text);
+        if (!finish(w)) return false;
+    }
+    w->text_len = 0;
+    w->depth--;
+    begin(w, OP_END);
+    return finish(w);
 }
 
 static bool on_text(void *user, const char *text, uint16_t len)
 {
     writer_t *w = (writer_t *)user;
-    if (w->text_len + len > w->text_cap) {
-        size_t cap = (w->text_len + len) * 2;
-        char *grown = (char *)realloc(w->text, cap);
-        if (!grown) { w->why = "out of memory"; return false; }
-        w->text = grown;
-        w->text_cap = cap;
+    if (w->collect == 2) {
+        char *grown = (char *)realloc(w->sheet, w->sheet_len + len + 1);
+        if (!grown) return fail(w, "out of memory", NULL);
+        w->sheet = grown;
+        memcpy(w->sheet + w->sheet_len, text, len);
+        w->sheet_len += len;
+        return true;
     }
-    memcpy(w->text + w->text_len, text, len);
-    w->text_len += len;
+    if (w->collect || !w->depth || !w->stack[w->depth].has_text) return true;
+    for (uint16_t i = 0; i < len; i++) {        /* runs of white space become one space, and the start loses it */
+        char c = text[i];
+        bool space = c == ' ' || c == '\t' || c == '\r' || c == '\n';
+        if (space && (!w->text_len || w->text[w->text_len - 1] == ' ')) continue;
+        if (w->text_len < TEXT_MAX) w->text[w->text_len++] = space ? ' ' : c;
+    }
     return true;
 }
 
 bool mui_bundle_compile_screen(const char *text, size_t len, uint8_t **out, uint32_t *size, char error[96])
 {
     static const mui_xml_handler_t handler = { on_start, on_end, on_text };
-    writer_t w = { 0 };
-    uint8_t header[16] = { 'M', 'U', 'V', '1', 1 };
+    writer_t *w = (writer_t *)calloc(1, sizeof *w);
+    uint8_t head[16] = { 'M', 'U', 'V', '2', 2 };
     mui_xml_t x;
     *out = NULL;
     *size = 0;
     error[0] = 0;
-    mui_xml_init(&x, &handler, &w);
-    bool ok = append(&w, header, sizeof header);
-    if (ok) ok = mui_xml_feed(&x, text, len) && mui_xml_finish(&x);
-    free(w.text);
-    if (ok && w.size > 0x7FFFFFFFu) { w.why = "the screen is too large"; ok = false; }
-    if (!ok) {
-        if (w.why) snprintf(error, 96, "%s", w.why);
-        else snprintf(error, 96, "line %u: %s", (unsigned)x.line, mui_xml_error_text(x.error));
-        free(w.data);
+    if (!w) {
+        snprintf(error, 96, "out of memory");
         return false;
     }
-    uint32_t crc = 0xFFFFFFFFu, total = (uint32_t)w.size;
-    for (size_t i = sizeof header; i < w.size; i++) {
-        crc ^= w.data[i];
-        for (int bit = 0; bit < 8; bit++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    w->x = &x;
+    mui_xml_init(&x, &handler, w);
+    bool ok = append(w, head, sizeof head);
+    if (ok) ok = mui_xml_feed(&x, text, len) && mui_xml_finish(&x);
+    if (ok && !w->deepest) ok = fail(w, "the screen has no element", NULL);
+    if (ok && w->size > 0x7FFFFFFFu) ok = fail(w, "the screen is too large", NULL);
+    free(w->sheet);
+    while (w->rules) { rule_t *next = w->rules->next; free(w->rules); w->rules = next; }
+    if (!ok) {
+        if (w->why) snprintf(error, 96, "%s", w->why);
+        else snprintf(error, 96, "line %u: %s", (unsigned)x.line, mui_xml_error_text(x.error));
+        free(w->data);
+        free(w);
+        return false;
     }
-    crc = ~crc;
-    for (int i = 0; i < 3; i++) w.data[5 + i] = (uint8_t)(w.needs >> (8 * i));
-    for (int i = 0; i < 4; i++) {
-        w.data[8 + i] = (uint8_t)(total >> (8 * i));
-        w.data[12 + i] = (uint8_t)(crc >> (8 * i));
-    }
-    *out = w.data;
+    const uint32_t total = (uint32_t)w->size;
+    for (int i = 0; i < 3; i++) w->data[5 + i] = (uint8_t)(w->needs >> (8 * i));
+    for (int i = 0; i < 4; i++) w->data[8 + i] = (uint8_t)(total >> (8 * i));
+    w->data[12] = (uint8_t)w->longest;
+    w->data[13] = (uint8_t)(w->longest >> 8);
+    w->data[14] = w->deepest;
+    *out = w->data;
     *size = total;
+    free(w);
     return true;
 }

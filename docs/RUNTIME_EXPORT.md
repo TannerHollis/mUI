@@ -38,7 +38,6 @@ The header `muis_scripts.h` documents each function.
 the subset, but the export applies them when it builds, not when the program
 runs. It folds each rule into the attributes of the elements, in the order that
 the runtime uses: an attribute on the element beats a class rule, a class rule
-beats a tag rule, and a later rule beats an earlier one. As in the runtime, an
-element takes the last 8 rules that match it, and a rule has at most 8
-declarations (`MUI_RT_RULE_DECLS`). The exported code has no rules and no
-classes.
+beats a tag rule, and a later rule beats an earlier one. As in the screen
+compiler, every rule that matches applies, and a rule has at most 8
+declarations. The exported code has no rules and no classes.

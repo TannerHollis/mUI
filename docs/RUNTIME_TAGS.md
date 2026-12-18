@@ -490,8 +490,8 @@ A child of a flex container can set `grow` (a share of the space that is left),
 `2fr` is two shares of the space that is left. A child of a grid sets `row` and
 `col`, optionally `row-span` and `col-span`, and `cell` to say how it sits in
 its cells (`fill`, `center`, `left`, `right`, `top`, `bottom`, `top-left`,
-`top-right`, `bottom-left`, or `bottom-right`). A grid has up to
-`MUI_RT_GRID_TRACKS` rows and columns.
+`top-right`, `bottom-left`, or `bottom-right`). A grid has up to 16 rows and 16
+columns, and the compiler ignores the tracks after that.
 
 Percentages such as `w="100%"` are a share of the parent's whole size, before
 its padding. Give a child inside a padded container an exact size.

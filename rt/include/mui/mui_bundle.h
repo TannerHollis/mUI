@@ -21,6 +21,11 @@ enum {
     MUI_BUNDLE_TEMPLATE     /* A compiled screen with one element. It goes in the screens section. */
 };
 
+/* The version of the bundle's format, in its header. A bundle of another version
+ * doesn't open: you build it again with the tools of this version. Version 4 holds
+ * screens of format 2, the operations that `mui_bundle_compile_screen()` writes. */
+#define MUI_BUNDLE_VERSION 4
+
 /* The blocks that you can place in memory on their own. */
 enum { MUI_SECTION_SCREENS, MUI_SECTION_SCRIPTS, MUI_SECTION_FONTS, MUI_SECTION_IMAGES, MUI_SECTION_DATA,
        MUI_BUNDLE_SECTIONS };
@@ -100,11 +105,35 @@ typedef struct {
     char error[96];
 } mui_bundle_image_t;
 
-/* Compiles the text of a screen into the form that `mui_rt_load_screen()` reads,
- * for a `MUI_BUNDLE_SCREEN` item. The writer is in `rt/tools/mui_screen_write.c`,
- * with `rt/src/mui_xml.c`. Returns false, with `error`, if the text is wrong or
- * memory runs out. Free `*out` with `free()`. */
+/* Compiles the text of a screen into the operations that `mui_rt_load_screen()`
+ * runs, for a `MUI_BUNDLE_SCREEN` or `MUI_BUNDLE_TEMPLATE` item. It finds each
+ * tag's number, reads each attribute into its type, applies the `<style>` rules
+ * and the classes, and trims the text, so the device parses no text. The writer
+ * is in `rt/tools/mui_screen_write.c`, with `rt/src/mui_xml.c`. Returns false,
+ * with `error` and the line, for an unknown element, a `<script>` that isn't
+ * `type="muis"`, a slider or an arc whose `max` isn't above `min`, bad markup, or
+ * too little memory. Free `*out` with `free()`. */
 bool mui_bundle_compile_screen(const char *text, size_t len, uint8_t **out, uint32_t *size, char error[96]);
+
+/* A tag of your own, for the compiler. `id` is the number that its
+ * `mui_rt_tag_t` has, from 128 to 254. `args` lists the attributes that `create`
+ * reads, in order, as `name:type` with spaces between them, for example
+ * `"value:i caption:s"`. The types are `s` (a string), `b` (a boolean, 1 byte),
+ * `u` (0 to 255, 1 byte), `i` (-32768 to 32767, 2 bytes), and `c` (a color, 4
+ * bytes). An absent attribute is 0, or an empty string. With `content` true, the
+ * element's text goes to the tag's `text` hook. Every tag also takes the
+ * attributes that all tags have, such as `x`, `id`, and `bg`. */
+typedef struct {
+    const char *name;
+    uint8_t id;
+    const char *args;
+    bool content;
+} mui_bundle_tag_t;
+
+/* Makes `mui_bundle_compile_screen()` accept your own tags. The table must stay
+ * valid while you compile. Call it again to replace the table, or with NULL and
+ * 0 to remove it. Call it from the thread that compiles. */
+void mui_bundle_set_tags(const mui_bundle_tag_t *tags, size_t count);
 
 /* Lays out the items. Each one starts on a multiple of 4 bytes in its section,
  * and each section in `file` on a multiple of its value in `align`, which is a

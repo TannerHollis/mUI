@@ -303,13 +303,13 @@ static void example_errors(void)
 static void example_script_type(void)
 {
     static const char *const bad[] = { "<mui><script>x</script></mui>",
-        "<mui><script type=\"tinyscript\">x</script></mui>" };
+        "<mui><script type=\"lua\">x</script></mui>" };
     for (int i = 0; i < 2; i++) {
         uint8_t *screen = NULL;
         uint32_t size = 0;
         char why[96];
         CHECK(!mui_bundle_compile_screen(bad[i], strlen(bad[i]), &screen, &size, why));
-        CHECK(strstr(why, "TinyScript was removed") != NULL);
+        CHECK(strstr(why, "<script> needs type=\"muis\"") != NULL);
         free(screen);
     }
 }

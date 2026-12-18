@@ -29,18 +29,7 @@ static const char screen[] =
     "  <label id=\"gone\" hidden=\"true\">bye</label>\n"
     "</mui>\n";
 
-/* Gives a changed screen a correct CRC, so that only the loader's own checks stand */
-static void reseal(uint8_t *bin, uint32_t size)
-{
-    uint32_t crc = 0xFFFFFFFFu;
-    for (uint32_t i = 16; i < size; i++) {
-        crc ^= bin[i];
-        for (int bit = 0; bit < 8; bit++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
-    }
-    for (int i = 0; i < 4; i++) bin[12 + i] = (uint8_t)(~crc >> (8 * i));
-}
-
-/* Random changes to the records, with a good CRC. A sanitizer finds an overrun. */
+/* Random changes to the operations. A sanitizer finds an overrun. */
 static void fuzz(void)
 {
     uint8_t *bin, *copy;
@@ -58,21 +47,21 @@ static void fuzz(void)
             seed = seed * 1103515245u + 12345u;
             copy[at] = (uint8_t)(round & 1 ? seed >> 16 : (seed >> 16) % 4);
         }
-        reseal(copy, size);
         mui_asset_t a = MUI_ASSET_MEM(copy);
         mui_rt_unload(mui_rt_load_screen(mui_screen(), &a, size, &e));
         free(copy);
     }
-    /* more levels than the runtime keeps */
-    uint8_t deep[16 + 40 * 10] = { 'M', 'U', 'V', '1', 1 };
+    /* more levels than the head says */
+    uint8_t deep[16 + 40 * 5] = { 'M', 'U', 'V', '2', 2 };
     uint32_t n = 16;
     for (int i = 0; i < 40; i++) {
-        static const uint8_t start_panel[] = { 1, 7, 0, 0, 'p', 'a', 'n', 'e', 'l', 0 };
-        memcpy(deep + n, start_panel, sizeof start_panel);
-        n += sizeof start_panel;
+        static const uint8_t new_panel[] = { 1, 2, 0, 1, 0 };   /* NEW, 2 bytes: panel, with a box */
+        memcpy(deep + n, new_panel, sizeof new_panel);
+        n += sizeof new_panel;
     }
     for (int i = 0; i < 4; i++) deep[8 + i] = (uint8_t)(n >> (8 * i));
-    reseal(deep, n);
+    deep[12] = 2;                       /* the longest operation */
+    deep[14] = 8;                       /* how deep it nests */
     mui_asset_t a = MUI_ASSET_MEM(deep);
     CHECK(!mui_rt_load_screen(mui_screen(), &a, n, &e) && e.status == MUI_RT_E_READ);
     free(bin);
@@ -93,16 +82,18 @@ static void damage(void)
         CHECK(!mui_rt_load_screen(mui_screen(), &a, len, &e) && e.status != MUI_RT_OK);
         free(copy);
     }
-    for (uint32_t at = 0; at < size; at++) {                    /* every byte, changed in three ways */
+    /* Every byte, changed in three ways. A screen has no CRC, so a change to a value
+     * can still load: nothing may read outside the data, or leak. A change to the
+     * format or the size is always refused. */
+    for (uint32_t at = 0; at < size; at++) {
         static const uint8_t flip[] = { 1, 0x80, 0xFF };
-        if (at >= 5 && at < 8) continue;                        /* spare */
         for (int k = 0; k < 3; k++) {
             copy = (uint8_t *)malloc(size);
             memcpy(copy, bin, size);
             copy[at] ^= flip[k];
             mui_asset_t a = MUI_ASSET_MEM(copy);
             mui_rt_doc_t *d = mui_rt_load_screen(mui_screen(), &a, size, &e);
-            CHECK(!d);
+            if (at < 5 || (at >= 8 && at < 12)) CHECK(!d && e.status == MUI_RT_E_READ);
             mui_rt_unload(d);
             free(copy);
         }

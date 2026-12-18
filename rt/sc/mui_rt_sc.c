@@ -310,14 +310,6 @@ static bool asset_read(int32_t handle, uint32_t offset, void *data, uint32_t len
 #endif
 
 /* The `<script>` of a screen is in the image already */
-static bool engine_run(void *user, const char *type, const char *source, mui_rt_doc_t *doc)
-{
-    (void)user;
-    (void)source;
-    (void)doc;
-    return !strcmp(type, "muis");
-}
-
 static void engine_unload(void *user, mui_rt_doc_t *doc) { (void)user; (void)doc; }
 static bool engine_call(void *user, const char *function) { (void)user; return run(function, NULL); }
 
@@ -354,7 +346,7 @@ static void touch(mui_obj_t *o)
 }
 #endif
 
-static const mui_rt_script_engine_t k_engine = { engine_run, engine_unload, engine_call, engine_reset, engine_tick };
+static const mui_rt_script_engine_t k_engine = { engine_unload, engine_call, engine_reset, engine_tick };
 
 static void shown(const char *name)
 {

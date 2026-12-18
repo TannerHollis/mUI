@@ -1,12 +1,9 @@
-/* Builds widgets from parser events, and owns what a document allocates. */
+/* Builds widgets from the operations of a compiled screen, and owns what a
+ * document allocates. `rt/tools/mui_screen_write.c` writes the operations. */
 #include <string.h>
 
 #include "mui/mui_rt.h"
 #include "mui/mui_rt_target.h"
-
-#ifndef MUI_RT_COLOR_NAMES
-#define MUI_RT_COLOR_NAMES 1
-#endif
 
 /* ----------------------------------------------------------------- registry */
 
@@ -49,121 +46,36 @@ const void *mui_rt_resolve(char kind, const char *name)
     return g_resolve && name ? g_resolve(kind, name, g_resolve_user) : NULL;
 }
 
-static const mui_rt_tag_t *find_tag(const char *name)
+static const mui_rt_tag_t *find_tag(uint8_t id)
 {
     for (uint8_t i = 0; i < g_ntags; i++)
-        if (g_tags[i] && !strcmp(g_tags[i]->name, name)) return g_tags[i];
+        if (g_tags[i] && g_tags[i]->id == id) return g_tags[i];
     return NULL;
 }
 
-/* --------------------------------------------------------------- attributes */
+/* ---------------------------------------------------------------- arguments */
 
-const char *mui_rt_attr(const mui_rt_attrs_t *a, const char *name)
+uint8_t mui_rt_u8(mui_rt_args_t *a) { return a->at < a->end ? *a->at++ : 0; }
+
+int16_t mui_rt_i16(mui_rt_args_t *a)
 {
-    for (uint8_t i = 0; i < a->count; i++)
-        if (!strcmp(a->list[i].name, name)) return a->list[i].value;
-    return NULL;
+    uint8_t lo = mui_rt_u8(a);
+    return (int16_t)(lo | (mui_rt_u8(a) << 8));
 }
 
-static bool parse_int(const char *s, int32_t *out)
+uint32_t mui_rt_u32(mui_rt_args_t *a)
 {
-    bool neg = false, any = false;
-    int32_t v = 0;
-    if (*s == '-') { neg = true; s++; }
-    for (; *s >= '0' && *s <= '9'; s++) { v = v * 10 + (*s - '0'); any = true; if (v > 1000000) return false; }
-    if (!any || *s) return false;
-    /* Every number is kept in 16 bits, because the widgets store them so: 40000 is 32767, and not -25536 */
-    *out = neg ? (v > 32768 ? -32768 : -v) : (v > 32767 ? 32767 : v);
-    return true;
+    uint32_t lo = (uint16_t)mui_rt_i16(a);
+    return lo | ((uint32_t)(uint16_t)mui_rt_i16(a) << 16);
 }
 
-int32_t mui_rt_attr_int(const mui_rt_attrs_t *a, const char *name, int32_t fallback)
+const char *mui_rt_str(mui_rt_args_t *a)
 {
-    const char *v = mui_rt_attr(a, name);
-    int32_t n;
-    return v && parse_int(v, &n) ? n : fallback;
-}
-
-int32_t mui_rt_attr_range(const mui_rt_attrs_t *a, const char *name, int32_t fallback, int32_t lo, int32_t hi)
-{
-    int32_t n = mui_rt_attr_int(a, name, fallback);
-    return n < lo ? lo : n > hi ? hi : n;
-}
-
-uint8_t mui_rt_attr_u8(const mui_rt_attrs_t *a, const char *name, int32_t fallback)
-{
-    int32_t n = mui_rt_attr_int(a, name, fallback);
-    return (uint8_t)(n < 0 ? 0 : n > 255 ? 255 : n);
-}
-
-bool mui_rt_attr_bool(const mui_rt_attrs_t *a, const char *name, bool fallback)
-{
-    const char *v = mui_rt_attr(a, name);
-    if (!v) return fallback;
-    if (!*v || !strcmp(v, "true") || !strcmp(v, "1") || !strcmp(v, "yes")) return true;
-    if (!strcmp(v, "false") || !strcmp(v, "0") || !strcmp(v, "no")) return false;
-    return fallback;
-}
-
-static int hex_digit(char c)
-{
-    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
-}
-
-bool mui_rt_parse_color(const char *s, mui_color_t *out)
-{
-    if (!s) return false;
-    if (*s == '#') {
-        size_t n = strlen(s + 1);
-        uint32_t v = 0;
-        for (const char *p = s + 1; *p; p++) {
-            int d = hex_digit(*p);
-            if (d < 0) return false;
-            v = v * 16u + (uint32_t)d;
-        }
-        if (n == 6) { *out = v & 0xFFFFFFu; return true; }
-        if (n == 3) { *out = MUI_RGB(((v >> 8) & 15u) * 17u, ((v >> 4) & 15u) * 17u, (v & 15u) * 17u); return true; }
-        return false;
-    }
-#if MUI_RT_COLOR_NAMES
-    static const struct { const char *name; mui_color_t color; } names[] = {
-        { "black", 0x000000 }, { "white", 0xFFFFFF }, { "red", 0xD32F2F }, { "green", 0x388E3C },
-        { "blue", 0x1976D2 }, { "yellow", 0xFBC02D }, { "orange", 0xF57C00 }, { "purple", 0x7B1FA2 },
-        { "gray", 0x808080 }, { "grey", 0x808080 }, { "cyan", 0x00ACC1 }, { "magenta", 0xC2185B },
-    };
-    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
-        if (!strcmp(s, names[i].name)) { *out = names[i].color; return true; }
-#endif
-    return false;
-}
-
-mui_color_t mui_rt_attr_color(const mui_rt_attrs_t *a, const char *name, mui_color_t fallback)
-{
-    mui_color_t c;
-    return mui_rt_parse_color(mui_rt_attr(a, name), &c) ? c : fallback;
-}
-
-/* A position or size: a number, or a percentage of the parent's extent */
-static bool dimension(const char *s, int extent, int *out)
-{
-    int32_t n;
-    size_t len = strlen(s);
-#if MUI_RT_PERCENT
-    if (len && s[len - 1] == '%') {
-        char tmp[12];
-        if (len >= sizeof tmp) return false;
-        memcpy(tmp, s, len - 1);
-        tmp[len - 1] = 0;
-        if (!parse_int(tmp, &n)) return false;
-        *out = (int)((int32_t)extent * n / 100);
-        return true;
-    }
-#else
-    (void)extent; (void)len;
-#endif
-    if (!parse_int(s, &n)) return false;
-    *out = (int)n;
-    return true;
+    const char *s = (const char *)a->at;
+    if (a->at >= a->end) return "";
+    a->at += strlen(s) + 1;             /* the loader ends every operation with a zero */
+    if (a->at > a->end) a->at = a->end;
+    return s;
 }
 
 /* ----------------------------------------------------------------- documents */
@@ -182,21 +94,6 @@ typedef struct blk { struct blk *next; } blk_t;
 typedef struct id_blk { struct id_blk *next; mui_obj_t *obj; char id[1]; } id_blk_t;
 typedef struct { blk_t b; const char *name[3]; char text[1]; } handler_blk_t;
 typedef struct { blk_t b; mui_style_t style; } style_blk_t;
-#if MUI_RT_CLASSES
-typedef struct rule_blk {
-    blk_t b;
-    struct rule_blk *next;
-    char sel[24];                               /* "tag" or ".class" */
-    uint8_t n;
-    struct { char key[14]; char val[24]; } decl[MUI_RT_RULE_DECLS];
-} rule_blk_t;
-#define MUI_RT_MERGED_MAX (MUI_XML_ATTR_MAX + 3 * MUI_RT_RULE_DECLS)
-static uint8_t merge_rules(const mui_rt_doc_t *doc, const char *tag, const mui_rt_attrs_t *a, mui_xml_attr_t *out);
-#endif
-#if MUI_RT_SCRIPTS
-typedef struct script_blk { struct script_blk *next; char type[16]; char source[1]; } script_blk_t;
-#endif
-
 typedef struct own_blk { struct own_blk *next; mui_obj_t *obj; } own_blk_t;
 
 /* The rows that `mui_rt_set_items()` gave a widget: pointers, then their text */
@@ -209,12 +106,6 @@ struct mui_rt_doc {
     items_blk_t *items;
     id_blk_t *ids;
     struct mui_rt_doc *live_next;               /* the list of loaded documents */
-#if MUI_RT_CLASSES
-    struct rule_blk *rules, *rules_tail;
-#endif
-#if MUI_RT_SCRIPTS
-    struct script_blk *scripts, *scripts_tail;
-#endif
 };
 
 static void *doc_alloc(mui_rt_doc_t *d, size_t size)
@@ -230,21 +121,15 @@ static mui_rt_doc_t *g_creating;     /* the document whose tag is running `creat
 
 const void *mui_rt_keep_data(const void *data, size_t size)
 {
-    if (!g_creating || !data) return NULL;
-    blk_t *b = (blk_t *)doc_alloc(g_creating, sizeof *b + size);
+    blk_t *b = g_creating ? (blk_t *)doc_alloc(g_creating, sizeof *b + size) : NULL;
     if (!b) return NULL;
-    memcpy(b + 1, data, size);
+    if (data) memcpy(b + 1, data, size);
     return b + 1;
 }
 
 const char *mui_rt_keep(const char *text)
 {
-    if (!g_creating || !text) return NULL;
-    size_t n = strlen(text) + 1;
-    blk_t *b = (blk_t *)doc_alloc(g_creating, sizeof *b + n);
-    if (!b) return NULL;
-    memcpy(b + 1, text, n);
-    return (const char *)(b + 1);
+    return text ? (const char *)mui_rt_keep_data(text, strlen(text) + 1) : NULL;
 }
 
 bool mui_rt_own(mui_obj_t *obj)
@@ -271,9 +156,6 @@ mui_obj_t *mui_rt_find(const mui_rt_doc_t *doc, const char *id)
 #endif
 
 static mui_rt_doc_t *g_live;
-#if MUI_RT_SCRIPTS
-static mui_rt_doc_t *g_running;      /* the document whose scripts run while it loads */
-#endif
 
 bool mui_rt_doc_live(const mui_rt_doc_t *doc)
 {
@@ -315,7 +197,6 @@ void mui_rt_unload(mui_rt_doc_t *doc)
 #endif
 #if MUI_RT_SCRIPTS
     if (g_engine && g_engine->unload) g_engine->unload(g_engine_user, doc);
-    while (doc->scripts) { script_blk_t *n = doc->scripts->next; mui_free(doc->scripts); doc->scripts = n; }
 #endif
     while (doc->owned) {                            /* a popup belongs to the page that opened it */
         own_blk_t *n = doc->owned->next;
@@ -388,46 +269,18 @@ void mui_rt_changed(mui_obj_t *obj) { if (g_watch) g_watch(obj); }
 #define trampoline run_handler
 #endif
 
-static bool attach_handlers(mui_rt_doc_t *doc, mui_obj_t *obj, const mui_rt_attrs_t *a)
+/* HANDLERS: the names for a click, a change, and a submit, of `len` bytes. An
+ * empty name is no handler. The compiler writes `goto` and `back` as the names
+ * "@goto:page" and "@back". */
+static bool put_handlers(mui_rt_doc_t *doc, mui_obj_t *obj, const uint8_t *data, uint16_t len)
 {
-    /* MUI_EV_CLICKED, MUI_EV_CHANGED, MUI_EV_SUBMIT in order */
-    static const char *const attr[3] = { "onclick", "onchange", "onsubmit" };
-    const char *v[3];
-    size_t total = 0;
-    bool any = false;
-#if MUI_RT_PAGES
-    char nav[MUI_RT_PAGE_NAME + 6];
-#endif
-    for (int i = 0; i < 3; i++) {
-        v[i] = mui_rt_attr(a, attr[i]);
-        if (!v[i] || !*v[i]) v[i] = NULL;
-    }
-    if (!v[0]) {                                    /* `onchoice` on a dialog is its click */
-        v[0] = mui_rt_attr(a, "onchoice");
-        if (v[0] && !*v[0]) v[0] = NULL;
-    }
-#if MUI_RT_PAGES
-    /* `goto="page"` and `back` are a click handler that needs no script */
-    if (!v[0]) {
-        const char *page = mui_rt_attr(a, "goto");
-        if (page && *page && strlen(page) < MUI_RT_PAGE_NAME) {
-            memcpy(nav, "@goto:", 6);
-            copy_str(nav + 6, page, MUI_RT_PAGE_NAME);
-            v[0] = nav;
-        } else if (mui_rt_attr(a, "back")) {
-            v[0] = "@back";
-        }
-    }
-#endif
-    for (int i = 0; i < 3; i++)
-        if (v[i]) { total += strlen(v[i]) + 1; any = true; }
-    if (!any) return true;
-    handler_blk_t *h = (handler_blk_t *)doc_alloc(doc, sizeof *h + total);
+    handler_blk_t *h = (handler_blk_t *)doc_alloc(doc, sizeof *h + len);
     if (!h) return false;
-    char *p = h->text;
+    memcpy(h->text, data, len + 1u);                /* with the zero that ends the operation */
+    const char *t = h->text, *end = h->text + len;
     for (int i = 0; i < 3; i++) {
-        h->name[i] = NULL;
-        if (v[i]) { h->name[i] = p; p += copy_str(p, v[i], strlen(v[i]) + 1) + 1; }
+        h->name[i] = t < end && *t ? t : NULL;
+        if (t < end) t += strlen(t) + 1;
     }
     mui_obj_set_callback(obj, trampoline, h);
     return true;
@@ -438,44 +291,30 @@ static bool attach_handlers(mui_rt_doc_t *doc, mui_obj_t *obj, const mui_rt_attr
 
 typedef struct { mui_obj_t *obj; const mui_rt_tag_t *tag; uint8_t fixed; } frame_t;
 
-typedef struct mui_rt_load mui_rt_load_t;
-
 struct mui_rt_load {
     mui_rt_doc_t *doc;
     mui_rt_error_t error;
-    frame_t stack[MUI_XML_DEPTH_MAX];
-    uint8_t depth;
-    mui_obj_t *base;            /* where top-level elements go; NULL means the document root */
-    bool fragment;              /* true when adding a copy to a loaded document */
+    mui_obj_t *base;            /* where the top elements go */
     mui_obj_t *made;            /* the element of the template being copied */
     uint8_t made_count;
+    uint8_t depth;              /* the open elements */
     uint16_t copy;              /* the number of a template's copy, or 0 */
-    uint16_t text_len;
-    char text[MUI_RT_TEXT_MAX];
-#if MUI_RT_SCRIPTS || MUI_RT_CLASSES
-    bool in_script;
-    uint8_t collect;            /* 1 for a script, 2 for a style sheet */
-    const char *cur_tag;
-    char script_type[16];
-    char *script;               /* the source so far */
-    size_t script_len, script_cap;
-#endif
 };
 
-#if MUI_RT_IDS
-/* Writes "#12" for copy 12, and returns its length */
-static size_t copy_name(char *out, unsigned copy)
+/* Writes "#12" for 12, and returns its length */
+static size_t number_text(char *out, unsigned n)
 {
     char digits[5];
-    size_t n = 0;
+    size_t len = 0;
     int d = 0;
-    do digits[d++] = (char)('0' + copy % 10); while ((copy /= 10) != 0);
-    out[n++] = '#';
-    while (d) out[n++] = digits[--d];
-    out[n] = 0;
-    return n;
+    do digits[d++] = (char)('0' + n % 10); while ((n /= 10) != 0 && d < 5);
+    out[len++] = '#';
+    while (d) out[len++] = digits[--d];
+    out[len] = 0;
+    return len;
 }
 
+#if MUI_RT_IDS
 /* Names `obj`: `id` in a screen, `#<copy>.id` in a template's copy, and
  * `#<copy>` for a copy itself, which has an empty `id` */
 static bool add_id(mui_rt_doc_t *doc, mui_obj_t *obj, uint16_t copy, const char *id)
@@ -483,7 +322,7 @@ static bool add_id(mui_rt_doc_t *doc, mui_obj_t *obj, uint16_t copy, const char 
     char number[8];
     size_t n = 0, len = strlen(id);
     if (copy) {
-        n = copy_name(number, copy);
+        n = number_text(number, copy);
         if (len) number[n++] = '.';
     }
     id_blk_t *e = (id_blk_t *)mui_malloc(sizeof *e + n + len);
@@ -506,51 +345,60 @@ static bool set_error(struct mui_rt_load *L, mui_rt_status_t status, const char 
     return false;
 }
 
-#if MUI_RT_STYLE_ATTRS && MUI_CFG_OBJ_STYLE
-static bool apply_style(mui_rt_doc_t *doc, mui_obj_t *obj, const mui_rt_attrs_t *a)
-{
-    static const char *const keys[] = { "bg", "color", "radius", "border", "border-color", "shadow" };
-    bool any = false;
-    for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++) any = any || mui_rt_attr(a, keys[i]);
-    if (!any) return true;
+/* The operations of a compiled screen. Each is a code, a length of 2 bytes, and
+ * the data. An element is NEW, its parts, its children, TEXT, and END. */
+enum {
+    OP_NEW = 1,                 /* the tag's number, then the tag's arguments */
+    OP_END,
+    OP_RECT,                    /* a mask, then x, y, w, h: those that bits 0 to 3 name; bits 4 to 7 make one a percentage */
+    OP_FLAGS,                   /* 1: hidden; 2: disabled */
+    OP_TOUCH,                   /* a `mui_touch_t` */
+    OP_OPACITY,
+    OP_FONT,                    /* a name, for the resolver */
+    OP_ID,
+    OP_HANDLERS,                /* three names: click, change, and submit */
+    OP_PLACE,                   /* the container's kind, then what its tag's `place` reads */
+    OP_STYLE,                   /* a mask of the S_ bits, then the fields that it names, in order */
+    OP_TEXT                     /* the text inside the element */
+};
+#define S_ACCENT  0x01          /* u32: accent and accent_hover */
+#define S_PANEL   0x02          /* u32: a panel's own color */
+#define S_TEXT    0x04          /* u32 */
+#define S_SURFACE 0x08          /* u32 */
+#define S_RADIUS  0x10          /* u8 */
+#define S_BORDER  0x20          /* u8 */
+#define S_BCOLOR  0x40          /* u32; without it, the border color is the text color if there is a border */
+#define S_SHADOW  0x80          /* u8 */
 
+#define SCREEN_HEAD 16          /* "MUV2", the format, the needs (3 bytes), the size, the longest operation (2 bytes), the depth, 0 */
+#define SCREEN_FORMAT 2
+
+static uint32_t rd32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+#if MUI_RT_STYLE_ATTRS && MUI_CFG_OBJ_STYLE
+static bool put_style(mui_rt_doc_t *doc, mui_obj_t *obj, mui_rt_args_t *a)
+{
     style_blk_t *s = (style_blk_t *)doc_alloc(doc, sizeof *s);
     if (!s) return false;
+    const uint8_t m = mui_rt_u8(a);
     s->style = *mui_obj_style(obj);         /* inherit, then change */
-    mui_color_t c;
-    if (mui_rt_parse_color(mui_rt_attr(a, "bg"), &c)) {
-        /* A style passes down to the children that have none of their own. `accent` is the
-         * fill of buttons, sliders, and toggles, so a panel must not set it: a button in a
-         * colored panel would get the panel's color for its fill and for its label. A panel
-         * draws with its own color. */
+    if (m & S_ACCENT) s->style.accent = s->style.accent_hover = mui_rt_u32(a);
 #if MUI_USE_PANEL
-        if (mui_is_panel(obj)) mui_panel_set_color(obj, c);
-        else
+    if (m & S_PANEL) mui_panel_set_color(obj, mui_rt_u32(a));
 #endif
-            s->style.accent = s->style.accent_hover = c;
-    }
-#if MUI_USE_PANEL && MUI_CFG_PANEL_NONE
-    else if (mui_is_panel(obj)) {
-        /* `bg="none"`: the panel draws no fill, border, or shadow, and still clips and lays out
-         * its children. With the core switch off, "none" is not a color and the value is ignored. */
-        const char *bg = mui_rt_attr(a, "bg");
-        if (bg && !strcmp(bg, "none")) mui_panel_set_box(obj, false);
-    }
-#endif
-    if (mui_rt_parse_color(mui_rt_attr(a, "color"), &c)) {
-        s->style.text = c;
-#if MUI_USE_BUTTON
-        if (mui_is_button(obj)) s->style.surface = c;      /* a button draws its label in `surface` */
-#endif
-    }
-    s->style.radius = mui_rt_attr_u8(a, "radius", s->style.radius);
+    if (m & S_TEXT) s->style.text = mui_rt_u32(a);
+    if (m & S_SURFACE) s->style.surface = mui_rt_u32(a);
+    if (m & S_RADIUS) s->style.radius = mui_rt_u8(a);
 #if MUI_CFG_BORDER
-    s->style.border = mui_rt_attr_u8(a, "border", s->style.border);
-    s->style.border_color = mui_rt_attr_color(a, "border-color", s->style.border ? s->style.text : 0);
+    if (m & S_BORDER) s->style.border = mui_rt_u8(a);
+    s->style.border_color = m & S_BCOLOR ? mui_rt_u32(a) : s->style.border ? s->style.text : 0;
 #endif
 #if MUI_CFG_SHADOW
-    if (mui_rt_attr(a, "shadow")) {
-        s->style.shadow = mui_rt_attr_u8(a, "shadow", 0);
+    if (m & S_SHADOW) {
+        s->style.shadow = mui_rt_u8(a);
         s->style.shadow_dy = 2;
         s->style.shadow_alpha = 90;
         s->style.shadow_color = 0;
@@ -561,496 +409,185 @@ static bool apply_style(mui_rt_doc_t *doc, mui_obj_t *obj, const mui_rt_attrs_t 
 }
 #endif
 
-/* Position, size, and the properties that every element has */
-static bool apply_common(struct mui_rt_load *L, mui_obj_t *obj, mui_obj_t *parent, const mui_rt_attrs_t *a,
-                         uint8_t *fixed)
+/* RECT: sets the position and the size. A value that the screen leaves out keeps
+ * what the widget has, such as a size that fits its text. */
+static void put_rect(mui_obj_t *obj, mui_obj_t *parent, mui_rt_args_t *a, uint8_t *fixed)
 {
-    mui_rect_t pr = mui_obj_screen_rect(parent);
-    mui_rect_t r = mui_obj_screen_rect(obj);
-    (void)L;                            /* the ids and the handlers use it */
-    int v;
-    const char *s;
-    int x = obj->rect.x, y = obj->rect.y, w = r.w, h = r.h;
-    *fixed = 0;
-    if ((s = mui_rt_attr(a, "x")) && dimension(s, pr.w, &v)) x = v;
-    if ((s = mui_rt_attr(a, "y")) && dimension(s, pr.h, &v)) y = v;
-    if ((s = mui_rt_attr(a, "w")) && dimension(s, pr.w, &v)) { w = v; *fixed |= MUI_RT_FIXED_W; }
-    if ((s = mui_rt_attr(a, "h")) && dimension(s, pr.h, &v)) { h = v; *fixed |= MUI_RT_FIXED_H; }
-    mui_obj_set_pos(obj, (int16_t)x, (int16_t)y);
-    mui_obj_set_size(obj, (int16_t)w, (int16_t)h);
-
-    if (mui_rt_attr_bool(a, "hidden", false)) mui_obj_set_hidden(obj, true);
-    if (mui_rt_attr_bool(a, "disabled", false)) mui_obj_set_enabled(obj, false);
-#if MUI_CFG_TOUCH_THROUGH
-    if ((s = mui_rt_attr(a, "touch"))) {
-        if (!strcmp(s, "pass")) mui_obj_set_touch(obj, MUI_TOUCH_PASS);
-        else if (!strcmp(s, "block")) mui_obj_set_touch(obj, MUI_TOUCH_BLOCK);
-    }
-#endif
-#if MUI_CFG_OPACITY
-    if ((s = mui_rt_attr(a, "opacity")) && dimension(s, 255, &v)) mui_obj_set_opacity(obj, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v));
-#endif
-    if (g_resolve && (s = mui_rt_attr(a, "font"))) {
-        const mui_font_t *f = (const mui_font_t *)g_resolve('f', s, g_resolve_user);
-        if (f) mui_obj_set_font(obj, f);
-    }
-#if MUI_RT_IDS
-    if ((s = mui_rt_attr(a, "id")) && *s) {
-        if (!add_id(L->doc, obj, L->copy, s)) return set_error(L, MUI_RT_E_MEMORY, "id");
-    }
-#endif
-#if MUI_RT_HANDLERS
-    if (!attach_handlers(L->doc, obj, a)) return set_error(L, MUI_RT_E_MEMORY, "handler");
-#endif
-    /* a child of a flex container or a grid: the container's tag places it */
-    for (uint8_t i = 0; i < g_ntags; i++)
-        if (g_tags[i] && g_tags[i]->place) g_tags[i]->place(obj, a);
-#if MUI_RT_STYLE_ATTRS && MUI_CFG_OBJ_STYLE
-#if MUI_RT_CLASSES
-    mui_xml_attr_t merged[MUI_RT_MERGED_MAX];
-    mui_rt_attrs_t ma = { merged, merge_rules(L->doc, L->cur_tag, a, merged) };
-    if (!apply_style(L->doc, obj, &ma)) return set_error(L, MUI_RT_E_MEMORY, "style");
+    mui_rect_t pr = mui_obj_screen_rect(parent), r = mui_obj_screen_rect(obj);
+    int16_t v[4] = { obj->rect.x, obj->rect.y, r.w, r.h };
+    const uint8_t m = mui_rt_u8(a);
+    for (unsigned i = 0; i < 4; i++)
+        if ((m >> i) & 1u) {
+            int32_t n = mui_rt_i16(a);
+#if MUI_RT_PERCENT
+            if ((m >> (i + 4)) & 1u) n = n * (i & 1u ? pr.h : pr.w) / 100;
 #else
-    if (!apply_style(L->doc, obj, a)) return set_error(L, MUI_RT_E_MEMORY, "style");
+            (void)pr;
 #endif
-#endif
-    return true;
-}
-
-#if MUI_RT_SCRIPTS || MUI_RT_CLASSES
-/* Adds script text to the buffer, which grows by doubling up to the limit */
-static bool script_append(struct mui_rt_load *L, const char *text, size_t len)
-{
-    if (L->script_len + len + 1 > L->script_cap) {
-        size_t cap = L->script_cap ? L->script_cap : 256;
-        while (cap < L->script_len + len + 1) cap *= 2;
-        if (cap > MUI_RT_SCRIPT_MAX + 1) cap = MUI_RT_SCRIPT_MAX + 1;
-        if (L->script_len + len + 1 > cap) return set_error(L, MUI_RT_E_MEMORY, "script");
-        char *grown = (char *)mui_malloc(cap);
-        if (!grown) return set_error(L, MUI_RT_E_MEMORY, "script");
-        if (L->script_len) memcpy(grown, L->script, L->script_len);
-        mui_free(L->script);
-        L->script = grown;
-        L->script_cap = cap;
-    }
-    memcpy(L->script + L->script_len, text, len);
-    L->script_len += len;
-    L->script[L->script_len] = 0;
-    return true;
-}
-
-#if MUI_RT_SCRIPTS
-static bool script_finish(struct mui_rt_load *L)
-{
-    mui_rt_doc_t *doc = L->doc;
-    size_t len = L->script_len;
-    script_blk_t *s = (script_blk_t *)mui_malloc(sizeof *s + len);
-    if (!s) return set_error(L, MUI_RT_E_MEMORY, "script");
-    s->next = NULL;
-    copy_str(s->type, L->script_type, sizeof s->type);
-    if (len) memcpy(s->source, L->script, len);
-    s->source[len] = 0;
-    if (doc->scripts_tail) doc->scripts_tail->next = s; else doc->scripts = s;
-    doc->scripts_tail = s;
-    mui_free(L->script);
-    L->script = NULL;
-    L->script_len = L->script_cap = 0;
-    L->in_script = false;
-    return true;
-}
-#endif
-
-#if MUI_RT_CLASSES
-/* Adds one rule for one selector */
-static bool add_rule(struct mui_rt_load *L, const char *sel, size_t sel_len, const rule_blk_t *decls)
-{
-    if (!sel_len || sel_len >= sizeof decls->sel) return true;
-    rule_blk_t *r = (rule_blk_t *)doc_alloc(L->doc, sizeof *r);
-    if (!r) return set_error(L, MUI_RT_E_MEMORY, "style");
-    r->n = decls->n;
-    memcpy(r->decl, decls->decl, sizeof r->decl);
-    memcpy(r->sel, sel, sel_len);
-    r->sel[sel_len] = 0;
-    r->next = NULL;
-    if (L->doc->rules_tail) L->doc->rules_tail->next = r; else L->doc->rules = r;
-    L->doc->rules_tail = r;
-    return true;
-}
-
-static char *trim(char *s, char **end_out)
-{
-    char *e = s + strlen(s);
-    while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n') s++;
-    while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n')) e--;
-    *end_out = e;
-    return s;
-}
-
-/* Parses the text of a style element: `selector, selector { key: value; ... }`.
- * A rule that it can't read is skipped, like a rule that CSS can't read. */
-static bool style_finish(struct mui_rt_load *L)
-{
-    char *p = L->script;
-    bool ok = true;
-    while (ok && p && *p) {
-        char *open = strchr(p, '{');
-        char *close = open ? strchr(open, '}') : NULL;
-        if (!close) break;
-        *open = 0;
-        *close = 0;
-        rule_blk_t decls;
-        memset(&decls, 0, sizeof decls);
-        char *d = open + 1;
-        while (*d && decls.n < MUI_RT_RULE_DECLS) {
-            char *semi = strchr(d, ';');
-            if (semi) *semi = 0;
-            char *colon = strchr(d, ':');
-            if (colon) {
-                *colon = 0;
-                char *ke, *ve;
-                char *k = trim(d, &ke), *v = trim(colon + 1, &ve);
-                size_t kl = (size_t)(ke - k), vl = (size_t)(ve - v);
-                if (kl && kl < sizeof decls.decl[0].key && vl < sizeof decls.decl[0].val) {
-                    memcpy(decls.decl[decls.n].key, k, kl);
-                    memcpy(decls.decl[decls.n].val, v, vl);
-                    decls.n++;
-                }
-            }
-            if (!semi) break;
-            d = semi + 1;
+            v[i] = (int16_t)n;
         }
-        char *s = p;                                /* the selectors, separated by commas */
-        for (;;) {
-            char *comma = strchr(s, ',');
-            if (comma) *comma = 0;
-            char *se;
-            char *sel = trim(s, &se);
-            ok = add_rule(L, sel, (size_t)(se - sel), &decls);
-            if (!comma || !ok) break;
-            s = comma + 1;
-        }
-        p = close + 1;
-    }
-    mui_free(L->script);
-    L->script = NULL;
-    L->script_len = L->script_cap = 0;
-    L->in_script = false;
-    L->collect = 0;
-    return ok;
+    *fixed = (uint8_t)((m >> 2) & 3u);
+    mui_obj_set_pos(obj, v[0], v[1]);
+    mui_obj_set_size(obj, v[2], v[3]);
 }
 
-/* Builds the attributes that an element gets: its own first, then the
- * declarations of the class rules, and last those of the tag rules. The first
- * match wins, so an inline attribute beats a class, and a class beats a tag. */
-static uint8_t merge_rules(const mui_rt_doc_t *doc, const char *tag, const mui_rt_attrs_t *a,
-                           mui_xml_attr_t *out)
+/* Runs one operation of `len` bytes at `data`, which ends with a zero. Returns
+ * false if the screen is damaged, or `L->error` says what failed. */
+static bool run_op(struct mui_rt_load *L, frame_t *stack, uint8_t deepest, uint8_t op, const uint8_t *data, uint16_t len)
 {
-    uint8_t n = 0;
-    const char *cls = mui_rt_attr(a, "class");
-    for (uint8_t i = 0; i < a->count; i++) out[n++] = a->list[i];
-    if (!doc->rules) return n;
-    for (int pass = 0; pass < 2; pass++) {
-        /* rules later in the sheet win, so walk the list and keep a stack */
-        const rule_blk_t *hit[8];
-        int nh = 0;
-        for (const rule_blk_t *r = doc->rules; r; r = r->next) {
-            bool match = false;
-            if (pass == 0 && r->sel[0] == '.' && cls) {
-                size_t sl = strlen(r->sel + 1);
-                for (const char *c = cls; *c;) {
-                    while (*c == ' ') c++;
-                    size_t cl = 0;
-                    while (c[cl] && c[cl] != ' ') cl++;
-                    if (cl == sl && !memcmp(c, r->sel + 1, cl)) match = true;
-                    c += cl;
-                }
-            } else if (pass == 1 && r->sel[0] != '.') {
-                match = !strcmp(r->sel, tag);
-            }
-            if (match) {
-                if (nh == 8) { for (int k = 1; k < 8; k++) hit[k - 1] = hit[k]; nh--; }
-                hit[nh++] = r;
+    frame_t *f = &stack[L->depth];
+    mui_obj_t *obj = f->obj, *parent = obj ? obj : L->base;
+    mui_rt_args_t a = { data, data + len };
+    char name[8];
+    if (op == OP_NEW) {
+        const uint8_t id = mui_rt_u8(&a);
+        const mui_rt_tag_t *tag = find_tag(id);
+        if (L->depth >= deepest) return false;
+        number_text(name, id);
+        if (!tag) return set_error(L, MUI_RT_E_TAG, name);
+        f[1].tag = tag;
+        f[1].fixed = 0;
+        f[1].obj = NULL;                /* a template's `<mui>` only holds its element */
+        if (!L->copy || L->depth) {
+            g_creating = L->doc;
+            f[1].obj = tag->create(parent, &a);
+            g_creating = NULL;
+            if (!f[1].obj) return set_error(L, MUI_RT_E_ATTR, name);
+            if (L->copy && L->depth == 1) {     /* a popup, such as a dialog, isn't under `parent` */
+                L->made = f[1].obj;
+                L->made_count++;
             }
         }
-        for (int h = nh - 1; h >= 0; h--)
-            for (uint8_t j = 0; j < hit[h]->n && n < MUI_RT_MERGED_MAX; j++) {
-                out[n].name = hit[h]->decl[j].key;
-                out[n].value = hit[h]->decl[j].val;
-                n++;
-            }
-    }
-    return n;
-}
-#endif
-#endif
-
-static bool on_start(void *user, const char *name, const mui_xml_attr_t *attrs, uint8_t count)
-{
-    struct mui_rt_load *L = (struct mui_rt_load *)user;
-    mui_rt_attrs_t a = { attrs, count };
-    mui_obj_t *parent = L->depth ? L->stack[L->depth - 1].obj : (L->base ? L->base : L->doc->root);
-#if MUI_RT_SCRIPTS || MUI_RT_CLASSES
-    if (L->in_script) return set_error(L, MUI_RT_E_TAG, name);      /* no elements inside a script */
-    bool is_script = false, is_style = false;
-#if MUI_RT_SCRIPTS
-    is_script = !strcmp(name, "script");
-#endif
-#if MUI_RT_CLASSES
-    is_style = !strcmp(name, "style");
-#endif
-    if ((is_script || is_style) && L->fragment) return set_error(L, MUI_RT_E_TAG, name);  /* not in a template */
-    if (is_script || is_style) {
-        const char *type = mui_rt_attr(&a, "type");
-        copy_str(L->script_type, type && *type ? type : "muis", sizeof L->script_type);
-        L->in_script = true;
-        L->collect = is_style ? 2 : 1;
-        L->stack[L->depth].obj = parent;
-        L->stack[L->depth].tag = NULL;
-        L->stack[L->depth].fixed = 0;
         L->depth++;
         return true;
     }
-#endif
-    const mui_rt_tag_t *tag = find_tag(name);
-    if (!tag) return set_error(L, MUI_RT_E_TAG, name);
-    if (L->copy && !L->depth) {         /* a template's `<mui>` only holds its element */
-        L->stack[0].obj = parent;
-        L->stack[0].tag = tag;
-        L->stack[0].fixed = 0;
-        L->depth = 1;
+    if (!L->depth) return false;        /* a part needs an element */
+    if (op == OP_END) {
+        L->depth--;
         return true;
     }
-    g_creating = L->doc;
-    mui_obj_t *obj = tag->create(parent, &a);
-    g_creating = NULL;
-    if (!obj) return set_error(L, MUI_RT_E_ATTR, name);
-    if (L->copy && L->depth == 1) {     /* a popup, such as a dialog, isn't under `parent` */
-        L->made = obj;
-        L->made_count++;
-    }
-    uint8_t fixed;
-#if MUI_RT_CLASSES
-    L->cur_tag = name;
+    if (!obj) return op <= OP_TEXT;     /* the parts of a template's `<mui>` don't apply */
+    parent = stack[L->depth - 1].obj ? stack[L->depth - 1].obj : L->base;
+    switch (op) {
+    case OP_RECT: put_rect(obj, parent, &a, &f->fixed); break;
+    case OP_FLAGS:
+        if (data[0] & 1u) mui_obj_set_hidden(obj, true);
+        if (data[0] & 2u) mui_obj_set_enabled(obj, false);
+        break;
+#if MUI_CFG_TOUCH_THROUGH
+    case OP_TOUCH: mui_obj_set_touch(obj, (mui_touch_t)data[0]); break;
 #endif
-    if (!apply_common(L, obj, parent, &a, &fixed)) return false;
-    L->stack[L->depth].obj = obj;
-    L->stack[L->depth].tag = tag;
-    L->stack[L->depth].fixed = fixed;
-    L->depth++;
-    L->text_len = 0;
-    return true;
-}
-
-static bool on_text(void *user, const char *text, uint16_t len)
-{
-    struct mui_rt_load *L = (struct mui_rt_load *)user;
-#if MUI_RT_SCRIPTS || MUI_RT_CLASSES
-    /* the bundle holds the compiled script: keep only a style sheet's text */
-    if (L->in_script) return L->collect == 2 ? script_append(L, text, len) : true;
+#if MUI_CFG_OPACITY
+    case OP_OPACITY: mui_obj_set_opacity(obj, data[0]); break;
 #endif
-    if (!L->depth || !L->stack[L->depth - 1].tag->text) return true;
-    for (uint16_t i = 0; i < len; i++) {
-        char c = text[i];
-        bool space = c == ' ' || c == '\t' || c == '\r' || c == '\n';
-        if (space && (!L->text_len || L->text[L->text_len - 1] == ' ')) continue;
-        if (L->text_len < MUI_RT_TEXT_MAX - 1) L->text[L->text_len++] = space ? ' ' : c;
-    }
-    return true;
-}
-
-static bool on_end(void *user, const char *name)
-{
-    struct mui_rt_load *L = (struct mui_rt_load *)user;
-    (void)name;
-    if (!L->depth) return true;
-    const frame_t *f = &L->stack[--L->depth];
-#if MUI_RT_SCRIPTS || MUI_RT_CLASSES
-    if (!f->tag) {
-#if MUI_RT_CLASSES
-        if (L->collect == 2) return style_finish(L);
+    case OP_FONT:
+        if (g_resolve) {
+            const mui_font_t *font = (const mui_font_t *)g_resolve('f', (const char *)data, g_resolve_user);
+            if (font) mui_obj_set_font(obj, font);
+        }
+        break;
+#if MUI_RT_IDS
+    case OP_ID: return add_id(L->doc, obj, L->copy, (const char *)data) || set_error(L, MUI_RT_E_MEMORY, "id");
 #endif
-#if MUI_RT_SCRIPTS
-        return script_finish(L);
-#else
-        return true;
+#if MUI_RT_HANDLERS
+    case OP_HANDLERS: return put_handlers(L->doc, obj, data, len) || set_error(L, MUI_RT_E_MEMORY, "handler");
 #endif
-    }
-#endif
-    if (f->tag->text && L->text_len) {
-        if (L->text[L->text_len - 1] == ' ') L->text_len--;
-        L->text[L->text_len] = 0;
-        f->tag->text(f->obj, L->text, f->fixed);
-    }
-    L->text_len = 0;
-    return true;
-}
-
-static const mui_xml_handler_t k_handler = { on_start, on_end, on_text };
-
-/* ------------------------------------------------------------------ loading */
-
-/* Starts a load under `parent` */
-static mui_rt_load_t *load_begin(mui_obj_t *parent)
-{
-    mui_rect_t pr;
-    if (!parent) return NULL;
-    struct mui_rt_load *L = (struct mui_rt_load *)mui_malloc(sizeof *L);
-    if (!L) return NULL;
-    memset(L, 0, sizeof *L);
-    L->doc = (mui_rt_doc_t *)mui_malloc(sizeof *L->doc);
-    if (!L->doc) { mui_free(L); return NULL; }
-    memset(L->doc, 0, sizeof *L->doc);
-    L->doc->root = mui_obj_new(parent, &mui_plain_class, sizeof(mui_obj_t));
-    if (!L->doc->root) { mui_free(L->doc); mui_free(L); return NULL; }
-    L->doc->live_next = g_live;
-    g_live = L->doc;
-    pr = mui_obj_screen_rect(parent);
-    mui_obj_set_size(L->doc->root, pr.w, pr.h);
-    return L;
-}
-
-/* Stops a load and removes the widgets that it made */
-static void load_abort(mui_rt_load_t *L)
-{
-    if (!L) return;
-#if MUI_RT_SCRIPTS || MUI_RT_CLASSES
-    mui_free(L->script);
-#endif
-    mui_rt_unload(L->doc);
-    mui_free(L);
-}
-
-static mui_rt_doc_t *load_end(mui_rt_load_t *L, mui_rt_error_t *error)
-{
-    mui_rt_doc_t *doc = NULL;
-    if (!L) return NULL;
-#if MUI_RT_SCRIPTS || MUI_RT_CLASSES
-    mui_free(L->script);
-    L->script = NULL;
-#endif
-    if (L->error.status) {
-        if (error) *error = L->error;
-        mui_rt_unload(L->doc);
-        mui_free(L);
-        return NULL;
-    }
-    doc = L->doc;
-    mui_obj_invalidate(doc->root);
-#if MUI_RT_SCRIPTS
-    /* Scripts run after the whole tree exists. One that fails doesn't stop the
-     * others or the document, but the error says so. */
-    mui_rt_doc_t *const before = g_running;
-    g_running = doc;
-    if (g_engine && g_engine->run)
-        for (script_blk_t *s = doc->scripts; s; s = s->next)
-            if (!g_engine->run(g_engine_user, s->type, s->source, doc)) {
-                L->error.status = MUI_RT_E_SCRIPT;
-                copy_str(L->error.tag, "script", sizeof L->error.tag);
+    case OP_PLACE:
+        /* a child of a flex container or a grid: the container's tag places it */
+        for (uint8_t i = 0; i < g_ntags; i++)
+            if (g_tags[i] && g_tags[i]->place) {
+                mui_rt_args_t place = a;
+                g_tags[i]->place(obj, &place);
             }
-    while (doc->scripts) { script_blk_t *n = doc->scripts->next; mui_free(doc->scripts); doc->scripts = n; }
-    doc->scripts_tail = NULL;
-    g_running = before;
+        break;
+#if MUI_RT_STYLE_ATTRS && MUI_CFG_OBJ_STYLE
+    case OP_STYLE: return put_style(L->doc, obj, &a) || set_error(L, MUI_RT_E_MEMORY, "style");
 #endif
-    if (error) *error = L->error;
-    mui_free(L);
-    return doc;
-}
-
-/* A compiled screen is what the parser would report, saved as records: 1 byte
- * of kind, 2 of length, and the data. `rt/tools/mui_screen_write.c` makes it. */
-#define SCREEN_START 1          /* count, the tag, and `count` pairs of name and value; each string ends with a zero */
-#define SCREEN_TEXT  2
-#define SCREEN_END   3
-#define SCREEN_HEADER 16        /* "MUV1", version, what it needs (3 bytes), size, CRC of the records */
-
-static uint32_t screen_u32(const uint8_t *p)
-{
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
-
-/* The next string of a record, or NULL if the record ends first */
-static const char *screen_string(const char **at, const char *end)
-{
-    const char *s = *at, *zero = (const char *)memchr(s, 0, (size_t)(end - s));
-    if (!zero) return NULL;
-    *at = zero + 1;
-    return s;
-}
-
-/* Gives one record to the handlers that the markup parser calls. Returns false if
- * the record is damaged, or if a handler stops the load. */
-static bool screen_record(struct mui_rt_load *L, uint8_t kind, const char *data, uint16_t len)
-{
-    if (kind == SCREEN_TEXT) return k_handler.text(L, data, len);
-    if (kind == SCREEN_END) return L->depth && k_handler.end(L, "");
-    if (kind != SCREEN_START || !len) return false;
-    mui_xml_attr_t attrs[MUI_XML_ATTR_MAX];
-    const char *at = data + 1, *end = data + len, *name = screen_string(&at, end);
-    uint8_t count = (uint8_t)data[0];
-    /* the parser limits these two, so the handlers don't check them */
-    if (!name || count > MUI_XML_ATTR_MAX || L->depth >= MUI_XML_DEPTH_MAX) return false;
-    for (uint8_t i = 0; i < count; i++) {
-        attrs[i].name = screen_string(&at, end);
-        attrs[i].value = attrs[i].name ? screen_string(&at, end) : NULL;
-        if (!attrs[i].value) return false;
+    case OP_TEXT:
+        if (f->tag->text) f->tag->text(obj, (const char *)data, f->fixed);
+        break;
+    default: return false;              /* an operation that this firmware leaves out: the needs say which */
     }
-    return k_handler.start(L, name, attrs, count);
+    return true;
 }
 
-/* Gives the records of a compiled screen of `size` bytes to the handlers.
- * Returns false if the data is damaged or a handler stops. */
+/* Runs the operations of a compiled screen of `size` bytes. Returns false if the
+ * data is damaged, or `L->error` says what failed. */
 static bool screen_read(struct mui_rt_load *L, const mui_asset_t *asset, uint32_t size)
 {
-    char data[MUI_XML_BUF_MAX + 1];
-    uint8_t h[SCREEN_HEADER];
-    bool ok = size >= SCREEN_HEADER;
-    if (ok) {
-        mui_asset_read(asset, 0, h, SCREEN_HEADER);
-        ok = !memcmp(h, "MUV1", 4) && h[4] == 1 && screen_u32(h + 8) == size;
-    }
-    if (ok) {                           /* what the screen uses, in 3 bytes: refuse it before it builds anything */
-        const uint32_t missing = (uint32_t)(h[5] | (h[6] << 8) | ((uint32_t)h[7] << 16)) & ~mui_rt_have_mask();
-        for (unsigned bit = 0; missing && bit < MUI_RT_NEED_COUNT; bit++)
-            if (missing & (1u << bit)) return set_error(L, MUI_RT_E_FEATURE, mui_rt_need_name(bit));
-    }
-    uint32_t crc = 0xFFFFFFFFu;
-    for (uint32_t off = SCREEN_HEADER; ok && off < size;) {
+    uint8_t h[SCREEN_HEAD];
+    if (size < SCREEN_HEAD) return false;
+    mui_asset_read(asset, 0, h, SCREEN_HEAD);
+    if (memcmp(h, "MUV2", 4) || h[4] != SCREEN_FORMAT || rd32(h + 8) != size) return false;
+    /* what the screen uses, in 3 bytes: refuse it before it builds anything */
+    const uint32_t missing = (uint32_t)(h[5] | (h[6] << 8) | ((uint32_t)h[7] << 16)) & ~mui_rt_have_mask();
+    for (unsigned bit = 0; missing && bit < MUI_RT_NEED_COUNT; bit++)
+        if (missing & (1u << bit)) return set_error(L, MUI_RT_E_FEATURE, mui_rt_need_name(bit));
+    /* the open elements, then the longest operation and a zero */
+    const uint16_t longest = (uint16_t)(h[12] | (h[13] << 8));
+    const uint8_t deepest = h[14];
+    frame_t *stack = (frame_t *)mui_malloc((deepest + 1u) * sizeof *stack + longest + 1u);
+    if (!stack) return set_error(L, MUI_RT_E_MEMORY, NULL);
+    uint8_t *data = (uint8_t *)(stack + deepest + 1);
+    stack[0].obj = NULL;
+    stack[0].tag = NULL;
+    L->depth = 0;
+    bool ok = true;
+    for (uint32_t off = SCREEN_HEAD; ok && off < size;) {
         uint8_t r[3];
         uint16_t len = 0;
         ok = size - off >= sizeof r;
         if (ok) {
             mui_asset_read(asset, off, r, sizeof r);
             len = (uint16_t)(r[1] | (r[2] << 8));
-            ok = len <= sizeof data && len <= size - off - sizeof r;
+            ok = len <= longest && len <= size - off - sizeof r;
         }
         if (!ok) break;
-        if (len) mui_asset_read(asset, off + (uint32_t)sizeof r, data, len);
-        for (uint32_t i = 0; i < sizeof r + len; i++) {
-            crc ^= i < sizeof r ? r[i] : (uint8_t)data[i - sizeof r];
-            for (int bit = 0; bit < 8; bit++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
-        }
+        mui_asset_read(asset, off + (uint32_t)sizeof r, data, len);
+        data[len] = 0;
         off += (uint32_t)sizeof r + len;
-        ok = screen_record(L, r[0], data, len);
+        ok = run_op(L, stack, deepest, r[0], data, len);
     }
-    return ok && ~crc == screen_u32(h + 12);
+    mui_free(stack);
+    return ok && !L->depth;
+}
+
+/* A new document under `parent`, with an empty root the size of `parent` */
+static mui_rt_doc_t *new_doc(mui_obj_t *parent)
+{
+    mui_rt_doc_t *d = parent ? (mui_rt_doc_t *)mui_malloc(sizeof *d) : NULL;
+    if (!d) return NULL;
+    memset(d, 0, sizeof *d);
+    d->root = mui_obj_new(parent, &mui_plain_class, sizeof(mui_obj_t));
+    if (!d->root) {
+        mui_free(d);
+        return NULL;
+    }
+    d->live_next = g_live;
+    g_live = d;
+    mui_rect_t pr = mui_obj_screen_rect(parent);
+    mui_obj_set_size(d->root, pr.w, pr.h);
+    return d;
 }
 
 mui_rt_doc_t *mui_rt_load_screen(mui_obj_t *parent, const mui_asset_t *asset, uint32_t size, mui_rt_error_t *error)
 {
-    struct mui_rt_load *L = asset ? load_begin(parent) : NULL;
-    if (!L) {
-        if (error) { memset(error, 0, sizeof *error); error->status = MUI_RT_E_MEMORY; }
+    struct mui_rt_load L;
+    memset(&L, 0, sizeof L);
+    L.doc = asset ? new_doc(parent) : NULL;
+    if (!L.doc) {
+        L.error.status = MUI_RT_E_MEMORY;
+    } else {
+        L.base = L.doc->root;
+        if (!screen_read(&L, asset, size)) set_error(&L, MUI_RT_E_READ, NULL);
+    }
+    if (error) *error = L.error;
+    if (L.error.status) {
+        mui_rt_unload(L.doc);
         return NULL;
     }
-    bool ok = screen_read(L, asset, size);
-    if (L->error.status) return load_end(L, error);       /* a tag said what is wrong */
-    /* check before `load_end()`, which runs the scripts */
-    if (!ok || L->depth) {
-        load_abort(L);
-        if (error) { memset(error, 0, sizeof *error); error->status = MUI_RT_E_READ; }
-        return NULL;
-    }
-    return load_end(L, error);
+    mui_obj_invalidate(L.doc->root);
+    return L.doc;
 }
 
 const char *mui_rt_error_text(const mui_rt_error_t *e)
@@ -1061,7 +598,6 @@ const char *mui_rt_error_text(const mui_rt_error_t *e)
     case MUI_RT_E_MEMORY: return "out of memory";
     case MUI_RT_E_ATTR: return "an attribute is missing or not usable";
     case MUI_RT_E_READ: return "storage failed";
-    case MUI_RT_E_SCRIPT: return "a script failed";
     case MUI_RT_E_FEATURE: return "the screen needs a feature that this firmware leaves out";
     }
     return "unknown error";
@@ -1177,16 +713,12 @@ static bool template_find(const char *name, mui_asset_t *asset, uint32_t *size)
     return g_bundle_template && g_bundle_template(name, asset, size);
 }
 
-/* The `<mui>` element of the screen that the user sees, or NULL. While a
- * screen loads, its own scripts mean that screen. */
+/* The `<mui>` element of the screen that the user sees, or NULL */
 static mui_obj_t *current_screen(void)
 {
     mui_rt_doc_t *d = NULL;
-#if MUI_RT_SCRIPTS
-    d = g_running;
-#endif
 #if MUI_RT_PAGES
-    if (!d) d = mui_rt_page();
+    d = mui_rt_page();
 #endif
     if (!d) d = g_live;                 /* the newest document */
     if (!d) return NULL;
@@ -1200,24 +732,22 @@ mui_obj_t *mui_rt_add(mui_obj_t *parent, const char *name)
     if (!parent) parent = current_screen();
     mui_rt_doc_t *doc = owner_of(parent);
     if (!doc || !name || !template_find(name, &asset, &size)) return NULL;
-    struct mui_rt_load *L = (struct mui_rt_load *)mui_malloc(sizeof *L);
-    if (!L) return NULL;
-    memset(L, 0, sizeof *L);
-    L->doc = doc;
-    L->base = parent;
-    L->fragment = true;
+    struct mui_rt_load L;
+    memset(&L, 0, sizeof L);
+    L.doc = doc;
+    L.base = parent;
     /* scripts keep a copy's number in 12 bits, so numbers come round again */
     char number[8];
     do {
         g_copies = g_copies >= 4095 ? 1 : (uint16_t)(g_copies + 1);
-        copy_name(number, g_copies);
+        number_text(number, g_copies);
     } while (mui_rt_find_any(number));
-    L->copy = g_copies;
+    L.copy = g_copies;
     mui_obj_t *before = last_child(parent);
 
-    bool ok = screen_read(L, &asset, size) && !L->depth && !L->error.status;
-    mui_obj_t *copy = L->made;
-    ok = ok && L->made_count == 1 && add_id(doc, copy, L->copy, "");     /* one element */
+    bool ok = screen_read(&L, &asset, size) && !L.error.status;
+    mui_obj_t *copy = L.made;
+    ok = ok && L.made_count == 1 && add_id(doc, copy, L.copy, "");      /* one element */
     if (!ok) {
         mui_obj_t *first = before ? before->next : parent->child;
         /* a popup, such as a dialog, isn't among the children */
@@ -1231,10 +761,6 @@ mui_obj_t *mui_rt_add(mui_obj_t *parent, const char *name)
     } else {
         mui_obj_invalidate(parent);
     }
-#if MUI_RT_SCRIPTS || MUI_RT_CLASSES
-    mui_free(L->script);
-#endif
-    mui_free(L);
     return copy;
 }
 

@@ -3,6 +3,8 @@
  * The document is the application. Its elements are widgets, its attributes
  * are properties, and `onclick="name"` attributes connect events to handlers
  * that you register, or, with a script engine, to functions in the document.
+ * A tool compiles the markup on your computer, with `mui_bundle_compile_screen()`:
+ * the device reads only the compiled operations, and parses no text.
  *
  *   <mui>
  *     <label id="title" x="10" y="8" color="#336699">Hello</label>
@@ -16,7 +18,6 @@
 #ifndef MUI_RT_H
 #define MUI_RT_H
 
-#include "mui/mui_xml.h"
 #include "mui/mui.h"
 
 typedef struct mui_rt_doc mui_rt_doc_t;
@@ -39,12 +40,6 @@ typedef struct mui_rt_doc mui_rt_doc_t;
 #ifndef MUI_RT_STYLE_ATTRS
 #define MUI_RT_STYLE_ATTRS 1        /* `bg`, `color`, `radius`, `border`, `shadow`. Needs `MUI_CFG_OBJ_STYLE`. */
 #endif
-#ifndef MUI_RT_CLASSES
-#define MUI_RT_CLASSES 1            /* `<style>` rules and `class` attributes. Needs `MUI_RT_STYLE_ATTRS`. */
-#endif
-#ifndef MUI_RT_RULE_DECLS
-#define MUI_RT_RULE_DECLS 8         /* Declarations in one rule. */
-#endif
 #ifndef MUI_RT_PERCENT
 #define MUI_RT_PERCENT 1            /* Sizes and positions such as `w="50%"`. */
 #endif
@@ -55,13 +50,10 @@ typedef struct mui_rt_doc mui_rt_doc_t;
 #define MUI_RT_THEME 1              /* `theme` on `<mui>`, which sets the style of the display. */
 #endif
 #ifndef MUI_RT_ITEMS_MAX
-#define MUI_RT_ITEMS_MAX 32         /* The items of one `listbox`, `combobox`, or `roller`. It is stack while the list loads. */
+#define MUI_RT_ITEMS_MAX 32         /* The rows that `mui_rt_set_items()` gives one widget. A screen's rows have no limit. */
 #endif
 #ifndef MUI_RT_TIMERS
 #define MUI_RT_TIMERS 1             /* Script timers. Needs `MUI_RT_SCRIPTS`. */
-#endif
-#ifndef MUI_RT_GRID_TRACKS
-#define MUI_RT_GRID_TRACKS 16       /* Rows or columns in one `<grid>`. */
 #endif
 #ifndef MUI_RT_PAGES
 #define MUI_RT_PAGES 1              /* Named pages, `mui_rt_navigate()`, and `mui_rt_back()`. */
@@ -78,12 +70,6 @@ typedef struct mui_rt_doc mui_rt_doc_t;
 #ifndef MUI_RT_TIMER_NAME
 #define MUI_RT_TIMER_NAME 24        /* The longest handler name, with its NUL. */
 #endif
-#ifndef MUI_RT_SCRIPT_MAX
-#define MUI_RT_SCRIPT_MAX 8192      /* The longest script, in bytes. */
-#endif
-#ifndef MUI_RT_TEXT_MAX
-#define MUI_RT_TEXT_MAX 256         /* The longest text inside one element. */
-#endif
 /* ------------------------------------------------------------ dependencies
  * A switch that needs another fails the build here, with the reason, and not
  * later with a missing symbol. */
@@ -96,9 +82,6 @@ typedef struct mui_rt_doc mui_rt_doc_t;
 #if MUI_RT_STYLE_ATTRS && !MUI_CFG_OBJ_STYLE
 #error "MUI_RT_STYLE_ATTRS needs MUI_CFG_OBJ_STYLE: define MUI_RT_STYLE_ATTRS as 0 too"
 #endif
-#if MUI_RT_CLASSES && !MUI_RT_STYLE_ATTRS
-#error "MUI_RT_CLASSES needs MUI_RT_STYLE_ATTRS"
-#endif
 #if MUI_RT_TIMERS && !MUI_RT_SCRIPTS
 #error "MUI_RT_TIMERS needs MUI_RT_SCRIPTS"
 #endif
@@ -109,16 +92,14 @@ typedef enum {
     MUI_RT_OK,
     MUI_RT_E_TAG,                   /* An element that no registered tag handles. */
     MUI_RT_E_MEMORY,
-    MUI_RT_E_ATTR,                  /* A value that the tag can't use. */
-    MUI_RT_E_READ,                  /* Storage failed while loading. */
-    MUI_RT_E_SCRIPT,                /* A script failed. The document still loaded. */
+    MUI_RT_E_ATTR,                  /* The tag can't make its widget, for example an image that the resolver doesn't have. */
+    MUI_RT_E_READ,                  /* The screen is damaged, or isn't a screen of this format. */
     MUI_RT_E_FEATURE                /* The screen needs a feature that this firmware leaves out: `error.tag` names its switch. */
 } mui_rt_status_t;
 
 typedef struct {
     mui_rt_status_t status;
-    uint16_t line;
-    char tag[24];                   /* The element involved, cut short if it is long. */
+    char tag[24];                   /* The tag's number, as "#12", or the name of a switch. */
 } mui_rt_error_t;
 
 /* Returns a short description of an error, such as "bad attribute". The string
@@ -127,42 +108,51 @@ const char *mui_rt_error_text(const mui_rt_error_t *error);
 
 /* --------------------------------------------------------------------- tags */
 
-typedef struct mui_rt_attrs {
-    const mui_xml_attr_t *list;
-    uint8_t count;
-} mui_rt_attrs_t;
+/* The number of each tag in a compiled screen. A tool compiles a tag's name to
+ * its number, so the numbers never change, and a new tag takes the next one. */
+enum {
+    MUI_RT_TAG_MUI, MUI_RT_TAG_PANEL, MUI_RT_TAG_LABEL, MUI_RT_TAG_BUTTON, MUI_RT_TAG_CHECKBOX,
+    MUI_RT_TAG_TOGGLE, MUI_RT_TAG_SLIDER, MUI_RT_TAG_PROGRESS, MUI_RT_TAG_SEPARATOR, MUI_RT_TAG_TEXTFIELD,
+    MUI_RT_TAG_IMAGE, MUI_RT_TAG_ROW, MUI_RT_TAG_COLUMN, MUI_RT_TAG_GRID, MUI_RT_TAG_TABVIEW,
+    MUI_RT_TAG_TAB, MUI_RT_TAG_KEYBOARD, MUI_RT_TAG_DIALOG, MUI_RT_TAG_SCROLLVIEW, MUI_RT_TAG_LISTBOX,
+    MUI_RT_TAG_RADIO, MUI_RT_TAG_COMBOBOX, MUI_RT_TAG_TEXTAREA, MUI_RT_TAG_ROLLER, MUI_RT_TAG_ARC,
+    MUI_RT_TAG_SPINNER, MUI_RT_TAG_SCROLLBAR, MUI_RT_TAG_TOOLTIP, MUI_RT_TAG_CHART,
+    MUI_RT_TAG_COUNT
+};
+
+/* The arguments of a tag, in the order and the types that the compiler writes
+ * for that tag. A tag reads them in that order. A read past the end returns 0,
+ * or an empty string, so damaged data can't make a tag read outside them. */
+typedef struct mui_rt_args {
+    const uint8_t *at, *end;
+} mui_rt_args_t;
+
+/* Reads a byte. Call these from a tag's `create` or `place`. */
+uint8_t mui_rt_u8(mui_rt_args_t *args);
+/* Reads a 16-bit number. A count or a size that has no sign reads as one too. */
+int16_t mui_rt_i16(mui_rt_args_t *args);
+/* Reads a 32-bit number, such as a color. */
+uint32_t mui_rt_u32(mui_rt_args_t *args);
+/* Reads a string. It is valid only during the call: copy it with
+ * `mui_rt_keep()` if the widget keeps the pointer. */
+const char *mui_rt_str(mui_rt_args_t *args);
 
 #define MUI_RT_FIXED_W 1
 #define MUI_RT_FIXED_H 2
 
-/* Returns an attribute's value, or NULL if it isn't there. */
-const char *mui_rt_attr(const mui_rt_attrs_t *a, const char *name);
-/* Returns an attribute as a number, or `fallback` if it is missing or isn't a
- * number. A number is kept between -32768 and 32767. */
-int32_t mui_rt_attr_int(const mui_rt_attrs_t *a, const char *name, int32_t fallback);
-/* Returns an attribute as a number, kept between `lo` and `hi`. A value outside
- * the range becomes the nearest end, without a log line, and a missing or bad
- * value is `fallback`. A tag uses it for an attribute that the widget stores in
- * a smaller type, so that 300 doesn't wrap to 44. */
-int32_t mui_rt_attr_range(const mui_rt_attrs_t *a, const char *name, int32_t fallback, int32_t lo, int32_t hi);
-/* Returns an attribute as a number from 0 to 255, with the rules of `mui_rt_attr_range()`. */
-uint8_t mui_rt_attr_u8(const mui_rt_attrs_t *a, const char *name, int32_t fallback);
-/* Returns an attribute as a boolean, or `fallback` if it is missing. A bare
- * attribute, "true", and "1" are true. */
-bool mui_rt_attr_bool(const mui_rt_attrs_t *a, const char *name, bool fallback);
-/* Reads "#rgb", "#rrggbb", or a name such as "red". */
-mui_color_t mui_rt_attr_color(const mui_rt_attrs_t *a, const char *name, mui_color_t fallback);
-/* Converts a value such as "#336699" to a color. Returns false if it can't. */
-bool mui_rt_parse_color(const char *text, mui_color_t *out);
+/* The first byte of a place, which says the container that it is for */
+#define MUI_RT_PLACE_FLEX 0         /* then grow, margin, and the item's own alignment */
+#define MUI_RT_PLACE_GRID 1         /* then row, column, row span, column span, and a `mui_align_t` */
 
 typedef struct {
-    const char *name;
-    /* Creates the widget. Return NULL to report `MUI_RT_E_ATTR`. */
-    mui_obj_t *(*create)(mui_obj_t *parent, const mui_rt_attrs_t *attrs);
-    /* Optional. Gives the widget the text that is inside its element, with
-     * runs of white space reduced to one space and the ends trimmed. `fixed`
-     * has `MUI_RT_FIXED_W` and `MUI_RT_FIXED_H` set for each size that the
-     * document gave, so the tag can size the rest to fit the text. */
+    uint8_t id;                     /* `MUI_RT_TAG_*`: the number that the compiler writes for this tag. */
+    /* Creates the widget from the tag's arguments. Return NULL to report
+     * `MUI_RT_E_ATTR`. */
+    mui_obj_t *(*create)(mui_obj_t *parent, mui_rt_args_t *args);
+    /* Optional. Gives the widget the text that is inside its element, which the
+     * compiler trimmed. `fixed` has `MUI_RT_FIXED_W` and `MUI_RT_FIXED_H` set for
+     * each size that the document gave, so the tag can size the rest to fit the
+     * text. */
     void (*text)(mui_obj_t *obj, const char *text, uint8_t fixed);
     /* Optional. Reads (`write` is false) or writes (`write` is true) a number
      * member that only this tag has, such as `selected`. Return true if the
@@ -172,12 +162,12 @@ typedef struct {
      * A tag of your own that creates a checkbox, toggle, slider, or progress bar
      * sets this to the built-in tag's function, or has you register that tag. */
     bool (*member)(mui_obj_t *obj, const char *name, bool write, int32_t *value);
-    /* Optional, for a container. Called for every element that loads, with
-     * the element's attributes: if `child->parent` is this tag's widget, place
-     * the child, for example from a flex item's `grow` or a grid cell's `row`.
-     * Keeping it here means a firmware that doesn't register the container
-     * doesn't link it. */
-    void (*place)(mui_obj_t *child, const mui_rt_attrs_t *attrs);
+    /* Optional, for a container. Called for every element that the compiler
+     * gives a place, such as a flex item's `grow` or a grid cell's `row`. The
+     * first byte of `args` says which container the place is for. If it is this
+     * tag's, and `child->parent` is this tag's widget, place the child. Keeping it
+     * here means a firmware that doesn't register the container doesn't link it. */
+    void (*place)(mui_obj_t *child, mui_rt_args_t *args);
 } mui_rt_tag_t;
 
 /* The tags that the library provides. Each exists only if its widget is
@@ -190,17 +180,13 @@ extern const mui_rt_tag_t mui_rt_tag_mui, mui_rt_tag_panel, mui_rt_tag_label, mu
     mui_rt_tag_listbox, mui_rt_tag_radio, mui_rt_tag_combobox, mui_rt_tag_textarea, mui_rt_tag_roller,
     mui_rt_tag_arc, mui_rt_tag_spinner, mui_rt_tag_scrollbar, mui_rt_tag_tooltip, mui_rt_tag_chart;
 
-/* The root tag under its old name, `mgui`. Register it next to `mui_rt_tag_mui`
- * if your device loads documents that were written before the library was
- * renamed to mUI. A firmware that doesn't register it doesn't link it. */
-extern const mui_rt_tag_t mui_rt_tag_mgui;
-
 /* Makes every `<dialog>` open, so that a designer can draw it. A dialog that has
  * no `open` attribute is closed otherwise. Call it before you load a screen. */
 void mui_rt_set_preview(bool on);
 
-/* Chooses the tags that documents may use. The table must stay valid. Call it
- * again to replace the table. You can put your own tags in it. */
+/* Chooses the tags that documents may use, in any order. The table must stay
+ * valid. Call it again to replace the table. A tag of your own takes a number
+ * from 128 up, and needs a compiler that writes its arguments. */
 void mui_rt_register(const mui_rt_tag_t *const *tags, uint8_t count);
 
 /* ----------------------------------------------------------------- resources */
@@ -213,8 +199,8 @@ void mui_rt_set_resolver(mui_rt_resolve_t resolve, void *user);
 
 /* Copies a string into memory that lives as long as the document. Use it in a
  * tag's `create` for any widget that keeps the pointer it is given, such as a
- * checkbox. Attribute values are only valid during the call. Returns NULL if
- * memory runs out, or if you call it outside `create`. */
+ * checkbox. Arguments are only valid during the call. Returns NULL if memory
+ * runs out, or if you call it outside `create`. */
 const char *mui_rt_keep(const char *text);
 /* Makes the document delete `obj` when it unloads. Use it in a tag's `create`
  * for a widget that lives outside the document's tree, such as a popup. It does
@@ -222,7 +208,8 @@ const char *mui_rt_keep(const char *text);
  * or if you call it outside `create`. */
 bool mui_rt_own(mui_obj_t *obj);
 /* Like `mui_rt_keep()`, for bytes, for example an array that a widget keeps. The
- * copy is aligned for any type. */
+ * copy is aligned for any type. If `data` is NULL, it allocates `size` bytes and
+ * copies nothing. */
 const void *mui_rt_keep_data(const void *data, size_t size);
 
 /* Asks the resolver for a resource. Custom tags use it. Returns NULL if there
@@ -277,16 +264,11 @@ void mui_rt_changed(mui_obj_t *obj);
 
 #if MUI_RT_SCRIPTS
 
-/* A script engine runs the `<script type="...">` elements of a screen, in
- * document order, after the whole screen has loaded, so a script can use any
- * element. The bundle holds the compiled scripts, so the runtime passes only
- * each script's type: it doesn't copy the source text. The library's engine,
- * for `muis`, is in `mui_rt_sc.h`. */
+/* A script engine runs the scripts of the pages. The bundle holds them,
+ * compiled, so a compiled screen has no script text: the engine starts a page's
+ * script when the page shows. The library's engine, for `muis`, is in
+ * `mui_rt_sc.h`. */
 typedef struct {
-    /* Runs one script. `type` is the element's `type` attribute, and is
-     * "muis" if the document leaves it out. `source` is empty. Return false
-     * if it fails. */
-    bool (*run)(void *user, const char *type, const char *source, mui_rt_doc_t *doc);
     /* Called before a document is unloaded. Drop everything that refers to it. */
     void (*unload)(void *user, mui_rt_doc_t *doc);
     /* Calls a function by name with no arguments. Optional. Timers need it. */
@@ -475,10 +457,11 @@ mui_rt_doc_t *mui_rt_page(void);
 
 /* Loads a compiled screen of `size` bytes, which a tool made with
  * `mui_bundle_compile_screen()` or `mui_screen`, from an asset in memory or in
- * external storage, into a new container under `parent`. It reads one element at
- * a time. Returns NULL on failure, and fills `error` if it isn't NULL. If the
- * data is damaged, it discards the partial document, and `error` has the status
- * `MUI_RT_E_READ`. Call it from the main loop. */
+ * external storage, into a new container under `parent`. It reads one operation
+ * at a time, into a buffer that the screen's head sizes. Returns NULL on failure,
+ * discards the partial document, and fills `error` if it isn't NULL. A screen of
+ * another format, or damaged data, has the status `MUI_RT_E_READ`. Call it from
+ * the main loop. */
 mui_rt_doc_t *mui_rt_load_screen(mui_obj_t *parent, const mui_asset_t *asset, uint32_t size, mui_rt_error_t *error);
 
 /* The container that holds the document's widgets. */

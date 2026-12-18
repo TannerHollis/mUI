@@ -3,16 +3,17 @@
 This study asks how small the runtime's screen loader can get if Studio does
 all the work that it can do ahead of time. It follows one priority: screens live
 in external memory, so their size is nearly free, and the device code must be
-small. Nothing in the runtime, the screen format, or Studio changes yet.
+small. The runtime has since taken format 2: see [Status](#status).
 
 - Date: 2026-12-18
 - Commit: `36d27f2`
 - Compiler: GCC 13.3.1 (`arm-none-eabi-gcc`), `-mcpu=cortex-m0plus -mthumb -Os
   -ffunction-sections -fdata-sections`, linked with `--gc-sections`, newlib-nano
-- Prototype: [`rt/prototype/loader/`](../rt/prototype/loader/). The runtime doesn't
-  link it, and no test or build uses it.
+- Prototype: `rt/prototype/loader/` in commit `a207c04`. It measured the old
+  loader against the new one, so it was removed with the old loader.
 
-To reproduce the sizes, run one command from the root of the repository:
+To reproduce the sizes, check out `a207c04` and run one command from the root of
+the repository:
 
 ```powershell
 python rt/prototype/loader/measure.py --gcc-prefix PATH/arm-none-eabi-
@@ -20,9 +21,23 @@ python rt/prototype/loader/measure.py --gcc-prefix PATH/arm-none-eabi-
 
 ## Status
 
-The user chose both steps. Step 1 is done: the loader links `flex` and `grid` only
-when you register their tags, and it doesn't copy script text. `tests/arm_sc` went
-from 48,474 B to 46,426 B (2,048 B). Step 2, the new format, is in progress.
+The user chose both steps, and both are built. The rest of this page is the
+study as it was written, before either step.
+
+| Stage | `tests/arm_sc` flash | RAM |
+| --- | --- | --- |
+| Before the study | 48,474 B | 3,644 B |
+| Step 1: `flex` and `grid` link only when you register their tags, and the loader doesn't copy script text | 46,426 B | 3,644 B |
+| Step 2: format 2, the operations of [the compiled screen](SCREEN_BUNDLE_DESIGN.md#the-compiled-screen) | 42,414 B | 3,640 B |
+
+Step 2 saved 4,012 B. The study estimated about 41,800 B for this firmware, and
+the build is 614 B above that: the prototype left out templates, lists, and error
+details, which the built loader has. The device has one loader. The old attribute loader, the
+style-sheet parser, and the color names left the firmware, and the compiler
+(`rt/tools/mui_screen_write.c`) does that work on your computer. A host program
+loaded 51 screens with the old and the new runtime: every example, every test
+screen of Studio, and cases for each tag and attribute. The trees and the
+pixels are the same.
 
 ## Results
 
@@ -174,7 +189,7 @@ choice, for three reasons:
 
 ## The prototype
 
-The prototype is in [`rt/prototype/loader/`](../rt/prototype/loader/):
+The prototype was in `rt/prototype/loader/`, in commit `a207c04`:
 
 | File | What it is |
 | --- | --- |

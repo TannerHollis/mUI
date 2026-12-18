@@ -16,7 +16,7 @@ it.
 - [Script examples](RUNTIME_EXAMPLES.md): short documents that show how to use the script, from a label and a button to timers, bindings, and `persist`.
 - [Choose what the firmware includes](RUNTIME_TARGET.md): every tag and switch with its dependencies and flash cost, and the errors when a document needs one that you left out.
 - [Size breakdown](RUNTIME_SIZE_BREAKDOWN.md): what the runtime costs on a Cortex-M0+, by layer, file, symbol, and switch, and how to measure it again.
-- [Study: a smaller screen loader](LOADER_STUDY.md): a screen format that Studio resolves, with a measured prototype. A design study: nothing in the runtime uses it.
+- [Study: a smaller screen loader](LOADER_STUDY.md): why the board loads screens that the compiler resolved, and what each step saved.
 - [The subset for a static export](RUNTIME_EXPORT.md): what the C export of Studio supports.
 
 ## Write a document
@@ -50,7 +50,8 @@ The tags are `mui` (an invisible container that fills its parent), `panel`,
 `label`, `button`, `checkbox`, `toggle`, `slider`, `progress`, `separator`,
 `textfield`, `image`, `row`, `column`, `grid`, `tabview`, `tab`, `keyboard`, and
 `dialog`. Each tag has more attributes, such as `min` and `max` on a slider. The
-[tags and attributes reference](RUNTIME_TAGS.md) lists them all. Add your own tags by filling in a `mui_rt_tag_t`.
+[tags and attributes reference](RUNTIME_TAGS.md) lists them all. To add a tag of
+your own, see [Add your own tag](#add-your-own-tag).
 
 ## Choose what to link
 
@@ -90,8 +91,11 @@ mui_rt_doc_t *doc = mui_rt_load_screen(mui_screen(), &asset, sizeof home_screen,
 ```
 
 A failed load returns NULL, removes everything it built, and fills in `error`
-with the problem and the element. A syntax error in the markup stops the compile
-on your computer, which reports the line. Call `mui_rt_unload()` to remove a
+with the problem and where it is: a tag that isn't registered is `#` and its
+number, for example `#2` for `<label>`. The compiler finds the rest on your
+computer and reports the line: bad markup, an element that it doesn't know, and
+a value that can't work, such as a slider whose `max` isn't above `min`. A
+screen that the board loads has no attribute names and no text to parse. Call `mui_rt_unload()` to remove a
 document, for example to show the next page. To keep several screens with their
 scripts and assets in one image, use a
 [bundle](SCREEN_BUNDLE_DESIGN.md).
@@ -125,8 +129,10 @@ mui_rt_set_resolver(resolve, NULL);
 
 ## Memory
 
-The runtime uses the allocator that you gave the core. Loading needs about 1 KB
-for the parser, which the runtime frees when the load ends. A tag whose widget
+The runtime uses the allocator that you gave the core. A load allocates one
+block for the deepest nesting and the longest operation of the screen, as its
+header says, and frees it when the load ends. A small screen needs about 100
+bytes. A tag whose widget
 keeps a pointer to its text, such as `checkbox`, must copy the text with
 `mui_rt_keep()`. The copy lives as long as the document.
 
@@ -151,7 +157,9 @@ A selector is a tag name or `.class`, and an element can have several
 classes. Put the `<style>` element before the elements that use it. An
 attribute on the element beats a class rule, a class rule beats a tag rule, and
 a later rule beats an earlier one. A rule that the parser can't read is skipped.
-Turn the feature off with `MUI_RT_CLASSES`.
+The compiler applies the rules on your computer, so the board gets each
+element's own values and has no code for rules or classes. A screen with rules
+needs only what the values need, such as `MUI_RT_STYLE_ATTRS`.
 
 ### Clicks and touches
 
@@ -419,16 +427,47 @@ Turn the timers off with `MUI_RT_TIMERS`.
 
 ### Add another engine
 
-To use a different language, fill in a `mui_rt_script_engine_t` with `run` and
-`unload`, `call` (for timers), and `reset` (for pages), register it with `mui_rt_set_script_engine()`, and call
-`mui_rt_set_dispatch()` to receive events. The functions `mui_rt_find_any()`,
+To use a different language, fill in a `mui_rt_script_engine_t` with `unload`,
+`call` (for timers), `reset` (for pages), and `tick`, register it with
+`mui_rt_set_script_engine()`, and call `mui_rt_set_dispatch()` to receive
+events. The runtime never gives the engine script text: the bundle holds the
+compiled scripts, and the engine starts a page's script when the page shows. The functions `mui_rt_find_any()`,
 `mui_rt_id()`, and `mui_rt_prop_get()` and its siblings give your binding access
 to the elements without knowing the widgets.
 
+## Add your own tag
+
+A tag has two halves: a `mui_rt_tag_t` on the board, and an entry for the
+compiler on your computer. Give the tag a number from 128 to 254, and list its
+arguments in the order that `create` reads them:
+
+```c
+/* On the board */
+static mui_obj_t *create_gauge(mui_obj_t *parent, mui_rt_args_t *args)
+{
+    int16_t value = mui_rt_i16(args);
+    const char *caption = mui_rt_str(args);   /* valid during the call */
+    return my_gauge_create(parent, value, caption);
+}
+const mui_rt_tag_t tag_gauge = { 130, create_gauge, NULL, NULL, NULL };
+
+/* On your computer, before mui_bundle_compile_screen() */
+static const mui_bundle_tag_t own[] = { { "gauge", 130, "value:i caption:s", false } };
+mui_bundle_set_tags(own, 1);
+```
+
+Register `&tag_gauge` with the built-in tags. The compiler writes the attributes
+that the list names, and the attributes that every element has, such as `x`,
+`id`, and `bg`. A read past the arguments gives 0, or an empty string, so a
+`create` that reads one too many gets a default and never reads outside the
+data. Studio needs the same entry to compile your screens. If you change the list,
+compile the screens again.
+
 ## Compiled screens
 
-A compiled screen holds what the compiler read from the markup, as records, so
-the board needs no text parser to load it. For the format and the functions that
+A compiled screen is a list of operations that the compiler resolved from the
+markup: tag numbers, numbers, colors, and each element's own style. The board
+needs no text parser and no attribute names to load it. For the format and the functions that
 go with it, see
 [Compiled screens, the bundle, and script scopes](SCREEN_BUNDLE_DESIGN.md#the-compiled-screen).
 

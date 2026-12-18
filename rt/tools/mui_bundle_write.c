@@ -90,7 +90,7 @@ bool mui_bundle_write(const mui_bundle_item_t *items, size_t count, const uint32
         e[14] = it->screen;
     }
     memcpy(out->table, "MUB1", 4);
-    out->table[4] = 3;
+    out->table[4] = MUI_BUNDLE_VERSION;
     out->table[5] = MUI_BUNDLE_SECTIONS;
     out->table[6] = (uint8_t)count;
     out->table[7] = (uint8_t)(count >> 8);

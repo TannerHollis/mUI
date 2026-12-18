@@ -4,8 +4,7 @@
 const char *mui_rt_need_name(unsigned bit)
 {
     static const char *const names[MUI_RT_NEED_COUNT] = {
-        "MUI_RT_IDS", "MUI_RT_HANDLERS", "MUI_RT_STYLE_ATTRS", "MUI_CFG_BORDER", "MUI_CFG_SHADOW", "MUI_RT_CLASSES",
-        "MUI_RT_PERCENT", "MUI_RT_SCRIPTS", "MUI_RT_THEME", "MUI_CFG_OPACITY", "MUI_CFG_TOUCH_THROUGH", "MUI_RT_PAGES",
+        "MUI_RT_IDS", "MUI_RT_HANDLERS", "MUI_RT_STYLE_ATTRS", "MUI_CFG_BORDER", "MUI_CFG_SHADOW", "MUI_RT_PERCENT", "MUI_RT_SCRIPTS", "MUI_RT_THEME", "MUI_CFG_OPACITY", "MUI_CFG_TOUCH_THROUGH", "MUI_RT_PAGES",
         "MUI_CFG_PANEL_NONE", "MUI_USE_FLEX", "MUI_USE_GRID",
     };
     return bit < MUI_RT_NEED_COUNT ? names[bit] : "?";
@@ -28,12 +27,9 @@ uint32_t mui_rt_have_mask(void)
 #if MUI_CFG_SHADOW
     have |= MUI_RT_NEED_SHADOW;
 #endif
+#endif
 #if MUI_USE_PANEL && MUI_CFG_PANEL_NONE
     have |= MUI_RT_NEED_PANEL_NONE;
-#endif
-#endif
-#if MUI_RT_CLASSES
-    have |= MUI_RT_NEED_CLASSES;
 #endif
 #if MUI_RT_PERCENT
     have |= MUI_RT_NEED_PERCENT;

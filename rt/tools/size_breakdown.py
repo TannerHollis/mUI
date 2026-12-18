@@ -134,10 +134,11 @@ def layer(obj):
 
 
 def booleans():
-    """Every switch that is 1 by default, found in the config headers."""
+    """Every switch that is 1 by default, found in the config headers: a define
+    under its own `#ifndef`, so that a constant such as `MUI_RT_PLACE_GRID` isn't one."""
     seen = []
     for header in ("/include/mui/mui_config.h", "/rt/include/mui/mui_rt.h", "/rt/sc/mui_sc.h"):
-        for m in re.finditer(r"^#define (MUI_(?:CFG|USE|RT|SC)_[A-Z0-9_]+) 1\b", open(ROOT + header).read(), re.M):
+        for m in re.finditer(r"^#ifndef (MUI_(?:CFG|USE|RT|SC)_[A-Z0-9_]+)\s*\n#define \1 1\b", open(ROOT + header).read(), re.M):
             if m[1] not in seen and not re.search(r"_(MAX|DEPTH|STACK|SIZE|MS|ID|TEXT|PERSIST|FIXED_[WH])$", m[1]):
                 seen.append(m[1])
     return seen
@@ -175,7 +176,6 @@ SIZEOF = [  # (what, file or None for the public headers, expression)
     ("An element with an `id`, on top of the element", "rt/src/mui_rt.c", "id_blk_t"),
     ("An element with handlers, on top of the element", "rt/src/mui_rt.c", "handler_blk_t"),
     ("A style record (`bg`, `color`, ...)", "rt/src/mui_rt.c", "style_blk_t"),
-    ("A script block, without its text", "rt/src/mui_rt.c", "struct script_blk"),
     ("A timer", "rt/src/mui_rt_script.c", "timer_t_"), ("An animation slot", "src/mui_anim.c", "slot_t"),
     ("The VM (`struct mui_sc_vm`)", "rt/sc/mui_sc_vm.c", "struct mui_sc_vm"),
 ]

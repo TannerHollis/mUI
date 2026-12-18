@@ -1,6 +1,6 @@
 # Compiled screens, the bundle, and script scopes
 
-**Status: the bundle table is built, and the rest is a design.** For the
+**Status: stages 1 to 4 are built.** See [Stages](#stages). For the
 language, see [A typed script language and a screen bundle](SCRIPT_LANGUAGE_DESIGN.md).
 
 Built: the writer (`rt/tools/mui_bundle_write.c`), the reader
@@ -38,7 +38,7 @@ needed. All numbers are little-endian.
 
 | Part | Contents |
 |---|---|
-| Header, 36 bytes | Magic `MUB1`, version 3, section count, entry count, CRC, file size, and where each of the five sections starts |
+| Header, 36 bytes | Magic `MUB1`, version 4 (`MUI_BUNDLE_VERSION`), section count, entry count, CRC, file size, and where each of the five sections starts |
 | Table, 16 bytes each | Name hash, offset in its section, size, kind, section, 2 spare bytes. Sorted by hash, then kind. |
 | Sections | Screens, scripts, fonts, images, data. Each starts on the alignment that you choose, at least 4 bytes. The CRC-32 of each data asset follows its bytes. |
 
@@ -51,9 +51,12 @@ if (mui_bundle_open(&ui, &file)) mui_rt_set_bundle(&ui);
 In storage that isn't memory-mapped, the runtime reads the file through the
 `mui_storage_t` driver that you give to `mui_storage_init()`: one read function.
 
-The CRC covers the header after it and the table, not the data. Compiled
-screens and bytecode have their own check, and fonts and images
-have one that `mui_asset_verify()` checks.
+The CRC covers the header after it and the table, not the data. Bytecode has
+its own CRC, and fonts and images have one that `mui_asset_verify()` checks. A
+compiled screen has no CRC: the loader checks every length and every read
+against the size, so a damaged screen can show wrong values but can't read
+outside its data. A reader refuses a bundle of any other version, and there is
+no fallback.
 
 The kinds are screen, script, font, image, and data. One name
 can have one entry of each kind, as a screen and its script do. The device keeps no
@@ -153,9 +156,10 @@ No filesystem is needed. In both outputs, you also write the functions in
 
 ## The compiled screen
 
-A compiled screen is what the compiler reads from the markup, saved as records,
-so the board reads it with no text parser. Every tag works, including
-your own tags, `<style>` rules, and scripts.
+A compiled screen is what the compiler resolves from the markup, so the board
+reads it with no text parser. Every tag works, `<style>` rules and classes, and
+scripts. Your own tags work after you describe them to the compiler with
+`mui_bundle_set_tags()`.
 
 ```c
 uint8_t *screen;
@@ -169,26 +173,67 @@ The writer is in `rt/tools/mui_screen_write.c`, and `rt/tools/mui_screen.c` is a
 command-line tool for it. `mui_rt_navigate()` loads a screen from the bundle. To
 load one yourself, call `mui_rt_load_screen()`.
 
+### The format
+
+A compiled screen is a list of *operations*. The compiler resolves everything
+that it can on the host: tag names become numbers, `<style>` rules and classes
+become each element's own values, and colors, percentages, enums, and lists
+become numbers. The board runs each operation with no parsing and no lookup by
+name. All numbers are little-endian.
+
 | Part | Contents |
 |---|---|
-| Header, 16 bytes | Magic `MUV1`, version 1, 3 spare bytes, file size, CRC of the records |
-| Records | 1 byte of kind, 2 of length, and the data |
+| Header, 16 bytes | Magic `MUV2`; format 2; the needs, 3 bytes; the file size, 4 bytes; the longest operation, 2 bytes; the deepest nesting, 1 byte; 1 spare byte |
+| Operations | 1 byte of code, 2 of length, and the data |
 
-| Record | Data |
-|---|---|
-| 1, element start | Attribute count, the tag, then each name and value. Strings end with a zero byte. |
-| 2, text | Text, in pieces of up to 64 bytes |
-| 3, element end | None |
+The *needs* are the `MUI_RT_NEED_*` bits of what the screen uses (see
+[Runtime target](RUNTIME_TARGET.md)). The loader refuses a screen that needs a
+feature that the firmware leaves out. The format byte only refuses a screen of
+another format: the board has one loader, and no fallback.
 
-The loader reads one record at a time into a buffer on the stack, so a screen
-never sits in RAM whole. It checks every length, the nesting depth, and the
-attribute count, and it checks the CRC before any script runs. It takes the
-limits of the compiler (`MUI_XML_BUF_MAX`, `MUI_XML_ATTR_MAX`, and
-`MUI_XML_DEPTH_MAX`), so build the writer and the firmware with the same values.
+| Code | Operation | Data |
+|---|---|---|
+| 1 | `NEW` | The tag number, then the tag's own arguments |
+| 2 | `END` | None. It ends the newest element. |
+| 3 | `RECT` | A mask: bits 0 to 3 say which of `x`, `y`, `w`, and `h` follow, and bits 4 to 7 mark each as a percentage. Then the values, 2 bytes each. |
+| 4 | `FLAGS` | Bit 1 hides the element, and bit 2 disables it. |
+| 5 | `TOUCH` | A `mui_touch_t` |
+| 6 | `OPACITY` | 0 to 255 |
+| 7 | `FONT` | The font's name, which the resolver finds |
+| 8 | `ID` | The id |
+| 9 | `HANDLERS` | Three names: `click`, `change`, and `submit`. `goto` and `back` become `@goto:page` and `@back`. |
+| 10 | `PLACE` | A kind (`MUI_RT_PLACE_FLEX` or `MUI_RT_PLACE_GRID`), then the values of a flex item or a grid cell |
+| 11 | `STYLE` | A mask of fields, then each field that it has: accent, panel, text, and surface colors; radius; border width; border color; shadow |
+| 12 | `TEXT` | The text of a `<label>` or a `<button>`, after its children |
 
-Attribute values stay text: the board still reads `"#336699"` and `"50%"`. An
-earlier draft of this design stored numbers and colors instead. That needs a
-second way to create each widget, which costs much more flash than it saves.
+Each element is `NEW`, then its parts in the order of the table, then its
+children, then `TEXT`, then `END`. Strings end with a zero byte. The tag numbers
+are `MUI_RT_TAG_*` in `mui/mui_rt.h`. A firmware registers only the tags that it
+uses, and a `NEW` with a number that isn't registered fails with
+`MUI_RT_E_TAG` and the tag `#` and the number. Numbers from 128 are for your
+own tags.
+
+The loader reads one operation at a time into one buffer, which it allocates
+with the frames of the nesting when the load starts. The header gives both
+sizes, so a screen never sits in RAM whole, and the board has no fixed limits of
+the compiler. It checks every length, the nesting, and every read of an
+argument: a read past the end of an operation gives 0, or an empty string.
+
+A tag reads its arguments with `mui_rt_u8()`, `mui_rt_i16()`, `mui_rt_u32()`,
+and `mui_rt_str()`, in the order that the compiler writes them. The compiler
+(`tag_args()` in `rt/tools/mui_screen_write.c`) and each tag's `create` hook
+are the two halves of one format, so change both together, and bump
+`MUI_BUNDLE_VERSION` and the format byte.
+
+The attribute schema (`rt/src/mui_rt_schema.c`, `mui/mui_rt_schema.h`) and the
+markup parser (`rt/src/mui_xml.c`) are for the computer: Studio, the compiler,
+and the tools use them, and a firmware doesn't link them. The schema lists every
+tag and attribute, with its type, range, and default.
+
+An earlier version stored each attribute as text and parsed it on the board.
+That moved about 4 KB of flash into the loader for parsing, rules, and names.
+For why the board now takes resolved values, and what it measured, see
+[A smaller screen loader](LOADER_STUDY.md).
 
 ## Script memory
 
