@@ -15,7 +15,6 @@ this audit. The runtime and its host tools build without `studio/`.
 | TinyScript | `rt/ts`, removed in fb12c39 | A fork of [TinyScript](https://github.com/totalspectrum/tinyscript), copyright 2016–2021 Total Spectrum Software Inc., MIT | Not in the tree anymore. Older commits still carry it with its MIT notice, which is compatible. |
 | Elk | `third_party/elk`, used through `rt/elk/mg_rt_elk.c`, both removed in 2b3feeb | The Elk JavaScript engine by Cesanta, AGPL-3.0 | It was a git submodule, so its source was never committed here. No runtime code comes from it, and the wrapper was written here. |
 | Ubuntu font | `resources/fonts/Ubuntu-Regular.ttf` | Canonical, Ubuntu Font Licence 1.0 | The tests link a font that the build bakes from it into the build folder. Nothing baked is committed. The font keeps its own license, as `resources/fonts/README.md` says. |
-| Test image | `resources/test_image.png` | In the repository since the first baseline commit, with no recorded source | Some runtime tests link an image baked from it. Core owns it: confirm its origin. |
 | `mui_bake` | `tools/`, with `third_party/lodepng` (zlib) and `third_party/libschrift` (ISC, in the header of `schrift.c`) | Core's asset tool. The runtime tests use it only to bake the font and image. | zlib and ISC are compatible. libschrift has no separate license file. |
 | SDL | `third_party/SDL`, used by `sim/rt_demo.c` | zlib | Compatible. Only the PC demo links it. |
 | `arm-none-eabi-gcc` | Called by `tests/size_engine_m0.cmake` and `rt/tools/size_*.py` | GPL tools that run as programs | Running a compiler doesn't put its license on the output. |
@@ -39,6 +38,8 @@ shows each one added from scratch:
 - The generated tables, `rt/src/mui_rt_schema.c` and
   `rt/src/mui_rt_target_tables.c`, are written here. The size numbers in
   `mui_rt_target_tables.c` were measured here.
+- The test image, `resources/test_image.png`, which some runtime tests link
+  after the build bakes it. `tools/make_test_image.py` draws it (827f62c).
 - The test data (`tests/*.muis`, `tests/sc_export/*`) and the examples
   (`examples/runtime/*.screen`, `bundle.h`) were written here.
 
@@ -86,9 +87,7 @@ decided that generated output is Apache-2.0: phase 2 adds one
 `SPDX-License-Identifier: Apache-2.0` line to each generated header. See
 [the licensing audit](LICENSING_AUDIT.md).
 
-## Open items for core
+## Notes
 
-- Confirm where `resources/test_image.png` came from, or replace it with an
-  image made here.
 - `docs/RUNTIME.md` still names `type="tinyscript"`, to say it's an error.
   That's a fact about the format, not copied code, so it can stay.
