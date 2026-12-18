@@ -185,6 +185,9 @@ bool mui_refresh_step(void)
         d.area = 0;
         d.line = 0;
         d.frame_open = true;
+#if MUI_CFG_IMG_RLE && MUI_CFG_RLE_STOPS && !MUI_CFG_SCAN
+        mui_rle_forget();               /* the images may have changed */
+#endif
         if (d.drv.frame_start) d.drv.frame_start(d.drv.ctx);
     }
 

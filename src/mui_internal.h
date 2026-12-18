@@ -133,9 +133,9 @@ bool mui_scan_unguarded(void);          /* the application doesn't hold the obje
 bool mui_scan_drawing(void);
 void *mui_scan_alloc(size_t n);
 void mui_scan_free(void *p);
-#if MUI_CFG_IMG_RLE
-void mui_rle_forget(void);
 #endif
+#if MUI_CFG_IMG_RLE && (MUI_CFG_SCAN || MUI_CFG_RLE_STOPS)
+void mui_rle_forget(void);
 #endif
 
 /* shared by widgets */

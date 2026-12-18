@@ -302,6 +302,12 @@
 #ifndef MUI_CFG_SCAN_RLE
 #define MUI_CFG_SCAN_RLE 2
 #endif
+/* Band drawing remembers where it stopped in each compressed image, as scanout
+ * does, so the next band doesn't decode the image again from its top. It keeps
+ * `MUI_CFG_SCAN_RLE` stops. 0 saves about 200 bytes of flash and the stops' RAM. */
+#ifndef MUI_CFG_RLE_STOPS
+#define MUI_CFG_RLE_STOPS 1
+#endif
 /* `MUI_CFG_SCAN_BARRIER()` is a full memory barrier. GCC and Clang need no
  * setting. For another compiler, define it as the intrinsic, such as `__DMB()`. */
 

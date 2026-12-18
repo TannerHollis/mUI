@@ -213,9 +213,18 @@ static void rle_read(rle_t *d, uint8_t *dst, uint32_t n)
     }
 }
 
+/* Scanout always keeps stops, and band drawing does with MUI_CFG_RLE_STOPS. In
+ * a scanout build, only the scanout context uses them, so two contexts never share. */
+#define RLE_STOPS (MUI_CFG_SCAN || MUI_CFG_RLE_STOPS)
 #if MUI_CFG_SCAN
+#define RLE_STOPS_NOW() mui_scan_drawing()
+#else
+#define RLE_STOPS_NOW() true
+#endif
+
+#if RLE_STOPS
 /* Where the decoder stopped in the images that were drawn last. Without it, each
- * line would decode the image again from its top. */
+ * line or band would decode the image again from its top. */
 typedef struct {
     rle_t d;                            /* its asset pointer isn't used */
     const uint8_t *mem;
@@ -280,8 +289,8 @@ static void blit_rle(mui_canvas_t *c, int x, int y, int w, int h, const mui_asse
     d.pos = offset;
     d.end = offset + size;
     int skip = (vis.y - y) / n;         /* rows above the clip */
-#if MUI_CFG_SCAN
-    rle_stop_t *stop = mui_scan_drawing() ? rle_resume(&d, offset, skip) : NULL;
+#if RLE_STOPS
+    rle_stop_t *stop = RLE_STOPS_NOW() ? rle_resume(&d, offset, skip) : NULL;
     if (stop) skip -= stop->row;
 #endif
     rle_read(&d, NULL, (uint32_t)skip * row_bytes);
@@ -289,7 +298,7 @@ static void blit_rle(mui_canvas_t *c, int x, int y, int w, int h, const mui_asse
     if (n > 1) {
         int sx_a = (vis.x - x) / n, count = (vis.x + vis.w - 1 - x) / n - sx_a + 1;
         for (int sy = (vis.y - y) / n; sy <= (vis.y + vis.h - 1 - y) / n; sy++) {
-#if MUI_CFG_SCAN
+#if RLE_STOPS
             /* the next line can need this row again */
             if (stop && sy == (vis.y + vis.h - 1 - y) / n) rle_keep(stop, &d, sy);
 #endif
@@ -303,7 +312,7 @@ static void blit_rle(mui_canvas_t *c, int x, int y, int w, int h, const mui_asse
         rle_read(&d, row, row_bytes);
         apply(c, j, mui_rect(vis.x - c->ox, dy - c->oy, vis.w, 1), row, row_bytes, (int16_t)(vis.x - x));
     }
-#if MUI_CFG_SCAN
+#if RLE_STOPS
     if (stop && n == 1) rle_keep(stop, &d, vis.y + vis.h - y);
 #endif
     mui_free(row);
