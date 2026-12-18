@@ -349,7 +349,14 @@ already changed stay changed. Set the log function with `mui_rt_set_log()` to se
 
 Most optional work happens in the compiler on your PC, so the VM has few switches:
 
-- `MUI_SC_FLOAT=0` removes the `float` type and the soft-float code from the VM.
+- `MUI_SC_FLOAT=0` removes the `float` type and the soft-float code from the VM, about 5 KB of flash
+  on a Cortex-M0+. Tell the compiler too, so that a script with a `float` fails on your PC: set
+  `no_float` in `mui_sc_input_t`, or run `mui_sc_export --no-float`. A VM without `float` refuses an
+  image that needs it: `mui_rt_sc_start()` returns `MUI_SC_E_FLOAT`.
+- Link-time optimization (`-flto` on every file and on the link, or
+  `CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON`) saves about another 5 KB on a Cortex-M0+ at `-Os`, with
+  no feature lost. Keep interrupt handlers marked as used, because the optimizer removes what
+  nothing calls. The tests build a Cortex-M0+ firmware this way but don't run it on a device.
 - `MUI_SC_ASSETS=0` removes the `asset` functions.
 - `MUI_SC_DEPTH` (16) and `MUI_SC_STACK` (48) set the depth of calls and the size of the value stack.
   The value stack is part of the `mui_sc_vm_t` structure, so its size is RAM that the VM always

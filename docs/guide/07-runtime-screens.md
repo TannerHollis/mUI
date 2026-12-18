@@ -99,7 +99,9 @@ leave the feature out. The following table lists the switches that this chapter 
 
 You can add a tag of your own: fill in a `mui_rt_tag_t` and put it in the table. The helpers
 `mui_rt_attr()`, `mui_rt_attr_int()`, `mui_rt_attr_range()`, `mui_rt_attr_u8()`, `mui_rt_attr_bool()`,
-and `mui_rt_attr_color()` read the attributes inside your `create` function.
+and `mui_rt_attr_color()` read the attributes inside your `create` function. If your tag creates a
+checkbox, a toggle, a slider, or a progress bar, also register the built-in tag for that widget, or
+set its function in your tag as `mui_rt.h` describes, so that scripts reach `value` and `checked`.
 
 > **Note:** The root tag had the name `mgui` before the library was renamed. To load a screen file
 > from that time after you compile it, register `mui_rt_tag_mgui` next to `mui_rt_tag_mui`.
