@@ -472,9 +472,11 @@ Studio then keeps the project inside the profile:
   the profile leaves out.
 - Nothing is deleted: the file keeps the values, and you can turn the item on again.
 
-The profile also chooses where the library's memory comes from: a static pool, the default,
-`malloc()`, or your own allocator. The exported `config.h` sets `MUI_CFG_STDLIB_ALLOC` to match, and
-in pool mode the exported C carries a small pool and gives it to the library in `ui_init()`. Set
+The profile also chooses where screen memory comes from, with **Memory**: **Static arena**,
+**Pool**, or **Heap**, the runtime's three modes. For an arena, set **Arena size**. **Export C Code**
+writes `MUI_RT_MEM`, and `MUI_RT_MEM_SIZE` for an arena, to `config.h`, and `ui.c` declares the arena
+or gives the pool. The build report names the mode and its size. A project saved with the older
+choices of `malloc()` or your own allocator opens as **Heap**. Set
 **Image work buffer** to the size of the `work` buffer that your firmware gives `mui_display_t`, and
 the build report says whether your images fit in it, or how much the pool needs for them. Studio
 assumes that no image is scaled, because the scale is a call in your C code, so add the scaled row
