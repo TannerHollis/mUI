@@ -380,7 +380,8 @@ Most optional work happens in the compiler on your PC, so the VM has few switche
   timers and of `animate`. A script that uses a removed feature traps.
 
 A Cortex-M0+ test firmware with the core, the runtime, two tags, the VM, one screen, and 1 KB of
-script memory links to 42,276 B of flash and 3,268 B of RAM, besides its screen memory, at commit `6295bd8`. With
+script memory links to 42,500 B of flash and 2,268 B of RAM, besides its memory blocks, at commit `2ee8ceb`. The RAM is about
+1 KB less than at `6295bd8` because the script block now counts with the blocks. At commit `6295bd8`, with
 the five groups and the asset calls off, it is 37,956 B, and 33,316 B without `float` too. With no
 `float` and link-time optimization, it is 31,477 B and 3,164 B.
 [Measure the size](13-build-test-extend.md#measure-the-size) has every variant. The size tests have

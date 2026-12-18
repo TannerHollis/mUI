@@ -122,7 +122,8 @@ The following table shows a whole linked firmware: the parts of the core that it
 | Link-time optimization and `MUI_SC_FLOAT=0` (`size_muis_lto_nofloat_m0`) | 31,477 bytes | 3,164 bytes |
 
 These figures are from commit `6295bd8`, with GCC 13.3. The RAM doesn't count the 4,096 bytes of
-screen memory. For what each memory profile costs, see [Memory](04-core.md#memory).
+screen memory. Since commit `2ee8ceb`, the script block also counts with the memory blocks, so the
+RAM of each firmware is about 1 KB less: the full firmware is 42,500 bytes and 2,268 bytes. For what each memory profile costs, see [Memory](04-core.md#memory).
 
 The runtime also names three starting points for a firmware, which Studio's target profile offers.
 At commit `55d95bf` on a Cortex-M0+, **Minimal** (panels, labels, buttons, and rows and columns) is
