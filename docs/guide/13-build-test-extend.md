@@ -115,6 +115,27 @@ The following table shows a whole linked firmware: the parts of the core that it
 | Every feature on | 54,987 bytes | 3,648 bytes |
 | Asset calls, optional runtime properties, watching, themes, and touch options off | 53,063 bytes | 3,624 bytes |
 
+## Choose what your firmware includes
+
+You decide what the firmware includes, not the screens. You register the tags that you want, and
+you set the `MUI_USE_*`, `MUI_CFG_*`, `MUI_RT_*`, and `MUI_SC_*` switches. Something that a screen or
+a script needs and the firmware leaves out is an error, not a silent gap:
+
+- A tag that isn't registered: `mui_rt_load_screen()` returns `NULL` with `MUI_RT_E_TAG`, and the
+  tag in `error.tag`.
+- An attribute whose switch is off, such as `shadow` without `MUI_CFG_SHADOW`: `MUI_RT_E_FEATURE`,
+  with the name of the switch in `error.tag`.
+- A script feature whose switch is off, such as `after()` without `MUI_RT_TIMERS`:
+  `mui_rt_sc_start()` returns `MUI_SC_E_FEATURE` and logs the switch. `float` without
+  `MUI_SC_FLOAT` gives `MUI_SC_E_FLOAT`.
+
+The loader checks before it builds anything, so a refused screen leaves no half-built tree.
+[Choose what the firmware includes](../RUNTIME_TARGET.md) lists every tag and switch, what each
+one needs, and what each one costs in flash, and shows how to fail the build on your PC
+instead of the load on the device. After **Build Bundle** or **Export C Code**, Studio's build log
+lists the tags and switches that your project uses:
+[See what the firmware needs](../../studio/docs/GUIDE.md#see-what-the-firmware-needs).
+
 ## Write a widget
 
 A widget is a structure that starts with `mui_obj_t`, and a table of functions, the `mui_class_t`. You can write one in your firmware without a change to the library.
