@@ -117,12 +117,12 @@ static const mui_rt_target_preset_t g_presets[] = {
       "MUI_RT_PAGES MUI_RT_SCRIPTS MUI_RT_THEME MUI_RT_TIMERS MUI_RT_WATCH MUI_USE_ARC MUI_USE_CHART "
       "MUI_USE_CHECKBOX MUI_USE_COMBOBOX MUI_USE_DIALOG MUI_USE_GRID MUI_USE_KEYBOARD MUI_USE_LISTBOX MUI_USE_RADIO "
       "MUI_USE_ROLLER MUI_USE_SCROLLBAR MUI_USE_SCROLLVIEW MUI_USE_SPINNER MUI_USE_TABVIEW MUI_USE_TEXTAREA "
-      "MUI_USE_TEXTFIELD MUI_USE_TOOLTIP", 0, 18316, 488 },
+      "MUI_USE_TEXTFIELD MUI_USE_TOOLTIP", 0, 18472, 492 },
     { "Standard", "Most products: scripts with whole numbers, pages, and the common widgets",
       "MUI_CFG_EASING_EXTRA MUI_CFG_IMG_NINE MUI_CFG_IMG_SCALE MUI_CFG_KINETIC MUI_CFG_SHADOW MUI_SC_FLOAT "
       "MUI_USE_ARC MUI_USE_CHART MUI_USE_KEYBOARD MUI_USE_ROLLER MUI_USE_SCROLLBAR MUI_USE_SPINNER MUI_USE_TEXTAREA "
-      "MUI_USE_TOOLTIP", 1, 50044, 3296 },
-    { "Full", "Every widget and feature", "", 1, 72296, 3312 },
+      "MUI_USE_TOOLTIP", 1, 50204, 2280 },
+    { "Full", "Every widget and feature", "", 1, 72464, 2296 },
 };
 
 const mui_rt_target_tag_t *mui_rt_target_tags(unsigned *count)

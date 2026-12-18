@@ -303,9 +303,9 @@ can apply it as it is.
 
 | Preset | For | Engine | Flash | RAM |
 | --- | --- | --- | --- | --- |
-| Minimal | Screens of labels, buttons, panels, images, rows, and simple controls, handled in C. No scripts, pages, themes, or animation. | No | 18,316 | 488 |
-| Standard | Most products: scripts with whole numbers, pages, and the common widgets. It leaves out `float`, shadows, nine-patch and scaled images, flick scrolling, and the arc, chart, keyboard, roller, scrollbar, spinner, textarea, and tooltip widgets. | Yes | 50,044 | 3,296 |
-| Full | Every widget and feature. | Yes | 72,296 | 3,312 |
+| Minimal | Screens of labels, buttons, panels, images, rows, and simple controls, handled in C. No scripts, pages, themes, or animation. | No | 18,472 | 492 |
+| Standard | Most products: scripts with whole numbers, pages, and the common widgets. It leaves out `float`, shadows, nine-patch and scaled images, flick scrolling, and the arc, chart, keyboard, roller, scrollbar, spinner, textarea, and tooltip widgets. | Yes | 50,204 | 2,280 |
+| Full | Every widget and feature. | Yes | 72,464 | 2,296 |
 
 The sizes are bytes of `tests/arm_all` for a Cortex-M0+ at `-Os`, built with
 `MUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED`, without the features' blocks. RAM is
