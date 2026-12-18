@@ -270,6 +270,8 @@ not on the device:
 - In your own tool, set `no_float` in `mui_sc_input_t`.
 - With the export tool, put `--no-float` first: `mui_sc_export --no-float outdir ...`.
 
+C that the export writes for a script without `float` has no floating-point code.
+
 The image records that it needs `float`. A VM without it refuses such an image:
 `mui_rt_sc_start()` returns `MUI_SC_E_FLOAT`.
 

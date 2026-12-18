@@ -47,6 +47,27 @@ int main(void)
         CHECK(r.image && load(&r) == MUI_SC_E_FLOAT);      /* refused at load, not when it runs */
         mui_sc_result_free(&r);
     }
+    /* an editor's two other calls say where the first `float` is */
+    {
+        static const char text[] = "int n;\n  float level;\n";
+        const mui_sc_source_t unit = { "test", text, sizeof text - 1, 1, 0, NULL };
+        mui_sc_input_t in;
+        mui_sc_symbols_t symbols;
+        mui_sc_c_t files;
+        memset(&in, 0, sizeof in);
+        in.units = &unit;
+        in.unit_count = 1;
+        in.no_float = true;
+        CHECK(mui_sc_symbols(&in, &symbols));
+        CHECK(symbols.result.error_count == 1 && symbols.result.diags[0].line == 2 && symbols.result.diags[0].column == 3);
+        mui_sc_symbols_free(&symbols);
+        CHECK(!mui_sc_emit_c(&in, &files));
+        CHECK(files.result.error_count == 1 && files.result.diags[0].line == 2);
+        mui_sc_c_free(&files);
+        in.no_float = false;
+        CHECK(mui_sc_emit_c(&in, &files) && strstr(files.source, "#define MUIS_FLOAT 1"));
+        mui_sc_c_free(&files);
+    }
     printf(failures ? "sc_nofloat: %d failures\n" : "sc_nofloat: all passed\n", failures);
     return failures != 0;
 }

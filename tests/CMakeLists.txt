@@ -194,7 +194,7 @@ add_test(NAME rt_lang COMMAND test_rt_lang)
 
 # A VM without `float`, and the compiler option that goes with it.
 add_executable(test_sc_nofloat test_sc_nofloat.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c
-    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_vm.c)
+    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_vm.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_emit.c)
 target_include_directories(test_sc_nofloat PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
 target_compile_definitions(test_sc_nofloat PRIVATE MUI_SC_FLOAT=0)
 if(MSVC)

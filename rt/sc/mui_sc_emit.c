@@ -412,10 +412,12 @@ static const char *const prelude[] = {
     "    if (!b) trap_(MUIS_E_DIVIDE);\n    return b == -1 ? (int32_t)(0u - (uint32_t)a) : a / b;\n}\n"
     "static MUIS_UNUSED int32_t mod_(int32_t a, int32_t b)\n{\n"
     "    if (!b) trap_(MUIS_E_DIVIDE);\n    return b == -1 ? 0 : a % b;\n}\n"
+    "#if MUIS_FLOAT\n"
     "static MUIS_UNUSED float real_(int32_t v) { float f; memcpy(&f, &v, 4); return f; }\n"
     "static MUIS_UNUSED int32_t bits_(float f) { int32_t v; memcpy(&v, &f, 4); return v; }\n"
     "static MUIS_UNUSED int32_t f2i_(float x)\n{\n"
-    "    return x >= 2147483648.0f ? INT32_MAX : x <= -2147483648.0f ? INT32_MIN : x == x ? (int32_t)x : 0;\n}\n",
+    "    return x >= 2147483648.0f ? INT32_MAX : x <= -2147483648.0f ? INT32_MIN : x == x ? (int32_t)x : 0;\n}\n"
+    "#endif\n",
     "static MUIS_UNUSED uint32_t length_(const uint8_t *p, uint32_t cap)\n{\n"
     "    uint32_t n = 0;\n    while (n < cap && p[n]) n++;\n    return n;\n}\n"
     "static MUIS_UNUSED int32_t strlen_(int32_t a, int32_t cap) { return (int32_t)length_(at_(a, (uint32_t)cap), (uint32_t)cap); }\n"
@@ -449,6 +451,7 @@ static const char print_code[] =
     "static MUIS_UNUSED char *digits_(char *out, uint32_t v)\n{\n"
     "    char d[10];\n    int n = 0;\n    do d[n++] = (char)('0' + v % 10u); while ((v /= 10u) != 0);\n"
     "    while (n) *out++ = d[--n];\n    *out = 0;\n    return out;\n}\n"
+    "#if MUIS_FLOAT\n"
     "static MUIS_UNUSED void print_float_(float x)\n{\n"
     "    char t[24], *out = t;\n    uint32_t whole, part, unit;\n"
     "    if (x != x) { muis_print(\"nan\"); return; }\n    if (x < 0) { *out++ = '-'; x = -x; }\n"
@@ -458,6 +461,7 @@ static const char print_code[] =
     "        if (part) {\n            *out++ = '.';\n"
     "            for (unit = 100; part; unit /= 10u) { *out++ = (char)('0' + part / unit); part %= unit; }\n"
     "            *out = 0;\n        }\n    }\n    muis_print(t);\n}\n"
+    "#endif\n"
     "static MUIS_UNUSED void print_string_(int32_t a, int32_t cap)\n{\n"
     "    const uint8_t *p = at_(a, (uint32_t)cap);\n    uint32_t n = length_(p, (uint32_t)cap);\n    char t[96];\n"
     "    if (n >= sizeof t) n = sizeof t - 1;\n    memcpy(t, p, n);\n    t[n] = 0;\n    muis_print(t);\n}\n\n";
@@ -467,6 +471,7 @@ static const char format_code[] =
     "static MUIS_UNUSED char *number_(char *out, uint32_t v)\n{\n"
     "    char d[10];\n    int n = 0;\n    do d[n++] = (char)('0' + v % 10u); while ((v /= 10u) != 0);\n"
     "    while (n) *out++ = d[--n];\n    *out = 0;\n    return out;\n}\n"
+    "#if MUIS_FLOAT\n"
     "static MUIS_UNUSED void float_(char *out, float x, int n)     /* -1: up to 3 decimals */\n{\n"
     "    uint32_t scale = 1, whole, part;\n    int i, decimals = n < 0 ? 3 : n > 6 ? 6 : n;\n"
     "    if (x != x) { strcpy(out, \"nan\"); return; }\n    if (x < 0) { *out++ = '-'; x = -x; }\n"
@@ -477,11 +482,15 @@ static const char format_code[] =
     "    if (!decimals || (n < 0 && !part)) return;\n    *out++ = '.';\n"
     "    for (scale /= 10u; scale && (n >= 0 || part % (scale * 10u)); scale /= 10u)\n"
     "        *out++ = (char)('0' + part / scale % 10u);\n    *out = 0;\n}\n"
+    "#endif\n"
     "static MUIS_UNUSED void format_(int32_t a, int32_t cap_, int32_t v, int kind, int n)\n{\n"
     "    uint8_t *d = at_(a, (uint32_t)cap_);\n    uint32_t cap = (uint32_t)cap_, start, len;\n"
     "    char t[24], digits[12], *p = t;\n"
+    "#if MUIS_FLOAT\n"
     "    if (kind >= 2) float_(t, real_(v), kind == 2 ? -1 : n);\n"
-    "    else if (kind == 1) { t[0] = (char)v; t[1] = 0; }\n"
+    "    else\n"
+    "#endif\n"
+    "    if (kind == 1) { t[0] = (char)v; t[1] = 0; }\n"
     "    else {\n        int i, sign = v < 0;\n"
     "        len = (uint32_t)(number_(digits, sign ? 0u - (uint32_t)v : (uint32_t)v) - digits);\n"
     "        if (n > 20) n = 20;\n        if (sign) *p++ = '-';\n"
@@ -643,6 +652,8 @@ static void program(emit_t *e)
         }
     }
     out(t, "#define MUIS_GLOBALS %uu\n", (unsigned)((e->globals + 3u) & ~3u));
+    /* a script without `float` gets no code that could link the soft-float routines */
+    out(t, "#define MUIS_FLOAT %d\n", (e->image[5] & MUI_SC_NEEDS_FLOAT) != 0);
     str(t, prelude[0]);
     str(t, "static union { uint8_t b[MUIS_GLOBALS + MUIS_STACK]; uint32_t align; } g_memory;\n"
            "muis_trap_t muis_fault;\nunsigned muis_fault_line;\n");
