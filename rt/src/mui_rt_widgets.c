@@ -138,6 +138,10 @@ static mui_obj_t *create_textarea(mui_obj_t *parent, const mui_rt_attrs_t *a)
     int cap = (int)mui_rt_attr_range(a, "capacity", 128, 1, 4095);
     mui_obj_t *o = mui_textarea_create(parent, (uint16_t)cap);
     if (o && mui_rt_attr(a, "text")) mui_textarea_set(o, mui_rt_attr(a, "text"));
+#if MUI_RT_PROPS_EXTRA
+    static const mui_rt_text_t text = { mui_is_textarea, mui_textarea_text, mui_textarea_set };
+    if (o) mui_rt_more_text = &text;
+#endif
     return o;
 }
 const mui_rt_tag_t mui_rt_tag_textarea = { "textarea", create_textarea, NULL, NULL };

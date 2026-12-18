@@ -376,6 +376,16 @@ bool mui_rt_remove_obj(mui_obj_t *obj);
  * earlier call set. Returns false for another widget, without memory, or if
  * `obj` isn't in a document. Call it from the main loop. */
 bool mui_rt_set_items(mui_obj_t *obj, const char *items);
+
+/* The `text` of a widget that `mui_rt_prop_get()` and `mui_rt_prop_set_str()`
+ * don't name. The `textarea` tag sets `mui_rt_more_text` when it creates one, so
+ * that only a firmware that registers the tag links the widget. */
+typedef struct {
+    bool (*is)(const mui_obj_t *o);
+    const char *(*get)(const mui_obj_t *o);
+    void (*set)(mui_obj_t *o, const char *text);
+} mui_rt_text_t;
+extern const mui_rt_text_t *mui_rt_more_text;
 /* For the `member` function of a tag whose widget has rows: when `name` is
  * "items" and `write` is true, call this with the widget's setter, and put the
  * result in `*value`. The rows live until the next call or the unload. */
