@@ -32,7 +32,8 @@ so. No first-party file has an SPDX or license header.
 | README, docs, and the guide | `README.md`, `docs/` | GPL-3.0 | Apache-2.0 |
 | Studio and its docs | `studio/` | GPL-3.0 | GPL-3.0, in its own repository |
 | Studio's output templates | String literals in `studio/src/core/` | GPL-3.0 | Apache-2.0, in a `templates/` folder (see [Templates](#where-the-templates-live)) |
-| Test image and animation frames | `resources/test_image.png`, `resources/animations/` | GPL-3.0 | Apache-2.0, if the owner made them. They date from the first baseline commit, `1f20fdb`, with no recorded source. **Owner to confirm or replace.** |
+| Test image | `resources/test_image.png`, drawn by `tools/make_test_image.py` | GPL-3.0 | Apache-2.0 |
+| Checkbox animation frames | `resources/animations/checkbox/` | GPL-3.0 | Remove: see [Images and icons](#images-and-icons) |
 | Fonts | `resources/fonts/` | Ubuntu Font Licence 1.0, SIL OFL 1.1 | Unchanged |
 | Third-party code | `third_party/` | Its own | Unchanged |
 
@@ -60,6 +61,14 @@ code, and its SVG icons have no recorded source. **Owner to confirm the icons.**
 - Consolas was removed from the history entirely.
 
 Old commits keep the license they were published under.
+
+### Images and icons
+
+| Files | How they were made | Plan |
+| --- | --- | --- |
+| `resources/test_image.png` | Until `827f62c` it had no recorded source. Since then, `tools/make_test_image.py` draws it from math alone, with no random numbers and no outside asset. | Apache-2.0, with the script |
+| `resources/animations/checkbox/`, 10 PNG frames | Drawn by hand, a checkbox and a green check in strokes, in the C++ version before the first commit here (`1f20fdb`). No source is recorded, and nothing in the build, the tests, Studio, or the docs uses them. | Remove them before the relicensing |
+| Studio's icons, 63 SVG files in `studio/resources/icons/` and `icon/` | Written as SVG text in Studio's commits (`def5615`, `563ddbe`, `f7116d4`): rectangles and paths on a 16-pixel grid, with no outside set recorded. `studio/tools/mkicon.cpp` makes the program icon from them. | GPL-3.0 with Studio. **Owner to confirm** that none were copied from an icon set. If unsure, redraw them, or replace them with a set under a permissive license. |
 
 ### The right to relicense
 
@@ -213,8 +222,8 @@ repository's. **Recommendation:** the `templates/` folder in Studio's repository
       later. **Lawyer:** which one.
 - [ ] Say in the README that versions published under GPL-3.0 stay GPL-3.0 for anyone who has them,
       and that Apache-2.0 applies from the relicensing commit on. **Lawyer:** the wording.
-- [ ] Confirm the origin of `resources/test_image.png`, `resources/animations/`, and Studio's icons,
-      or replace them.
+- [ ] Remove `resources/animations/`.
+- [ ] Confirm the origin of Studio's icons, or redraw them.
 
 ## Not checked
 
