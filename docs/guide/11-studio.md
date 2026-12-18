@@ -26,7 +26,7 @@ Studio is where you make mUI screens. It saves you three kinds of work:
 - **Checks while you type.** Studio offers only the properties that the runtime reads for an
   element, underlines problems in scripts and style rules, and shows how full each memory is.
 - **The build steps.** Studio runs the baker for fonts and images, places them in your memories,
-  and writes the C code, the runtime documents, or the bundle.
+  and writes the C code or the bundle.
 
 Studio doesn't talk to a board. It writes files, and you compile or program them with your own
 tools. Nothing that Studio exports has run on a physical board: the tests run on a PC.
@@ -261,7 +261,6 @@ The following table says what each element of the file means.
 | `memory` | One memory of the device that holds data: a name, a kind (`mapped` if the CPU reads it as memory, `external` if a storage hook reads it), a base address, a size in bytes, and an alignment. |
 | `screen` | One screen, known by its name. It holds the `mui` element of the screen, and the `guide` elements, which are your guides on the canvas. |
 | `resource` | One font or image: a name, the source file, the memory that holds it, and the settings for the baker. |
-| `documents` | Present if the build stores the screens as runtime documents: the memory, and whether to pack them. |
 | `bundle` | The layout of the bundle: one file or split, and the memories. |
 | `scripts` | The file names of the global script and the board declarations. |
 
@@ -412,15 +411,16 @@ function in `ui_init()`. For what a style is, see
 
 ## Exports in brief
 
-Studio writes three kinds of output from one project:
+Studio writes two outputs from one project:
 
 - **C code** (**Project > Export C Code**, **F8**), written by `StaticExporter.cpp`.
-- **Runtime documents and resources** (**Project > Build Resources**, **F7**), written by
-  `Exporter.cpp`.
 - **A bundle** (**Project > Build Bundle**, **Shift+F7**), written by `BundleBuilder.cpp`.
 
+**Project > Build Resources** (**F7**), written by `Exporter.cpp`, bakes the fonts, images, and
+data into the memories that both outputs use.
+
 To choose between them, and for what each one costs on the device, see
-[The three outputs](10-three-outputs.md).
+[The two outputs](10-two-outputs.md).
 
 ## How Studio is built and tested
 

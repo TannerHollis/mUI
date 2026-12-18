@@ -230,7 +230,7 @@ The following table lists the ways that a script function runs.
 
 | Source | The function |
 |---|---|
-| `onclick`, `onchange`, `onsubmit`, or `onchoice` in the document | `void f(void)`, or `void f(button *self)` with the type of the element. |
+| `onclick`, `onchange`, `onsubmit`, or `onchoice` in the screen | `void f(void)`, or `void f(button *self)` with the type of the element. |
 | The screen loads, or goes away | `void on_open(void)`, `void on_close(void)` in the screen's script. `on_close` doesn't run when your C code unloads the screen. |
 | A timer | `void f(void)` |
 | An `event` of the board file, raised with `board_raise_<name>()` | The parameters of the declaration |

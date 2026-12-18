@@ -201,4 +201,4 @@ allocates when it runs. To measure again, see [Measure the size](13-build-test-e
 - A style applies to an object and everything inside it.
 - A feature that you turn off costs nothing.
 
-Next, [Runtime screens](07-runtime-documents.md) moves the screen out of the firmware.
+Next, [Runtime screens](07-runtime-screens.md) moves the screen out of the firmware.

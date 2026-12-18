@@ -78,7 +78,7 @@ The following table says how each claim about quality was tested.
 | Widgets behave the same in all six formats | Behavior tests for each format |
 | Drawing didn't change by accident | A checksum of a reference scene for each format |
 | Running out of memory leaves nothing behind | A test that makes each allocation of a screen with every widget fail in turn |
-| Damaged documents don't crash the runtime | Fuzzers that change documents and scripts at random |
+| Damaged compiled screens don't crash the runtime | Fuzzers that change compiled screens and scripts at random |
 | A widget can be left out | One build for each of the 26 widgets |
 | Lines on request match the normal renderer | A test that compares the pixels for each format, slice size, and direction |
 | Exported C draws what the runtime draws | Tests in Studio that compare the pixels |

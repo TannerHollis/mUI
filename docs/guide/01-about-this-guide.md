@@ -25,7 +25,7 @@ The chapters build on each other, and the following table shows what each part c
 | --- | --- | --- |
 | I: Get oriented | 1 to 3 | What mUI consists of, and a tour of it on your PC |
 | II: The core | 4 to 6 | Objects and events, how pixels reach the display, and widgets with their styles |
-| III: The runtime | 7 to 9 | Screens as documents, the script languages, and the files that a device loads |
+| III: The runtime | 7 to 9 | Compiled screens, the script language, and the files that a device loads |
 | IV: The tools | 10 and 11 | The two outputs of a project, and the editor that makes them |
 | V: Your product | 12 to 14 | Porting, building and extending, and what mUI can't do |
 | Appendixes | A to D | Script reference, source files, shortcuts, and terms |
@@ -35,10 +35,10 @@ The chapters build on each other, and the following table shows what each part c
 If you have limited time, choose one of the following paths:
 
 - **The whole idea in one sitting.** Read chapters [2](02-mui-at-a-glance.md), [3](03-guided-tour.md), and
-  [10](10-three-outputs.md).
+  [10](10-two-outputs.md).
 - **Write screens in C.** Read chapters [4](04-core.md), [5](05-rendering.md), and [6](06-widgets-and-style.md), and then
   [12](12-porting.md).
-- **Draw screens in Studio.** Read chapters [3](03-guided-tour.md), [7](07-runtime-documents.md),
+- **Draw screens in Studio.** Read chapters [3](03-guided-tour.md), [7](07-runtime-screens.md),
   [8](08-script-language.md), and [11](11-studio.md).
 - **Change the library.** Read chapters [4](04-core.md), [5](05-rendering.md), and [13](13-build-test-extend.md), and keep
   the [source map](B-source-map.md) at hand.

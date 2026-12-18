@@ -295,7 +295,7 @@ firmware's table lacks one, or has it with other types, `mui_rt_sc_start()` retu
 The same compiler can write the scripts as plain C, for a firmware with no VM and no image.
 `mui_sc_emit_c()` writes `muis_scripts.h` and `muis_scripts.c`, and the tool `mui_sc_export` calls it.
 The test `sc_export` runs one program in the VM and as exported C and checks that both print the
-same. The exported C has no step limit. [The two outputs](10-three-outputs.md) explains when to use
+same. The exported C has no step limit. [The two outputs](10-two-outputs.md) explains when to use
 it.
 
 ## How a script is kept from stopping the device

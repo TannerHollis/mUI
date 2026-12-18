@@ -20,7 +20,7 @@ short guide to the choice.
 
 The following figure shows the two outputs and what the firmware links for each.
 
-![A project fans out into C code and a screen bundle, and each needs a different part of the library](figures/10-three-outputs.svg "One project, two outputs")
+![A project fans out into C code and a screen bundle, and each needs a different part of the library](figures/10-two-outputs.svg "One project, two outputs")
 
 The following table names the command for each output. Both commands are in the **Project** menu.
 
@@ -320,7 +320,7 @@ Start from how the product changes after it ships, and then from how much flash 
 
 Without Studio's outputs, a firmware can still link the runtime and load compiled screens one by
 one with `mui_rt_load_screen()`, with no scripts.
-[Runtime screens](07-runtime-documents.md#compile-and-load-a-screen) shows how. The size checks
+[Runtime screens](07-runtime-screens.md#compile-and-load-a-screen) shows how. The size checks
 measure a firmware with the core, the runtime, two tags, and the script VM: 50,611 to 52,511 bytes
 of flash on a Cortex-M0+, from [Measure the size](13-build-test-extend.md#measure-the-size).
 

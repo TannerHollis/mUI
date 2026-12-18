@@ -27,7 +27,7 @@ calls the tag functions, so it needs no text parser to load it. `mui_bundle_comp
 `rt/tools/mui_screen_write.c` writes a compiled screen on your computer. Studio calls it when it
 builds a bundle, and the `mui_screen` tool calls it from the command line. On the device,
 `mui_rt_load_screen()` in `rt/src/mui_rt.c` loads it, and
-[Runtime screens](07-runtime-documents.md#compile-and-load-a-screen) shows the call.
+[Runtime screens](07-runtime-screens.md#compile-and-load-a-screen) shows the call.
 
 The following table shows the layout. All numbers are little-endian.
 
@@ -159,7 +159,7 @@ The writer applies these layout rules:
 In mUI Studio, you don't call the writer. **Project > Build Bundle** (Shift+F7) calls it for
 you. Studio stores every screen in compiled form, compiles the typed scripts into one entry,
 bakes the fonts and images, and takes the alignment of each section from the memories of the
-project. [The two outputs](10-three-outputs.md) lists the files that Studio writes.
+project. [The two outputs](10-two-outputs.md) lists the files that Studio writes.
 
 ### Open a bundle on the device
 
@@ -445,5 +445,5 @@ generated arrays as plain `uint8_t` arrays, and Studio writes them as unions.
   screen loads. All of them come from the one block of memory that you give to
   `mui_rt_sc_start()`.
 
-Next, [The two outputs](10-three-outputs.md) explains what mUI Studio writes for C code and for
+Next, [The two outputs](10-two-outputs.md) explains what mUI Studio writes for C code and for
 a bundle, and how to choose among them.

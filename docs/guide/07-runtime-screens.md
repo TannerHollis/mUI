@@ -101,8 +101,8 @@ You can add a tag of your own: fill in a `mui_rt_tag_t` and put it in the table.
 `mui_rt_attr()`, `mui_rt_attr_int()`, `mui_rt_attr_range()`, `mui_rt_attr_u8()`, `mui_rt_attr_bool()`,
 and `mui_rt_attr_color()` read the attributes inside your `create` function.
 
-> **Note:** The root tag had the name `mgui` before the library was renamed. To load screens from
-> that time, register `mui_rt_tag_mgui` next to `mui_rt_tag_mui`.
+> **Note:** The root tag had the name `mgui` before the library was renamed. To load a screen file
+> from that time after you compile it, register `mui_rt_tag_mgui` next to `mui_rt_tag_mui`.
 
 ## Elements and attributes
 

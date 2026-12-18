@@ -67,11 +67,10 @@ If you prefer C++, a header-only wrapper has the same widgets as classes.
 
 Draw the screen in mUI Studio, and add a script. The canvas draws with the real library, so you see what the device draws. Then choose how the screen gets to the device:
 
-- **As C code.** It compiles into your firmware, and the device needs no parser.
-- **As documents.** The device loads them when it runs, so you can change a screen without a new firmware.
-- **As one bundle.** Screens, scripts, fonts, and images sit together in flash, and the device finds each one by name.
+- **As C code.** It compiles into your firmware, and the device needs no screen loader.
+- **As one bundle.** Compiled screens, scripts, fonts, and images sit together in flash, and the device finds each one by name, so you can change a screen without a new firmware.
 
-[The two outputs](docs/guide/10-three-outputs.md) compares them.
+[The two outputs](docs/guide/10-two-outputs.md) compares them.
 
 ## Get started
 
@@ -98,7 +97,7 @@ To build mUI Studio, you also need Qt 6.5 or later. It builds and passes its tes
 | Understand how mUI works, from a touch to the pixels | [The guide](docs/guide/README.md), or its [PDF](docs/guide/mUI-Guide.pdf) |
 | Bring mUI up on your board | [Port mUI to your board](docs/guide/12-porting.md), and the [porting guide](docs/PORTING.md) |
 | Know what it costs in flash and RAM | [Sizes](docs/guide/06-widgets-and-style.md#sizes) |
-| Write screens as documents | [Runtime](docs/RUNTIME.md), [tags](docs/RUNTIME_TAGS.md), and [script examples](docs/RUNTIME_EXAMPLES.md) |
+| Write screen files and scripts by hand | [Runtime](docs/RUNTIME.md), [tags](docs/RUNTIME_TAGS.md), and [script examples](docs/RUNTIME_EXAMPLES.md) |
 | Use the editor | [Studio user guide](studio/docs/GUIDE.md) |
 | Build, test, or extend mUI | [Build, test, and extend](docs/guide/13-build-test-extend.md) |
 | Find your way in the code | [Source map](docs/guide/B-source-map.md) |

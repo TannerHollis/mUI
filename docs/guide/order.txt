@@ -7,11 +7,11 @@
 05-rendering.md
 06-widgets-and-style.md
 # Part III: The runtime
-07-runtime-documents.md
+07-runtime-screens.md
 08-script-language.md
 09-screens-and-bundles.md
 # Part IV: The tools
-10-three-outputs.md
+10-two-outputs.md
 11-studio.md
 # Part V: Your product
 12-porting.md

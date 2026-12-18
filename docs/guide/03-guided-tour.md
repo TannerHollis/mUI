@@ -1,13 +1,13 @@
 # Guided tour
 
-This tour runs each part of mUI on your PC: the widgets in a simulator, a screen in C, a screen in a document, and the same kind of
+This tour runs each part of mUI on your PC: the widgets in a simulator, a screen in C, a compiled screen with a script, and the same kind of
 screen in Studio. You don't need a board.
 
 > **In this chapter:** You learn the following:
 >
 > - How to build mUI and start the simulator.
 > - What a complete program in C looks like, and what it sends to the display.
-> - How a document and a script do the same job without C.
+> - How a screen file and a script do the same job without C.
 > - How to change a screen in Studio and build the files for a device.
 
 ## Before you start
@@ -124,14 +124,14 @@ void on_inc(button *self) {
 }
 ```
 
-**Add an item** calls `template("Item", items)`, which adds a copy of the template in `item.screen`.
+**Add an item** calls `template("Item", items)`, which adds a copy of the template in `item.screen`. [The script language](08-script-language.md) explains templates.
 
 > **Try it:** In `home.screen`, change the text of the button from `Count` to `Add one`, save the file, and start the demo again. You
 > didn't rebuild the demo: it compiled the changed page when it started.
 
 ## Stop 4: A screen in Studio
 
-Studio edits the same kind of screen with the mouse. To build it and open the sample project on Windows, run the following commands:
+Studio edits the same kind of screen with the mouse. To build it and open the sample project on Windows, run the following commands. Linux commands follow.
 
 ```powershell
 studio\build.bat
@@ -158,15 +158,15 @@ out/studio/mui-studio --project studio/examples/thermostat.muiproj
 2. On the canvas, click the slider. The **Properties** panel shows its values.
 3. Change **Maximum** to `35`, and press **Enter**. The knob moves, because the canvas draws with the library.
 4. Press **Ctrl+Z** to undo the change.
-5. Press **F7** to build the fonts and images. The **Build Output** panel shows what goes into each memory.
+5. Press **F7** to build the fonts and images. The **Build Output** panel shows what goes into each memory of the device, which [mUI Studio](11-studio.md) explains.
 
-To go further, press **F8** to export the project as C code, or **Shift+F7** to build a bundle. [The three
-outputs](10-three-outputs.md) explains the difference.
+To go further, press **F8** to export the project as C code, or **Shift+F7** to build a bundle. [The two
+outputs](10-two-outputs.md) explains the difference.
 
 ## What to remember
 
 - The simulator, the example, the demo, and the canvas of Studio all draw with the same library.
 - After a change, the library sends only the areas that changed.
-- A document and a script can replace the C code of a screen.
+- A screen file and a script can replace the C code of a screen.
 
 Next, [The core](04-core.md) explains objects, events, and memory.

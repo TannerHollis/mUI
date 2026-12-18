@@ -165,8 +165,8 @@ The following table lists symptoms and the first thing to check.
 
 ## Add the runtime
 
-If your screens come from documents, add `rt/src/*.c`, and `rt/sc/mui_sc_vm.c` and `rt/sc/mui_rt_sc.c` if your screens have scripts, and register the tags that your documents use. [Choose what to
-link](../RUNTIME.md#choose-what-to-link) shows how, and [The two outputs](10-three-outputs.md) lists what each kind of export needs.
+If your device loads compiled screens, add `rt/src/*.c`, and `rt/sc/mui_sc_vm.c` and `rt/sc/mui_rt_sc.c` if your screens have scripts, and register the tags that your screens use. [Choose what to
+link](../RUNTIME.md#choose-what-to-link) shows how, and [The two outputs](10-two-outputs.md) lists what each kind of export needs.
 
 ## What to remember
 

@@ -28,13 +28,13 @@ The following terms are about objects, drawing, and input.
 | Popup | An object that draws above everything and receives input first | [4](04-core.md) |
 | Refresh | Drawing the changed areas and sending them | [5](05-rendering.md) |
 | Retained | Said of a library that keeps the description of the screen and draws from it | [4](04-core.md) |
-| Screen | The root object. In Studio and the runtime, also one document | [4](04-core.md) |
+| Screen | The root object. In Studio, also one screen file of the project | [4](04-core.md) |
 | Style | The colors, the font, and the shape options that widgets draw with | [6](06-widgets-and-style.md) |
 | Widget | A kind of object, such as a button | [6](06-widgets-and-style.md) |
 
 ## The runtime and Studio
 
-The following terms are about documents, scripts, and projects.
+The following terms are about screens, scripts, and projects.
 
 | Term | Meaning | Chapter |
 | --- | --- | --- |
@@ -43,11 +43,11 @@ The following terms are about documents, scripts, and projects.
 | Bundle | The screens, scripts, fonts, and images of a project, found by name | [9](09-screens-and-bundles.md) |
 | Bytecode | The compact form of a typed script that the device runs | [8](08-script-language.md) |
 | Compiled screen | A screen as records that the runtime turns into widgets, with no parser on the device | [9](09-screens-and-bundles.md) |
-| Document | A screen that the runtime has loaded, which `mui_rt_doc_t` stands for | [7](07-runtime-documents.md) |
-| Element | One item in a screen, such as `<button>`. The runtime makes an object from it | [7](07-runtime-documents.md) |
-| Handler | A function that an attribute such as `onclick` names | [7](07-runtime-documents.md) |
+| Document | A screen that the runtime has loaded, which `mui_rt_doc_t` stands for | [7](07-runtime-screens.md) |
+| Element | One item in a screen, such as `<button>`. The runtime makes an object from it | [7](07-runtime-screens.md) |
+| Handler | A function that an attribute such as `onclick` names | [7](07-runtime-screens.md) |
 | Project | The file that describes the display, the memories, the screens, and the resources | [11](11-studio.md) |
-| Resolver | Your function that turns the name of a font or an image into the asset | [7](07-runtime-documents.md) |
-| Static export | C code that Studio writes for the screens | [10](10-three-outputs.md) |
-| Tag | The name of an element, such as `button` | [7](07-runtime-documents.md) |
+| Resolver | Your function that turns the name of a font or an image into the asset | [7](07-runtime-screens.md) |
+| Static export | C code that Studio writes for the screens | [10](10-two-outputs.md) |
+| Tag | The name of an element, such as `button` | [7](07-runtime-screens.md) |
 | Virtual machine (VM) | The part of the runtime that runs bytecode | [8](08-script-language.md) |

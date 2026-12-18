@@ -19,7 +19,7 @@ The following table lists the questions that come up in a product with a display
 | How do I put a button on the display and react to it? | Core | [4](04-core.md) |
 | How do I do that without memory for a full picture? | Core | [5](05-rendering.md) |
 | How do I make it look right? | Core | [6](06-widgets-and-style.md) |
-| How do I change a screen without a new firmware? | Runtime | [7](07-runtime-documents.md) |
+| How do I change a screen without a new firmware? | Runtime | [7](07-runtime-screens.md) |
 | How do I add behavior to a screen without C? | Runtime | [8](08-script-language.md) |
 | How do I store many screens, fonts, and images? | Runtime and tools | [9](09-screens-and-bundles.md) |
 | How do I draw a screen with the mouse? | Studio | [11](11-studio.md) |
@@ -31,8 +31,8 @@ mUI has three parts, and each one works without the ones that come after it. The
 ![On the PC, mUI Studio uses the asset tools, and they hand C code or files to the device. On the device, your firmware uses the optional runtime, which uses the core, which drives the display, touch, and flash.](figures/02-parts.svg "What runs on your PC, and what runs on the device")
 
 - **The core** is a C99 library. It keeps a tree of widgets, draws the parts that changed, and turns touches and keys into events.
-- **The runtime** is optional. It builds the same widgets from a document that the device loads, and it runs the scripts in it.
-- **mUI Studio** is a desktop editor. Its canvas draws with the real library, and it exports C code, documents, or a bundle.
+- **The runtime** is optional. It builds the same widgets from a compiled screen that the device loads, and it runs the screen's scripts.
+- **mUI Studio** is a desktop editor. Its canvas draws with the real library, and it exports C code or a bundle.
 
 The tool `mui_bake` sits between them. It converts fonts and images to the form that the core reads.
 
@@ -96,7 +96,7 @@ mUI is small, and some things are missing because of that:
 
 ## What to remember
 
-- The core draws widgets, the runtime builds widgets from documents, and Studio makes the documents.
+- The core draws widgets, the runtime builds widgets from compiled screens, and Studio makes the screens.
 - Setters mark areas as changed, and the refresh draws them later.
 - Memory depends on the size of a band, not on the size of the display.
 
