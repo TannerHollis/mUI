@@ -136,33 +136,36 @@ To check a type yourself, call the function for that widget, such as `mui_is_sli
 
 ## Memory
 
-All memory comes from one allocator, and you choose it before `mui_init()`. By default the library links no `malloc()`
-(`MUI_CFG_STDLIB_ALLOC=0`), so a firmware that chooses nothing has no memory, and `mui_init()` fails. The following table compares
-the three choices:
+All memory comes from one allocator, and you choose it before `mui_init()`. With the runtime, the build switch `MUI_RT_MEM` chooses
+one of three modes, and one call before `mui_init()` gives the memory:
 
-| Choice | Call | The memory | Pick it when |
+| Mode | Call | The memory | Pick it when |
 | --- | --- | --- | --- |
-| A static pool, the default | `mui_rt_set_pool(buffer, size)` | Fixed when you build. Size it with `mui_rt_pool_usage()`. | The product must never run out of memory at a bad moment. |
-| Your own heap | `mui_rt_set_heap(alloc, release, ctx)`, or `mui_set_allocator()` without the runtime | Grows as screens need it, from your RTOS or your own allocator. | You already have a heap and want screens to take what they need. |
-| The C library | Build with `MUI_CFG_STDLIB_ALLOC=1`, and call `mui_rt_set_heap(NULL, NULL, NULL)` with the runtime | Grows, from `malloc()` and `free()`. | A program on a PC, or a first try on a board. |
+| `MUI_RT_MEM_STATIC` | `mui_rt_set_arena()` | An arena of `MUI_RT_MEM_SIZE` bytes that the runtime declares, placed when you build. | The product allocates nothing, and the map file shows every byte. |
+| `MUI_RT_MEM_POOL`, the default | `mui_rt_set_pool(buffer, size)` | A block that you give, fixed in size, which can live anywhere, such as external RAM. | The memory is fixed, but you place it yourself. |
+| `MUI_RT_MEM_HEAP` | `mui_rt_set_heap(alloc, release, ctx)` | Grows as screens need it, from your RTOS or your own allocator. Give `mui_rt_malloc` and `mui_rt_free` to use `malloc()`. | You have a heap and want screens to take what they need. |
 
-The pool and the heap are part of the runtime. With the runtime, choose with `mui_rt_set_pool()` or `mui_rt_set_heap()`, not
-`mui_set_allocator()`: the runtime counts the memory and the failures there, so a load that runs out of memory fails with
-`MUI_RT_E_MEMORY` and frees what it took. A firmware with only the core calls `mui_set_allocator()` with its own functions.
-The PC builds of this repository, the simulator and the tests, use `MUI_CFG_STDLIB_ALLOC=1`: the CMake option `MUI_STDLIB_ALLOC` is on
-unless you cross-compile.
+The runtime counts the memory and the failures in every mode, so a load that runs out fails with `MUI_RT_E_MEMORY` and frees what it
+took. After your largest page loads, `mui_rt_mem_usage()` gives the most that was in use, to size the arena or the pool.
 
-The following table shows what each choice costs in the test firmware with the script VM, on a Cortex-M0+ with GCC 13.3 and `-Os`,
-at commit `e7eb565`. The RAM doesn't count the pool or the heap itself.
+A firmware with only the core has no runtime, so it gives its own allocator with `mui_set_allocator()`. By default the core links no
+`malloc()` (`MUI_CFG_STDLIB_ALLOC=0`), so a core-only firmware that gives nothing has no memory, and `mui_init()` fails. Build it with
+`MUI_CFG_STDLIB_ALLOC=1` to use `malloc()` and `free()`. The runtime ignores that switch, so leave it at 0 with the runtime. The PC
+builds of this repository, the simulator and the tests, set it to 1: the CMake option `MUI_STDLIB_ALLOC` is on unless you
+cross-compile.
 
-| Choice | Flash | Static RAM |
+The following table shows what each mode costs in the test firmware with the script VM, on a Cortex-M0+ with GCC 13.3 and `-Os`,
+at commit `aee3b80`. The RAM doesn't count the 4 KB of screen memory itself.
+
+| Mode | Flash | Static RAM |
 | --- | ---: | ---: |
-| A static pool | 42,280 bytes | 3,268 bytes |
-| Your own functions | 42,304 bytes | 3,284 bytes |
-| `malloc()` from the C library | 42,974 bytes | 3,692 bytes |
+| `MUI_RT_MEM_STATIC` | 42,244 bytes | 3,268 bytes |
+| `MUI_RT_MEM_POOL` | 42,276 bytes | 3,268 bytes |
+| `MUI_RT_MEM_HEAP` with your own functions | 42,276 bytes | 3,276 bytes |
+| `MUI_RT_MEM_HEAP` with `malloc()` | 42,914 bytes | 3,684 bytes |
 
-The C library costs about 700 bytes of flash and 420 bytes of RAM more, for its allocator and its tables. For when to choose each,
-see [Memory](../RUNTIME.md#memory) and [A pool or a heap](../RUNTIME_SIZE_BREAKDOWN.md#a-pool-or-a-heap).
+`malloc()` costs about 640 bytes of flash and 420 bytes of RAM more, for the C library's allocator and its tables. For when to choose
+each, see [Memory](../RUNTIME.md#memory) and [A pool or a heap](../RUNTIME_SIZE_BREAKDOWN.md#a-pool-or-a-heap).
 
 The library allocates memory at these times:
 

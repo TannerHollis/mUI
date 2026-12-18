@@ -900,11 +900,11 @@ style's font.
 
 ## Manage memory
 
-All allocation goes through one allocator. With the runtime, give the library
-one block of memory with `mui_rt_set_pool()`, and build with
-`MUI_CFG_STDLIB_ALLOC=0` so the firmware links no `malloc()`. To use an
-allocator of your own, call `mui_set_allocator()`. Do either before you call
-`mui_init()`.
+All allocation goes through one allocator. With the runtime, `MUI_RT_MEM`
+chooses an arena (`mui_rt_set_arena()`), a pool (`mui_rt_set_pool()`), or a
+heap (`mui_rt_set_heap()`). Without the runtime, call `mui_set_allocator()`, or
+build with `MUI_CFG_STDLIB_ALLOC=1` for `malloc()`. Do either before you call
+`mui_init()`. [Memory](guide/04-core.md#memory) compares them.
 
 The library allocates the band buffers and the stream buffer once. It allocates
 a widget when you create it. A constructor returns `NULL` and reports

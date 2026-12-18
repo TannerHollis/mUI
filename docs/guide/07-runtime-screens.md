@@ -460,8 +460,8 @@ name. The engine of the repository is the `muis` VM, which
 
 ## Count the memory
 
-Everything in the runtime is static except the screen. By default, give the library one pool with
-`mui_rt_set_pool()` before `mui_init()`, or your own heap with `mui_rt_set_heap()`, as
+Everything in the runtime is static except the screen. Choose where screen memory comes from
+with `MUI_RT_MEM`: an arena that the runtime declares, a pool that you give, or your heap, as
 [Memory](04-core.md#memory) compares: the band buffers, the storage buffer, and each screen's
 elements come from it. Timers, pages, animations, styles, and the script engine have fixed tables.
 
@@ -474,9 +474,9 @@ elements come from it. Timers, pages, animations, styles, and the script engine 
   one for each text that a tag kept with `mui_rt_keep()`.
 - **After you unload it.** `mui_rt_unload()` frees all of it.
 
-When the pool is full, the load fails with `MUI_RT_E_MEMORY` and gives back all that it took. Size
-the pool for the display, the storage buffer, and your largest page: pages swap one at a time, so
-the pool never holds two. On the board, call `mui_rt_pool_usage()` after your largest page loads,
+When the memory is full, the load fails with `MUI_RT_E_MEMORY` and gives back all that it took. Size
+the arena or the pool for the display, the storage buffer, and your largest page: pages swap one at
+a time, so it never holds two. On the board, call `mui_rt_mem_usage()` after your largest page loads,
 and read `peak`. For the details, see [Memory](../RUNTIME.md#memory).
 
 > **Limitation:** What an added element needs for its style, handlers, and text stays with its

@@ -91,9 +91,10 @@ void mui_set_clock(uint32_t (*now_ms)(void));
 /* Sets the allocator, such as the heap of your RTOS. Call this before
  * `mui_init()`, and don't change it while the library holds memory. Without an
  * allocator, the library has no memory and `mui_init()` fails, unless you build
- * with `MUI_CFG_STDLIB_ALLOC=1`, which uses `malloc` and `free`. The runtime's
- * With the runtime, call `mui_rt_set_pool()` or `mui_rt_set_heap()` instead, so that the
- * runtime counts the memory and a load that runs out fails cleanly. */
+ * with `MUI_CFG_STDLIB_ALLOC=1`, which uses `malloc` and `free`. With the
+ * runtime, choose with `MUI_RT_MEM` and `mui_rt_set_arena()`,
+ * `mui_rt_set_pool()`, or `mui_rt_set_heap()` instead, so that the runtime
+ * counts the memory and a load that runs out fails cleanly. */
 void mui_set_allocator(void *(*alloc)(size_t, void *), void (*release)(void *, void *), void *ctx);
 
 /* Allocates zeroed memory. Returns NULL and reports `MUI_ERR_NO_MEMORY` when
