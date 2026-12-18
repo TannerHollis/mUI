@@ -114,6 +114,7 @@ static bool set(const char *id, const char *property, int32_t number, const char
 }
 
 /* The number in a copy's `id`, "#12", or 0 */
+#if MUI_SC_TEMPLATES
 static int32_t copy_number(const mui_obj_t *copy)
 {
     const char *id = copy ? mui_rt_id(copy) : NULL;
@@ -122,8 +123,9 @@ static int32_t copy_number(const mui_obj_t *copy)
         for (const char *p = id + 1; *p >= '0' && *p <= '9' && n < 100000000; p++) n = n * 10 + (*p - '0');
     return n;
 }
+#endif
 
-#if MUI_RT_HANDLERS
+#if MUI_RT_HANDLERS && MUI_SC_ATTACH
 static const mui_event_t handler_events[] = { MUI_EV_CLICKED, MUI_EV_CHANGED, MUI_EV_SUBMIT };
 #endif
 
@@ -160,6 +162,7 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
 #endif
         return true;
     }
+#if MUI_SC_TEMPLATES
     case MUI_SC_SYS_ADD: {                  /* no parent: the current screen */
         mui_obj_t *into = NULL;
         if (*texts[0] && !(into = element(texts[0]))) return false;
@@ -169,6 +172,7 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
     case MUI_SC_SYS_COPY:
         *result = copy_number(mui_rt_copy_of(g_target));
         return true;
+#endif
     case MUI_SC_SYS_MILLIS:
         *result = (int32_t)g_millis;
         return true;
@@ -183,7 +187,7 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
     mui_obj_t *o = element(texts[0]);
     if (!o) return false;
     switch (what) {
-#if MUI_RT_HANDLERS
+#if MUI_RT_HANDLERS && MUI_SC_ATTACH
     case MUI_SC_SYS_ON:
         *result = mui_rt_on(o, handler_events[numbers[0] % 3], texts[1]);
         return true;
@@ -204,6 +208,7 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
         *result = mui_rt_prop_set_num(o, texts[1], numbers[0]);
         if (*result) g_dirty = true;
         return true;
+#if MUI_SC_LISTS
     case MUI_SC_SYS_ITEMS:
         *result = mui_rt_set_items(o, texts[1]);
         g_dirty = true;
@@ -220,6 +225,7 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
         *result = write ? 1 : value;
         return true;
     }
+#endif
     case MUI_SC_SYS_FOCUS:
         mui_focus(o);
         *result = 1;
@@ -409,7 +415,22 @@ mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_conf
     mui_sc_status_t status = mui_sc_init(&g_vm, image, size, memory, left, config->boards, config->board_count, &hooks);
     if (status != MUI_SC_OK) return status;
     {   /* what the scripts use must be in this firmware: say which switch is off */
-        uint8_t have = 0;
+        unsigned have = 0;
+#if MUI_SC_ARRAYS
+        have |= MUI_SC_NEEDS_ARRAYS;
+#endif
+#if MUI_SC_STRINGS
+        have |= MUI_SC_NEEDS_STRINGS;
+#endif
+#if MUI_SC_TEMPLATES
+        have |= MUI_SC_NEEDS_TEMPLATES;
+#endif
+#if MUI_SC_ATTACH && MUI_RT_HANDLERS
+        have |= MUI_SC_NEEDS_ATTACH;
+#endif
+#if MUI_SC_LISTS
+        have |= MUI_SC_NEEDS_LISTS;
+#endif
 #if MUI_RT_TIMERS
         have |= MUI_SC_NEEDS_TIMERS;
 #endif
@@ -426,8 +447,8 @@ mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_conf
         have |= MUI_SC_NEEDS_EASING;
 #endif
         static const char *const names[] = MUI_SC_NEEDS_NAMES;
-        const uint8_t missing = (uint8_t)(image[5] & ~have & ~MUI_SC_NEEDS_FLOAT);
-        for (unsigned bit = 1; missing && bit < 6; bit++)
+        const unsigned missing = MUI_SC_NEEDS_OF(image) & ~have & ~MUI_SC_NEEDS_FLOAT;
+        for (unsigned bit = 1; missing && bit < MUI_SC_NEEDS_COUNT; bit++)
             if (missing >> bit & 1u) {
                 char text[64], *p = add_text(text, "the scripts need ", 17);
                 add_text(p, names[bit], 30);

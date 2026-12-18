@@ -80,7 +80,7 @@ typedef struct {
     bool no_float;                  /* The firmware has `MUI_SC_FLOAT=0`, so `float` is an error. */
     /* Features that the firmware leaves out, as `MUI_SC_NEEDS_*` (in `mui_sc_bc.h`)
      * or'd together. The first use of one is an error. */
-    uint8_t without;
+    uint16_t without;
 } mui_sc_input_t;
 
 #define MUI_SC_UNIT_BOARD (-1)
@@ -191,6 +191,25 @@ typedef enum {
  * uses one then traps with `MUI_SC_E_CODE`. */
 #ifndef MUI_SC_ASSETS
 #define MUI_SC_ASSETS 1
+#endif
+
+/* Set to 0 to leave a group of the language out of the VM and the engine. A script that
+ * uses it is an error at build time if the compiler knows (`mui_sc_input_t.without`), and
+ * `mui_rt_sc_start()` refuses its image if not. */
+#ifndef MUI_SC_ARRAYS
+#define MUI_SC_ARRAYS 1         /* Indexing arrays and copying structs. */
+#endif
+#ifndef MUI_SC_STRINGS
+#define MUI_SC_STRINGS 1        /* `print`, `format`, `strlen()`, `strcmp()`, `strcpy()`, `strcat()`, and `parse_int()`. */
+#endif
+#ifndef MUI_SC_TEMPLATES
+#define MUI_SC_TEMPLATES 1      /* `new`, `part`, `add()`, and `copy`. */
+#endif
+#ifndef MUI_SC_ATTACH
+#define MUI_SC_ATTACH 1         /* `e->on()` and `e->off()`. */
+#endif
+#ifndef MUI_SC_LISTS
+#define MUI_SC_LISTS 1          /* `e->items()` and the points of a chart. */
 #endif
 
 /* The most bytes of an element's text that a script reads or writes, with the final zero. */

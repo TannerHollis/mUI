@@ -57,6 +57,7 @@ void *mui_sc_pointer(mui_sc_vm_t *vm, const mui_sc_value_t *arg, size_t size)
     return size && size <= vm->mem_size ? at(vm, (uint32_t)arg->i, (uint32_t)size) : NULL;
 }
 
+#if MUI_SC_STRINGS
 /* Writes `v` in decimal, and returns the end */
 static char *number_text(char *out, uint32_t v)
 {
@@ -67,11 +68,13 @@ static char *number_text(char *out, uint32_t v)
     *out = 0;
     return out;
 }
+#endif
 
 #if MUI_SC_FLOAT
 static float as_float(int32_t v) { float f; memcpy(&f, &v, 4); return f; }
 static int32_t as_int(float f) { int32_t v; memcpy(&v, &f, 4); return v; }
 
+#if MUI_SC_STRINGS
 /* Up to 3 decimals, without trailing zeros. `printf()` often leaves floats out on a small part. */
 static void float_text(char *out, float x)
 {
@@ -90,7 +93,9 @@ static void float_text(char *out, float x)
     *out = 0;
 }
 #endif
+#endif
 
+#if MUI_SC_STRINGS
 /* The text of one number for `OP_FMT`, in at most 23 bytes */
 static void format_number(char *out, unsigned kind, unsigned n, int32_t v)
 {
@@ -124,8 +129,10 @@ static void format_number(char *out, unsigned kind, unsigned n, int32_t v)
     for (size_t i = len + sign; i < n; i++) *p++ = '0';         /* `%03d` */
     memcpy(p, digits, len + 1);
 }
+#endif
 
 /* The length of the string in an array, which is at most the array's length */
+#if MUI_SC_STRINGS
 /* The number that a text starts with, or 0. Too large a number stops at the largest. */
 static int32_t parse_int(const uint8_t *s, uint32_t cap)
 {
@@ -140,6 +147,7 @@ static int32_t parse_int(const uint8_t *s, uint32_t cap)
     }
     return (int32_t)(minus ? 0u - v : v);
 }
+#endif
 
 static uint32_t str_len(const uint8_t *p, uint32_t cap)
 {
@@ -250,6 +258,7 @@ enter:
         case OP_ST4:    NEED(2); MEM(s[sp - 2], 4); memcpy(p, &s[sp - 1], 4); s[sp - 2] = s[sp - 1]; sp--; break;
         case OP_LDREF:  OPERAND(2); MEM(fp + U16, 8); memcpy(&a, p, 4); memcpy(&b, p + 4, 4); PUSH(a); PUSH(b); break;
         case OP_STREF:  OPERAND(2); NEED(2); MEM(fp + U16, 8); memcpy(p, &s[sp - 2], 8); sp -= 2; break;
+#if MUI_SC_ARRAYS
         case OP_INDEX:
             OPERAND(1); NEED(3);
             if ((uint32_t)s[sp - 1] >= (uint32_t)s[sp - 2]) TRAP(MUI_SC_E_INDEX);
@@ -272,7 +281,9 @@ enter:
             sp--;
             break;
         }
+#endif
         case OP_LEN:    NEED(2); s[sp - 2] = s[sp - 1]; sp--; break;
+#if MUI_SC_ARRAYS
         case OP_ALLOCA: {
             OPERAND(1); NEED(1);
             uint32_t n = (uint32_t)s[sp - 1], es = U8;          /* a negative length is a huge one */
@@ -285,6 +296,7 @@ enter:
             PUSH(n);
             break;
         }
+#endif
         case OP_MARK:   OPERAND(2); MEM(fp + U16, 4); memcpy(p, &vm->top, 4); break;
         case OP_RESET:
             OPERAND(2); MEM(fp + U16, 4); memcpy(&addr, p, 4);
@@ -403,6 +415,7 @@ enter:
             SEGMENT(frames[depth].screen);
             if (!depth) { vm->sp = (uint16_t)sp; return MUI_SC_OK; }
             break;
+#if MUI_SC_STRINGS
         case OP_PRINTI: case OP_PRINTF: {
             NEED(1);
             sp--;
@@ -461,6 +474,7 @@ enter:
             }
             break;
         }
+#endif
         case OP_EGET: case OP_ESET: {
             OPERAND(1);
             unsigned prop = U8, used = op == OP_ESET ? 2u : 1u;
@@ -499,6 +513,7 @@ enter:
             }
             break;
         }
+#if MUI_SC_STRINGS
         case OP_FMT: {
             OPERAND(2); NEED(3);
             uint32_t cap = (uint32_t)s[sp - 2];
@@ -514,6 +529,7 @@ enter:
             p[start + len] = 0;
             break;
         }
+#endif
 #if MUI_SC_ASSETS
         case OP_ASSET: {
             OPERAND(3);
@@ -606,6 +622,7 @@ enter:
             if (args[0] != 'v') PUSH(result);
             break;
         }
+#if MUI_SC_TEMPLATES
         case OP_NEW: {
             OPERAND(2);
             const uint32_t name = U16;
@@ -638,6 +655,7 @@ enter:
             PUSH(MUI_SC_COPY | (result << 16) | (int32_t)name);
             break;
         }
+#endif
         default:
             TRAP(MUI_SC_E_CODE);
         }

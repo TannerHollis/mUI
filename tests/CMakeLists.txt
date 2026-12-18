@@ -277,7 +277,8 @@ add_test(NAME rt_sc_feature_full COMMAND test_rt_sc_feature_full)
 mui_add_library(mui_part RGB565)
 target_compile_definitions(mui_part PUBLIC MUI_CFG_ANIM=0 MUI_CFG_EASING_EXTRA=0)
 mui_add_rt(mui_rt_part mui_part)
-target_compile_definitions(mui_rt_part PUBLIC MUI_RT_TIMERS=0 MUI_RT_WATCH=0 MUI_SC_ASSETS=0)
+target_compile_definitions(mui_rt_part PUBLIC MUI_RT_TIMERS=0 MUI_RT_WATCH=0 MUI_SC_ASSETS=0 MUI_SC_ARRAYS=0 MUI_SC_STRINGS=0
+    MUI_SC_TEMPLATES=0 MUI_SC_ATTACH=0 MUI_SC_LISTS=0)
 mui_add_rt_sc(mui_rt_sc_part mui_rt_part)
 add_executable(test_rt_sc_feature_part test_rt_sc_feature.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c
     ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c)
@@ -318,6 +319,18 @@ if(MUI_ARM_GCC AND MUI_ARM_SIZE)
         -DRAM_BUDGET=${MUI_SC_LEAN_RAM_BUDGET} -DENGINE=muis-lean "-DENGINE_DEFS=${lean}"
         "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc -DFIRMWARE=tests/arm_sc/main.c
         -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+    # Full without the groups of the language that a small script doesn't use, and with them and `float` gone.
+    set(groups_off -DMUI_SC_STRINGS=0$<SEMICOLON>-DMUI_SC_TEMPLATES=0$<SEMICOLON>-DMUI_SC_ATTACH=0$<SEMICOLON>-DMUI_SC_LISTS=0$<SEMICOLON>-DMUI_SC_ARRAYS=0$<SEMICOLON>-DMUI_SC_ASSETS=0)
+    add_test(NAME size_muis_groups_off_m0 COMMAND ${CMAKE_COMMAND}
+        -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_groups_off_m0 -DFLASH_BUDGET=0 -DRAM_BUDGET=0
+        -DENGINE=muis-groups-off "-DENGINE_DEFS=${groups_off}" "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc
+        -DFIRMWARE=tests/arm_sc/main.c -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+    add_test(NAME size_muis_groups_off_nofloat_m0 COMMAND ${CMAKE_COMMAND}
+        -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_groups_off_nofloat_m0 -DFLASH_BUDGET=0 -DRAM_BUDGET=0
+        -DENGINE=muis-groups-off-nofloat "-DENGINE_DEFS=${groups_off}$<SEMICOLON>-DMUI_SC_FLOAT=0" "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc
+        -DFIRMWARE=tests/arm_sc/main.c -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
     # Full and lean without `float`.
     add_test(NAME size_muis_nofloat_m0 COMMAND ${CMAKE_COMMAND}
         -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}

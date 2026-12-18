@@ -23,7 +23,7 @@ A screen records what it uses in the three spare bytes of its header, when
 `mui_bundle_compile_screen()` compiles it. The loader checks the bytes before it
 builds anything, so a refused screen leaves no half-built tree. A screen compiled
 before this field existed has the bytes at 0 and still loads. A script image
-records what it needs in byte 5 of its header, and `mui_rt_sc_start()` checks it
+records what it needs in bytes 5 and 38 of its header (a 16-bit number, low byte first), and `mui_rt_sc_start()` checks it
 before the scripts run.
 
 A tool can fail the build before the firmware does. Pass what the firmware leaves
@@ -32,7 +32,7 @@ out to the compiler, and a script that uses it is an error at the first use:
 | Field of `mui_sc_input_t` | Effect |
 | --- | --- |
 | `no_float` | `float` is an error. |
-| `without` | The `MUI_SC_NEEDS_*` bits of `mui_sc_bc.h` that are an error: `TIMERS`, `ANIM`, `ASSETS`, `WATCH`, `EASING`. |
+| `without` | The `MUI_SC_NEEDS_*` bits of `mui_sc_bc.h` that are an error: `TIMERS`, `ANIM`, `ASSETS`, `WATCH`, `EASING`, `ARRAYS`, `STRINGS`, `TEMPLATES`, `ATTACH`, `LISTS`. |
 
 For screens, read the bytes 5 to 7 of the compiled screen as a little-endian
 number. Each bit set is a `MUI_RT_NEED_*` flag of `mui_rt_target.h`.
@@ -172,6 +172,11 @@ engine. A firmware that has the engine has to keep these on: `MUI_RT_SCRIPTS`,
 | --- | --- | --- | --- | --- |
 | `MUI_SC_FLOAT` |  | The `float` type | 5,160 |  |
 | `MUI_SC_ASSETS` |  | `asset()` and the functions that read one | 620 | 12 |
+| `MUI_SC_ARRAYS` |  | Indexing arrays and copying structs | 196 |  |
+| `MUI_SC_STRINGS` |  | `print`, `format`, `parse_int()`, and the string functions | 1,680 |  |
+| `MUI_SC_TEMPLATES` |  | `new`, `part`, `add()`, and `copy` | 1,020 | 12 |
+| `MUI_SC_ATTACH` | `MUI_RT_HANDLERS` | `e->on()` and `e->off()` | 324 |  |
+| `MUI_SC_LISTS` |  | `e->items()` and the points of a chart | 212 |  |
 
 Everything else in `mui_config.h` and `mui_rt.h` is a limit, a format, or a
 behavior that costs under 500 bytes, such as the long press and the swipe. Those

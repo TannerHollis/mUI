@@ -276,6 +276,26 @@ C that the export writes for a script without `float` has no floating-point code
 The image records that it needs `float`. A VM without it refuses such an image:
 `mui_rt_sc_start()` returns `MUI_SC_E_FLOAT`.
 
+### Leave out parts of the language
+
+Five groups of the language are switches of the VM and the engine. All default
+to 1. Define one as 0 when you compile `mui_sc_vm.c` and `mui_rt_sc.c`, and the
+firmware leaves the code out:
+
+| Switch | What it leaves out | Flash saved |
+| --- | --- | --- |
+| `MUI_SC_STRINGS` | `print`, `format`, `parse_int()`, `strlen()`, `strcmp()`, `strcpy()`, `strcat()` | about 1.7 kB |
+| `MUI_SC_TEMPLATES` | `new`, `part`, `add()`, and `copy` | about 1 kB |
+| `MUI_SC_ATTACH` | `e->on()` and `e->off()` | about 0.3 kB |
+| `MUI_SC_LISTS` | `e->items()` and the points of a chart | about 0.2 kB |
+| `MUI_SC_ARRAYS` | Indexing arrays and copying structs | about 0.2 kB |
+
+Like `float`, the image records what it needs. A firmware that lacks a group
+refuses such an image: `mui_rt_sc_start()` returns `MUI_SC_E_FEATURE` and logs
+the switch. Tell the compiler too, with the `without` field of `mui_sc_input_t`,
+so that the first use is an error on your computer. [Choose what the firmware
+includes](RUNTIME_TARGET.md) lists the numbers for every switch.
+
 ### Use link-time optimization
 
 Compile every file with `-flto` and link with `-flto`, both with the same

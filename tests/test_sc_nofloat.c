@@ -50,13 +50,18 @@ int main(void)
     }
     /* each other feature that a firmware can leave out is an error too */
     {
-        static const struct { const char *source; uint8_t without; } uses[] = {
+        static const struct { const char *source; uint16_t without; } uses[] = {
             { "void f(void) { after(10, f); }", MUI_SC_NEEDS_TIMERS },
             { "void f(void) { every(10, f); }", MUI_SC_NEEDS_TIMERS },
             { "void f(button *b) { b->animate(\"x\", 5, 100); }", MUI_SC_NEEDS_ANIM },
-            { "void f(void) { int h = asset(\"a\"); print(h); }", MUI_SC_NEEDS_ASSETS },
+            { "void f(void) { int h = asset(\"a\"); print(h); }", MUI_SC_NEEDS_ASSETS | MUI_SC_NEEDS_STRINGS },
+            { "void f(void) { int a[3]; a[1] = 2; }", MUI_SC_NEEDS_ARRAYS },
+            { "void f(void) { print(\"x\"); }", MUI_SC_NEEDS_STRINGS },
+            { "void f(void) { char s[8]; format(s, \"%d\", 3); }", MUI_SC_NEEDS_STRINGS },
+            { "void f(button *b) { b->on(\"click\", f); }", MUI_SC_NEEDS_ATTACH },
+            { "void f(listbox *l) { l->items(\"a|b\"); }", MUI_SC_NEEDS_LISTS },
         };
-        static const mui_sc_element_t els[] = { { "b", "button", 1 } };
+        static const mui_sc_element_t els[] = { { "b", "button", 1 }, { "l", "listbox", 1 } };
         for (size_t i = 0; i < sizeof uses / sizeof uses[0]; i++) {
             const mui_sc_source_t unit = { "test", uses[i].source, strlen(uses[i].source), 1, 0, NULL };
             mui_sc_input_t in;
@@ -64,12 +69,12 @@ int main(void)
             in.units = &unit;
             in.unit_count = 1;
             in.elements = els;
-            in.element_count = 1;
-            CHECK(mui_sc_compile(&in, &r));
-            CHECK(r.image && (r.image[5] & uses[i].without) == uses[i].without);
+            in.element_count = 2;
+            if (!mui_sc_compile(&in, &r)) printf("case %d: %s\n", (int)i, r.diag_count ? r.diags[0].message : "?");
+            CHECK(r.image && (MUI_SC_NEEDS_OF(r.image) & uses[i].without) == uses[i].without);
             mui_sc_result_free(&r);
             in.without = uses[i].without;
-            CHECK(!mui_sc_compile(&in, &r));
+            if (mui_sc_compile(&in, &r)) printf("case %d: not refused\n", (int)i);
             CHECK(r.error_count && strstr(r.diags[0].message, "=0"));
             mui_sc_result_free(&r);
         }

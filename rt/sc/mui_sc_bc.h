@@ -26,13 +26,23 @@
 #define MUI_SC_BC_H
 
 #define MUI_SC_VERSION 10
-#define MUI_SC_NEEDS_FLOAT 1u   /* header byte 5: what the firmware must have, as these bits */
+#define MUI_SC_NEEDS_FLOAT 1u   /* header bytes 5 and 38: what the firmware must have, as these bits */
 #define MUI_SC_NEEDS_TIMERS 2u  /* `after`, `every`, `cancel`: `MUI_RT_TIMERS` */
 #define MUI_SC_NEEDS_ANIM 4u    /* `animate`: `MUI_CFG_ANIM` */
 #define MUI_SC_NEEDS_ASSETS 8u  /* `asset()` and the others: `MUI_SC_ASSETS` */
 #define MUI_SC_NEEDS_WATCH 16u  /* `bind`: `MUI_RT_WATCH` */
 #define MUI_SC_NEEDS_EASING 32u /* `"overshoot"` and `"bounce"`: `MUI_CFG_EASING_EXTRA` */
-#define MUI_SC_NEEDS_NAMES { "MUI_SC_FLOAT", "MUI_RT_TIMERS", "MUI_CFG_ANIM", "MUI_SC_ASSETS", "MUI_RT_WATCH", "MUI_CFG_EASING_EXTRA" }
+#define MUI_SC_NEEDS_ARRAYS 64u     /* indexing arrays and copying structs: `MUI_SC_ARRAYS` */
+#define MUI_SC_NEEDS_STRINGS 128u   /* `print`, `format`, `strlen()` and the other text functions: `MUI_SC_STRINGS` */
+#define MUI_SC_NEEDS_TEMPLATES 256u /* `new` and `part`, and `add` and `copy`: `MUI_SC_TEMPLATES` */
+#define MUI_SC_NEEDS_ATTACH 512u    /* `e->on()` and `e->off()`: `MUI_SC_ATTACH` */
+#define MUI_SC_NEEDS_LISTS 1024u    /* `e->items()` and the chart points: `MUI_SC_LISTS` */
+#define MUI_SC_NEEDS_COUNT 11
+#define MUI_SC_NEEDS_NAMES { "MUI_SC_FLOAT", "MUI_RT_TIMERS", "MUI_CFG_ANIM", "MUI_SC_ASSETS", "MUI_RT_WATCH", \
+                             "MUI_CFG_EASING_EXTRA", "MUI_SC_ARRAYS", "MUI_SC_STRINGS", "MUI_SC_TEMPLATES", \
+                             "MUI_SC_ATTACH", "MUI_SC_LISTS" }
+/* What an image needs: bits 0 to 7 are in byte 5, and bits 8 to 15 are in byte 38. */
+#define MUI_SC_NEEDS_OF(image) ((unsigned)((image)[5] | ((image)[38] << 8)))
 #define MUI_SC_HEADER 40
 #define MUI_SC_SCREEN 20
 #define MUI_SC_FUNC   16

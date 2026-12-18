@@ -86,7 +86,7 @@ typedef struct {
     size_t diag_cap;
     jmp_buf *jmp;               /* where the current error goes */
     bool floats;                /* the program uses `float` */
-    uint8_t needs;              /* `MUI_SC_NEEDS_*` of what it uses, besides `float` */
+    uint16_t needs;             /* `MUI_SC_NEEDS_*` of what it uses, besides `float` */
     jmp_buf fatal;
 
     tok_t *tok;
@@ -198,6 +198,8 @@ static void op(comp_t *c, uint8_t v) { put(c, c->cur, &v, 1); }
 static void u8(comp_t *c, unsigned v) { op(c, (uint8_t)v); }
 static void u16(comp_t *c, unsigned v) { u8(c, v & 255u); u8(c, v >> 8); }
 static void u32(comp_t *c, uint32_t v) { u16(c, v & 65535u); u16(c, v >> 16); }
+static void need(comp_t *c, unsigned bit);
+static void gop(comp_t *c, unsigned bit, uint8_t v);
 
 static void push(comp_t *c, int32_t v)
 {
@@ -789,22 +791,32 @@ static val_t array_arg(comp_t *c, const char *what, bool writes)
 
 /* Notes that the program uses a feature that the firmware may leave out. It is an
  * error if the firmware has left it out. */
-static void need(comp_t *c, uint8_t bit)
+static void need(comp_t *c, unsigned bit)
 {
     static const char *const names[] = MUI_SC_NEEDS_NAMES;
-    const uint8_t excluded = (uint8_t)(c->in->without | (c->in->no_float ? MUI_SC_NEEDS_FLOAT : 0));
+    const unsigned excluded = c->in->without | (c->in->no_float ? MUI_SC_NEEDS_FLOAT : 0);
     if (excluded & bit) {
         int i = 0;
         while (!(bit >> i & 1u)) i++;
         fail(c, &c->tok[c->pos ? c->pos - 1 : 0], "this firmware leaves this out: it is built with `%s=0`", names[i]);
     }
-    c->needs |= bit;
+    c->needs = (uint16_t)(c->needs | bit);
+}
+
+/* An opcode of a group that a firmware can leave out */
+static void gop(comp_t *c, unsigned bit, uint8_t v)
+{
+    need(c, bit);
+    op(c, v);
 }
 
 static void sys(comp_t *c, mui_sc_sys_t what)
 {
     if (what == MUI_SC_SYS_AFTER || what == MUI_SC_SYS_EVERY || what == MUI_SC_SYS_CANCEL) need(c, MUI_SC_NEEDS_TIMERS);
     if (what == MUI_SC_SYS_ANIMATE) need(c, MUI_SC_NEEDS_ANIM);
+    if (what == MUI_SC_SYS_ON || what == MUI_SC_SYS_OFF) need(c, MUI_SC_NEEDS_ATTACH);
+    if (what == MUI_SC_SYS_ITEMS || what == MUI_SC_SYS_POINT_SET || what == MUI_SC_SYS_POINT) need(c, MUI_SC_NEEDS_LISTS);
+    if (what == MUI_SC_SYS_ADD || what == MUI_SC_SYS_COPY) need(c, MUI_SC_NEEDS_TEMPLATES);
     op(c, OP_SYS);
     u8(c, what);
 }
@@ -900,12 +912,12 @@ static void format_text(comp_t *c, uint32_t slot)
 #define DST() do { op(c, OP_LDREF); u16(c, slot); } while (0)
     DST();
     text_part(c, fmt, 1, 1);            /* empty */
-    op(c, OP_STRCPY);
+    gop(c, MUI_SC_NEEDS_STRINGS, OP_STRCPY);
     int end = fmt->len - 1, from = 1;
     for (int i = 1; i < end; i++) {
         if (fmt->s[i] == '\\') { i++; continue; }
         if (fmt->s[i] != '%') continue;
-        if (i > from) { DST(); text_part(c, fmt, from, i); op(c, OP_STRCAT); }
+        if (i > from) { DST(); text_part(c, fmt, from, i); gop(c, MUI_SC_NEEDS_STRINGS, OP_STRCAT); }
         if (i + 1 < end && fmt->s[i + 1] == '%') { from = ++i; continue; }
         int width = 0, decimals = -1;
         bool zero = i + 1 < end && fmt->s[i + 1] == '0';
@@ -921,17 +933,17 @@ static void format_text(comp_t *c, uint32_t slot)
         const tok_t *at = cur(c);
         if (kind == 's') {
             string_arg(c, "`%s`");
-            op(c, OP_STRCAT);
+            gop(c, MUI_SC_NEEDS_STRINGS, OP_STRCAT);
         } else {
             val_t v = load(c, at, expression(c));
             if (kind == 'f') coerce(c, at, v, T_FLOAT);
             else coerce(c, at, v, T_INT);
-            op(c, OP_FMT);
+            gop(c, MUI_SC_NEEDS_STRINGS, OP_FMT);
             u8(c, kind == 'd' ? FMT_INT : kind == 'c' ? FMT_CHAR : decimals < 0 ? FMT_FLOAT : FMT_FIXED);
             u8(c, (unsigned)(kind == 'd' ? width : decimals < 0 ? 0 : decimals));
         }
     }
-    if (end > from) { DST(); text_part(c, fmt, from, end); op(c, OP_STRCAT); }
+    if (end > from) { DST(); text_part(c, fmt, from, end); gop(c, MUI_SC_NEEDS_STRINGS, OP_STRCAT); }
 #undef DST
     if (is(c, ",")) fail(c, cur(c), "there are more values than `%%` in the format");
 }
@@ -1042,7 +1054,7 @@ static val_t template_call(comp_t *c, const tok_t *name)
     } else {
         push(c, MUI_SC_ON_SCREEN);
     }
-    op(c, OP_NEW);
+    gop(c, MUI_SC_NEEDS_TEMPLATES, OP_NEW);
     u16(c, template_name(c, tm));
     expect(c, ")");
     return copy_value(c, tm);
@@ -1072,11 +1084,11 @@ static val_t builtin(comp_t *c, const tok_t *name)
         val_t v = expression(c);
         if (v.kind == V_ARRAY) {
             if (v.t.base != T_CHAR) fail(c, at, "`print` takes one value or a string");
-            op(c, OP_PRINTS);
+            gop(c, MUI_SC_NEEDS_STRINGS, OP_PRINTS);
         } else {
             v = load(c, at, v);
             not_element(c, at, v);
-            op(c, v.t.base == T_FLOAT ? OP_PRINTF : OP_PRINTI);
+            gop(c, MUI_SC_NEEDS_STRINGS, v.t.base == T_FLOAT ? OP_PRINTF : OP_PRINTI);
         }
     } else if (tok_is(name, "len")) {
         const tok_t *of = cur(c);
@@ -1086,11 +1098,11 @@ static val_t builtin(comp_t *c, const tok_t *name)
         r = value(T_INT);
     } else if (tok_is(name, "parse_int")) {
         if (array_arg(c, "`parse_int`", false).t.base != T_CHAR) fail(c, at, "`parse_int` needs a char array");
-        op(c, OP_PARSEINT);
+        gop(c, MUI_SC_NEEDS_STRINGS, OP_PARSEINT);
         r = value(T_INT);
     } else if (tok_is(name, "strlen")) {
         if (array_arg(c, "`strlen`", false).t.base != T_CHAR) fail(c, at, "`strlen` needs a char array");
-        op(c, OP_STRLEN);
+        gop(c, MUI_SC_NEEDS_STRINGS, OP_STRLEN);
         r = value(T_INT);
     } else {
         bool cmp = tok_is(name, "strcmp");
@@ -1098,7 +1110,7 @@ static val_t builtin(comp_t *c, const tok_t *name)
         expect(c, ",");
         at = cur(c);
         if (array_arg(c, "this function", false).t.base != T_CHAR) fail(c, at, "expected a char array");
-        op(c, cmp ? OP_STRCMP : tok_is(name, "strcpy") ? OP_STRCPY : OP_STRCAT);
+        gop(c, MUI_SC_NEEDS_STRINGS, cmp ? OP_STRCMP : tok_is(name, "strcpy") ? OP_STRCPY : OP_STRCAT);
         if (cmp) r = value(T_INT);
     }
     expect(c, ")");
@@ -1160,7 +1172,7 @@ static val_t variable(comp_t *c, const tok_t *name)
         int part = part_of(c, tm, name, &where);
         if (part >= 0 || template_of(c, name) == tm) {
             if (c->constant) fail(c, name, "the first value of a static can't use an element");
-            op(c, OP_HERE);
+            gop(c, MUI_SC_NEEDS_TEMPLATES, OP_HERE);
             u16(c, where);
             if (part < 0) return copy_value(c, tm);
             val_t v = value(T_ELEM);
@@ -1376,7 +1388,7 @@ static val_t member(comp_t *c, const tok_t *at, val_t element)
         while (known < PR_COUNT && !tok_is(name, props[known])) known++;
         if (part >= 0 && known == PR_COUNT) {
             advance(c);
-            op(c, OP_PART);
+            gop(c, MUI_SC_NEEDS_TEMPLATES, OP_PART);
             u16(c, where);
             val_t v = value(T_ELEM);
             v.t.tag = tag_of(c->in->templates[tm].parts[part].tag, strlen(c->in->templates[tm].parts[part].tag));
@@ -1435,7 +1447,7 @@ static val_t postfix(comp_t *c)
             if (!integral(index.t.base)) fail(c, i, "an index must be a number without a point");
             expect(c, "]");
             if (v.kind == V_GRID) {             /* a row is an array: its address and the values in it */
-                op(c, OP_INDEXW);
+                gop(c, MUI_SC_NEEDS_ARRAYS, OP_INDEXW);
                 u16(c, size_of(c, v.t) * (uint32_t)v.t.cols);
                 push(c, v.t.cols);
                 v.kind = V_ARRAY;
@@ -1443,8 +1455,8 @@ static val_t postfix(comp_t *c)
                 v.t.cols = 0;
                 continue;
             }
-            if (v.t.base == T_STRUCT) { op(c, OP_INDEXW); u16(c, c->structs[v.t.sdef].size); }
-            else { op(c, OP_INDEX); u8(c, element_size(v.t.base)); }
+            if (v.t.base == T_STRUCT) { gop(c, MUI_SC_NEEDS_ARRAYS, OP_INDEXW); u16(c, c->structs[v.t.sdef].size); }
+            else { gop(c, MUI_SC_NEEDS_ARRAYS, OP_INDEX); u8(c, element_size(v.t.base)); }
             v.kind = V_LVALUE;
             v.t.array = false;
         } else if (is(c, "++") || is(c, "--")) {
@@ -1658,7 +1670,7 @@ static void copy_struct(comp_t *c, const tok_t *at, type_t to)
     val_t from = expression(c);
     if (from.kind != V_LVALUE || from.t.base != T_STRUCT || from.t.sdef != to.sdef)
         fail(c, at, "expected a `%.*s`", c->structs[to.sdef].name->len, c->structs[to.sdef].name->s);
-    op(c, OP_COPY);
+    gop(c, MUI_SC_NEEDS_ARRAYS, OP_COPY);
     u16(c, c->structs[to.sdef].size);
 }
 
@@ -1831,7 +1843,7 @@ static void grid_values(comp_t *c, type_t t, uint32_t addr, bool local)
             advance(c);
             val_t s = string_literal(c, at);
             if (s.t.len > t.cols) fail(c, at, "this text needs a row of %d", s.t.len);
-            op(c, OP_STRCPY);
+            gop(c, MUI_SC_NEEDS_STRINGS, OP_STRCPY);
         } else {
             expect(c, "{");
             for (int32_t k = 0; !is(c, "}"); k++) {
@@ -1884,7 +1896,7 @@ static void declare(comp_t *c, const tok_t *name, type_t t, bool is_static, bool
         if (t.len == -2) {
             if (is(c, "[")) fail(c, name, "an array of arrays needs two constant sizes");
             if (base == T_STRUCT) fail(c, name, "an array of structs needs a constant size");
-            op(c, OP_ALLOCA);
+            gop(c, MUI_SC_NEEDS_ARRAYS, OP_ALLOCA);
             u8(c, element_size(base));
             uint32_t slot = take_frame(c, name, 8);
             op(c, OP_STREF);
@@ -1936,7 +1948,7 @@ static void declare(comp_t *c, const tok_t *name, type_t t, bool is_static, bool
             advance(c);
             val_t s = string_literal(c, at);
             if (s.t.len > t.len) fail(c, at, "this text needs an array of %d", s.t.len);
-            op(c, OP_STRCPY);
+            gop(c, MUI_SC_NEEDS_STRINGS, OP_STRCPY);
         } else if (base == T_STRUCT) {
             if (t.array) fail(c, at, "an array of structs starts as zeros");
             address(c, !stored_global, addr);
@@ -2754,7 +2766,9 @@ static void write_image(comp_t *c)
     if (img) {
         memcpy(img, "MUSC", 4);
         img[4] = MUI_SC_VERSION;
-        img[5] = (uint8_t)(c->needs | (c->floats ? MUI_SC_NEEDS_FLOAT : 0));
+        const unsigned needs = c->needs | (c->floats ? MUI_SC_NEEDS_FLOAT : 0);
+        img[5] = (uint8_t)needs;
+        img[38] = (uint8_t)(needs >> 8);
         le16(img + 6, nf);
         le16(img + 8, nb);
         le16(img + 10, (uint32_t)c->npersist);

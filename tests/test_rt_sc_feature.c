@@ -25,6 +25,9 @@ static const struct { const char *snippet; bool have; const char *name; } cases[
     { "timers", MUI_RT_TIMERS, "MUI_RT_TIMERS" },
     { "animate-pages", MUI_CFG_ANIM, "MUI_CFG_ANIM" },
     { "slider-bind", MUI_RT_WATCH, "MUI_RT_WATCH" },
+    { "arrays-loops", MUI_SC_ARRAYS, "MUI_SC_ARRAYS" },
+    { "attach", MUI_SC_ATTACH && MUI_SC_STRINGS, "MUI_SC_" },     /* the first missing one is named */
+    { "lists", MUI_SC_LISTS && MUI_SC_STRINGS, "MUI_SC_" },
     { "label-button", true, "" },
 };
 

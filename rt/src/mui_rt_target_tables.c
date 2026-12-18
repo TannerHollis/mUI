@@ -66,6 +66,11 @@ static const mui_rt_target_switch_t g_switches[] = {
     { "MUI_RT_PAGES", "runtime", "", "`goto`, `back`, `mui_rt_navigate()`, and a bundle of screens", 6724, 192, 1 },
     { "MUI_SC_FLOAT", "script", "", "The `float` type", 5160, 0, 0 },
     { "MUI_SC_ASSETS", "script", "", "`asset()` and the functions that read one", 620, 12, 0 },
+    { "MUI_SC_ARRAYS", "script", "", "Indexing arrays and copying structs", 196, 0, 0 },
+    { "MUI_SC_STRINGS", "script", "", "`print`, `format`, `parse_int()`, and the string functions", 1680, 0, 0 },
+    { "MUI_SC_TEMPLATES", "script", "", "`new`, `part`, `add()`, and `copy`", 1020, 12, 0 },
+    { "MUI_SC_ATTACH", "script", "MUI_RT_HANDLERS", "`e->on()` and `e->off()`", 324, 0, 0 },
+    { "MUI_SC_LISTS", "script", "", "`e->items()` and the points of a chart", 212, 0, 0 },
 };
 
 const mui_rt_target_tag_t *mui_rt_target_tags(unsigned *count)
