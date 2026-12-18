@@ -405,6 +405,7 @@ static void draw_image(mui_canvas_t *c, int x, int y, const mui_image_t *img, mu
     img_t m;
     job_t j;
     uint32_t row;
+    (void)n;                            /* unused without RLE and scaling */
     if (!image_parse(img, &m)) return;
     memset(&j, 0, sizeof j);
     j.tindex = (m.flags & IMG_TRANSPARENT) ? m.tindex : -1;
