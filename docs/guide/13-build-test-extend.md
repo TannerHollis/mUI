@@ -108,12 +108,18 @@ ctest --test-dir out/build/release -R size -V
 The lean core has a budget, `MUI_M0_LEAN_BUDGET`, and so do the firmwares with the runtime. A test fails when its build grows past the budget. The core with every feature on only
 reports its size, unless you set `MUI_M0_BUDGET`.
 
-The following table shows a whole linked firmware: the parts of the core that it uses, the runtime with two tags, the script VM with one screen and 1 KB of script memory, and a small `main()`. The tests `size_muis_m0` and `size_muis_lean_m0` measure it with GCC 13 and `-Os` for a Cortex-M0+, and they only report it: these two have no budget yet.
+The following table shows a whole linked firmware: the parts of the core that it uses, the runtime with two tags, the script VM with one screen and 1 KB of script memory, and a small `main()`. The tests named in the table measure it with GCC 13 and `-Os` for a Cortex-M0+, and they only report it: none has a budget yet.
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
-| Every feature on | 54,987 bytes | 3,648 bytes |
-| Asset calls, optional runtime properties, watching, themes, and touch options off | 53,063 bytes | 3,624 bytes |
+| Every feature on (`size_muis_m0`) | 48,378 bytes | 3,644 bytes |
+| Lean: asset calls, optional runtime properties, watching, themes, and touch options off (`size_muis_lean_m0`) | 46,510 bytes | 3,620 bytes |
+| Every feature on, `MUI_SC_FLOAT=0` (`size_muis_nofloat_m0`) | 43,218 bytes | 3,644 bytes |
+| Lean, `MUI_SC_FLOAT=0` (`size_muis_lean_nofloat_m0`) | 41,182 bytes | 3,620 bytes |
+| Every feature on, link-time optimization (`size_muis_lto_m0`) | 42,544 bytes | 3,540 bytes |
+| Link-time optimization and `MUI_SC_FLOAT=0` (`size_muis_lto_nofloat_m0`) | 37,432 bytes | 3,540 bytes |
+
+These figures are from commit `d307450`, with GCC 13.3.
 
 ## Choose what your firmware includes
 

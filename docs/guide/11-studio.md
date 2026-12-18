@@ -385,6 +385,10 @@ The class behind it is `EventTester` (`studio/src/core/EventTester.h`). It does 
 4. The script reads and writes elements through hooks, and the tester applies each write to its
    copy of the document. The dialog then draws that copy with the renderer.
 
+The same list offers each element that has an **On click** script, as **click:** and the element,
+such as **click: go**, so you can run a click handler too. The list follows the screen, so it also
+offers the buttons of a copy of a template that a script added.
+
 So the script runs in the real virtual machine, and the picture comes from the real library.
 What is not real is the board:
 

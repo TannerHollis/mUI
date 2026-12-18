@@ -350,11 +350,11 @@ already changed stay changed. Set the log function with `mui_rt_set_log()` to se
 Most optional work happens in the compiler on your PC, so the VM has few switches:
 
 - `MUI_SC_FLOAT=0` removes the `float` type and the soft-float code from the VM, about 5 KB of flash
-  on a Cortex-M0+. Tell the compiler too, so that a script with a `float` fails on your PC: set
+  on a Cortex-M0+ (5,160 B in the test firmware). Tell the compiler too, so that a script with a `float` fails on your PC: set
   `no_float` in `mui_sc_input_t`, or run `mui_sc_export --no-float`. A VM without `float` refuses an
   image that needs it: `mui_rt_sc_start()` returns `MUI_SC_E_FLOAT`.
 - Link-time optimization (`-flto` on every file and on the link, or
-  `CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON`) saves about another 5 KB on a Cortex-M0+ at `-Os`, with
+  `CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON`) saves about 6 KB on a Cortex-M0+ at `-Os` (5,834 B in the test firmware), with
   no feature lost. Keep interrupt handlers marked as used, because the optimizer removes what
   nothing calls. The tests build a Cortex-M0+ firmware this way but don't run it on a device.
 - `MUI_SC_ASSETS=0` removes the `asset` functions.
@@ -365,10 +365,10 @@ Most optional work happens in the compiler on your PC, so the VM has few switche
   timers and of `animate`. A script that uses a removed feature traps.
 
 A Cortex-M0+ test firmware with the core, the runtime, two tags, the VM, one screen, and 1 KB of
-script memory links to 54,987 B of flash and 3,648 B of RAM. With `MUI_SC_ASSETS`, the optional
-runtime properties, watching, themes, and the touch options off, it is 53,063 B and 3,624 B. The
-tests `size_muis_m0` and `size_muis_lean_m0` report these sizes. They have no budget yet, so they
-report and don't fail.
+script memory links to 48,378 B of flash and 3,644 B of RAM at commit `d307450`. With no `float`
+and link-time optimization, it is 37,432 B and 3,540 B.
+[Measure the size](13-build-test-extend.md#measure-the-size) has every variant. The size tests have
+no budget yet, so they report and don't fail.
 
 Script memory has costs that the source makes visible: every place in a script that reads a `text`
 member takes 64 B of variable memory, and every `find` takes 32 B. The variables of all screens take
