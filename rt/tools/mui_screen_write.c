@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "mui/mui_bundle.h"
+#include "mui/mui_rt_target.h"
 
 typedef struct {
     uint8_t *data;
@@ -14,6 +15,7 @@ typedef struct {
     char *text;                 /* the text since the last tag */
     size_t text_len, text_cap;
     const char *why;
+    uint32_t needs;             /* `MUI_RT_NEED_*` of what the screen uses */
 } writer_t;
 
 static bool append(writer_t *w, const void *data, size_t len)
@@ -51,6 +53,34 @@ static bool flush_text(writer_t *w)
     return true;
 }
 
+/* Notes what the screen uses, for the header */
+static void note_needs(writer_t *w, const char *name, const mui_xml_attr_t *attrs, uint8_t count)
+{
+    static const struct { const char *name; uint32_t need; } by_name[] = {
+        { "id", MUI_RT_NEED_IDS }, { "onclick", MUI_RT_NEED_HANDLERS }, { "onchange", MUI_RT_NEED_HANDLERS },
+        { "onsubmit", MUI_RT_NEED_HANDLERS }, { "onchoice", MUI_RT_NEED_HANDLERS },
+        { "bg", MUI_RT_NEED_STYLE }, { "color", MUI_RT_NEED_STYLE }, { "radius", MUI_RT_NEED_STYLE },
+        { "border", MUI_RT_NEED_BORDER | MUI_RT_NEED_STYLE }, { "border-color", MUI_RT_NEED_BORDER | MUI_RT_NEED_STYLE },
+        { "shadow", MUI_RT_NEED_SHADOW | MUI_RT_NEED_STYLE },
+        { "class", MUI_RT_NEED_CLASSES }, { "theme", MUI_RT_NEED_THEME }, { "opacity", MUI_RT_NEED_OPACITY },
+        { "touch", MUI_RT_NEED_TOUCH }, { "goto", MUI_RT_NEED_PAGES | MUI_RT_NEED_HANDLERS },
+        { "back", MUI_RT_NEED_PAGES | MUI_RT_NEED_HANDLERS },
+        { "grow", MUI_RT_NEED_FLEX_ITEM }, { "margin", MUI_RT_NEED_FLEX_ITEM }, { "self", MUI_RT_NEED_FLEX_ITEM },
+        { "row", MUI_RT_NEED_GRID_ITEM }, { "col", MUI_RT_NEED_GRID_ITEM }, { "row-span", MUI_RT_NEED_GRID_ITEM },
+        { "col-span", MUI_RT_NEED_GRID_ITEM }, { "cell", MUI_RT_NEED_GRID_ITEM },
+    };
+    if (!strcmp(name, "script")) w->needs |= MUI_RT_NEED_SCRIPTS;
+    if (!strcmp(name, "style")) w->needs |= MUI_RT_NEED_CLASSES;
+    for (uint8_t i = 0; i < count; i++) {
+        const char *a = attrs[i].name, *v = attrs[i].value;
+        for (size_t k = 0; k < sizeof by_name / sizeof by_name[0]; k++)
+            if (!strcmp(a, by_name[k].name)) w->needs |= by_name[k].need;
+        if (!strcmp(a, "bg") && !strcmp(v, "none")) w->needs |= MUI_RT_NEED_PANEL_NONE;
+        if ((!strcmp(a, "x") || !strcmp(a, "y") || !strcmp(a, "w") || !strcmp(a, "h")) && strchr(v, '%'))
+            w->needs |= MUI_RT_NEED_PERCENT;
+    }
+}
+
 static bool on_start(void *user, const char *name, const mui_xml_attr_t *attrs, uint8_t count)
 {
     writer_t *w = (writer_t *)user;
@@ -65,6 +95,7 @@ static bool on_start(void *user, const char *name, const mui_xml_attr_t *attrs, 
             return false;
         }
     }
+    note_needs(w, name, attrs, count);
     data[n++] = (char)count;
     for (int i = -1; i < 2 * count; i++) {
         const char *s = i < 0 ? name : i & 1 ? attrs[i / 2].value : attrs[i / 2].name;
@@ -124,6 +155,7 @@ bool mui_bundle_compile_screen(const char *text, size_t len, uint8_t **out, uint
         for (int bit = 0; bit < 8; bit++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
     }
     crc = ~crc;
+    for (int i = 0; i < 3; i++) w.data[5 + i] = (uint8_t)(w.needs >> (8 * i));
     for (int i = 0; i < 4; i++) {
         w.data[8 + i] = (uint8_t)(total >> (8 * i));
         w.data[12 + i] = (uint8_t)(crc >> (8 * i));

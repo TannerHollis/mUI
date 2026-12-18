@@ -84,6 +84,25 @@ typedef struct mui_rt_doc mui_rt_doc_t;
 #ifndef MUI_RT_TEXT_MAX
 #define MUI_RT_TEXT_MAX 256         /* The longest text inside one element. */
 #endif
+/* ------------------------------------------------------------ dependencies
+ * A switch that needs another fails the build here, with the reason, and not
+ * later with a missing symbol. */
+#if MUI_USE_COMBOBOX && !MUI_USE_LISTBOX
+#error "MUI_USE_COMBOBOX needs MUI_USE_LISTBOX"
+#endif
+#if MUI_RT_WATCH && !MUI_RT_HANDLERS
+#error "MUI_RT_WATCH needs MUI_RT_HANDLERS"
+#endif
+#if MUI_RT_STYLE_ATTRS && !MUI_CFG_OBJ_STYLE
+#error "MUI_RT_STYLE_ATTRS needs MUI_CFG_OBJ_STYLE: define MUI_RT_STYLE_ATTRS as 0 too"
+#endif
+#if MUI_RT_CLASSES && !MUI_RT_STYLE_ATTRS
+#error "MUI_RT_CLASSES needs MUI_RT_STYLE_ATTRS"
+#endif
+#if MUI_RT_TIMERS && !MUI_RT_SCRIPTS
+#error "MUI_RT_TIMERS needs MUI_RT_SCRIPTS"
+#endif
+
 /* ------------------------------------------------------------------ results */
 
 typedef enum {
@@ -92,7 +111,8 @@ typedef enum {
     MUI_RT_E_MEMORY,
     MUI_RT_E_ATTR,                  /* A value that the tag can't use. */
     MUI_RT_E_READ,                  /* Storage failed while loading. */
-    MUI_RT_E_SCRIPT                 /* A script failed. The document still loaded. */
+    MUI_RT_E_SCRIPT,                /* A script failed. The document still loaded. */
+    MUI_RT_E_FEATURE                /* The screen needs a feature that this firmware leaves out: `error.tag` names its switch. */
 } mui_rt_status_t;
 
 typedef struct {

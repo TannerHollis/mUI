@@ -434,4 +434,6 @@ void mui_rt_sc_stop(void)
 
 mui_sc_vm_t *mui_rt_sc_vm(void) { return g_on ? &g_vm : NULL; }
 
+#else
+#error "the muis engine needs MUI_RT_SCRIPTS, MUI_RT_HANDLERS, MUI_RT_IDS, and MUI_RT_PAGES"
 #endif

@@ -252,6 +252,21 @@ foreach(FMT MONO1 RGB565)
     add_test(NAME rt_theme_${fmt} COMMAND test_rt_theme_${fmt})
 endforeach()
 
+# A firmware that leaves features out refuses a screen that needs them. The test runs
+# with every feature, and with all of the optional ones off.
+add_executable(test_rt_feature_full test_rt_feature.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
+target_link_libraries(test_rt_feature_full mui_rt_rgb565)
+add_test(NAME rt_feature_full COMMAND test_rt_feature_full)
+set(bare MUI_RT_IDS=0 MUI_RT_HANDLERS=0 MUI_RT_WATCH=0 MUI_RT_STYLE_ATTRS=0 MUI_RT_CLASSES=0 MUI_RT_PERCENT=0 MUI_RT_SCRIPTS=0
+         MUI_RT_TIMERS=0 MUI_RT_THEME=0 MUI_RT_PAGES=0 MUI_CFG_OBJ_STYLE=0 MUI_CFG_BORDER=0 MUI_CFG_SHADOW=0 MUI_CFG_OPACITY=0
+         MUI_CFG_TOUCH_THROUGH=0 MUI_CFG_PANEL_NONE=0 MUI_USE_FLEX=0 MUI_USE_GRID=0)
+mui_add_library(mui_bare RGB565)
+target_compile_definitions(mui_bare PUBLIC ${bare})
+mui_add_rt(mui_rt_bare mui_bare)
+add_executable(test_rt_feature_bare test_rt_feature.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
+target_link_libraries(test_rt_feature_bare mui_rt_bare)
+add_test(NAME rt_feature_bare COMMAND test_rt_feature_bare)
+
 # The attribute tables in docs/RUNTIME_TAGS.md come from the schema table.
 add_executable(mui_rt_schema_md ${PROJECT_SOURCE_DIR}/rt/tools/mui_rt_schema_md.c ${PROJECT_SOURCE_DIR}/rt/src/mui_rt_schema.c)
 target_include_directories(mui_rt_schema_md PRIVATE ${PROJECT_SOURCE_DIR}/rt/include)
@@ -404,8 +419,8 @@ add_test(NAME sc_export COMMAND test_sc_export)
 # Tests that load screen text compile it first, as a build does.
 foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
     string(TOLOWER ${FMT} fmt)
-    foreach(name test_rt_${fmt} fuzz_rt_${fmt} test_rt_sc_${fmt} test_rt_theme_${fmt} test_rt_examples test_rt_lto)
-        if(TARGET ${name} AND (NOT name MATCHES "^test_rt_(examples|lto)$" OR FMT STREQUAL "RGB565"))
+    foreach(name test_rt_${fmt} fuzz_rt_${fmt} test_rt_sc_${fmt} test_rt_theme_${fmt} test_rt_examples test_rt_lto test_rt_feature_full test_rt_feature_bare)
+        if(TARGET ${name} AND (NOT name MATCHES "^test_rt_(examples|lto|feature_full|feature_bare)$" OR FMT STREQUAL "RGB565"))
             get_target_property(have ${name} SOURCES)
             foreach(writer mui_screen_write.c mui_bundle_write.c)
                 if(NOT have MATCHES "${writer}")

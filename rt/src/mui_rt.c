@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "mui/mui_rt.h"
+#include "mui/mui_rt_target.h"
 
 #ifndef MUI_RT_COLOR_NAMES
 #define MUI_RT_COLOR_NAMES 1
@@ -564,6 +565,7 @@ static bool apply_common(struct mui_rt_load *L, mui_obj_t *obj, mui_obj_t *paren
 {
     mui_rect_t pr = mui_obj_screen_rect(parent);
     mui_rect_t r = mui_obj_screen_rect(obj);
+    (void)L;                            /* the ids and the handlers use it */
     int v;
     const char *s;
     int x = obj->rect.x, y = obj->rect.y, w = r.w, h = r.h;
@@ -977,7 +979,7 @@ static mui_rt_doc_t *load_end(mui_rt_load_t *L, mui_rt_error_t *error)
 #define SCREEN_START 1          /* count, the tag, and `count` pairs of name and value; each string ends with a zero */
 #define SCREEN_TEXT  2
 #define SCREEN_END   3
-#define SCREEN_HEADER 16        /* "MUV1", version, 3 spare bytes, size, CRC of the records */
+#define SCREEN_HEADER 16        /* "MUV1", version, what it needs (3 bytes), size, CRC of the records */
 
 static uint32_t screen_u32(const uint8_t *p)
 {
@@ -1023,6 +1025,11 @@ static bool screen_read(struct mui_rt_load *L, const mui_asset_t *asset, uint32_
     if (ok) {
         mui_asset_read(asset, 0, h, SCREEN_HEADER);
         ok = !memcmp(h, "MUV1", 4) && h[4] == 1 && screen_u32(h + 8) == size;
+    }
+    if (ok) {                           /* what the screen uses, in 3 bytes: refuse it before it builds anything */
+        const uint32_t missing = (uint32_t)(h[5] | (h[6] << 8) | ((uint32_t)h[7] << 16)) & ~mui_rt_have_mask();
+        for (unsigned bit = 0; missing && bit < MUI_RT_NEED_COUNT; bit++)
+            if (missing & (1u << bit)) return set_error(L, MUI_RT_E_FEATURE, mui_rt_need_name(bit));
     }
     uint32_t crc = 0xFFFFFFFFu;
     for (uint32_t off = SCREEN_HEADER; ok && off < size;) {
@@ -1073,6 +1080,7 @@ const char *mui_rt_error_text(const mui_rt_error_t *e)
     case MUI_RT_E_ATTR: return "an attribute is missing or not usable";
     case MUI_RT_E_READ: return "storage failed";
     case MUI_RT_E_SCRIPT: return "a script failed";
+    case MUI_RT_E_FEATURE: return "the screen needs a feature that this firmware leaves out";
     }
     return "unknown error";
 }
