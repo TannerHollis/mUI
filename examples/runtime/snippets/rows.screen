@@ -1,17 +1,15 @@
 <mui>
   <button id="add" x="10" y="5" onclick="on_add">Add a row</button>
   <column id="list" x="10" y="30" w="140" h="80" gap="2"/>
-  <script type="tinyscript"><![CDATA[
-    var n = 0
-    func on_add(who, event) {
-      n = n + 1
-      var r = template("Row", list)
-      begin()
-      print "Row ", n, " (tap to delete)"
-      r.text = text()
+  <script type="muis"><![CDATA[
+    static int count = 0;
+    void on_add(button *self) {
+      char text[32];
+      Row *r = template("Row", list);
+      count += 1;
+      format(text, "Row %d (tap to delete)", count);
+      r->text = text;
     }
-    func on_del(who, event) {
-      who.remove()
-    }
+    void on_del(button *self) { self->remove(); }
   ]]></script>
 </mui>

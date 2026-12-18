@@ -8,7 +8,7 @@
     <label color="white">Runtime demo</label>
 
     <row w="452" h="34" gap="10" align="center">
-      <button class="primary" onclick="on_inc">Count</button>
+      <button id="inc" class="primary" onclick="on_inc">Count</button>
       <label id="count" grow="1">0</label>
       <button class="primary" goto="settings">Settings</button>
     </row>
@@ -17,34 +17,41 @@
     <progress id="bar" w="260" h="14" value="30"/>
     <label id="clock" class="muted">0</label>
 
+    <button id="clock_start" class="primary" onclick="on_clock">Start the clock</button>
     <button id="add" class="primary" onclick="on_add">Add an item</button>
     <column id="items" gap="4" autosize="true"></column>
   </column>
 
-  <script type="tinyscript"><![CDATA[
-    var n = store.get("count", 0)           # the counter outlives a page change
-    var secs = 0
-    var rows = 0
+  <script type="muis"><![CDATA[
+    persist int presses;                    // survives a restart
+    static int rows = 0;
+    static int seconds = 0;
 
-    count.text = n
-    bind bar.value = vol.value              # the progress bar follows the slider
-    bind clock.text = secs
+    bind bar->value = vol->value;           // the progress bar follows the slider
 
-    func on_inc(who, ev) {
-      n = n + 1
-      count.text = n
-      store.count = n
+    void on_inc(button *self) {
+      char text[12];
+      presses += 1;
+      format(text, "%d", presses);
+      count->text = text;
     }
-    func tick() { secs = secs + 1 }
-    func on_add(who, ev) {
-      rows = rows + 1
-      var item = template("Item", items)     # item.screen, a template
-      begin()
-      print "Delete item ", rows
-      item.text = text()
+    void tick(void) {
+      char text[12];
+      seconds += 1;
+      format(text, "%d", seconds);
+      clock->text = text;
     }
-    func on_del(who, ev) { who.remove() }
-
-    every(1000, "tick")
+    void on_clock(button *self) {
+      self->enabled = false;
+      every(1000, tick);
+    }
+    void on_add(button *self) {
+      char text[24];
+      Item *item = template("Item", items);     // item.screen, a template
+      rows += 1;
+      format(text, "Delete item %d", rows);
+      item->text = text;
+    }
+    void on_del(button *self) { self->remove(); }
   ]]></script>
 </mui>

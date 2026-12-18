@@ -97,7 +97,7 @@ static const mui_rt_schema_row_t rows[] = {
     R("bg", COLOR), R("color", COLOR), R("radius", NUMBER), R("border", NUMBER),
     R("border-color", COLOR), R("shadow", NUMBER),
     /* The element `script` holds the code of the document. */
-    A("script", "type", CHOICE, "tinyscript"),
+    A("script", "type", CHOICE, "muis"),
     /* the tags with no attributes of their own: panel, separator, keyboard, scrollview */
 };
 

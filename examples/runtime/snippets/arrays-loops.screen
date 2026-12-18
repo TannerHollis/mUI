@@ -1,21 +1,16 @@
 <mui>
   <label id="sum" x="10" y="10">0</label>
   <label id="verdict" x="10" y="30"></label>
-  <script type="tinyscript"><![CDATA[
-    array scores[4] = 10, 20, 30
-    var total = 0
-    var i = 0
-    while i < 4 {
-      total = total + scores[i]
-      i = i + 1
-    }
-    sum.text = total
-    if total > 50 {
-      verdict.text = "high"
-    } elseif total > 20 {
-      verdict.text = "middle"
-    } else {
-      verdict.text = "low"
+  <button id="run" x="10" y="50" onclick="on_run">Add up</button>
+  <script type="muis"><![CDATA[
+    void on_run(button *self) {
+      int scores[4] = { 10, 20, 30 };
+      int total = 0;
+      for (int i = 0; i < len(scores); i++) total += scores[i];
+      char text[8];
+      format(text, "%d", total);
+      sum->text = text;
+      verdict->text = total > 50 ? "high" : total > 20 ? "middle" : "low";
     }
   ]]></script>
 </mui>

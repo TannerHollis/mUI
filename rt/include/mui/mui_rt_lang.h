@@ -1,4 +1,4 @@
-/* A table that describes the script language: its keywords, built-in
+/* A table that describes `muis`, the script language: its keywords, built-in
  * functions, element methods, and events. A tool such as mUI Studio reads it
  * to offer completion and help, and doesn't keep its own list. The members of
  * an element are in the table in `mui_rt_schema.h`, the rows of kind
@@ -28,7 +28,7 @@ typedef enum {
     MUI_RT_LANG_NUMBER,
     MUI_RT_LANG_TEXT,           /* A string. */
     MUI_RT_LANG_ELEMENT,        /* An element, from `find()` or an id. */
-    MUI_RT_LANG_NAME,           /* The name of a function, as text. */
+    MUI_RT_LANG_NAME,           /* A function, by its name. */
     MUI_RT_LANG_ANY             /* A number or text. */
 } mui_rt_lang_kind_t;
 
@@ -54,7 +54,7 @@ typedef struct {
 } mui_rt_lang_func_t;
 
 typedef struct {
-    const char *name;           /* The word in `on element.name { }`, such as "click". */
+    const char *name;           /* The name of the event, such as "click". */
     const char *attribute;      /* The attribute in a document, such as "onclick". */
     const char *constant;       /* The script constant for the event, or NULL if it has none. */
     const char *properties;     /* What a handler can read for this event, such as "who.choice", or NULL. */

@@ -813,7 +813,7 @@ static bool on_start(void *user, const char *name, const mui_xml_attr_t *attrs, 
     if ((is_script || is_style) && L->fragment) return set_error(L, MUI_RT_E_TAG, name);  /* not in a template */
     if (is_script || is_style) {
         const char *type = mui_rt_attr(&a, "type");
-        copy_str(L->script_type, type && *type ? type : "micropython", sizeof L->script_type);
+        copy_str(L->script_type, type && *type ? type : "muis", sizeof L->script_type);
         L->in_script = true;
         L->collect = is_style ? 2 : 1;
         L->stack[L->depth].obj = parent;

@@ -252,11 +252,11 @@ void mui_rt_changed(mui_obj_t *obj);
 /* A script engine runs the code in `<script type="...">` elements. The runtime
  * collects the scripts while it parses, and runs them in document order after
  * the whole document has loaded, so a script can use any element. Put code in a
- * CDATA section, so that `<` and `&` need no escapes. The engine that the
- * library provides is in `mui_rt_ts.h`. */
+ * CDATA section, so that `<` and `&` need no escapes. The library's engine,
+ * for `muis`, is in `mui_rt_sc.h`. */
 typedef struct {
     /* Runs one script. `type` is the element's `type` attribute, and is
-     * "micropython" if the document leaves it out. Return false if it fails. */
+     * "muis" if the document leaves it out. Return false if it fails. */
     bool (*run)(void *user, const char *type, const char *source, mui_rt_doc_t *doc);
     /* Called before a document is unloaded. Drop everything that refers to it. */
     void (*unload)(void *user, mui_rt_doc_t *doc);
@@ -269,7 +269,7 @@ typedef struct {
     void (*tick)(void *user, uint32_t ms);
 } mui_rt_script_engine_t;
 
-/* Installs the script engine. `mui_rt_ts_init()` calls this for you. Call it from
+/* Installs the script engine. `mui_rt_sc_start()` calls this for you. Call it from
  * the main loop, before you load a document. */
 void mui_rt_set_script_engine(const mui_rt_script_engine_t *engine, void *user);
 #endif

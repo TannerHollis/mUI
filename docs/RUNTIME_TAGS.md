@@ -409,7 +409,7 @@ parent. A percentage of `opacity` is a percentage of 255.
 
 | Name | Kind | Type | Default | Range | Notes |
 |---|---|---|---|---|---|
-| `type` | attribute | choice |  |  | One of `tinyscript`. |
+| `type` | attribute | choice |  |  | One of `muis`. |
 
 <!-- schema:end -->
 
@@ -440,8 +440,8 @@ Three more tags need their widget, `MUI_USE_TABVIEW`, `MUI_USE_DIALOG`, or
   user answers, so a dialog is closed when the document loads. It opens when it
   has `open="true"`. A script opens one by adding a template that holds
   it, for example `template("Confirm")`. The `onchoice` handler runs
-  when the user answers. Inside it, `who.choice` is the number of the button,
-  starting at 0, and -1 means that the user pressed Esc. A dialog belongs to the
+  when the user answers. A `muis` script
+  can't read which button the user pressed. A dialog belongs to the
   page that opened it, so it closes when that page unloads, for example when you
   navigate to another page.
 

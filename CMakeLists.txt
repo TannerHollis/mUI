@@ -39,18 +39,19 @@ function(mui_add_rt name core)
 endfunction()
 mui_add_rt(mui_rt mui)
 
-# The script engine is TinyScript, forked into rt/ts and changed for mUI. It
-# is small and MIT licensed, so it builds by default. Turn it off to build the
-# runtime without scripts.
-option(MUI_RT_TS "Build the script engine for the runtime" ON)
-function(mui_add_rt_ts name rt)
-    add_library(${name} STATIC ${PROJECT_SOURCE_DIR}/rt/ts/mui_rt_ts.c ${PROJECT_SOURCE_DIR}/rt/ts/tinyscript.c)
-    target_include_directories(${name} PUBLIC ${PROJECT_SOURCE_DIR}/rt/include)
+# The script engine for the runtime runs `muis` scripts that a PC compiled.
+# The compiler (rt/sc/mui_sc_compile.c) is a host tool and isn't part of it.
+function(mui_add_rt_sc name rt)
+    add_library(${name} STATIC ${PROJECT_SOURCE_DIR}/rt/sc/mui_rt_sc.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_vm.c)
+    target_include_directories(${name} PUBLIC ${PROJECT_SOURCE_DIR}/rt/include ${PROJECT_SOURCE_DIR}/rt/sc)
     target_link_libraries(${name} PUBLIC ${rt})
+    if(WIN32)
+        target_compile_definitions(${name} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    endif()
     if(MSVC)
-        target_compile_options(${name} PRIVATE /W1 /wd4996)
+        target_compile_options(${name} PRIVATE /W4 /WX)
     else()
-        target_compile_options(${name} PRIVATE -w)
+        target_compile_options(${name} PRIVATE -Wall -Wextra -Werror)
     endif()
 endfunction()
 

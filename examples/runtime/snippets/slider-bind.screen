@@ -1,9 +1,13 @@
 <mui>
-  <slider id="level" x="10" y="10" w="100" h="14" min="0" max="100" value="30"/>
+  <slider id="level" x="10" y="10" w="100" h="14" min="0" max="100" value="30" onchange="on_level"/>
   <progress id="bar" x="10" y="34" w="100" h="10" value="30"/>
   <label id="percent" x="10" y="50">30</label>
-  <script type="tinyscript"><![CDATA[
-    bind bar.value = level.value
-    bind percent.text = level.value
+  <script type="muis"><![CDATA[
+    bind bar->value = level->value;
+    void on_level(slider *self) {
+      char text[8];
+      format(text, "%d", self->value);
+      percent->text = text;
+    }
   ]]></script>
 </mui>

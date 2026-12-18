@@ -56,6 +56,15 @@ static bool on_start(void *user, const char *name, const mui_xml_attr_t *attrs, 
     writer_t *w = (writer_t *)user;
     char data[MUI_XML_BUF_MAX + 1];
     size_t n = 0;
+    if (!strcmp(name, "script")) {      /* `muis` is the only script language */
+        const char *type = NULL;
+        for (uint8_t i = 0; i < count; i++)
+            if (!strcmp(attrs[i].name, "type")) type = attrs[i].value;
+        if (!type || !*type || !strcmp(type, "tinyscript")) {
+            w->why = "<script> needs type=\"muis\": TinyScript was removed";
+            return false;
+        }
+    }
     data[n++] = (char)count;
     for (int i = -1; i < 2 * count; i++) {
         const char *s = i < 0 ? name : i & 1 ? attrs[i / 2].value : attrs[i / 2].name;

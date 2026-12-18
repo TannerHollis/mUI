@@ -1,16 +1,20 @@
 <mui>
   <label id="clock" x="10" y="10">0</label>
   <label id="note" x="10" y="30"></label>
-  <script type="tinyscript"><![CDATA[
-    var seconds = 0
-    func tick() {
-      seconds = seconds + 1
-      clock.text = seconds
+  <button id="start" x="10" y="50" onclick="on_start">Start</button>
+  <script type="muis"><![CDATA[
+    static int seconds = 0;
+    void tick(void) {
+      char text[8];
+      seconds += 1;
+      format(text, "%d", seconds);
+      clock->text = text;
     }
-    func done() {
-      note.text = "Done"
+    void done(void) { note->text = "Done"; }
+    void on_start(button *self) {
+      self->enabled = false;
+      every(1000, tick);
+      after(3500, done);
     }
-    every(1000, "tick")
-    after(3500, "done")
   ]]></script>
 </mui>

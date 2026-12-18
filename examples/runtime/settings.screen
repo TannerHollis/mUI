@@ -9,27 +9,30 @@
 
     <grid w="300" h="64" rows="28,28" cols="140,1fr" gap="8">
       <label row="0" col="0">Dark mode</label>
-      <toggle id="dark" row="0" col="1" cell="left"/>
+      <toggle id="dark" row="0" col="1" cell="left" onchange="on_dark"/>
       <label row="1" col="0">Sound</label>
-      <toggle id="sound" row="1" col="1" cell="left"/>
+      <toggle id="sound" row="1" col="1" cell="left" onchange="on_sound"/>
     </grid>
 
     <label id="status" class="muted">Nothing changed</label>
     <button class="primary" back>Back</button>
   </column>
 
-  <script type="tinyscript"><![CDATA[
-    dark.checked = store.get("dark", 0)
-    sound.checked = store.get("sound", 0)
+  <script type="muis"><![CDATA[
+    persist bool dark_on;
+    persist bool sound_on;
 
-    on dark.change {
-      store.dark = dark.checked
-      if dark.checked { status.text = "Dark mode on" } else { status.text = "Dark mode off" }
+    bind dark->checked = dark_on;           // shows the saved choice on open
+    bind sound->checked = sound_on;
+
+    void on_dark(toggle *self) {
+      dark_on = self->checked;
+      status->text = dark_on ? "Dark mode on" : "Dark mode off";
     }
-    on sound.change {
-      store.sound = sound.checked
-      call("beep", sound.checked)
-      status.text = "Sound changed"
+    void on_sound(toggle *self) {
+      sound_on = self->checked;
+      beep(sound_on);                       // your C function
+      status->text = "Sound changed";
     }
   ]]></script>
 </mui>

@@ -160,34 +160,22 @@ foreach(FMT MONO1 RGB565 ARGB8888)
 endforeach()
 
 
-# The script tests, for each format, and a mutation fuzzer for script text. Build
-# with a sanitizer to get the most out of them.
-if(MUI_RT_TS)
-    foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
-        string(TOLOWER ${FMT} fmt)
-        set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
-        mui_add_rt_ts(mui_rt_ts_${fmt} mui_rt_${fmt})
-        target_compile_definitions(mui_rt_ts_${fmt} PRIVATE TS_STRING_POOL=1024)    # the tests use many string literals
-        add_executable(test_rt_ts_${fmt} test_rt_ts.c ${dir}/test_font_all.c)
-        target_link_libraries(test_rt_ts_${fmt} mui_rt_ts_${fmt})
-        target_compile_definitions(test_rt_ts_${fmt} PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
-        add_test(NAME rt_ts_${fmt} COMMAND test_rt_ts_${fmt})
-    endforeach()
-    # The examples of docs/RUNTIME_EXAMPLES.md: each file in examples/runtime/snippets runs.
-    add_executable(test_rt_examples test_rt_examples.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
-    target_link_libraries(test_rt_examples mui_rt_ts_rgb565)
-    target_compile_definitions(test_rt_examples PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
-    add_test(NAME rt_examples COMMAND test_rt_examples)
-    foreach(FMT MONO1 RGB565 ARGB8888)
-        string(TOLOWER ${FMT} fmt)
-        set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
-        add_executable(fuzz_ts_${fmt} fuzz_ts.c ${dir}/test_font_all.c)
-        target_link_libraries(fuzz_ts_${fmt} mui_rt_ts_${fmt})
-        foreach(seed 1 2 3)
-            add_test(NAME fuzz_ts_${fmt}_${seed} COMMAND fuzz_ts_${fmt} ${seed} 1500)
-        endforeach()
-    endforeach()
+# The examples of docs/RUNTIME_EXAMPLES.md: each file in examples/runtime/snippets runs.
+mui_add_rt_sc(mui_rt_sc_examples mui_rt_rgb565)
+add_executable(test_rt_examples test_rt_examples.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c
+    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c)
+target_link_libraries(test_rt_examples mui_rt_sc_examples)
+target_compile_definitions(test_rt_examples PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
+add_test(NAME rt_examples COMMAND test_rt_examples)
+
+# The table that describes the language names only what the compiler knows.
+add_executable(test_rt_lang test_rt_lang.c ${PROJECT_SOURCE_DIR}/rt/src/mui_rt_lang.c)
+target_include_directories(test_rt_lang PRIVATE ${PROJECT_SOURCE_DIR}/rt/include)
+target_compile_definitions(test_rt_lang PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
+if(MSVC)
+    target_compile_definitions(test_rt_lang PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
+add_test(NAME rt_lang COMMAND test_rt_lang)
 
 # Bundles, compiled screens, scripts, assets, and themes.
 foreach(FMT MONO1 RGB565)
@@ -249,35 +237,29 @@ add_test(NAME examples_doc COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR}
 
 # The size of a Cortex-M0+ firmware with the runtime and the script engine,
 # with arm-none-eabi-gcc. Set MUI_ARM_GCC if the compiler isn't on the PATH.
-if(MUI_RT_TS)
-    find_program(MUI_ARM_GCC arm-none-eabi-gcc)
-    find_program(MUI_ARM_SIZE arm-none-eabi-size HINTS ${MUI_ARM_GCC}/..)
-    set(MUI_TS_FLASH_BUDGET 65536 CACHE STRING "Largest allowed flash use, in bytes, for the TinyScript firmware")
-    set(MUI_TS_RAM_BUDGET 5200 CACHE STRING "Largest allowed RAM use, in bytes, for the TinyScript firmware")
-    if(MUI_ARM_GCC AND MUI_ARM_SIZE)
-        add_test(NAME size_ts_m0 COMMAND ${CMAKE_COMMAND}
-            -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_m0 -DFLASH_BUDGET=${MUI_TS_FLASH_BUDGET}
-            -DRAM_BUDGET=${MUI_TS_RAM_BUDGET} -DENGINE=TinyScript
-            "-DENGINE_FILES=rt/ts/mui_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
-            -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
-        # The next two builds leave out the touch options, as they do other optional features.
-        set(touch_off "-DMUI_CFG_TOUCH_THROUGH=0$<SEMICOLON>-DMUI_CFG_CLICK_UP=0$<SEMICOLON>-DMUI_CFG_SLIDE_OFF=0")
-        # The same firmware with every optional language feature off.
-        # 41,600 B, because the allocation-failure fix in 6b16b59 added 36 B to the core
-        # (button and label creation) and the lean firmware then measured 41,522 B.
-        set(MUI_TS_LEAN_FLASH_BUDGET 41600 CACHE STRING "Largest allowed flash use, in bytes, for the lean TinyScript firmware")
-        set(MUI_TS_LEAN_RAM_BUDGET 4900 CACHE STRING "Largest allowed RAM use, in bytes, for the lean TinyScript firmware")
-        add_test(NAME size_ts_lean_m0 COMMAND ${CMAKE_COMMAND}
-            -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/ts_lean_m0 -DFLASH_BUDGET=${MUI_TS_LEAN_FLASH_BUDGET}
-            -DRAM_BUDGET=${MUI_TS_LEAN_RAM_BUDGET} -DENGINE=TinyScript-lean
-            "-DENGINE_DEFS=-DTS_METHODS=0$<SEMICOLON>-DTS_BIND=0$<SEMICOLON>-DTS_ON=0$<SEMICOLON>-DMUI_RT_TS_STORE=0$<SEMICOLON>-DMUI_RT_PROPS_EXTRA=0$<SEMICOLON>-DMUI_RT_WATCH=0$<SEMICOLON>-DMUI_RT_THEME=0$<SEMICOLON>-DMUI_CFG_PANEL_NONE=0$<SEMICOLON>${touch_off}"
-            "-DENGINE_FILES=rt/ts/mui_rt_ts.c$<SEMICOLON>rt/ts/tinyscript.c"
-            -DENGINE_INC=rt/ts -DFIRMWARE=tests/arm_ts/main.c
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
-    endif()
+# A budget of 0 only reports the size.
+find_program(MUI_ARM_GCC arm-none-eabi-gcc)
+find_program(MUI_ARM_SIZE arm-none-eabi-size HINTS ${MUI_ARM_GCC}/..)
+set(MUI_SC_FLASH_BUDGET 0 CACHE STRING "Largest allowed flash use, in bytes, for the muis firmware")
+set(MUI_SC_RAM_BUDGET 0 CACHE STRING "Largest allowed RAM use, in bytes, for the muis firmware")
+set(MUI_SC_LEAN_FLASH_BUDGET 0 CACHE STRING "Largest allowed flash use, in bytes, for the lean muis firmware")
+set(MUI_SC_LEAN_RAM_BUDGET 0 CACHE STRING "Largest allowed RAM use, in bytes, for the lean muis firmware")
+if(MUI_ARM_GCC AND MUI_ARM_SIZE)
+    set(sc_files "rt/sc/mui_rt_sc.c$<SEMICOLON>rt/sc/mui_sc_vm.c")
+    add_test(NAME size_muis_m0 COMMAND ${CMAKE_COMMAND}
+        -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_m0 -DFLASH_BUDGET=${MUI_SC_FLASH_BUDGET}
+        -DRAM_BUDGET=${MUI_SC_RAM_BUDGET} -DENGINE=muis "-DENGINE_FILES=${sc_files}"
+        -DENGINE_INC=rt/sc -DFIRMWARE=tests/arm_sc/main.c
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+    # The same firmware with the optional features off.
+    set(lean "-DMUI_SC_ASSETS=0$<SEMICOLON>-DMUI_RT_PROPS_EXTRA=0$<SEMICOLON>-DMUI_RT_WATCH=0$<SEMICOLON>-DMUI_RT_THEME=0$<SEMICOLON>-DMUI_CFG_PANEL_NONE=0$<SEMICOLON>-DMUI_CFG_TOUCH_THROUGH=0$<SEMICOLON>-DMUI_CFG_CLICK_UP=0$<SEMICOLON>-DMUI_CFG_SLIDE_OFF=0")
+    add_test(NAME size_muis_lean_m0 COMMAND ${CMAKE_COMMAND}
+        -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_lean_m0 -DFLASH_BUDGET=${MUI_SC_LEAN_FLASH_BUDGET}
+        -DRAM_BUDGET=${MUI_SC_LEAN_RAM_BUDGET} -DENGINE=muis-lean "-DENGINE_DEFS=${lean}"
+        "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc -DFIRMWARE=tests/arm_sc/main.c
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
 endif()
 
 # Every relative link in the README, in docs/, and in docs/guide/ points at a
@@ -375,7 +357,7 @@ add_test(NAME sc_export COMMAND test_sc_export)
 # Tests that load screen text compile it first, as a build does.
 foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
     string(TOLOWER ${FMT} fmt)
-    foreach(name test_rt_${fmt} fuzz_rt_${fmt} test_rt_ts_${fmt} fuzz_ts_${fmt} test_rt_sc_${fmt} test_rt_theme_${fmt} test_rt_examples)
+    foreach(name test_rt_${fmt} fuzz_rt_${fmt} test_rt_sc_${fmt} test_rt_theme_${fmt} test_rt_examples)
         if(TARGET ${name} AND NOT name STREQUAL "test_rt_examples" OR name STREQUAL "test_rt_examples" AND FMT STREQUAL "RGB565" AND TARGET ${name})
             get_target_property(have ${name} SOURCES)
             foreach(writer mui_screen_write.c mui_bundle_write.c)

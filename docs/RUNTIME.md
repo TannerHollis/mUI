@@ -13,7 +13,7 @@ it.
 
 - [Script language reference](RUNTIME_LANGUAGE.md): keywords, functions, methods, and events.
 - [Tags and attributes reference](RUNTIME_TAGS.md): every tag and attribute, layout, tab views, dialogs, and the table that tools read.
-- [Script examples](RUNTIME_EXAMPLES.md): short documents that show how to use the script, from a label and a button to timers, bindings, and `store`.
+- [Script examples](RUNTIME_EXAMPLES.md): short documents that show how to use the script, from a label and a button to timers, bindings, and `persist`.
 - [The subset for a static export](RUNTIME_EXPORT.md): what the C export of Studio supports.
 
 ## Write a document
@@ -217,57 +217,46 @@ code need no escapes:
 <mui>
   <label id="title" x="10" y="10">Hello</label>
   <button id="ok" x="10" y="40" onclick="on_ok">OK</button>
-  <script type="tinyscript"><![CDATA[
-    var count = 0
-    func on_ok(who, event) {
-      count = count + 1
-      begin()
-      print "Clicked ", count
-      title.text = text()
+  <script type="muis"><![CDATA[
+    static int count = 0;
+    void on_ok(button *self) {
+      char text[24];
+      count += 1;
+      format(text, "Clicked %d", count);
+      title->text = text;
     }
   ]]></script>
 </mui>
 ```
 
-The runtime collects the scripts while it parses and runs them in order after
-the whole document has loaded, so a script can use any element, wherever it
-sits. A script that fails doesn't stop the others or the document. The load
-still succeeds, and `error.status` is `MUI_RT_E_SCRIPT`.
+The only script language is `muis`. A `<script>` with no `type`, or with
+`type="tinyscript"`, fails the build. A tool on your computer compiles the
+scripts of all screens into one image, which goes into the bundle. The device
+never reads script text.
 
-The runtime doesn't know any language itself. It hands each script to a script
-engine that you register with `mui_rt_set_script_engine()`. The library provides
-one, a fork of [TinyScript](https://github.com/totalspectrum/tinyscript) that
-lives in `rt/ts` and changes whatever mUI needs. It is MIT licensed, and the
-upstream notice stays in the source.
-
-A Cortex-M0+ firmware with the runtime, two tags, and the engine links to
-41.5 KB of flash and 4.8 KB of RAM with the optional language features off, and
-to 45.1 KB and 5.1 KB with them on (commit `1f2c541`). The engine keeps all of its data in one
-block of memory that you give it. 2 KB runs small pages.
-
-The language, its methods, and its functions are in [Script language reference](RUNTIME_LANGUAGE.md).
+The language is in [Script language reference](RUNTIME_LANGUAGE.md).
 
 ### Build the engine
 
-The engine builds by default. In your own build, compile `rt/ts/mui_rt_ts.c` and
-`rt/ts/tinyscript.c`, and add `rt/include` to the include path. Pass
-`-DMUI_RT_TS=OFF` to CMake to leave it out. Then call `mui_rt_ts_init()` with a
-block of memory, and register your tags as usual:
+In your own build, compile `rt/sc/mui_rt_sc.c` and `rt/sc/mui_sc_vm.c`, and add
+`rt/include` and `rt/sc` to the include path. With CMake, call
+`mui_add_rt_sc()`. Then start the scripts of a bundle with a block of memory:
 
 ```c
-static char memory[2048];
+static uint32_t memory[256];
 int main(void)
 {
-    /* ... mui_init(), mui_rt_register() ... */
-    mui_rt_ts_init(memory, sizeof memory);
-    mui_rt_load_asset(mui_screen(), &page, page_size, &error);
+    /* ... mui_init(), mui_rt_register(), mui_bundle_open(), mui_rt_set_bundle() ... */
+    mui_rt_sc_config_t config = { .memory = memory, .memory_size = sizeof memory };
+    mui_rt_sc_start(&bundle, &config);
+    mui_rt_navigate("home");
 }
 ```
 
 Scripts and handlers run in the main context, the one place that calls the
 library, when it calls `mui_rt_load()`, `mui_rt_tick()`, or the input functions.
 Don't call into the engine from an interrupt.
-`rt/include/mui/mui_rt_ts.h` is the reference for the C side.
+`rt/include/mui/mui_rt_sc.h` is the reference for the C side.
 
 ### Add and remove elements
 
@@ -275,29 +264,28 @@ To add elements while the program runs, design a template: a screen with one
 element, which can be anything, such as a popup, a card, or a single button. You
 give it a name, and a script makes copies of it. A device never reads markup.
 
-```
-func ask(who, event) {
-  var p = template("Popup")         # in the current screen, where it was designed
-  p.x = 20
-  p.title.text = "Stop the pump?"
+```c
+void ask(button *self) {
+  Popup *p = template("Popup");     // in the current screen, where it was designed
+  p->x = 20;
+  p->title->text = "Stop the pump?";
 }
-func add_row(who, event) {
-  var r = template("Row", sidebar)  # inside the element `sidebar`
+void add_row(button *self) {
+  Row *r = template("Row", sidebar);  // inside the element `sidebar`
 }
-func drop(who, event) { who.copy.remove() }
+void delete_row(button *self) { Row.remove(); }  // in the script of the template Row
 ```
 
 A script can make any number of copies, move them, and remove them. Each copy
-has its own part names, so `p.title` is the `title` of that copy. In a handler,
-`who.copy` is the copy that `who` is in. A button with `onclick="drop"` inside
-the template therefore removes its own copy. A script can't move a copy to
-another parent, and inside a row, a column, or a grid, the layout sets the
-position.
+has its own part names, so `p->title` is the `title` of that copy. A template
+can have a script of its own, which holds functions only, and there the
+template's name means the copy where the event started. A script can't move a
+copy to another parent, and inside a row, a column, or a grid, the layout sets
+the position.
 
 A bundle carries its templates. A firmware without a bundle gives the compiled
 templates to `mui_rt_set_templates()`. From C, call `mui_rt_add()`,
-`mui_rt_part()`, and `mui_rt_remove_obj()`. A template can't contain `<script>`
-or `<style>`. Put its functions in the screen's script, and its styles in
+`mui_rt_part()`, and `mui_rt_remove_obj()`. A template can't contain `<style>`. Put its styles in
 attributes.
 
 What an element needs for its style, handlers and text stays with its document
@@ -323,9 +311,9 @@ mui_rt_navigate("home");
 for (;;) { mui_tick(ms); mui_rt_tick(ms); mui_refresh(); }
 ```
 
-```
-func open_settings(who, event) { navigate("settings") }
-func close(who, event) { back() }
+```c
+void open_settings(button *self) { navigate("settings"); }
+void close(button *self) { back(); }
 ```
 
 For a button that only changes the page, skip the script: write
@@ -334,16 +322,15 @@ For a button that only changes the page, skip the script: write
 `navigate()` and `back()` take effect in the next `mui_rt_tick()`, so a handler
 can call them on its own page. The old page unloads and its timers stop. The
 last `MUI_RT_NAV_DEPTH` pages stay on the back stack. If the new page fails to
-load, the old page comes back, and the error goes to the log. Every page starts
-with a clean script state, so a page can declare the same variables as another one.
-Keep state that must outlive a page in your C code, and read it with `call()`.
+load, the old page comes back, and the error goes to the log. A screen's
+variables that aren't `static` or `persist` start again each time it loads.
 Turn pages off with `MUI_RT_PAGES`.
 
-### Timers, native functions, and the log
+### Timers, board functions, and the log
 
-A timer names the function that it calls. Call
-`mui_rt_tick()` once per loop with the milliseconds since the last call, next to
-`mui_tick()`. This `mui_rt_tick()` is the same call that applies page changes. The runtime stops every timer when the last document unloads.
+A timer names the function that it calls. Call `mui_rt_tick()` once per loop
+with the milliseconds since the last call, next to `mui_tick()`. This is the
+same call that applies page changes. A page change stops the timers.
 
 **How often to call `mui_rt_tick()`.** A timer fires at most once per call, and
 it doesn't catch up. When a timer fires, its wait starts again at the full
@@ -351,7 +338,7 @@ period, and the time that passed beyond the period is lost. Call `mui_rt_tick()`
 at least twice as often as your shortest timer period, and more often if you
 need the time to be exact.
 
-For example, a script calls `every(1000, "tick")`, and the loop calls
+For example, a script calls `every(1000, tick)`, and the loop calls
 `mui_rt_tick(2500)` because a slow redraw delayed it:
 
 - The timer fires once, not twice. It misses one period.
@@ -359,25 +346,22 @@ For example, a script calls `every(1000, "tick")`, and the loop calls
   is lost, so a counter of seconds runs slow.
 
 If your loop can run slowly, don't count time by counting timer calls. Read a
-clock in C, and give the value to the script with `call()`.
+clock in C, and give the value to the script through a `board` function.
+
+A `board` function is a C function that a script calls, and an `event` is a
+function that your firmware raises in the script. See
+[The board interface](SCRIPT_LANGUAGE_DESIGN.md#the-board-interface).
 
 ```c
-static int32_t set_backlight(const char *level) { return backlight_set(atoi(level)); }
-static const mui_rt_native_t native_backlight = { "backlight", set_backlight };
-static const mui_rt_native_t *const natives[] = { &native_backlight };
+board void backlight(int percent);
 
-mui_rt_set_natives(natives, 1);
-mui_rt_set_log(uart_puts);              /* Optional. Script errors go here too. */
+void on_dim(button *self) { backlight(20); }
 ```
 
-```
-func blink() { set(led, "hidden", 1 - get(led, "hidden")) }
-every(500, "blink")
-call("backlight", 80)
+```c
+mui_rt_set_log(uart_puts);              /* Optional. Script errors and print() go here. */
 ```
 
-Make each native a separate `const`, so the linker removes the ones that you
-don't list. A native takes one string, and a number arrives as its text.
 Turn the timers off with `MUI_RT_TIMERS`.
 
 ### Add another engine
@@ -445,8 +429,7 @@ CRC. The declarations are in `mui/mui_rt_assets.h`. Build
 `muis` engine, define `MUI_SC_ASSETS=0`.
 
 In the plain C export, you write `muis_asset_find()`, `muis_asset_size()`, and
-`muis_asset_read()`, which `muis_scripts.h` declares. TinyScript has no asset
-calls.
+`muis_asset_read()`, which `muis_scripts.h` declares.
 
 The plain C export also lets you place each screen's script. Every function and
 text of `muis_scripts.c` carries `MUIS_CODE(n)` or `MUIS_DATA(n)`, where `n` is
@@ -461,8 +444,8 @@ them before the file, for example:
 ## Run the demo
 
 `examples/runtime` has two pages, `home.screen` and `settings.screen`, that use
-styles, rows, columns, a grid, timers, added and removed elements, native
-calls, and navigation. The demo compiles them on your computer and serves them. Build
+styles, rows, columns, a grid, timers, added and removed elements, `board`
+functions, and navigation. The demo compiles them on your computer and serves them. Build
 `mui_rt_demo`, and run it:
 
 ```sh

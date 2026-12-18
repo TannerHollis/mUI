@@ -1,14 +1,14 @@
 # A typed script language and a screen bundle
 
-**Status: the compiler and the VM are being built, and the rest is a
-proposal.** The open questions at the end need your decision. Until then, the
-recommendations are working assumptions.
+**Status: built.** `muis` is the only script language, and TinyScript is
+removed. The sections that compare the two, and the plan in stages, are kept as
+the record of the decision. For the reference, see
+[Script language reference](RUNTIME_LANGUAGE.md).
 
 ## What is built
 
 The compiler and the VM are in `rt/sc`. The public header `rt/sc/mui_sc.h` has
-both APIs. Neither one depends on the rest of the runtime or on the screen markup, and
-TinyScript still works as before.
+both APIs. Neither one depends on the rest of the runtime or on the screen markup.
 
 | Built | Not built yet |
 |---|---|

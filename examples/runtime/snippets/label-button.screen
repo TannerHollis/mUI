@@ -1,10 +1,10 @@
 <mui>
   <label id="status" x="10" y="10">Ready</label>
   <button id="go" x="10" y="30" onclick="on_go">Start</button>
-  <script type="tinyscript"><![CDATA[
-    func on_go(who, event) {
-      status.text = "Started"
-      who.disable()
+  <script type="muis"><![CDATA[
+    void on_go(button *self) {
+      status->text = "Started";
+      self->enabled = false;
     }
   ]]></script>
 </mui>

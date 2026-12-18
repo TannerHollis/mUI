@@ -2,9 +2,7 @@
   <panel id="box" x="10" y="10" w="20" h="20" bg="red"/>
   <button id="slide" x="10" y="50" onclick="on_slide">Slide</button>
   <button id="next" x="10" y="80" goto="animate-pages-next">Next page</button>
-  <script type="tinyscript"><![CDATA[
-    func on_slide(who, event) {
-      box.animate("x", 100, 300, "inout")
-    }
+  <script type="muis"><![CDATA[
+    void on_slide(button *self) { box->animate("x", 100, 300); }
   ]]></script>
 </mui>

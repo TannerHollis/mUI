@@ -1,9 +1,10 @@
 <mui>
-  <label id="shown" x="10" y="10">0</label>
-  <button id="next" x="10" y="30" goto="store-counter-other">Other page</button>
-  <script type="tinyscript"><![CDATA[
-    var visits = store.visits + 1
-    store.visits = visits
-    shown.text = visits
+  <progress id="shown" x="10" y="10" w="100" h="10"/>
+  <button id="count" x="10" y="30" onclick="on_count">Count</button>
+  <button id="next" x="70" y="30" goto="store-counter-other">Other page</button>
+  <script type="muis"><![CDATA[
+    persist int visits;                  // saved through your `load` and `save`
+    bind shown->value = visits;          // also shows the saved value on open
+    void on_count(button *self) { visits += 10; }
   ]]></script>
 </mui>
