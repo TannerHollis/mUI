@@ -80,12 +80,23 @@ as `board int backlight(int percent);`. See
 |---|---|
 | `MUI_SC_FLOAT=0` | `float`, and the soft-float code |
 | `MUI_SC_ASSETS=0` | The `asset` functions |
+| `MUI_SC_STRINGS=0`, `MUI_SC_TEMPLATES=0`, `MUI_SC_ATTACH=0`, `MUI_SC_LISTS=0`, `MUI_SC_ARRAYS=0` | Groups of the language: see [Leave out parts of the language](RUNTIME.md#leave-out-parts-of-the-language) |
 
-A Cortex-M0+ firmware with the core, the runtime, two tags, the engine, one
-screen, and 1 KB of script memory links to 52,511 B of flash and 3,472 B of
-RAM. With `MUI_SC_ASSETS`, the optional runtime properties, watching, themes,
-and the touch options off, it is 50,611 B and 3,448 B. The tests `size_muis_m0`
-and `size_muis_lean_m0` report these sizes.
+A Cortex-M0+ firmware at `-Os` with the core, the runtime, the tags of one
+screen, the engine, and 1 KB of script memory links to these sizes. The "lean"
+rows also turn off `MUI_SC_ASSETS`, the optional runtime properties, watching,
+themes, and the touch options.
+
+| Build | Flash | RAM | Test |
+| --- | --- | --- | --- |
+| Full | 48,474 B | 3,644 B | `size_muis_m0` |
+| Lean | 46,618 B | 3,620 B | `size_muis_lean_m0` |
+| Full, no `float` | 43,314 B | 3,644 B | `size_muis_nofloat_m0` |
+| Lean, no `float` | 41,290 B | 3,620 B | `size_muis_lean_nofloat_m0` |
+| Full, groups and assets off | 44,074 B | 3,616 B | `size_muis_groups_off_m0` |
+| Full, groups and assets off, no `float` | 39,434 B | 3,616 B | `size_muis_groups_off_nofloat_m0` |
+| Full, LTO | 42,636 B | 3,540 B | `size_muis_lto_m0` |
+| Full, LTO, no `float` | 37,524 B | 3,540 B | `size_muis_lto_nofloat_m0` |
 
 ## The script functions
 
