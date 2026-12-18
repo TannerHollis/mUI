@@ -29,8 +29,9 @@
 #endif
 
 /* Where the library's memory comes from. 0, the default, links no malloc():
- * give the library a pool with mui_rt_set_pool(), or your own allocator with
- * mui_set_allocator(), before mui_init(). Set to 1 to use the standard malloc
+ * give the library a pool with mui_rt_set_pool() or your own functions with
+ * mui_rt_set_heap(), or without the runtime mui_set_allocator(), before
+ * mui_init(). Set to 1 to use the standard malloc
  * and free until you call one of them, as a program on a PC usually does. */
 #ifndef MUI_CFG_STDLIB_ALLOC
 #define MUI_CFG_STDLIB_ALLOC 0

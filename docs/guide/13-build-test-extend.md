@@ -122,7 +122,8 @@ The following table shows a whole linked firmware: the parts of the core that it
 | Link-time optimization and `MUI_SC_FLOAT=0` (`size_muis_lto_nofloat_m0`) | 31,477 bytes | 3,164 bytes |
 
 These figures are from commit `6295bd8`, with GCC 13.3. The RAM doesn't count the pool of 4,096
-bytes that each firmware gives `mui_rt_set_pool()`.
+bytes that each firmware gives `mui_rt_set_pool()`. A heap of your own or `malloc()` costs more:
+see [Memory](04-core.md#memory).
 
 The runtime also names three starting points for a firmware, which Studio's target profile offers.
 At commit `55d95bf` on a Cortex-M0+, **Minimal** (panels, labels, buttons, and rows and columns) is

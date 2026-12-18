@@ -460,8 +460,9 @@ name. The engine of the repository is the `muis` VM, which
 
 ## Count the memory
 
-Everything in the runtime is static except the screen. Give the library one pool with
-`mui_rt_set_pool()` before `mui_init()`: the band buffers, the storage buffer, and each screen's
+Everything in the runtime is static except the screen. By default, give the library one pool with
+`mui_rt_set_pool()` before `mui_init()`, or your own heap with `mui_rt_set_heap()`, as
+[Memory](04-core.md#memory) compares: the band buffers, the storage buffer, and each screen's
 elements come from it. Timers, pages, animations, styles, and the script engine have fixed tables.
 
 - **While it loads.** The loader allocates nothing. From memory that the processor maps, it reads
