@@ -168,6 +168,21 @@ target_link_libraries(test_rt_examples mui_rt_sc_examples)
 target_compile_definitions(test_rt_examples PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
 add_test(NAME rt_examples COMMAND test_rt_examples)
 
+# The same examples with link-time optimization, as docs/RUNTIME.md recommends.
+include(CheckIPOSupported)
+check_ipo_supported(RESULT ipo_supported LANGUAGES C)
+if(ipo_supported)
+    mui_add_library(mui_lto RGB565)
+    mui_add_rt(mui_rt_lto mui_lto)
+    mui_add_rt_sc(mui_rt_sc_lto mui_rt_lto)
+    add_executable(test_rt_lto test_rt_examples.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c
+        ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c)
+    target_link_libraries(test_rt_lto mui_rt_sc_lto)
+    target_compile_definitions(test_rt_lto PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
+    set_property(TARGET mui_lto mui_rt_lto mui_rt_sc_lto test_rt_lto PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
+    add_test(NAME rt_lto COMMAND test_rt_lto)
+endif()
+
 # The table that describes the language names only what the compiler knows.
 add_executable(test_rt_lang test_rt_lang.c ${PROJECT_SOURCE_DIR}/rt/src/mui_rt_lang.c)
 target_include_directories(test_rt_lang PRIVATE ${PROJECT_SOURCE_DIR}/rt/include)
@@ -281,6 +296,17 @@ if(MUI_ARM_GCC AND MUI_ARM_SIZE)
         -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_lean_nofloat_m0 -DFLASH_BUDGET=0 -DRAM_BUDGET=0
         -DENGINE=muis-lean-nofloat "-DENGINE_DEFS=${lean}$<SEMICOLON>-DMUI_SC_FLOAT=0" "-DENGINE_FILES=${sc_files}"
         -DENGINE_INC=rt/sc -DFIRMWARE=tests/arm_sc/main.c -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+    # Full, and full without `float`, with link-time optimization.
+    add_test(NAME size_muis_lto_m0 COMMAND ${CMAKE_COMMAND}
+        -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_lto_m0 -DFLASH_BUDGET=0 -DRAM_BUDGET=0 -DLTO=ON
+        -DENGINE=muis-lto "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc -DFIRMWARE=tests/arm_sc/main.c
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+    add_test(NAME size_muis_lto_nofloat_m0 COMMAND ${CMAKE_COMMAND}
+        -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_lto_nofloat_m0 -DFLASH_BUDGET=0 -DRAM_BUDGET=0 -DLTO=ON
+        -DENGINE=muis-lto-nofloat -DENGINE_DEFS=-DMUI_SC_FLOAT=0 "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc
+        -DFIRMWARE=tests/arm_sc/main.c -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
 endif()
 
 # Every relative link in the README, in docs/, and in docs/guide/ points at a
@@ -378,8 +404,8 @@ add_test(NAME sc_export COMMAND test_sc_export)
 # Tests that load screen text compile it first, as a build does.
 foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
     string(TOLOWER ${FMT} fmt)
-    foreach(name test_rt_${fmt} fuzz_rt_${fmt} test_rt_sc_${fmt} test_rt_theme_${fmt} test_rt_examples)
-        if(TARGET ${name} AND NOT name STREQUAL "test_rt_examples" OR name STREQUAL "test_rt_examples" AND FMT STREQUAL "RGB565" AND TARGET ${name})
+    foreach(name test_rt_${fmt} fuzz_rt_${fmt} test_rt_sc_${fmt} test_rt_theme_${fmt} test_rt_examples test_rt_lto)
+        if(TARGET ${name} AND (NOT name MATCHES "^test_rt_(examples|lto)$" OR FMT STREQUAL "RGB565"))
             get_target_property(have ${name} SOURCES)
             foreach(writer mui_screen_write.c mui_bundle_write.c)
                 if(NOT have MATCHES "${writer}")

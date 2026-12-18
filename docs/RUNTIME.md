@@ -273,6 +273,19 @@ not on the device:
 The image records that it needs `float`. A VM without it refuses such an image:
 `mui_rt_sc_start()` returns `MUI_SC_E_FLOAT`.
 
+### Use link-time optimization
+
+Compile every file with `-flto` and link with `-flto`, both with the same
+optimization level. On a Cortex-M0+ with `-Os`, this saves about 5 kB of flash
+and loses no feature. With CMake, set `CMAKE_INTERPROCEDURAL_OPTIMIZATION` to
+`ON`. The tests build and run the examples this way on the host, and build a
+Cortex-M0+ firmware. They don't run that firmware on a device, so check yours on
+your board.
+
+Keep interrupt handlers and anything else that only hardware calls marked as used,
+as your vendor's startup code usually does: the optimizer removes what nothing in
+the program calls.
+
 ### Add and remove elements
 
 To add elements while the program runs, design a template: a screen with one

@@ -7,7 +7,11 @@
 #   ENGINE_INC    The engine's include directory, below ROOT.
 #   FIRMWARE      The firmware's main, below ROOT.
 #   ENGINE_DEFS   Optional. Compiler definitions, such as -DTS_BIND=0.
+#   LTO           Optional. ON compiles and links with -flto.
 file(MAKE_DIRECTORY ${WORK})
+if(LTO)
+    set(lto -flto)
+endif()
 file(GLOB sources ${ROOT}/src/*.c ${ROOT}/src/widgets/*.c ${ROOT}/rt/src/*.c)
 foreach(file ${ENGINE_FILES})
     list(APPEND sources ${ROOT}/${file})
@@ -23,7 +27,7 @@ foreach(src ${sources})
     set(obj ${WORK}/${index}.o)
     execute_process(
         COMMAND ${GCC} -mcpu=cortex-m0plus -mthumb -Os -std=gnu11 -w
-                -ffunction-sections -fdata-sections
+                -ffunction-sections -fdata-sections ${lto}
                 ${ENGINE_DEFS} -I${ROOT}/include -I${ROOT}/rt/include -I${ROOT}/${ENGINE_INC}
                 -c ${src} -o ${obj}
         RESULT_VARIABLE rc ERROR_VARIABLE err)
@@ -33,7 +37,7 @@ foreach(src ${sources})
     list(APPEND objects ${obj})
 endforeach()
 execute_process(
-    COMMAND ${GCC} -mcpu=cortex-m0plus -mthumb -Wl,--gc-sections --specs=nosys.specs --specs=nano.specs
+    COMMAND ${GCC} -mcpu=cortex-m0plus -mthumb -Os ${lto} -Wl,--gc-sections --specs=nosys.specs --specs=nano.specs
             ${objects} -lm -o ${WORK}/firmware.elf
     RESULT_VARIABLE rc ERROR_VARIABLE err)
 if(rc)
