@@ -107,6 +107,12 @@ typedef struct {
 #define MUI_RT_CHECK_SCRIPT 2       /* In the source of a script. */
 #define MUI_RT_CHECK_PROJECT 3      /* Across the project: its pages, its fonts, or the firmware's settings. */
 
+/* Where a limit's units take RAM, so that a small board can lower the limits that cost the most */
+#define MUI_RT_COST_NONE 0          /* Nowhere on the board: a limit of the compiler, a size that the firmware gives, or one that costs nothing. */
+#define MUI_RT_COST_STATIC 1        /* Static RAM, always, used or not. `size_matrix.py limits` measures it. */
+#define MUI_RT_COST_STACK 2         /* The stack, while a load, a layout, or a script call runs. */
+#define MUI_RT_COST_MEMORY 3        /* The dynamic memory of `MUI_RT_MEM`, in each element that uses it. */
+
 typedef struct {
     const char *macro;              /* The macro that sets it, such as "MUI_RT_TIMER_MAX", or "" for a value that the firmware gives at run time or a fixed one. */
     const char *group;              /* "display", "runtime", "script", "firmware" (given at run time), or "compiler" (on your computer). */
@@ -114,6 +120,8 @@ typedef struct {
     int32_t value;                  /* The default, or the fixed value. 0 for a value that only the firmware gives. */
     uint8_t check;                  /* `MUI_RT_CHECK_*`. */
     const char *over;               /* What happens past it. */
+    uint8_t cost;                   /* `MUI_RT_COST_*`: where one more unit takes RAM. */
+    uint16_t each;                  /* The bytes of RAM that one more unit takes on a 32-bit board, or 0. */
 } mui_rt_target_limit_t;
 
 /* A named set of switches to turn off, with the size of the firmware it makes */

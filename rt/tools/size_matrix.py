@@ -15,6 +15,7 @@ Usage:
   python size_matrix.py --gcc-prefix PATH/arm-none-eabi- random --count 20 --seed 1
   python size_matrix.py --gcc-prefix PATH/arm-none-eabi- all-off
   python size_matrix.py --gcc-prefix PATH/arm-none-eabi- presets --table
+  python size_matrix.py --gcc-prefix PATH/arm-none-eabi- limits
 
 The prefix may come from the environment variable MUI_ARM_GCC_PREFIX instead.
 `presets` builds the presets of the tables, Minimal, Standard, and Full, each
@@ -89,7 +90,7 @@ def close_off(off, table):
 core_warnings = set()
 
 
-def build(args, name, defines, engine):
+def build(args, name, defines, engine, extra=()):
     prefix = args.gcc_prefix
     work = os.path.join(args.work, name)
     os.makedirs(work, exist_ok=True)
@@ -99,7 +100,7 @@ def build(args, name, defines, engine):
     files += [ROOT + "/tests/arm_all/main.c"]
     flags = ["-mcpu=cortex-m0plus", "-mthumb", "-Os", "-std=gnu11", "-ffunction-sections", "-fdata-sections",
              "-Wall", "-Wextra", "-Werror", "-I" + ROOT + "/include", "-I" + ROOT + "/rt/include", "-I" + ROOT + "/rt/sc",
-             "-DMUI_ARM_ENGINE=%d" % (1 if engine else 0), "-DMUI_CFG_STDLIB_ALLOC=0"] + ["-D%s=0" % d for d in sorted(defines)]
+             "-DMUI_ARM_ENGINE=%d" % (1 if engine else 0), "-DMUI_CFG_STDLIB_ALLOC=0"] + ["-D%s=0" % d for d in sorted(defines)] + list(extra)
     objs = []
     for i, src in enumerate(files):
         obj = os.path.join(work, "%d.o" % i)
@@ -155,9 +156,50 @@ def presets(args, table):
     return 1 if failed else 0
 
 
+# A limit that only costs RAM with another switch on: the switch, in both builds
+LIMIT_NEEDS = {"MUI_CFG_SCAN_RLE": ["-DMUI_CFG_RLE_STOPS=1"]}
+
+
+def limits(args):
+    """Builds the firmware with each limit whose cost is static 8 above its default, and checks its bytes for each unit."""
+    text = open(os.path.join(ROOT, "rt", "src", "mui_rt_target_tables.c"), encoding="utf-8").read()
+    rows = re.findall(r'^\s*\{ "(MUI_\w+)", "\w+", "[^"]*", (\d+), \w+, "[^"]*", MUI_RT_COST_STATIC, (\d+) \},', text, re.M)
+    headers = "".join(open(os.path.join(ROOT, h), encoding="utf-8").read() for h in
+                      ("include/mui/mui_config.h", "rt/include/mui/mui_rt.h", "rt/sc/mui_sc.h"))
+    jobs, skipped = [], []
+    for macro, value, each in rows:
+        if "#ifndef " + macro not in headers:
+            skipped.append((macro, "fixed in its header: part of the script image"))
+            continue
+        if macro == "MUI_RT_MEM_SIZE":
+            skipped.append((macro, "the arena itself, which the size tools report apart"))
+            continue
+        need = LIMIT_NEEDS.get(macro, [])
+        jobs.append((macro, int(each), need, ["-D%s=%d" % (macro, int(value) + 8)] + need))
+    bases = {tuple(j[2]) for j in jobs}
+    with cf.ThreadPoolExecutor(max_workers=args.jobs) as ex:
+        base = dict(zip(bases, ex.map(lambda n: build(args, "base" + "".join(n).replace("-D", "_").replace("=", ""), set(), True,
+                                                       list(n))[1], bases)))   # a folder for each
+        results = list(ex.map(lambda j: build(args, j[0], set(), True, j[3]), jobs))
+    wrong = 0
+    for (macro, each, need, _), (_, result, error) in zip(jobs, results):
+        if not result:
+            wrong += 1
+            print("%-26s FAIL  %s" % (macro, error))
+            continue
+        got = (result[1] - base[tuple(need)][1]) / 8.0
+        ok = got == each
+        wrong += not ok
+        print("%-26s %6.1f B each, the table says %d%s" % (macro, got, each, "" if ok else "  <- wrong"))
+    for macro, why in skipped:
+        print("%-26s not measured: %s" % (macro, why))
+    print("%d of %d limits differ from the table" % (wrong, len(jobs)))
+    return 1 if wrong else 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=["singles", "random", "all-off", "presets"])
+    ap.add_argument("mode", choices=["singles", "random", "all-off", "presets", "limits"])
     ap.add_argument("--gcc-prefix", default=os.environ.get("MUI_ARM_GCC_PREFIX"))
     ap.add_argument("--no-engine", action="store_true", help="build without the muis engine")
     ap.add_argument("--count", type=int, default=20)
@@ -175,6 +217,8 @@ def main():
     jobs = {"base": set()}
     if args.mode == "presets":
         return presets(args, table)
+    if args.mode == "limits":
+        return limits(args)
     if args.mode == "singles":
         for m in table:
             if m not in keep:

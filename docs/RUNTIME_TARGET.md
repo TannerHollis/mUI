@@ -109,14 +109,56 @@ const mui_rt_target_preset_t *presets = mui_rt_target_presets(&count);
 | --- | --- | --- |
 | `mui_rt_target_tags()` | Returns the tags, with the C name to register, the switch that builds the widget, the switch that it needs, and the screen need bits of its children. | Any context. |
 | `mui_rt_target_switches()` | Returns the switches, with the switch that each needs, what it enables, what it saves, and its screen need bits and script bits. | Any context. |
-| `mui_rt_target_limits()` | Returns the limits: the macro that sets each, or none for a value that the firmware gives at run time; its default; what happens past it; and where a tool can check it (`MUI_RT_CHECK_*`: at run time only, in a screen, in a script, or across the project). | Any context. |
+| `mui_rt_target_limits()` | Returns the limits: the macro that sets each, or none for a value that the firmware gives at run time; its default; what happens past it; where a tool can check it (`MUI_RT_CHECK_*`: at run time only, in a screen, in a script, or across the project); and the RAM that one more unit takes (`cost` and `each`). See [Shrink the limits](#shrink-the-limits). | Any context. |
 | `mui_rt_target_presets()` | Returns the presets Minimal, Standard, and Full: the switches that each turns off, whether it has the engine, and the measured flash and RAM. See [Presets](#presets). | Any context. |
 | `mui_rt_have_mask()` | Returns the `MUI_RT_NEED_*` flags that this build of the runtime has. | Any context. |
 | `mui_rt_need_name()` | Returns the name of the switch for one `MUI_RT_NEED_*` bit. | Any context. |
 
 The tables stay out of a firmware that doesn't call them: they are in their own
 file for that reason. A test fails if a default in the limits table differs from
-its header, or if a header has a limit that the table lacks.
+its header, if a header has a limit that the table lacks, or if a limit of the
+compiler or the firmware has a cost.
+
+### Shrink the limits
+
+Each limit is a fixed array, sized by its macro, so it costs the same RAM whether
+a screen uses it or not. On a small board, lower the limits that your project
+doesn't reach. Studio reads where each unit takes RAM from `cost`, and how many
+bytes from `each`, measured on a Cortex-M0+:
+
+| `cost` | Where one more unit takes RAM |
+| --- | --- |
+| `MUI_RT_COST_STATIC` | Static RAM, always. |
+| `MUI_RT_COST_STACK` | The stack, while a load, a layout, or a script call runs. |
+| `MUI_RT_COST_MEMORY` | The dynamic memory of `MUI_RT_MEM`, in each element that uses it. |
+| `MUI_RT_COST_NONE` | Nowhere on the board: a limit of the compiler, or a size that the firmware gives. |
+
+| Limit | Default | Bytes each | Where |
+| --- | --- | --- | --- |
+| `MUI_CFG_FONT_CACHE_FONTS` | 2 | 68 | Static |
+| `MUI_CFG_ANIM_MAX` | 8 | 44 | Static |
+| `MUI_RT_TIMER_MAX` | 8 | 36 | Static |
+| `MUI_RT_NAV_DEPTH` | 4 | 24 | Static |
+| `MUI_CFG_SCAN_RLE` | 2 | 80 | Static, with scanout or `MUI_CFG_RLE_STOPS` |
+| `MUI_CFG_DIRTY_MAX` | 4 | 16 | Static |
+| `MUI_CFG_FONT_RANGES_MAX` | 4 | 16 | Static |
+| `MUI_RT_TIMER_NAME` | 24 | 8 | Static |
+| `MUI_RT_PAGE_NAME` | 24 | 6 | Static |
+| `MUI_SC_STACK` | 48 | 4 | Static |
+| `MUI_SC_ID` | 32 | 3 | Static, fixed: it is part of the script image |
+| `MUI_RT_MEM_SIZE` | 4096 | 1 | Static, with `MUI_RT_MEM_STATIC` |
+| `MUI_SC_DEPTH` | 16 | 16 | Stack |
+| `MUI_RT_DEPTH_MAX` | 16 | 12 | Stack |
+| `MUI_CFG_GRID_MAX` | 8 | 4 | Stack |
+| `MUI_RT_WINDOW` | 288 | 1 | Stack, with storage that isn't mapped |
+| `MUI_SC_TEXT` | 64 | 1 | Stack, fixed: it is part of the script image |
+| `MUI_CFG_TABS_MAX` | 6 | 8 | Memory, in each `tabview` |
+| `MUI_RT_ITEMS_MAX` | 32 | 4 | Memory, in each widget that a script gives rows |
+| `MUI_CFG_CHART_SERIES_MAX` | 3 | 2 | Memory, in each `chart`, with RGB565 |
+
+`python rt/tools/size_matrix.py --gcc-prefix PATH/arm-none-eabi- limits` builds
+the firmware with each static limit 8 higher, and fails if a cost differs from
+the table. The stack and memory costs come from the sizes of the arrays.
 
 ## Generate the files
 

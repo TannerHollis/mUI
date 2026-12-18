@@ -69,19 +69,23 @@ static void table_limits(void)
 #define V(m) { #m, m }
     static const struct { const char *macro; long value; } now[] = {
         V(MUI_CFG_TABS_MAX), V(MUI_CFG_CHART_SERIES_MAX), V(MUI_CFG_GRID_MAX), V(MUI_CFG_ANIM_MAX), V(MUI_CFG_DIRTY_MAX),
-        V(MUI_CFG_FONT_RANGES_MAX), V(MUI_CFG_FONT_CACHE_FONTS), V(MUI_RT_DEPTH_MAX), V(MUI_RT_WINDOW), V(MUI_RT_ITEMS_MAX),
+        V(MUI_CFG_FONT_RANGES_MAX), V(MUI_CFG_SCAN_RLE), V(MUI_CFG_FONT_CACHE_FONTS), V(MUI_RT_DEPTH_MAX), V(MUI_RT_WINDOW), V(MUI_RT_ITEMS_MAX),
         V(MUI_RT_NAV_DEPTH), V(MUI_RT_PAGE_NAME), V(MUI_RT_MEM_SIZE), V(MUI_RT_TIMER_MAX), V(MUI_RT_TIMER_NAME), V(MUI_SC_DEPTH), V(MUI_SC_STACK),
         V(MUI_SC_TEXT), V(MUI_SC_ID), V(MUI_XML_BUF_MAX), V(MUI_XML_ATTR_MAX), V(MUI_XML_DEPTH_MAX),
     };
 #undef V
     /* numbers in the headers that aren't limits: times, distances, and constants of a format */
     static const char *const skip[] = { "MUI_CFG_STATE_ANIM_MS", "MUI_CFG_KINETIC_DECAY_MS", "MUI_CFG_BOUNCE_MS",
-        "MUI_CFG_LONG_PRESS_MS", "MUI_CFG_TOUCH_SLOP", "MUI_CFG_SWIPE_MIN", "MUI_CFG_SWIPE_SPEED", "MUI_CFG_SCAN_RLE",
+        "MUI_CFG_LONG_PRESS_MS", "MUI_CFG_TOUCH_SLOP", "MUI_CFG_SWIPE_MIN", "MUI_CFG_SWIPE_SPEED",
         "MUI_XML_TEXT_MAX", "MUI_CFG_FORMAT" };
     unsigned n;
     const mui_rt_target_limit_t *l = mui_rt_target_limits(&n);
     for (unsigned i = 0; i < n; i++) {
         CHECK(l[i].check <= MUI_RT_CHECK_PROJECT && l[i].name[0] && l[i].over[0]);
+        /* a cost names its bytes, and only a limit of the board has one */
+        CHECK(l[i].cost <= MUI_RT_COST_MEMORY && (l[i].cost == MUI_RT_COST_NONE) == (l[i].each == 0));
+        const bool board = strcmp(l[i].group, "compiler") && strcmp(l[i].group, "firmware");
+        CHECK(board || l[i].cost == MUI_RT_COST_NONE);
         if (!l[i].macro[0]) continue;
         unsigned k = 0;
         while (k < sizeof now / sizeof now[0] && strcmp(now[k].macro, l[i].macro)) k++;
