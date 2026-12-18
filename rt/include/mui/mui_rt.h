@@ -148,7 +148,9 @@ typedef struct {
      * member that only this tag has, such as `selected`. Return true if the
      * object is yours and the member exists. Scripts reach it through
      * `mui_rt_prop_get()` and `mui_rt_prop_set_num()`. Keeping the member here
-     * means a firmware that doesn't register the tag doesn't link the widget. */
+     * means a firmware that doesn't register the tag doesn't link the widget.
+     * A tag of your own that creates a checkbox, toggle, slider, or progress bar
+     * sets this to the built-in tag's function, or has you register that tag. */
     bool (*member)(mui_obj_t *obj, const char *name, bool write, int32_t *value);
 } mui_rt_tag_t;
 
@@ -377,15 +379,17 @@ bool mui_rt_remove_obj(mui_obj_t *obj);
  * `obj` isn't in a document. Call it from the main loop. */
 bool mui_rt_set_items(mui_obj_t *obj, const char *items);
 
-/* The `text` of a widget that `mui_rt_prop_get()` and `mui_rt_prop_set_str()`
- * don't name. The `textarea` tag sets `mui_rt_more_text` when it creates one, so
- * that only a firmware that registers the tag links the widget. */
-typedef struct {
+/* The `text` of a widget other than a label or a button. A tag whose widget has
+ * text passes one of these, in static memory, to `mui_rt_use_text()` when it
+ * creates the widget, so that only a firmware that registers the tag links it.
+ * Call it from the main loop. `next` starts as NULL and belongs to the library. */
+typedef struct mui_rt_text {
     bool (*is)(const mui_obj_t *o);
     const char *(*get)(const mui_obj_t *o);
     void (*set)(mui_obj_t *o, const char *text);
+    struct mui_rt_text *next;
 } mui_rt_text_t;
-extern const mui_rt_text_t *mui_rt_more_text;
+void mui_rt_use_text(mui_rt_text_t *text);
 /* For the `member` function of a tag whose widget has rows: when `name` is
  * "items" and `write` is true, call this with the widget's setter, and put the
  * result in `*value`. The rows live until the next call or the unload. */

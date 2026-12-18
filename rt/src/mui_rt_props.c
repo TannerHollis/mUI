@@ -4,7 +4,22 @@
 
 #include "mui/mui_rt.h"
 
-const mui_rt_text_t *mui_rt_more_text;
+static mui_rt_text_t *g_texts;      /* the widgets that registered tags have created */
+
+void mui_rt_use_text(mui_rt_text_t *text)
+{
+    for (const mui_rt_text_t *t = g_texts; t; t = t->next)
+        if (t == text) return;
+    text->next = g_texts;
+    g_texts = text;
+}
+
+static const mui_rt_text_t *text_of(const mui_obj_t *o)
+{
+    const mui_rt_text_t *t = g_texts;
+    while (t && !t->is(o)) t = t->next;
+    return t;
+}
 
 mui_rt_prop_t mui_rt_prop_get(mui_obj_t *o, const char *n, int32_t *num, const char **str)
 {
@@ -25,26 +40,12 @@ mui_rt_prop_t mui_rt_prop_get(mui_obj_t *o, const char *n, int32_t *num, const c
 #if MUI_USE_BUTTON && MUI_RT_PROPS_EXTRA
         if (mui_is_button(o)) t = mui_button_text(o);
 #endif
-#if MUI_USE_TEXTFIELD
-        if (mui_is_textfield(o)) t = mui_textfield_text(o);
-#endif
-        if (!t && mui_rt_more_text && mui_rt_more_text->is(o)) t = mui_rt_more_text->get(o);
+        const mui_rt_text_t *more = t ? NULL : text_of(o);
+        if (more) t = more->get(o);
         if (!t) return MUI_RT_PROP_NONE;
         *str = t;
         return MUI_RT_PROP_STR;
     }
-#if MUI_USE_CHECKBOX
-    if (!strcmp(n, "checked") && mui_is_checkbox(o)) { *num = mui_checkbox_checked(o); return MUI_RT_PROP_NUM; }
-#endif
-#if MUI_USE_TOGGLE
-    if (!strcmp(n, "checked") && mui_is_toggle(o)) { *num = mui_toggle_on(o); return MUI_RT_PROP_NUM; }
-#endif
-#if MUI_USE_PROGRESS && MUI_RT_PROPS_EXTRA
-    if (!strcmp(n, "value") && mui_is_progress(o)) { *num = mui_progress_value(o); return MUI_RT_PROP_NUM; }
-#endif
-#if MUI_USE_SLIDER
-    if (!strcmp(n, "value") && mui_is_slider(o)) { *num = mui_slider_value(o); return MUI_RT_PROP_NUM; }
-#endif
     if (mui_rt_member(o, n, false, num)) return MUI_RT_PROP_NUM;
     return MUI_RT_PROP_NONE;
 }
@@ -60,26 +61,8 @@ bool mui_rt_prop_set_num(mui_obj_t *o, const char *n, int32_t v)
 #if MUI_CFG_OPACITY
     else if (!strcmp(n, "opacity")) mui_obj_set_opacity(o, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v));
 #endif
-    else if (!strcmp(n, "checked")) {
-#if MUI_USE_CHECKBOX
-        if (mui_is_checkbox(o)) { mui_checkbox_set(o, v != 0); return true; }
-#endif
-#if MUI_USE_TOGGLE
-        if (mui_is_toggle(o)) { mui_toggle_set(o, v != 0); return true; }
-#endif
-        goto other;                    /* another tag's widget, such as a radio or an arc */
-    } else if (!strcmp(n, "value")) {
-#if MUI_USE_SLIDER
-        if (mui_is_slider(o)) { mui_slider_set(o, (int16_t)v); return true; }
-#endif
-#if MUI_USE_PROGRESS
-        if (mui_is_progress(o)) { mui_progress_set(o, (int16_t)v); return true; }
-#endif
-        goto other;                    /* another tag's widget, such as a radio or an arc */
-    } else {
-        int32_t value;
-    other:
-        value = v;
+    else {                              /* a member that a registered tag has, such as `value` */
+        int32_t value = v;
         return mui_rt_member(o, n, true, &value);
     }
     return true;
@@ -94,10 +77,8 @@ bool mui_rt_prop_set_str(mui_obj_t *o, const char *n, const char *v)
 #if MUI_USE_BUTTON
     if (mui_is_button(o)) { mui_button_set_text(o, v); return true; }
 #endif
-#if MUI_USE_TEXTFIELD
-    if (mui_is_textfield(o)) { mui_textfield_set(o, v); return true; }
-#endif
-    if (mui_rt_more_text && mui_rt_more_text->is(o)) { mui_rt_more_text->set(o, v); return true; }
+    const mui_rt_text_t *more = text_of(o);
+    if (more) { more->set(o, v); return true; }
     (void)o; (void)v;
     return false;
 }

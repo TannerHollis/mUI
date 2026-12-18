@@ -103,7 +103,14 @@ static mui_obj_t *create_checkbox(mui_obj_t *parent, const mui_rt_attrs_t *a)
     if (o) mui_checkbox_set(o, mui_rt_attr_bool(a, "checked", false));
     return o;
 }
-const mui_rt_tag_t mui_rt_tag_checkbox = { "checkbox", create_checkbox, NULL, NULL };
+static bool member_checkbox(mui_obj_t *o, const char *name, bool write, int32_t *v)
+{
+    if (!mui_is_checkbox(o) || strcmp(name, "checked")) return false;
+    if (write) mui_checkbox_set(o, *v != 0);
+    else *v = mui_checkbox_checked(o);
+    return true;
+}
+const mui_rt_tag_t mui_rt_tag_checkbox = { "checkbox", create_checkbox, NULL, member_checkbox };
 #endif
 
 #if MUI_USE_TOGGLE
@@ -113,7 +120,14 @@ static mui_obj_t *create_toggle(mui_obj_t *parent, const mui_rt_attrs_t *a)
     if (o) mui_toggle_set(o, mui_rt_attr_bool(a, "on", false));
     return o;
 }
-const mui_rt_tag_t mui_rt_tag_toggle = { "toggle", create_toggle, NULL, NULL };
+static bool member_toggle(mui_obj_t *o, const char *name, bool write, int32_t *v)
+{
+    if (!mui_is_toggle(o) || strcmp(name, "checked")) return false;
+    if (write) mui_toggle_set(o, *v != 0);
+    else *v = mui_toggle_on(o);
+    return true;
+}
+const mui_rt_tag_t mui_rt_tag_toggle = { "toggle", create_toggle, NULL, member_toggle };
 #endif
 
 #if MUI_USE_SLIDER
@@ -125,7 +139,14 @@ static mui_obj_t *create_slider(mui_obj_t *parent, const mui_rt_attrs_t *a)
     if (o) mui_slider_set(o, (int16_t)mui_rt_attr_int(a, "value", min));
     return o;
 }
-const mui_rt_tag_t mui_rt_tag_slider = { "slider", create_slider, NULL, NULL };
+static bool member_slider(mui_obj_t *o, const char *name, bool write, int32_t *v)
+{
+    if (!mui_is_slider(o) || strcmp(name, "value")) return false;
+    if (write) mui_slider_set(o, (int16_t)*v);
+    else *v = mui_slider_value(o);
+    return true;
+}
+const mui_rt_tag_t mui_rt_tag_slider = { "slider", create_slider, NULL, member_slider };
 #endif
 
 #if MUI_USE_PROGRESS
@@ -135,7 +156,18 @@ static mui_obj_t *create_progress(mui_obj_t *parent, const mui_rt_attrs_t *a)
     if (o) mui_progress_set(o, (int16_t)mui_rt_attr_int(a, "value", 0));
     return o;
 }
-const mui_rt_tag_t mui_rt_tag_progress = { "progress", create_progress, NULL, NULL };
+static bool member_progress(mui_obj_t *o, const char *name, bool write, int32_t *v)
+{
+    if (!mui_is_progress(o) || strcmp(name, "value")) return false;
+    if (write) mui_progress_set(o, (int16_t)*v);
+#if MUI_RT_PROPS_EXTRA
+    else *v = mui_progress_value(o);
+#else
+    else return false;
+#endif
+    return true;
+}
+const mui_rt_tag_t mui_rt_tag_progress = { "progress", create_progress, NULL, member_progress };
 #endif
 
 #if MUI_USE_SEPARATOR
@@ -153,6 +185,8 @@ static mui_obj_t *create_textfield(mui_obj_t *parent, const mui_rt_attrs_t *a)
     int cap = (int)mui_rt_attr_range(a, "capacity", 64, 1, 4095);
     mui_obj_t *o = mui_textfield_create(parent, (uint16_t)cap);
     if (o && mui_rt_attr(a, "text")) mui_textfield_set(o, mui_rt_attr(a, "text"));
+    static mui_rt_text_t text = { mui_is_textfield, mui_textfield_text, mui_textfield_set, NULL };
+    if (o) mui_rt_use_text(&text);
     return o;
 }
 const mui_rt_tag_t mui_rt_tag_textfield = { "textfield", create_textfield, NULL, NULL };
