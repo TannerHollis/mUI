@@ -19,7 +19,10 @@ extern "C" {
 typedef struct {
     /* The variables of the scripts, and, for a bundle in external storage, the
      * copy of the image's first part and the code of one screen. It must stay
-     * valid, and start on a multiple of 4 bytes. */
+     * valid, and start on a multiple of 4 bytes. Leave it NULL to use the script
+     * feature's memory, `MUI_RT_MEM_SCRIPT`: its static block, or
+     * `memory_size` bytes from your allocator (`MUI_RT_MEM_SCRIPT_SIZE` if 0),
+     * which `mui_rt_sc_stop()` frees. */
     void *memory;
     size_t memory_size;
     const mui_sc_board_t *const *boards;    /* `board_api_table` from `mui_board_api`. */

@@ -47,13 +47,13 @@ execute_process(COMMAND ${SIZE_TOOL} ${WORK}/firmware.elf OUTPUT_VARIABLE out)
 string(REGEX MATCH "\n[ \t]*([0-9]+)[ \t]+([0-9]+)[ \t]+([0-9]+)" m "${out}")
 math(EXPR flash "${CMAKE_MATCH_1} + ${CMAKE_MATCH_2}")
 math(EXPR ram "${CMAKE_MATCH_2} + ${CMAKE_MATCH_3}")
-# The firmware's pool, `g_mui_pool`, or the runtime's arena, `g_mui_arena`, is all
-# the memory that the library takes. It is the implementer's to size, like a heap,
-# so the RAM leaves it out.
+# The features' static blocks (`g_mui_screen` and the others) and the firmware's
+# heap (`g_mui_pool`) are the memory that the library takes. The implementer
+# sizes them, so the RAM leaves them out and the check reports them apart.
 string(REGEX REPLACE "size(\\.exe)?$" "nm\\1" NM_TOOL "${SIZE_TOOL}")
 execute_process(COMMAND ${NM_TOOL} -S ${WORK}/firmware.elf OUTPUT_VARIABLE symbols)
 set(pool 0)
-foreach(name g_mui_pool g_mui_arena)    # a pool that the firmware gives, or the runtime's arena
+foreach(name g_mui_pool g_mui_screen g_mui_image g_mui_display g_mui_storage g_mui_script)    # the firmware's heap, or a feature's static block
     if(symbols MATCHES "[0-9a-f]+ ([0-9a-f]+) [bBdD] ${name}")
         math(EXPR pool "${pool} + 0x${CMAKE_MATCH_1}")
     endif()

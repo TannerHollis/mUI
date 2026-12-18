@@ -133,48 +133,80 @@ mui_rt_set_resolver(resolve, NULL);
 
 ## Memory
 
-Everything in the runtime is a fixed array except the dynamic memory: the
-display's band buffers when `mui_init()` runs, the storage buffer, the rows of a
-compressed or scaled image without a work buffer, and each screen's elements,
-records, and template copies. Choose where the dynamic memory comes from with
-`MUI_RT_MEM` when you build, and call the matching function before `mui_init()`.
-Only that mode's code compiles.
+Five features take memory whose size depends on the content, or that is large.
+Each takes it in one of two ways, which you choose when you build:
 
-| `MUI_RT_MEM` | Call | Choose it when |
-| --- | --- | --- |
-| `MUI_RT_MEM_STATIC` | `mui_rt_set_arena()` | You want every byte placed when you build. The runtime declares an arena of `MUI_RT_MEM_SIZE` bytes (4096), and the firmware links no allocator. The smallest. |
-| `MUI_RT_MEM_POOL`, the default | `mui_rt_set_pool(block, size)` | As static, but you place the block, such as in a RAM bank of your choice, or size it at run time. |
-| `MUI_RT_MEM_HEAP` | `mui_rt_set_heap(my_alloc, my_free, ctx)`, or `mui_rt_set_heap(mui_rt_malloc, mui_rt_free, NULL)` | Your RTOS or firmware has a heap, and screens differ a lot in size, so a fixed block would waste memory. Screens take what they need. |
+- **`MUI_RT_MEM_STATIC`**: a block of `MUI_RT_MEM_<FEATURE>_SIZE` bytes that the
+  runtime declares. Nothing is allocated, and every byte is placed when you
+  build.
+- **`MUI_RT_MEM_ALLOC`**: your allocator, which you give with
+  `mui_rt_set_heap()`. On a PC, the library is built with
+  `MUI_CFG_STDLIB_ALLOC=1`, and `malloc()` is used if you give none.
+
+| Feature | Macro | What it holds | Size when static (default) |
+| --- | --- | --- | --- |
+| Screen | `MUI_RT_MEM_SCREEN` | The widgets, element records, and template copies of the page that is shown | `MUI_RT_MEM_SCREEN_SIZE` (4096) |
+| Image rows | `MUI_RT_MEM_IMAGE` | The rows of a compressed or scaled image while it draws | `MUI_RT_MEM_IMAGE_SIZE` (640) |
+| Display | `MUI_RT_MEM_DISPLAY` | The band buffers | `MUI_RT_MEM_DISPLAY_SIZE` (4096) |
+| Storage | `MUI_RT_MEM_STORAGE` | The buffer that assets in storage read through | `MUI_RT_MEM_STORAGE_SIZE` (512), in both modes |
+| Script | `MUI_RT_MEM_SCRIPT` | The script engine's block, if `mui_rt_sc_config_t.memory` is NULL | `MUI_RT_MEM_SCRIPT_SIZE` (1024) |
+
+### Choose a profile
+
+`MUI_RT_MEM_PROFILE` sets the five at once. Define a feature's own macro to
+override its profile, for example `MUI_RT_MEM_IMAGE=MUI_RT_MEM_STATIC`.
+
+| `MUI_RT_MEM_PROFILE` | Screen and image rows | Display, storage, and script | Choose it when |
+| --- | --- | --- | --- |
+| `MUI_RT_MEM_STANDARD`, the default | Allocated | Static | Your board has a heap. |
+| `MUI_RT_MEM_CONSTRAINED` | Static | Static | Your board has no heap, or you want the RAM fixed when you build. The firmware links no allocator. |
+| `MUI_RT_MEM_DYNAMIC` | Allocated | Allocated | A large board, or a PC, that sizes everything as it runs. |
+
+`MUI_RT_MEM_STANDARD` is the default because it puts each feature where its
+size is known. The display, storage, and script blocks are the same size from
+start to end, so static memory costs nothing over a heap and can't fragment or
+run out later. Screens differ from page to page, so a heap shares their memory
+with the rest of the product, and nobody has to size the largest page by hand.
+
+### Set up the memory
+
+Call `mui_rt_mem_setup()` before `mui_init()`, and `mui_rt_storage_init()` in
+place of `mui_storage_init()`:
 
 ```c
-mui_rt_set_arena();                     /* MUI_RT_MEM_STATIC, before mui_init() */
+mui_rt_set_heap(my_alloc, my_free, NULL);   /* if a feature allocates: your RTOS's heap */
+mui_rt_mem_setup(&display);                 /* the static bands and image rows go into display */
 mui_init(&display);
+mui_rt_storage_init(&storage);
 ```
 
-The three behave the same. Every allocation passes one point in the runtime,
-which counts what is in use. When one fails, the library reports
-`MUI_ERR_NO_MEMORY`, and a load fails with `MUI_RT_E_MEMORY` and gives back all
-that it took. In a heap, each block has 4 bytes more, where the runtime keeps its
-size. Use these calls, not `mui_set_allocator()`, which bypasses the count, so a
-failed allocation inside a widget can go unnoticed. The runtime doesn't use
-`MUI_CFG_STDLIB_ALLOC`: leave it at 0.
+With a feature in `MUI_RT_MEM_ALLOC` and no allocator, `mui_rt_mem_setup()`
+returns false and reports `MUI_ERR_NO_HEAP`. To fix it, call `mui_rt_set_heap()`,
+choose `MUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED`, or build with
+`MUI_CFG_STDLIB_ALLOC=1`. For `malloc()` itself, give `mui_rt_malloc` and
+`mui_rt_free`.
 
-On a Cortex-M0+, the scripted test firmware costs this much, without the 4 KB
-of memory that its screens use:
+In every mode, a screen that runs out fails to load with `MUI_RT_E_MEMORY`, and
+gives back everything that it took. A static screen keeps a small free list
+inside its block, with a header of 4 bytes on each allocation, because a page
+frees and takes memory while it is shown: the text that a script writes, the
+rows of a list, and template copies. It is the runtime's own, not an allocator
+that you call.
 
-| `MUI_RT_MEM` | Flash | Static RAM | Where screens' memory is |
+On a Cortex-M0+, the scripted test firmware costs this much in each profile.
+Static RAM leaves out the blocks, which the last column lists:
+
+| Profile | Flash | Static RAM | Blocks |
 | --- | --- | --- | --- |
-| `STATIC` | 42,244 | 3,268 | The runtime's arena, `MUI_RT_MEM_SIZE` bytes in `.bss` |
-| `POOL` | 42,276 (+32) | 3,268 | Your block |
-| `HEAP`, your functions | 42,276 (+32) | 3,276 (+8) | Your heap; the test's functions are the smallest possible |
-| `HEAP`, `mui_rt_malloc` | 42,914 (+670) | 3,684 (+416) | The C library's heap, which the linker script sizes |
+| `CONSTRAINED` | 42,432 | 2,248 | Screen 4,096, image rows 640, display 4,096, script 1,024 |
+| `STANDARD`, with your functions | 42,500 (+68) | 2,268 (+20) | Display 4,096, script 1,024, and your heap |
+| `DYNAMIC`, with your functions | 42,488 (+56) | 2,268 (+20) | Your heap |
+| `STANDARD`, with `malloc()` | 43,122 (+690) | 2,676 (+428) | Display 4,096, script 1,024, and the C library's heap |
 
-Size the arena or the pool for the display, the storage buffer, and your largest
-page, with the template copies that its scripts make. Pages swap one at a time,
-so it never holds two. Studio's build report gives the size for a project. On
-the board, call `mui_rt_mem_usage()` after your largest page loads: `peak` is the
-most that it held. In a heap, `mui_rt_mem_usage()` gives the bytes that the
-library asked for, without the headers.
+Size the screen for your largest page, with the template copies that its
+scripts make. Pages swap one at a time, so it never holds two. Studio's build
+report gives the size for a project. On the board, call `mui_rt_mem_peak()`
+after your largest page loads: it gives the most that the screen held.
 
 Everything else is a fixed array, sized by its macro: the timers, the
 animations, the page history, the script engine's state, and the caches.

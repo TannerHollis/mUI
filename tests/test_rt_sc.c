@@ -310,7 +310,7 @@ int main(void)
     play(&memory_bundle);
 
     static const mui_storage_t storage = { read_async, NULL, NULL, NULL, 0 };
-    CHECK(mui_storage_init(&storage, 512));
+    CHECK(mui_storage_init(&storage, NULL, 512));
     mui_asset_t external = MUI_ASSET_EXT(0);
     CHECK(mui_bundle_open(&external_bundle, &external));
     play(&external_bundle);

@@ -232,51 +232,98 @@ const void *mui_rt_keep_data(const void *data, size_t size);
 
 /* -------------------------------------------------------------- the memory */
 
-/* Every allocation of the library and the runtime comes from one place: the
- * display's band when `mui_init()` runs, the storage buffer, image rows, and each
- * screen's elements, records, and template copies. Everything else is a fixed
- * array, sized by its own macro. Choose the place with `MUI_RT_MEM` when you
- * build, and call the matching function before `mui_init()`. Only that mode's
- * code compiles, so the others' functions don't exist. In every mode the runtime
- * counts what is in use, and when an allocation fails, the library reports
- * `MUI_ERR_NO_MEMORY` and a load fails with `MUI_RT_E_MEMORY`, giving back
- * everything that it took. Leave `MUI_CFG_STDLIB_ALLOC` at 0: the runtime's modes
- * don't use it. */
-#define MUI_RT_MEM_STATIC 0         /* An arena of `MUI_RT_MEM_SIZE` bytes that the runtime declares: `mui_rt_set_arena()`. */
-#define MUI_RT_MEM_POOL 1           /* A block that you give: `mui_rt_set_pool()`. */
-#define MUI_RT_MEM_HEAP 2           /* Your functions, or `malloc()`: `mui_rt_set_heap()`. */
-#ifndef MUI_RT_MEM
-#define MUI_RT_MEM MUI_RT_MEM_POOL
-#endif
-#ifndef MUI_RT_MEM_SIZE
-#define MUI_RT_MEM_SIZE 4096        /* The bytes of the arena, with `MUI_RT_MEM_STATIC`. */
+/* Each feature whose memory depends on the content, or is large, takes it in
+ * one of two ways, which you choose when you build:
+ *
+ * - `MUI_RT_MEM_STATIC`: a block of `MUI_RT_MEM_<FEATURE>_SIZE` bytes that the
+ *   runtime declares. Nothing is allocated, and every byte is placed when you
+ *   build.
+ * - `MUI_RT_MEM_ALLOC`: your allocator, from `mui_rt_set_heap()`, or `malloc()`
+ *   when you build with `MUI_CFG_STDLIB_ALLOC=1`.
+ *
+ * The features are the screen (`MUI_RT_MEM_SCREEN`: the widgets, the element
+ * records, and the template copies of the page that is shown), the image rows
+ * (`MUI_RT_MEM_IMAGE`), the display's band buffers (`MUI_RT_MEM_DISPLAY`), the
+ * storage buffer (`MUI_RT_MEM_STORAGE`), and the script engine's block
+ * (`MUI_RT_MEM_SCRIPT`). Everything else is a fixed array, sized by its own
+ * macro.
+ *
+ * `MUI_RT_MEM_PROFILE` sets all five at once, and a feature's own macro
+ * overrides it. A static screen keeps a small free list inside its block,
+ * because a page frees and takes memory while it is shown: text that a script
+ * writes, rows, and template copies. */
+#define MUI_RT_MEM_STATIC 0
+#define MUI_RT_MEM_ALLOC 1
+
+#define MUI_RT_MEM_CONSTRAINED 0    /* Every feature static: the firmware links no allocator. */
+#define MUI_RT_MEM_STANDARD 1       /* The screen and the image rows from your allocator; the display, storage, and script static. */
+#define MUI_RT_MEM_DYNAMIC 2        /* Every feature from your allocator. */
+#ifndef MUI_RT_MEM_PROFILE
+#define MUI_RT_MEM_PROFILE MUI_RT_MEM_STANDARD
 #endif
 
-#if MUI_RT_MEM == MUI_RT_MEM_STATIC
-/* Makes the arena the library's memory, so the memory is fixed when you build,
- * in `.bss`, and the firmware links no allocator. */
-void mui_rt_set_arena(void);
-#elif MUI_RT_MEM == MUI_RT_MEM_POOL
-/* Makes one block of memory that you give the library's memory, such as an array
- * in a RAM bank of your choice. `memory` must stay valid. Returns false if `size`
- * is too small for one allocation. */
-bool mui_rt_set_pool(void *memory, size_t size);
-#else
-/* Makes your functions, such as an RTOS's heap, the library's memory. Screens
- * then take what they need. Each allocation asks `alloc` for 4 or 8 bytes more,
- * where the runtime keeps its size. `ctx` goes to both. For `malloc()` and
- * `free()`, give `mui_rt_malloc` and `mui_rt_free`: a firmware that doesn't
- * links no `malloc()`. */
+#ifndef MUI_RT_MEM_SCREEN
+#define MUI_RT_MEM_SCREEN (MUI_RT_MEM_PROFILE != MUI_RT_MEM_CONSTRAINED)
+#endif
+#ifndef MUI_RT_MEM_IMAGE
+#define MUI_RT_MEM_IMAGE (MUI_RT_MEM_PROFILE != MUI_RT_MEM_CONSTRAINED)
+#endif
+#ifndef MUI_RT_MEM_DISPLAY
+#define MUI_RT_MEM_DISPLAY (MUI_RT_MEM_PROFILE == MUI_RT_MEM_DYNAMIC)
+#endif
+#ifndef MUI_RT_MEM_STORAGE
+#define MUI_RT_MEM_STORAGE (MUI_RT_MEM_PROFILE == MUI_RT_MEM_DYNAMIC)
+#endif
+#ifndef MUI_RT_MEM_SCRIPT
+#define MUI_RT_MEM_SCRIPT (MUI_RT_MEM_PROFILE == MUI_RT_MEM_DYNAMIC)
+#endif
+#define MUI_RT_MEM_ANY_ALLOC (MUI_RT_MEM_SCREEN || MUI_RT_MEM_IMAGE || MUI_RT_MEM_DISPLAY || MUI_RT_MEM_STORAGE || MUI_RT_MEM_SCRIPT)
+
+#ifndef MUI_RT_MEM_SCREEN_SIZE
+#define MUI_RT_MEM_SCREEN_SIZE 4096     /* Bytes of the screen's block: the largest page, with its template copies. */
+#endif
+#ifndef MUI_RT_MEM_IMAGE_SIZE
+#define MUI_RT_MEM_IMAGE_SIZE 640       /* Bytes of the image rows: what the largest compressed or scaled image needs. */
+#endif
+#ifndef MUI_RT_MEM_DISPLAY_SIZE
+#define MUI_RT_MEM_DISPLAY_SIZE 4096    /* Bytes of the band buffers: `band_lines` x `MUI_STRIDE(width)`, twice with double buffering. */
+#endif
+#ifndef MUI_RT_MEM_STORAGE_SIZE
+#define MUI_RT_MEM_STORAGE_SIZE 512     /* Bytes of the storage buffer, in both modes. */
+#endif
+#ifndef MUI_RT_MEM_SCRIPT_SIZE
+#define MUI_RT_MEM_SCRIPT_SIZE 1024     /* Bytes of the script engine's block, when `mui_rt_sc_config_t.memory` is NULL. */
+#endif
+
+/* Sets up the memory before `mui_init()`: it gives the library its allocation
+ * functions, and in `display`, the static band buffers and image rows. Call
+ * `mui_rt_set_heap()` first if a feature is `MUI_RT_MEM_ALLOC`. Returns false,
+ * and reports `MUI_ERR_NO_HEAP`, if a feature needs an allocator and has none:
+ * call `mui_rt_set_heap()`, choose `MUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED`,
+ * or build with `MUI_CFG_STDLIB_ALLOC=1`. Returns false, and reports
+ * `MUI_ERR_NO_MEMORY`, if the display's bands don't fit
+ * `MUI_RT_MEM_DISPLAY_SIZE`. */
+bool mui_rt_mem_setup(mui_display_t *display);
+
+/* Starts reading assets from storage, as `mui_storage_init()` does, with a
+ * buffer of `MUI_RT_MEM_STORAGE_SIZE` bytes from the storage feature. */
+bool mui_rt_storage_init(const mui_storage_t *drv);
+
+#if MUI_RT_MEM_ANY_ALLOC
+/* Makes your functions, such as an RTOS's heap, the allocator of every feature
+ * that is `MUI_RT_MEM_ALLOC`. `ctx` goes to both. For `malloc()` and `free()`,
+ * give `mui_rt_malloc` and `mui_rt_free`, or build with
+ * `MUI_CFG_STDLIB_ALLOC=1` and call nothing. */
 void mui_rt_set_heap(void *(*alloc)(size_t size, void *ctx), void (*release)(void *ptr, void *ctx), void *ctx);
 void *mui_rt_malloc(size_t size, void *ctx);
 void mui_rt_free(void *ptr, void *ctx);
 #endif
 
-/* The bytes in use now, and the most in use at one time since you chose the
- * memory. In the arena or a pool, the bytes of the block, with the 4 or 8 bytes
- * of each block's header: run your largest screen and read `peak` to size it. In
- * a heap, the bytes asked for, without the runtime's headers or the heap's own. */
-void mui_rt_mem_usage(size_t *used, size_t *peak);
+/* The most bytes that the screen held at one time, to size
+ * `MUI_RT_MEM_SCREEN_SIZE`: run your largest page, with its template copies,
+ * and read it. A static screen counts the headers of its free list, 4 or 8 bytes
+ * a block. */
+size_t mui_rt_mem_peak(void);
 
 /* Asks the resolver for a resource. Custom tags use it. Returns NULL if there
  * is no resolver or it has no such name. */

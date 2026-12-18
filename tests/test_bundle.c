@@ -86,7 +86,7 @@ int main(void)
 
     /* the table and the screens in external storage */
     mui_storage_t drv = { read_async, NULL, NULL, NULL, 0 };
-    CHECK(mui_storage_init(&drv, 512));
+    CHECK(mui_storage_init(&drv, NULL, 512));
     memcpy(flash + 16, img.table, img.table_size);
     memcpy(flash + 256, img.section[0], img.section_size[0]);
     mui_bundle_t ext = { MUI_ASSET_EXT(16), { MUI_ASSET_EXT(256), { img.section[1], 0 } } };

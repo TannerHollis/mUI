@@ -17,8 +17,8 @@ static int live;
 static uint32_t rng;
 static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
 
-static void *count_alloc(size_t n, void *c) { (void)c; live++; return malloc(n); }
-static void count_free(void *p, void *c) { (void)c; if (p) live--; free(p); }
+static void *count_alloc(size_t n, uint8_t kind, void *c) { (void)kind; (void)c; live++; return malloc(n); }
+static void count_free(void *p, uint8_t kind, void *c) { (void)kind; (void)c; if (p) live--; free(p); }
 static void flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
 {
     (void)c; (void)a; (void)p; (void)len;

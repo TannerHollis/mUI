@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include <mui/mui_bundle.h>
+#include <mui/mui_rt.h>
 #include <mui/mui_rt_target.h>
 #include <mui/mui_xml.h>
 #include "mui_sc.h"
@@ -70,7 +71,8 @@ static void table_limits(void)
     static const struct { const char *macro; long value; } now[] = {
         V(MUI_CFG_TABS_MAX), V(MUI_CFG_CHART_SERIES_MAX), V(MUI_CFG_GRID_MAX), V(MUI_CFG_ANIM_MAX), V(MUI_CFG_DIRTY_MAX),
         V(MUI_CFG_FONT_RANGES_MAX), V(MUI_CFG_SCAN_RLE), V(MUI_CFG_FONT_CACHE_FONTS), V(MUI_RT_DEPTH_MAX), V(MUI_RT_WINDOW), V(MUI_RT_ITEMS_MAX),
-        V(MUI_RT_NAV_DEPTH), V(MUI_RT_PAGE_NAME), V(MUI_RT_MEM_SIZE), V(MUI_RT_TIMER_MAX), V(MUI_RT_TIMER_NAME), V(MUI_SC_DEPTH), V(MUI_SC_STACK),
+        V(MUI_RT_NAV_DEPTH), V(MUI_RT_PAGE_NAME), V(MUI_RT_MEM_SCREEN_SIZE), V(MUI_RT_MEM_IMAGE_SIZE),
+        V(MUI_RT_MEM_DISPLAY_SIZE), V(MUI_RT_MEM_STORAGE_SIZE), V(MUI_RT_MEM_SCRIPT_SIZE), V(MUI_RT_TIMER_MAX), V(MUI_RT_TIMER_NAME), V(MUI_SC_DEPTH), V(MUI_SC_STACK),
         V(MUI_SC_TEXT), V(MUI_SC_ID), V(MUI_XML_BUF_MAX), V(MUI_XML_ATTR_MAX), V(MUI_XML_DEPTH_MAX),
     };
 #undef V
@@ -126,6 +128,30 @@ static bool has_word(const char *off, const char *macro)
 
 /* Each preset names known switches, has every switch that needs one it turns
  * off, keeps what the engine needs when it has the engine, and has its sizes */
+/* The memory profiles: each row sets the modes that mui_rt.h gives its profile,
+ * here worked out again from the header's rules, so that one can't change alone */
+static void table_mem_profiles(void)
+{
+    static const struct { const char *macro; int profile; } want[] = {
+        { "MUI_RT_MEM_STANDARD", MUI_RT_MEM_STANDARD },
+        { "MUI_RT_MEM_CONSTRAINED", MUI_RT_MEM_CONSTRAINED },
+        { "MUI_RT_MEM_DYNAMIC", MUI_RT_MEM_DYNAMIC },
+    };
+    unsigned n;
+    const mui_rt_target_mem_profile_t *p = mui_rt_target_mem_profiles(&n);
+    CHECK(n == 3 && MUI_RT_MEM_PROFILE == MUI_RT_MEM_STANDARD);     /* the default is first */
+    for (unsigned i = 0; i < n && i < 3; i++) {
+        const int k = want[i].profile;
+        CHECK(!strcmp(p[i].macro, want[i].macro) && p[i].name[0] && p[i].about[0]);
+        CHECK(p[i].screen == (k != MUI_RT_MEM_CONSTRAINED) && p[i].image == (k != MUI_RT_MEM_CONSTRAINED));
+        CHECK(p[i].display == (k == MUI_RT_MEM_DYNAMIC) && p[i].storage == (k == MUI_RT_MEM_DYNAMIC) &&
+              p[i].script == (k == MUI_RT_MEM_DYNAMIC));
+    }
+    /* and this build, in the default profile, has the modes of its row */
+    CHECK(p[0].screen == MUI_RT_MEM_SCREEN && p[0].image == MUI_RT_MEM_IMAGE && p[0].display == MUI_RT_MEM_DISPLAY &&
+          p[0].storage == MUI_RT_MEM_STORAGE && p[0].script == MUI_RT_MEM_SCRIPT);
+}
+
 static void table_presets(void)
 {
     unsigned np, nt, ns;
@@ -252,6 +278,7 @@ int main(void)
     table_needs();
     table_limits();
     table_presets();
+    table_mem_profiles();
     mui_display_t d = { 0 };
     static const mui_rt_tag_t *const tags[] = {
         &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button,

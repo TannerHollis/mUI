@@ -55,29 +55,28 @@ for the screen.
   from the bundle. The loader reads a resource in place from memory that the
   processor maps, or streams it from storage through a fixed buffer. It never
   copies a whole resource, such as a script's text or an image, into RAM.
-- **Only the screen is dynamic.** The element tree and its state (ids,
-  handlers, styles, kept text, list rows, and widget buffers) come from one
-  pool that you give with `mui_rt_set_pool()`, or from your own allocator with
-  `mui_set_allocator()`. The display's band buffers and the storage buffer
-  come from it once, at start.
+- **Each large block is static or allocated, as you choose.** The screen (the
+  element tree and its state: ids, handlers, styles, kept text, list rows, and
+  widget buffers), the image rows, the display's band buffers, the storage
+  buffer, and the script block each take a static block or your allocator; see
+  [Memory](RUNTIME.md#memory).
 - **Everything else is fixed or yours.** The loader, the engine, timers, pages,
-  animations, and style tables allocate nothing. The VM block is yours, in
-  `mui_rt_sc_config_t`.
-- **A full pool is an error, not a crash.** The allocation fails,
+  animations, and style tables are fixed arrays, sized by their macros.
+- **Running out is an error, not a crash.** The allocation fails,
   `MUI_ERR_NO_MEMORY` goes to the error handler, and the load fails with
   `MUI_RT_E_MEMORY` and gives back all that it took.
-- **The firmware links no `malloc()`.** Build with `MUI_CFG_STDLIB_ALLOC=0`.
+- **The firmware links no `malloc()`** with `MUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED`.
 
 How it's built:
 
 | Part | Memory |
 | --- | --- |
 | The loader | Stack only, freed when the load ends: a window of `MUI_RT_WINDOW` (288) bytes, frames of 12 B for `MUI_RT_DEPTH_MAX` (16) levels, and about 64 B of locals. That is about 550 B. A screen in mapped memory doesn't use the window. |
-| A page change | Unloads the old page, then loads the new one, so the pool holds one page at a time. |
-| The pool | First fit, with a header of 4 B on each block (8 B on a 64-bit host). It merges free neighbors, so a page that loads and unloads leaves the pool as it was. `mui_rt_mem_usage()` gives the bytes in use and the peak, in each mode of `MUI_RT_MEM`. |
+| A page change | Unloads the old page, then loads the new one, so the screen's memory holds one page at a time. |
+| A static screen | First fit, with a header of 4 B on each block (8 B on a 64-bit host). It merges free neighbors, so a page that loads and unloads leaves the block as it was. `mui_rt_mem_peak()` gives the peak, static or allocated. |
 
-Measured on `tests/arm_sc`: the window costs 208 B of flash and 4 B of RAM. The
-pool in place of `malloc()` saves 466 B of flash and 396 B of RAM, because the
+Measured on `tests/arm_sc`: the window costs 208 B of flash and 4 B of RAM. A
+static block in place of `malloc()` saves 466 B of flash and 396 B of RAM, because the
 C library's allocator and its `stdio` tables leave the link. Swapping pages one
 at a time costs 64 B of flash. With link-time optimization, the firmware is
 36,592 B of flash and 3,156 B of RAM. For each user of

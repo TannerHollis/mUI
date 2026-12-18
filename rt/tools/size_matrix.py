@@ -100,7 +100,8 @@ def build(args, name, defines, engine, extra=()):
     files += [ROOT + "/tests/arm_all/main.c"]
     flags = ["-mcpu=cortex-m0plus", "-mthumb", "-Os", "-std=gnu11", "-ffunction-sections", "-fdata-sections",
              "-Wall", "-Wextra", "-Werror", "-I" + ROOT + "/include", "-I" + ROOT + "/rt/include", "-I" + ROOT + "/rt/sc",
-             "-DMUI_ARM_ENGINE=%d" % (1 if engine else 0), "-DMUI_CFG_STDLIB_ALLOC=0"] + ["-D%s=0" % d for d in sorted(defines)] + list(extra)
+             "-DMUI_ARM_ENGINE=%d" % (1 if engine else 0), "-DMUI_CFG_STDLIB_ALLOC=0",
+             "-DMUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED", "-DMUI_RT_MEM_SCREEN_SIZE=8192"] + ["-D%s=0" % d for d in sorted(defines)] + list(extra)
     objs = []
     for i, src in enumerate(files):
         obj = os.path.join(work, "%d.o" % i)
@@ -126,10 +127,9 @@ def build(args, name, defines, engine, extra=()):
 
 
 def pool_size(prefix, elf):
-    """The bytes of the firmware's pool, `g_mui_pool`, and of its work buffer for images, `g_mui_work`,
-    which the RAM leaves out, as it left out the heap."""
+    """The bytes of the features' static blocks and the firmware's heap, which the RAM leaves out."""
     out = subprocess.run([prefix + "nm", "-S", elf], capture_output=True, text=True).stdout
-    return sum(int(m.group(1), 16) for m in re.finditer(r"^[0-9a-f]+ ([0-9a-f]+) [bBdD] g_mui_(?:pool|work|arena)$", out, re.M))
+    return sum(int(m.group(1), 16) for m in re.finditer(r"^[0-9a-f]+ ([0-9a-f]+) [bBdD] g_mui_(?:pool|work|screen|image|display|storage|script)$", out, re.M))
 
 
 def presets(args, table):
@@ -171,8 +171,8 @@ def limits(args):
         if "#ifndef " + macro not in headers:
             skipped.append((macro, "fixed in its header: part of the script image"))
             continue
-        if macro == "MUI_RT_MEM_SIZE":
-            skipped.append((macro, "the arena itself, which the size tools report apart"))
+        if macro.startswith("MUI_RT_MEM_"):
+            skipped.append((macro, "a feature's block, which the size tools report apart"))
             continue
         need = LIMIT_NEEDS.get(macro, [])
         jobs.append((macro, int(each), need, ["-D%s=%d" % (macro, int(value) + 8)] + need))

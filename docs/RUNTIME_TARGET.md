@@ -130,7 +130,7 @@ bytes from `each`, measured on a Cortex-M0+:
 | --- | --- |
 | `MUI_RT_COST_STATIC` | Static RAM, always. |
 | `MUI_RT_COST_STACK` | The stack, while a load, a layout, or a script call runs. |
-| `MUI_RT_COST_MEMORY` | The dynamic memory of `MUI_RT_MEM`, in each element that uses it. |
+| `MUI_RT_COST_MEMORY` | The screen's memory, `MUI_RT_MEM_SCREEN`, in each element that uses it. |
 | `MUI_RT_COST_NONE` | Nowhere on the board: a limit of the compiler, or a size that the firmware gives. |
 
 | Limit | Default | Bytes each | Where |
@@ -146,7 +146,7 @@ bytes from `each`, measured on a Cortex-M0+:
 | `MUI_RT_PAGE_NAME` | 24 | 6 | Static |
 | `MUI_SC_STACK` | 48 | 4 | Static |
 | `MUI_SC_ID` | 32 | 3 | Static, fixed: it is part of the script image |
-| `MUI_RT_MEM_SIZE` | 4096 | 1 | Static, with `MUI_RT_MEM_STATIC` |
+| `MUI_RT_MEM_SCREEN_SIZE`, `_DISPLAY_SIZE`, `_IMAGE_SIZE`, `_SCRIPT_SIZE`, `_STORAGE_SIZE` | 4096, 4096, 640, 1024, 512 | 1 | Static, when the feature is `MUI_RT_MEM_STATIC`; storage always |
 | `MUI_SC_DEPTH` | 16 | 16 | Stack |
 | `MUI_RT_DEPTH_MAX` | 16 | 12 | Stack |
 | `MUI_CFG_GRID_MAX` | 8 | 4 | Stack |
@@ -307,10 +307,11 @@ can apply it as it is.
 | Standard | Most products: scripts with whole numbers, pages, and the common widgets. It leaves out `float`, shadows, nine-patch and scaled images, flick scrolling, and the arc, chart, keyboard, roller, scrollbar, spinner, textarea, and tooltip widgets. | Yes | 50,044 | 3,296 |
 | Full | Every widget and feature. | Yes | 72,296 | 3,312 |
 
-The sizes are bytes of `tests/arm_all` for a Cortex-M0+ at `-Os`, without the
-pool and the display's work buffer for images. RAM is static RAM; add the pool
-that your screens need, as
-[The pool](RUNTIME_SIZE_BREAKDOWN.md#the-pool) describes. To measure them again
+The sizes are bytes of `tests/arm_all` for a Cortex-M0+ at `-Os`, built with
+`MUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED`, without the features' blocks. RAM is
+static RAM; add the blocks that your project needs: the screen's, as
+[The screen's memory](RUNTIME_SIZE_BREAKDOWN.md#the-screens-memory) describes,
+and the display, image, storage, and script blocks. To measure them again
 after a change, run the next command and paste its rows into
 `rt/src/mui_rt_target_tables.c`:
 

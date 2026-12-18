@@ -66,7 +66,7 @@ static void two_ways(void)
     CHECK(mui_bundle_compile_screen(text, n, &bin, &size, why));
     if (!bin) { printf("%s\n", why); return; }
     CHECK(size + 64 <= sizeof flash);
-    CHECK(mui_storage_init(&storage, 512));
+    CHECK(mui_storage_init(&storage, NULL, 512));
     const uint32_t in_place = load_hash(bin, size, false, &e);
     CHECK(in_place != 0);
     CHECK(load_hash(bin, size, true, &e) == in_place);
@@ -207,11 +207,30 @@ static void bundle(void)
     free(n);
 }
 
-/* Pages in a pool that holds one page: navigation frees the old page before
+/* Pages in a heap that holds one page and a half: navigation frees the old page before
  * it loads the next, and a page that doesn't fit leaves the old one */
+/* A heap of a fixed size, which counts the bytes that it gives */
+static size_t g_budget, g_spent;
+static void *budget_alloc(size_t n, void *c)
+{
+    (void)c;
+    if (n > g_budget - g_spent) return NULL;
+    size_t *p = (size_t *)malloc(sizeof(size_t) * 2 + n);
+    if (!p) return NULL;
+    p[0] = n;
+    g_spent += n;
+    return p + 2;
+}
+static void budget_free(void *q, void *c)
+{
+    (void)c;
+    size_t *p = (size_t *)q - 2;
+    g_spent -= p[0];
+    free(p);
+}
+
 static void pooled_pages(void)
 {
-    static uint64_t memory[4096];
     char text[3][700];
     uint8_t *bin[3];
     uint32_t size[3];
@@ -234,18 +253,21 @@ static void pooled_pages(void)
     mui_asset_t file = MUI_ASSET_MEM(img.file);
     mui_display_t d = { 0 };
     d.width = 128; d.height = 128; d.band_lines = 8; d.flush = flush;
-    size_t base, one;
-    /* measure one page in a large pool */
-    CHECK(mui_rt_set_pool(memory, sizeof memory) && mui_init(&d));
-    mui_rt_mem_usage(&base, NULL);
+    /* measure one page with all the memory */
+    g_budget = (size_t)-1;
+    mui_rt_set_heap(budget_alloc, budget_free, NULL);
+    CHECK(mui_rt_mem_setup(&d) && mui_init(&d));
+    const size_t base = g_spent;
     CHECK(mui_bundle_open(&b, &file) && mui_rt_set_bundle(&b));
     CHECK(mui_rt_navigate("a"));
     mui_rt_poll();
-    mui_rt_mem_usage(&one, NULL);
+    const size_t one = g_spent;
     mui_rt_unload(mui_rt_page());
     mui_deinit();
     /* room for one page and a half */
-    CHECK(mui_rt_set_pool(memory, base + (one - base) * 3 / 2) && mui_init(&d));
+    g_budget = base + (one - base) * 3 / 2;
+    d.bands[0] = d.bands[1] = NULL;
+    CHECK(mui_rt_mem_setup(&d) && mui_init(&d));
     for (int i = 0; i < 4; i++) {
         CHECK(mui_rt_navigate(i % 2 ? "b" : "a"));
         mui_rt_poll();
@@ -257,6 +279,8 @@ static void pooled_pages(void)
     mui_rt_unload(mui_rt_page());
     CHECK(mui_rt_set_bundle(NULL));
     mui_deinit();
+    mui_rt_set_heap(NULL, NULL, NULL);          /* malloc() again, for the tests after */
+    mui_rt_mem_setup(NULL);
     mui_bundle_free(&img);
     for (int k = 0; k < 3; k++) free(bin[k]);
 }

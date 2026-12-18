@@ -13,7 +13,6 @@
 #endif
 
 #if MUI_ARM_ENGINE
-static uint32_t memory[256];
 #endif
 
 static void flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len)
@@ -141,14 +140,6 @@ static const uint8_t app[] __attribute__((aligned(4))) = {
 };
 #endif
 
-/* All the memory that the library takes. The size check reports it apart from the RAM. */
-static uint32_t g_mui_pool[2048];
-/* The memory that images draw with, so that they take nothing from the pool: on
- * a display 128 pixels wide, a decoded row and a scaled row of 2 bytes a pixel,
- * with the byte a pixel of a transparent image, take 640 bytes. The size check
- * reports it apart from the RAM too. */
-static uint32_t g_mui_work[160];
-
 int main(void)
 {
     mui_display_t d = { 0 };
@@ -158,8 +149,11 @@ int main(void)
 #endif
 
     d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
-    d.work = g_mui_work; d.work_size = sizeof g_mui_work;
-    mui_rt_set_pool(g_mui_pool, sizeof g_mui_pool);
+    /* Built with MUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED: every feature's block is
+     * the runtime's, which the size check reports apart from the RAM. The image
+     * rows, 640 bytes, hold a decoded row and a scaled row 128 pixels wide, with a
+     * byte a pixel of a transparent image. */
+    mui_rt_mem_setup(&d);
     mui_init(&d);
     mui_rt_register(tags, sizeof tags / sizeof tags[0]);
 #if MUI_ARM_ENGINE
@@ -167,8 +161,6 @@ int main(void)
     mui_bundle_open(&bundle, &file);
     mui_rt_set_bundle(&bundle);
     memset(&config, 0, sizeof config);
-    config.memory = memory;
-    config.memory_size = sizeof memory;
     mui_rt_sc_start(&bundle, &config);
 #endif
 #if MUI_RT_PAGES

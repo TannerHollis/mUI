@@ -12,8 +12,9 @@ what to remove. Nothing here is estimated: each number comes from a build.
   scripted screen from a bundle, two tags: `label` and `button`, 1 KB of script
   memory, and a pool of 4 KB), and `tests/arm_all/main.c` for the switches (every
   tag registered, and a pool of 8 KB)
-- Memory: every build uses `MUI_RT_MEM_POOL`, with `MUI_CFG_STDLIB_ALLOC=0`, so no
-  firmware links `malloc()` or `free()`; see [A pool or a heap](#a-pool-or-a-heap)
+- Memory: the tables are from builds before the memory profiles, with one pool
+  for everything; see [Memory profiles](#memory-profiles) for each profile now.
+  No firmware links `malloc()` or `free()` but the one that measures it
 
 The board loads format 2 of the compiled screen: operations that the compiler
 resolved on your computer. For what that saved at each step, see
@@ -29,8 +30,8 @@ python rt/tools/size_breakdown.py --gcc-prefix PATH/arm-none-eabi- --out out/siz
 The tool writes `out/size/breakdown.md`, which holds the same tables without the
 tags. Flash is code, constants, and initialized data. RAM is initialized data and
 `bss`: the static RAM that the firmware has before it loads a screen. It leaves
-out the firmware's pool (`g_mui_pool`), which you size like a heap: see
-[The pool](#the-pool).
+out the features' static blocks and the firmware's heap, which you size: see
+[The screen's memory](#the-screens-memory).
 
 Each line has a tag:
 
@@ -110,7 +111,7 @@ Files under 100 B are left out. The constants of a file don't include its string
 | mui_rt_tags | runtime | 296 | 80 | 0 | 0 | 376 | N for the tags that you register. S: `MUI_USE_*` |
 | mui_rt_script | runtime | 296 | 0 | 0 | 294 | 296 | S: `MUI_RT_TIMERS`, `MUI_RT_SCRIPTS` |
 | libgcc.a(_udivsi3.o) | libraries | 276 | 0 | 0 | 0 | 276 | N: as above |
-| mui_rt_mem | runtime | 216 | 0 | 0 | 16 | 216 | N: the code of the mode that `MUI_RT_MEM` chooses |
+| mui_rt_mem | runtime | 216 | 0 | 0 | 16 | 216 | N: the code of the modes that the `MUI_RT_MEM_*` macros choose |
 | mui_sys | core | 214 | 0 | 0 | 28 | 214 | N |
 | mui_rt_assets | runtime | 188 | 0 | 0 | 12 | 188 | S: `MUI_SC_ASSETS` |
 | libgcc.a(floatsisf.o) | libraries | 160 | 0 | 0 | 0 | 160 | N: a library routine that the code above needs |
@@ -331,8 +332,8 @@ The pool of `arm_sc` holds 2,332 B of its 4,096 B.
 ### Per element, per screen, and per timer
 
 These are the sizes of the structures, in bytes on a Cortex-M0+. A timer and an
-animation slot are in static tables. The rest come from the pool, as blocks:
-see [The pool](#the-pool).
+animation slot are in static tables. The rest come from the screen's memory, as blocks:
+see [The screen's memory](#the-screens-memory).
 
 | Structure | Bytes |
 | --- | --- |
@@ -359,12 +360,13 @@ A screen costs its structure, plus each element: its widget structure, plus 12 f
 `id`, plus 20 for handlers, plus 68 for a style. A `label` with an `id` and an `onclick`
 costs 72 + 12 + 20 = 104 B, and its text is kept by the document.
 
-### The pool
+### The screen's memory
 
-Every block in the pool costs its size rounded up to 4 bytes, and 4 bytes of
-header: `block(n)` = 4 + `n` rounded up to 4. On a 64-bit host it is 8 + `n`
-rounded up to 8. Size the pool as the display, the storage buffer, and the
-largest page:
+Every block of a static screen costs its size rounded up to 4 bytes, and 4 bytes
+of header: `block(n)` = 4 + `n` rounded up to 4. On a 64-bit host it is 8 + `n`
+rounded up to 8. A static display and storage buffer have blocks of their own,
+so size `MUI_RT_MEM_SCREEN_SIZE` for the largest page. With everything from one
+heap, add the display and the storage buffer:
 
 - **The display:** `block(stride × band_lines)`, where `stride` is the bytes of
   one line (`MUI_STRIDE(width)`). Twice that with `double_buffer`. None with a
@@ -406,29 +408,36 @@ largest page:
 Pages swap one at a time, so the largest page counts, not the sum. For example,
 the page of `arm_sc` is a document and its root (28 + 52), a `label` with an
 `id` and its text "Hi" (76 + 20 + 8), and a `button` with its text and one
-handler (60 + 8 + 28): 280 B. With the display, the pool needs 2,332 B. Studio's
-build report gives this size for a project. To check it on the board, load your
-largest page and read the `peak` of `mui_rt_mem_usage()`. The same formula sizes
-the arena of `MUI_RT_MEM_STATIC`.
+handler (60 + 8 + 28): 280 B. With the display from the same heap, it needs
+2,332 B. Studio's build report gives this size for a project. To check it on the
+board, load your largest page and read `mui_rt_mem_peak()`.
 
-### A pool or a heap
+### Memory profiles
 
-`MUI_RT_MEM` chooses where the dynamic memory comes from; see
-[Memory](RUNTIME.md#memory). Only the chosen mode's code in
-`rt/src/mui_rt_mem.c` compiles. `tests/arm_sc`, built in each mode by
-`size_muis_static_m0`, `size_muis_m0`, `size_muis_hooks_m0`, and
-`size_muis_heap_stdlib_m0`:
+Each feature takes its memory statically or from your allocator; see
+[Memory](RUNTIME.md#memory). Only the code of the chosen modes compiles in
+`rt/src/mui_rt_mem.c`. `tests/arm_sc`, built in each profile by
+`size_muis_constrained_m0`, `size_muis_m0`, `size_muis_dynamic_m0`, and
+`size_muis_malloc_m0`. Static RAM leaves out the blocks, which the size tools
+report apart by name (`g_mui_screen`, `g_mui_image`, `g_mui_display`,
+`g_mui_storage`, `g_mui_script`, and the test's heap, `g_mui_pool`):
 
-| `MUI_RT_MEM` | Flash (B) | Static RAM (B) | What the difference is |
-| --- | --- | --- | --- |
-| `STATIC`, an arena of 4 KB | 42,244 | 3,268 | The pool code, 216 B, and its 16 B of state. The arena, `g_mui_arena`, is reported apart. |
-| `POOL`, a block of 4 KB | 42,276 | 3,268 | +32 B: `mui_rt_set_pool()` checks and aligns the block that you give. |
-| `HEAP`, your functions | 42,276 | 3,276 | +32 B and +8 B: the runtime's header for each block and the function pointers, with the test's allocator, which is the smallest possible. A real heap adds its own code. |
-| `HEAP`, `mui_rt_malloc` | 42,914 | 3,684 | +670 B and +416 B: newlib-nano's `malloc()`, `free()`, and `_sbrk()`, with their state. The heap is the linker's, and isn't counted. |
+| Profile | Flash (B) | Static RAM (B) | Blocks (B) | What the difference is |
+| --- | --- | --- | --- | --- |
+| `CONSTRAINED` | 42,432 | 2,248 | 9,856 | The screen's free list, about 200 B, and the setup that places the bands and the image rows. No allocator links. |
+| `STANDARD`, your functions | 42,500 | 2,268 | 9,216 | +68 B and +20 B: the calls to your allocator, the runtime's header on each screen block, and the function pointers, with the test's allocator, which is the smallest possible. A real heap adds its own code. |
+| `DYNAMIC`, your functions | 42,488 | 2,268 | 4,096 | +56 B: as `STANDARD`, with the script block taken at `mui_rt_sc_start()` and the bands by `mui_init()`. |
+| `STANDARD`, `malloc()` | 43,122 | 2,676 | 5,120 | +690 B and +428 B: newlib-nano's `malloc()`, `free()`, and `_sbrk()`, with their state. The heap is the linker's, and isn't counted. |
 
-In a heap, each block takes 4 bytes more than in the pool formula's `n`, for the
-runtime's header, plus the heap's own header. `mui_rt_mem_usage()` counts the
-bytes asked for, so its `peak` is the same in all three, less the headers.
+`arm_sc` doesn't read from storage, so its storage block links out. The script
+block moved out of the static RAM in this commit: it was the firmware's array,
+and it is now `g_mui_script`, which the tools report with the blocks. That is
+why the RAM is 1,020 B lower than before.
+
+A screen from your allocator takes 4 bytes more on each block than the formula's
+`n`, for the runtime's header, plus the heap's own header.
+`mui_rt_mem_peak()` counts the bytes asked for in a heap, and the blocks with
+their headers in a static screen.
 
 ## Ideas that need work
 
@@ -437,7 +446,7 @@ These are not switches today. Each is tagged C.
 | Idea | Flash saved | Effort | What you give up |
 | --- | --- | --- | --- |
 | Error and log text behind a switch | 0.8 kB (see Text) | Small | Readable errors |
-| No `malloc()`: the pool | Done: 466 B of flash and 396 B of RAM in `tests/arm_sc`. A heap stays a choice; see [A pool or a heap](#a-pool-or-a-heap) | | Nothing |
+| No `malloc()` | Done: 466 B of flash and 396 B of RAM in `tests/arm_sc`, with `CONSTRAINED`; see [Memory profiles](#memory-profiles) | | Nothing |
 | Trusted image: skip the structure checks in `mui_sc_init()` | 0.3 to 0.5 kB | Small | A corrupt image can run |
 | Shorter `run()`: merge the load and store opcodes, call helpers for the checks | 0.3 to 0.6 kB | Large: changes the bytecode | Nothing, but every test and golden file changes |
 | A screen format that Studio resolves: typed fields instead of attribute names ([the loader study](LOADER_STUDY.md)) | Done: 4,012 B in `tests/arm_sc` | | Old screens and bundles, and your own tags must be ported |

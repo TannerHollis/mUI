@@ -126,8 +126,8 @@ static void test_parser(void)
 static uint8_t panel[MUI_STRIDE(W) * H];
 static int live;
 
-static void *count_alloc(size_t n, void *c) { (void)c; live++; return malloc(n); }
-static void count_free(void *p, void *c) { (void)c; if (p) live--; free(p); }
+static void *count_alloc(size_t n, uint8_t kind, void *c) { (void)kind; (void)c; live++; return malloc(n); }
+static void count_free(void *p, uint8_t kind, void *c) { (void)kind; (void)c; if (p) live--; free(p); }
 
 static void flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
 {

@@ -94,10 +94,12 @@ static const mui_rt_target_limit_t g_limits[] = {
     { "MUI_SC_TEXT", "script", "Bytes of an element's text that a script reads or writes, with the final zero", 64, MUI_RT_CHECK_RUN, "A longer text is cut to fit.", MUI_RT_COST_STACK, 1 },
     { "MUI_SC_ID", "script", "Bytes of an `id` that a script finds, with the final zero", 32, MUI_RT_CHECK_SCREEN, "The script doesn't find the element.", MUI_RT_COST_STATIC, 3 },
     { "", "runtime", "Copies of templates that exist at one time", 4095, MUI_RT_CHECK_RUN, "Numbers come round again, and skip copies that still exist.", MUI_RT_COST_NONE, 0 },
-    { "MUI_RT_MEM_SIZE", "runtime", "Bytes of the arena, with `MUI_RT_MEM_STATIC`", 4096, MUI_RT_CHECK_PROJECT, "A screen that doesn't fit fails to load, with `MUI_RT_E_MEMORY`.", MUI_RT_COST_STATIC, 1 },
-    { "", "firmware", "Bytes of the pool, from `mui_rt_set_pool()`, with `MUI_RT_MEM_POOL`", 0, MUI_RT_CHECK_PROJECT, "A screen that doesn't fit fails to load, with `MUI_RT_E_MEMORY`.", MUI_RT_COST_NONE, 0 },
+    { "MUI_RT_MEM_SCREEN_SIZE", "runtime", "Bytes of the screen's block, with `MUI_RT_MEM_SCREEN` static: the largest page, with its template copies", 4096, MUI_RT_CHECK_PROJECT, "A screen that doesn't fit fails to load, with `MUI_RT_E_MEMORY`, and the page before it comes back.", MUI_RT_COST_STATIC, 1 },
+    { "MUI_RT_MEM_IMAGE_SIZE", "runtime", "Bytes of the image rows, with `MUI_RT_MEM_IMAGE` static", 640, MUI_RT_CHECK_PROJECT, "An image that needs more is skipped, and `MUI_ERR_NO_MEMORY` is reported.", MUI_RT_COST_STATIC, 1 },
+    { "MUI_RT_MEM_DISPLAY_SIZE", "runtime", "Bytes of the band buffers, with `MUI_RT_MEM_DISPLAY` static", 4096, MUI_RT_CHECK_PROJECT, "`mui_rt_mem_setup()` fails, and reports `MUI_ERR_NO_MEMORY`.", MUI_RT_COST_STATIC, 1 },
+    { "MUI_RT_MEM_STORAGE_SIZE", "runtime", "Bytes of the storage buffer", 512, MUI_RT_CHECK_PROJECT, "Assets read in more pieces.", MUI_RT_COST_STATIC, 1 },
+    { "MUI_RT_MEM_SCRIPT_SIZE", "runtime", "Bytes of the script engine's block, with no memory in `mui_rt_sc_config_t`", 1024, MUI_RT_CHECK_PROJECT, "`mui_rt_sc_start()` fails with `MUI_SC_E_MEMORY`.", MUI_RT_COST_STATIC, 1 },
     { "", "firmware", "Bytes of the script memory, from `mui_rt_sc_config_t.memory_size`", 0, MUI_RT_CHECK_PROJECT, "`mui_rt_sc_start()` fails, with `MUI_SC_E_MEMORY`.", MUI_RT_COST_NONE, 0 },
-    { "", "firmware", "Bytes of the storage buffer, from `mui_storage_init()`", 0, MUI_RT_CHECK_PROJECT, "Assets read in more pieces. Below 64, `mui_storage_init()` fails.", MUI_RT_COST_NONE, 0 },
     { "", "compiler", "Bytes of the text inside an element, and of one string", 255, MUI_RT_CHECK_SCREEN, "The compiler cuts it.", MUI_RT_COST_NONE, 0 },
     { "", "compiler", "Bytes of all the strings of one element", 288, MUI_RT_CHECK_SCREEN, "The compiler refuses the element.", MUI_RT_COST_NONE, 0 },
     { "", "compiler", "Points of one series of a `chart`", 1024, MUI_RT_CHECK_SCREEN, "The compiler keeps the first points.", MUI_RT_COST_NONE, 0 },
@@ -133,6 +135,27 @@ const mui_rt_target_switch_t *mui_rt_target_switches(unsigned *count)
 {
     *count = (unsigned)(sizeof g_switches / sizeof g_switches[0]);
     return g_switches;
+}
+
+/* The memory profiles, the default first: the modes that `mui_rt.h` sets for each,
+ * 0 for `MUI_RT_MEM_STATIC` and 1 for `MUI_RT_MEM_ALLOC`. A test checks them. */
+static const mui_rt_target_mem_profile_t g_mem_profiles[] = {
+    { "Standard", "MUI_RT_MEM_STANDARD",
+      "A board with a heap: screens and image rows take what they need from it, and the display, storage, and "
+      "script blocks are fixed",
+      1, 1, 0, 0, 0 },
+    { "Constrained", "MUI_RT_MEM_CONSTRAINED",
+      "A small board with no heap: every block is placed when you build, and the firmware links no allocator",
+      0, 0, 0, 0, 0 },
+    { "Dynamic", "MUI_RT_MEM_DYNAMIC",
+      "A large board, or a PC: every block comes from your allocator, sized as the product runs",
+      1, 1, 1, 1, 1 },
+};
+
+const mui_rt_target_mem_profile_t *mui_rt_target_mem_profiles(unsigned *count)
+{
+    *count = (unsigned)(sizeof g_mem_profiles / sizeof g_mem_profiles[0]);
+    return g_mem_profiles;
 }
 
 const mui_rt_target_preset_t *mui_rt_target_presets(unsigned *count)

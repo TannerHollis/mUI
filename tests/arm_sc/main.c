@@ -4,22 +4,13 @@
 
 #include <mui/mui_rt_sc.h>
 
-/* The memory of the library is in the mode of `MUI_RT_MEM`. With
- * `MUI_RT_MEM_HEAP`, `MUI_ARM_OWN_HEAP` 1 gives the firmware's own functions, and
- * 0 `malloc()`. */
-#ifndef MUI_ARM_OWN_HEAP
-#define MUI_ARM_OWN_HEAP 0
-#endif
-
-static uint32_t memory[256];
-#if MUI_RT_MEM == MUI_RT_MEM_POOL || MUI_ARM_OWN_HEAP
-/* All the memory that the library takes: the display's band, and the screen.
- * The size check reports it apart from the RAM, as it reported the heap, and as
- * it reports the runtime's arena. */
+/* The memory of each feature is in the mode that `MUI_RT_MEM_PROFILE` and the
+ * `MUI_RT_MEM_*` macros give. A feature that allocates takes from the firmware's
+ * own functions, or, built with `MUI_CFG_STDLIB_ALLOC=1`, from `malloc()`. */
+#if MUI_RT_MEM_ANY_ALLOC && !MUI_CFG_STDLIB_ALLOC
+/* The firmware's heap. The size check reports it apart from the RAM, as it
+ * reports the features' static blocks. */
 static uint32_t g_mui_pool[1024];
-#endif
-
-#if MUI_RT_MEM == MUI_RT_MEM_HEAP && MUI_ARM_OWN_HEAP
 /* The firmware's own functions, as an RTOS gives them: here the smallest, which
  * takes from the end of a block and frees only the last block */
 static size_t g_heap_top;
@@ -81,23 +72,17 @@ int main(void)
     mui_rt_sc_config_t config;
 
     d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
-#if MUI_RT_MEM == MUI_RT_MEM_STATIC
-    mui_rt_set_arena();
-#elif MUI_RT_MEM == MUI_RT_MEM_POOL
-    mui_rt_set_pool(g_mui_pool, sizeof g_mui_pool);
-#elif MUI_ARM_OWN_HEAP
+#if MUI_RT_MEM_ANY_ALLOC && !MUI_CFG_STDLIB_ALLOC
     mui_rt_set_heap(my_alloc, my_free, NULL);
-#else
-    mui_rt_set_heap(mui_rt_malloc, mui_rt_free, NULL);
 #endif
+    mui_rt_mem_setup(&d);
     mui_init(&d);
     mui_rt_register(tags, sizeof tags / sizeof tags[0]);
     const mui_asset_t file = MUI_ASSET_MEM(app);
     mui_bundle_open(&bundle, &file);
     mui_rt_set_bundle(&bundle);
     memset(&config, 0, sizeof config);
-    config.memory = memory;
-    config.memory_size = sizeof memory;
+    /* no memory of its own: the script feature's block, 1 KB */
     mui_rt_sc_start(&bundle, &config);
     mui_rt_navigate("home");
     for (;;) {

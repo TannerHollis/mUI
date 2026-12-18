@@ -355,6 +355,21 @@ static void shown(const char *name)
     if (status != MUI_SC_OK) report(name, status);
 }
 
+/* The script feature's block, for a start with no memory of its own */
+#if MUI_RT_MEM_SCRIPT
+void *mui_rt_mem_take(size_t n);
+void mui_rt_mem_give(void *p);
+static uint8_t *g_taken;                /* the block taken from your allocator, or NULL */
+static void script_release(void)
+{
+    mui_rt_mem_give(g_taken);
+    g_taken = NULL;
+}
+#else
+static uint64_t g_mui_script[(MUI_RT_MEM_SCRIPT_SIZE + 7u) / 8u];  /* the size tools report it apart */
+static void script_release(void) {}
+#endif
+
 mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_config_t *config)
 {
     uint32_t size;
@@ -384,6 +399,17 @@ mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_conf
     const uint8_t *image = g_image.mem;
     uint8_t *memory = (uint8_t *)config->memory;
     size_t left = config->memory_size;
+    if (!memory) {                      /* the script feature's block */
+        script_release();
+#if MUI_RT_MEM_SCRIPT
+        if (!left) left = MUI_RT_MEM_SCRIPT_SIZE;
+        memory = g_taken = (uint8_t *)mui_rt_mem_take(left);
+        if (!memory) return MUI_SC_E_MEMORY;
+#else
+        memory = (uint8_t *)g_mui_script;
+        left = sizeof g_mui_script;
+#endif
+    }
     if (!image) {       /* external storage: copy the first part, and make room for one screen's code */
         uint8_t header[MUI_SC_HEADER_SIZE];
         if (size < sizeof header) return MUI_SC_E_IMAGE;
@@ -462,6 +488,7 @@ mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_conf
 
 void mui_rt_sc_stop(void)
 {
+    script_release();                   /* also after a start that failed */
     if (!g_on) return;
     g_on = false;
     mui_rt_set_script_engine(NULL, NULL);
