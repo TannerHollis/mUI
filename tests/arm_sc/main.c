@@ -4,10 +4,35 @@
 
 #include <mui/mui_rt_sc.h>
 
+#ifndef MUI_ARM_MEMORY
+#define MUI_ARM_MEMORY 0        /* 0: a pool; 1: malloc(), with MUI_CFG_STDLIB_ALLOC=1; 2: the firmware's own functions */
+#endif
+
 static uint32_t memory[256];
 /* All the memory that the library takes: the display's band, and the screen.
- * The size check reports it apart from the RAM, as it reported the heap. */
+ * The size check reports it apart from the RAM, as it reported the heap. With a
+ * heap, it is the heap's own functions' memory. */
 static uint32_t g_mui_pool[1024];
+
+#if MUI_ARM_MEMORY == 2
+/* The firmware's own functions, as an RTOS gives them: here the smallest, which
+ * takes from the end of a block and frees only the last block */
+static size_t g_heap_top;
+static void *my_alloc(size_t n, void *ctx)
+{
+    (void)ctx;
+    n = (n + 3u) & ~(size_t)3u;
+    if (n > sizeof g_mui_pool - g_heap_top) return NULL;
+    g_heap_top += n;
+    return (uint8_t *)g_mui_pool + g_heap_top - n;
+}
+static void my_free(void *p, void *ctx)
+{
+    (void)ctx;
+    if ((uint8_t *)p >= (uint8_t *)g_mui_pool && (uint8_t *)p < (uint8_t *)g_mui_pool + g_heap_top)
+        g_heap_top = (size_t)((uint8_t *)p - (uint8_t *)g_mui_pool);
+}
+#endif
 
 static void flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len)
 {
@@ -51,7 +76,13 @@ int main(void)
     mui_rt_sc_config_t config;
 
     d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
+#if MUI_ARM_MEMORY == 0
     mui_rt_set_pool(g_mui_pool, sizeof g_mui_pool);
+#elif MUI_ARM_MEMORY == 1
+    mui_rt_set_heap(NULL, NULL, NULL);
+#else
+    mui_rt_set_heap(my_alloc, my_free, NULL);
+#endif
     mui_init(&d);
     mui_rt_register(tags, sizeof tags / sizeof tags[0]);
     const mui_asset_t file = MUI_ASSET_MEM(app);

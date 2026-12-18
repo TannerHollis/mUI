@@ -230,20 +230,29 @@ bool mui_rt_own(mui_obj_t *obj);
  * copies nothing. */
 const void *mui_rt_keep_data(const void *data, size_t size);
 
-/* ---------------------------------------------------------------- the pool */
+/* -------------------------------------------------------------- the memory */
 
-/* Gives the library one block of memory, which every allocation comes from:
- * the display's buffers when `mui_init()` runs, and each screen's elements and
- * state. Nothing else in the library or the runtime allocates. Call it before
- * `mui_init()`, in place of `mui_set_allocator()`. When the block is full, an
- * allocation fails, the library reports `MUI_ERR_NO_MEMORY`, and a load fails
- * with `MUI_RT_E_MEMORY`. Build with `MUI_CFG_STDLIB_ALLOC=0` so that the
- * firmware links no `malloc()`. `memory` must stay valid. Returns false if
- * `size` is too small for one allocation. */
+/* Every allocation of the library and the runtime, the display's buffers when
+ * `mui_init()` runs, and each screen's elements and state, comes from one of
+ * two places, which you choose before `mui_init()`, in place of
+ * `mui_set_allocator()`. In both, the runtime counts what is in use, and when an
+ * allocation fails, the library reports `MUI_ERR_NO_MEMORY` and a load fails with
+ * `MUI_RT_E_MEMORY`, giving back everything that it took. */
+
+/* A pool: one block of memory, so the memory is fixed when you build. Build with
+ * `MUI_CFG_STDLIB_ALLOC=0` so that the firmware links no `malloc()`. `memory`
+ * must stay valid. Returns false if `size` is too small for one allocation. */
 bool mui_rt_set_pool(void *memory, size_t size);
-/* The bytes of the pool in use now, and the most in use at one time since
- * `mui_rt_set_pool()`, with the 4 or 8 bytes of each block's header. Run your
- * largest screen and read `peak` to size the pool. */
+/* A heap: your functions, such as an RTOS's, or with `alloc` NULL, `malloc()` and
+ * `free()`. Screens then take what they need, and the memory isn't fixed. Each
+ * allocation asks your `alloc` for 4 or 8 bytes more, where the runtime keeps
+ * its size. `ctx` goes to both. Returns false if `alloc` is NULL and the build
+ * has `MUI_CFG_STDLIB_ALLOC=0`. */
+bool mui_rt_set_heap(void *(*alloc)(size_t size, void *ctx), void (*release)(void *ptr, void *ctx), void *ctx);
+/* The bytes in use now, and the most in use at one time since you chose the
+ * memory. In a pool, the bytes of the pool, with the 4 or 8 bytes of each
+ * block's header: run your largest screen and read `peak` to size the pool. In
+ * a heap, the bytes asked for, without the runtime's headers or the heap's own. */
 void mui_rt_pool_usage(size_t *used, size_t *peak);
 
 /* Asks the resolver for a resource. Custom tags use it. Returns NULL if there

@@ -1,10 +1,20 @@
-/* The pool: one block of memory that the firmware gives, which every
- * allocation of the library comes from. It is a list of blocks in address order,
- * each with a header word that holds its size and, in bit 0, whether it is in
- * use. An allocation takes the first free block that fits, and joins the free
- * blocks after it on the way, so freed memory merges again. It is in a file of
- * its own, so a firmware that uses its own allocator doesn't link it. */
+/* The memory of the library and the runtime, in one of three modes, each behind
+ * the same two functions that `mui_set_allocator()` gets, so every allocation
+ * passes one point: it counts what is in use, and a failure counts in
+ * `mui_rt_pool_failures`, which a load checks.
+ *
+ * The pool: one block of memory that the firmware gives. It is a list of blocks
+ * in address order, each with a header word that holds its size and, in bit 0,
+ * whether it is in use. An allocation takes the first free block that fits, and
+ * joins the free blocks after it on the way, so freed memory merges again.
+ *
+ * The heap: the firmware's own functions, or `malloc()` and `free()`. Each block
+ * starts with a header word that holds the size asked for, so that a free can
+ * count it. */
 #include <string.h>
+#if MUI_CFG_STDLIB_ALLOC
+#include <stdlib.h>
+#endif
 
 #include "mui/mui_rt.h"
 
@@ -13,8 +23,14 @@
 
 static struct {
     uint8_t *base;
-    size_t size, used, peak;
+    size_t size, used, peak;                    /* `used` and `peak` count for the heap too */
 } g_pool;
+
+static struct {                                 /* apart, so that a firmware with a pool links none of it */
+    void *(*alloc)(size_t, void *);
+    void (*release)(void *, void *);
+    void *ctx;
+} g_heap;
 
 extern uint16_t mui_rt_pool_failures;                /* in mui_rt.c: a load checks it */
 
@@ -50,6 +66,51 @@ static void pool_free(void *ptr, void *ctx)
     if (!(*head(p) & USED)) return;
     *head(p) &= ~USED;
     g_pool.used -= *head(p);
+}
+
+static void *heap_alloc(size_t n, void *ctx)
+{
+    (void)ctx;
+    uint8_t *p = n <= (size_t)-1 - ALIGN ? (uint8_t *)g_heap.alloc(ALIGN + n, g_heap.ctx) : NULL;
+    if (!p) {
+        mui_rt_pool_failures++;
+        return NULL;
+    }
+    *head(p) = n;
+    g_pool.used += n;
+    if (g_pool.used > g_pool.peak) g_pool.peak = g_pool.used;
+    return p + ALIGN;
+}
+
+static void heap_free(void *ptr, void *ctx)
+{
+    (void)ctx;
+    uint8_t *p = (uint8_t *)ptr - ALIGN;
+    g_pool.used -= *head(p);
+    if (g_heap.release) g_heap.release(p, g_heap.ctx);
+}
+
+#if MUI_CFG_STDLIB_ALLOC
+static void *std_alloc(size_t n, void *ctx) { (void)ctx; return malloc(n); }
+static void std_free(void *p, void *ctx) { (void)ctx; free(p); }
+#endif
+
+bool mui_rt_set_heap(void *(*alloc)(size_t, void *), void (*release)(void *, void *), void *ctx)
+{
+#if MUI_CFG_STDLIB_ALLOC
+    if (!alloc) {
+        alloc = std_alloc;
+        release = std_free;
+        ctx = NULL;
+    }
+#endif
+    if (!alloc) return false;
+    memset(&g_pool, 0, sizeof g_pool);
+    g_heap.alloc = alloc;
+    g_heap.release = release;
+    g_heap.ctx = ctx;
+    mui_set_allocator(heap_alloc, heap_free, NULL);
+    return true;
 }
 
 bool mui_rt_set_pool(void *memory, size_t size)

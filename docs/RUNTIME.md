@@ -133,11 +133,17 @@ mui_rt_set_resolver(resolve, NULL);
 
 ## Memory
 
-Everything in the runtime is static except the screen. Give the library one
-block of memory, the pool, and every allocation comes from it: the display's
-band buffers when `mui_init()` runs, the storage buffer, and each screen's
-elements and state. Nothing else allocates. Timers, pages, animations, styles,
-and the script engine have fixed tables, and the engine's block is yours.
+Everything in the runtime is static except the screen. Only these allocate: the
+display's band buffers when `mui_init()` runs, the storage buffer, and each
+screen's elements and state. Timers, pages, animations, styles, and the script
+engine have fixed tables, and the engine's block is yours. Choose where the
+allocations come from before `mui_init()`:
+
+| Memory | Call | Choose it when |
+| --- | --- | --- |
+| A pool | `mui_rt_set_pool(block, size)` | You want the memory fixed when you build, and no `malloc()`. This is the default way, and the smallest. |
+| `malloc()` and `free()` | `mui_rt_set_heap(NULL, NULL, NULL)`, built with `MUI_CFG_STDLIB_ALLOC=1` | Your firmware already uses the C library's heap, and screens differ a lot in size, so a fixed pool would waste memory. |
+| Your own functions | `mui_rt_set_heap(my_alloc, my_free, ctx)` | Your RTOS or firmware has its own heap, and you want the screen to share it and grow as it needs. |
 
 ```c
 static uint32_t pool[1024];             /* 4 KB */
@@ -146,17 +152,27 @@ mui_rt_set_pool(pool, sizeof pool);     /* before mui_init() */
 mui_init(&display);
 ```
 
-Build with `MUI_CFG_STDLIB_ALLOC=0`, and the firmware links no `malloc()` or
-`free()`. That saves 466 B of flash and 396 B of RAM in the test firmware. To
-use an allocator of your own instead, call `mui_set_allocator()`.
-
-When the pool is full, the allocation fails, the library reports
+The three behave the same. Every allocation passes one point in the runtime,
+which counts what is in use. When one fails, the library reports
 `MUI_ERR_NO_MEMORY`, and a load fails with `MUI_RT_E_MEMORY` and gives back all
-that it took. Size the pool for the display, the storage buffer, and your
-largest page. Pages swap one at a time, so the pool never holds two. Studio's
+that it took. In a heap, each block has 4 bytes more, where the runtime keeps its
+size. Use these calls, not `mui_set_allocator()`, which bypasses the count, so
+a failed allocation inside a widget can go unnoticed.
+
+On a Cortex-M0+, the scripted test firmware costs this much, without the
+memory that screens use:
+
+| Memory | Flash | Static RAM | Where screens' memory is |
+| --- | --- | --- | --- |
+| A pool | 42,280 | 3,268 | The pool, which you size |
+| `malloc()` | 42,974 (+694) | 3,692 (+424) | The C library's heap, which the linker script sizes |
+| Your own functions | 42,304 (+24) | 3,284 (+16) | Your heap; the test's functions are the smallest possible |
+
+Size a pool for the display, the storage buffer, and your largest page. Pages swap one at a time, so the pool never holds two. Studio's
 build report gives the size for a project. On the board, call
 `mui_rt_pool_usage()` after your largest page loads: `peak` is the most that
-the pool held.
+the pool held. In a heap, `mui_rt_pool_usage()` gives the bytes that the library
+asked for, without the headers.
 
 A load reads a screen where it is. From memory that the processor maps, such as
 internal flash, it reads the operations in place and copies nothing. From

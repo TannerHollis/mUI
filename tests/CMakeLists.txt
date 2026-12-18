@@ -316,6 +316,19 @@ if(MUI_ARM_GCC AND MUI_ARM_SIZE)
         -DRAM_BUDGET=${MUI_SC_RAM_BUDGET} -DENGINE=muis "-DENGINE_FILES=${sc_files}"
         -DENGINE_INC=rt/sc -DFIRMWARE=tests/arm_sc/main.c
         -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+    # The same firmware with its memory from a heap: malloc(), and the firmware's own functions.
+    foreach(mode heap_stdlib hooks)
+        if(mode STREQUAL "heap_stdlib")
+            set(defs "-DMUI_ARM_MEMORY=1$<SEMICOLON>-DMUI_CFG_STDLIB_ALLOC=1")
+        else()
+            set(defs "-DMUI_ARM_MEMORY=2")
+        endif()
+        add_test(NAME size_muis_${mode}_m0 COMMAND ${CMAKE_COMMAND}
+            -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_${mode}_m0 -DFLASH_BUDGET=0 -DRAM_BUDGET=0 -DENGINE=muis-${mode}
+            "-DENGINE_DEFS=${defs}" "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc -DFIRMWARE=tests/arm_sc/main.c
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+    endforeach()
     # The same firmware with the optional features off.
     set(lean "-DMUI_SC_ASSETS=0$<SEMICOLON>-DMUI_RT_PROPS_EXTRA=0$<SEMICOLON>-DMUI_RT_WATCH=0$<SEMICOLON>-DMUI_RT_THEME=0$<SEMICOLON>-DMUI_CFG_PANEL_NONE=0$<SEMICOLON>-DMUI_CFG_TOUCH_THROUGH=0$<SEMICOLON>-DMUI_CFG_CLICK_UP=0$<SEMICOLON>-DMUI_CFG_SLIDE_OFF=0")
     add_test(NAME size_muis_lean_m0 COMMAND ${CMAKE_COMMAND}

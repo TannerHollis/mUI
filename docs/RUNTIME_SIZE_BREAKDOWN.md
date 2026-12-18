@@ -110,7 +110,7 @@ Files under 100 B are left out. The constants of a file don't include its string
 | mui_rt_tags | runtime | 296 | 80 | 0 | 0 | 376 | N for the tags that you register. S: `MUI_USE_*` |
 | mui_rt_script | runtime | 296 | 0 | 0 | 294 | 296 | S: `MUI_RT_TIMERS`, `MUI_RT_SCRIPTS` |
 | libgcc.a(_udivsi3.o) | libraries | 276 | 0 | 0 | 0 | 276 | N: as above |
-| mui_rt_pool | runtime | 216 | 0 | 0 | 16 | 216 | N: links only if you call `mui_rt_set_pool()` |
+| mui_rt_pool | runtime | 216 | 0 | 0 | 16 | 216 | N: the pool's code links only if you call `mui_rt_set_pool()`, the heap's only with `mui_rt_set_heap()` |
 | mui_sys | core | 214 | 0 | 0 | 28 | 214 | N |
 | mui_rt_assets | runtime | 188 | 0 | 0 | 12 | 188 | S: `MUI_SC_ASSETS` |
 | libgcc.a(floatsisf.o) | libraries | 160 | 0 | 0 | 0 | 160 | N: a library routine that the code above needs |
@@ -410,6 +410,24 @@ handler (60 + 8 + 28): 280 B. With the display, the pool needs 2,332 B. Studio's
 build report gives this size for a project. To check it on the board, load your
 largest page and read the `peak` of `mui_rt_pool_usage()`.
 
+### A pool or a heap
+
+The runtime takes its memory from a pool, from `malloc()`, or from your own
+functions; see [Memory](RUNTIME.md#memory). Each is behind one pair of
+functions in `rt/src/mui_rt_pool.c`, and the linker drops the ones that a
+firmware doesn't call. `tests/arm_sc`, built with each by `size_muis_m0`,
+`size_muis_heap_stdlib_m0`, and `size_muis_hooks_m0`:
+
+| Memory | Flash (B) | Static RAM (B) | What the difference is |
+| --- | --- | --- | --- |
+| A pool, 4 KB | 42,280 | 3,268 | The pool's code, 216 B, and its 16 B of state. The pool itself is reported apart. |
+| `malloc()` and `free()` | 42,974 | 3,692 | +694 B and +424 B: newlib-nano's `malloc()`, `free()`, and `_sbrk()`, with their state. The heap is the linker's, and isn't counted. |
+| Your own functions | 42,304 | 3,284 | +24 B and +16 B: the runtime's header for each block and the function pointers, with the test's allocator, which is the smallest possible. A real heap adds its own code. |
+
+In a heap, each block takes 4 bytes more than in the pool formula's `n`, for the
+runtime's header, plus the heap's own header. `mui_rt_pool_usage()` counts the
+bytes asked for, so its `peak` is the same in all three, less the headers.
+
 ## Ideas that need work
 
 These are not switches today. Each is tagged C.
@@ -417,7 +435,7 @@ These are not switches today. Each is tagged C.
 | Idea | Flash saved | Effort | What you give up |
 | --- | --- | --- | --- |
 | Error and log text behind a switch | 0.8 kB (see Text) | Small | Readable errors |
-| No `malloc()`: the pool | Done: 466 B of flash and 396 B of RAM in `tests/arm_sc` | | Nothing |
+| No `malloc()`: the pool | Done: 466 B of flash and 396 B of RAM in `tests/arm_sc`. A heap stays a choice; see [A pool or a heap](#a-pool-or-a-heap) | | Nothing |
 | Trusted image: skip the structure checks in `mui_sc_init()` | 0.3 to 0.5 kB | Small | A corrupt image can run |
 | Shorter `run()`: merge the load and store opcodes, call helpers for the checks | 0.3 to 0.6 kB | Large: changes the bytecode | Nothing, but every test and golden file changes |
 | A screen format that Studio resolves: typed fields instead of attribute names ([the loader study](LOADER_STUDY.md)) | Done: 4,012 B in `tests/arm_sc` | | Old screens and bundles, and your own tags must be ported |

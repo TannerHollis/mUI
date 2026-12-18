@@ -335,6 +335,83 @@ static void test_pool(void)
     mui_set_allocator(count_alloc, count_free, NULL);
 }
 
+/* The heap: your functions, which see each size with the runtime's header, and
+ * the runtime counts what was asked for; a failure fails the load and gives
+ * everything back. With NULL, malloc() and free(). */
+static size_t g_heap_asked;             /* the bytes that the runtime asked of the functions below, now */
+static int g_heap_left = -1;            /* the allocations before one fails, or -1 */
+
+static void *heap_alloc_fn(size_t n, void *c)
+{
+    CHECK(c == &g_heap_asked);
+    if (g_heap_left == 0) return NULL;
+    if (g_heap_left > 0) g_heap_left--;
+    size_t *p = (size_t *)malloc(sizeof(size_t) * 2 + n);
+    if (!p) return NULL;
+    p[0] = n;
+    g_heap_asked += n;
+    live++;
+    return p + 2;
+}
+
+static void heap_free_fn(void *ptr, void *c)
+{
+    (void)c;
+    size_t *p = (size_t *)ptr - 2;
+    g_heap_asked -= p[0];
+    live--;
+    free(p);
+}
+
+static void test_heap(void)
+{
+    static const char screen[] = "<mui><label id=\"a\">one</label><button onclick=\"on_ok\">two</button>"
+                                 "<listbox items=\"x|y|z\"/><textfield capacity=\"40\" text=\"hi\"/></mui>";
+    size_t base, used, peak;
+    mui_rt_error_t err;
+    const int before = live;
+    CHECK(mui_rt_set_heap(heap_alloc_fn, heap_free_fn, &g_heap_asked));
+    start();
+    mui_rt_pool_usage(&base, NULL);
+    const int blocks = live - before;
+    CHECK(base > 0 && g_heap_asked == base + (size_t)blocks * sizeof(void *));  /* a header a block */
+    mui_rt_doc_t *d = load_text(mui_screen(), screen, sizeof screen - 1, &err);
+    CHECK(d != NULL);
+    mui_rt_pool_usage(&used, &peak);
+    const int screen_blocks = live - before - blocks;
+    CHECK(used > base && peak >= used && g_heap_asked == used + (size_t)(live - before) * sizeof(void *));
+    mui_rt_unload(d);
+    mui_refresh();
+    mui_rt_pool_usage(&used, NULL);
+    CHECK(used == base && live - before == blocks);
+    /* the heap runs out halfway through the screen */
+    g_heap_left = screen_blocks / 2;
+    CHECK(!load_text(mui_screen(), screen, sizeof screen - 1, &err) && err.status == MUI_RT_E_MEMORY);
+    g_heap_left = -1;
+    mui_rt_pool_usage(&used, NULL);
+    CHECK(used == base && live - before == blocks);     /* the failed load gave everything back */
+    mui_deinit();
+    mui_rt_pool_usage(&used, NULL);
+    CHECK(used == 0 && live == before && g_heap_asked == 0);
+#if MUI_CFG_STDLIB_ALLOC
+    CHECK(mui_rt_set_heap(NULL, NULL, NULL));
+    start();
+    mui_rt_pool_usage(&base, NULL);
+    d = load_text(mui_screen(), screen, sizeof screen - 1, &err);
+    CHECK(d != NULL);
+    mui_rt_pool_usage(&used, NULL);
+    CHECK(used > base);
+    mui_rt_unload(d);
+    mui_refresh();
+    mui_rt_pool_usage(&used, NULL);
+    CHECK(used == base);
+    mui_deinit();
+#else
+    CHECK(!mui_rt_set_heap(NULL, NULL, NULL));
+#endif
+    mui_set_allocator(count_alloc, count_free, NULL);
+}
+
 /* A tag of your own: the compiler writes the arguments that its list names, and
  * the tag reads them in the same order */
 static char g_gauge[64];
@@ -761,6 +838,7 @@ int main(void)
 #endif
 #if MUI_USE_LABEL && MUI_USE_BUTTON && MUI_USE_LISTBOX && MUI_USE_TEXTFIELD
     test_pool();
+    test_heap();
 #endif
 #if MUI_USE_FLEX && MUI_USE_GRID
     test_layout();
