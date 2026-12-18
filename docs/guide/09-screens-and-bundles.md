@@ -22,73 +22,78 @@ to the device.
 
 ![Studio saves the screen in the project, the compiler on the computer turns it into a compiled screen, and the device loads it with mui_rt_load_screen() or from a bundle](figures/09-screen-forms.svg "From Studio to the device, with the sizes of the worked example")
 
-A compiled screen is the markup of the screen, saved as records. The device reads the records and
-calls the tag functions, so it needs no text parser to load it. `mui_bundle_compile_screen()` in
-`rt/tools/mui_screen_write.c` writes a compiled screen on your computer. Studio calls it when it
-builds a bundle, and the `mui_screen` tool calls it from the command line. On the device,
-`mui_rt_load_screen()` in `rt/src/mui_rt.c` loads it, and
+A compiled screen is a list of *operations* that the compiler resolved on your computer. Tag names
+become numbers, `<style>` rules and classes become each element's own values, and colors,
+percentages, and lists become numbers. The device runs each operation with no parser and no lookup
+by name. `mui_bundle_compile_screen()` in `rt/tools/mui_screen_write.c` writes a compiled screen.
+Studio calls it when it builds a bundle, and the `mui_screen` tool calls it from the command line.
+On the device, `mui_rt_load_screen()` in `rt/src/mui_rt.c` loads it, and
 [Runtime screens](07-runtime-screens.md#compile-and-load-a-screen) shows the call.
 
 The following table shows the layout. All numbers are little-endian.
 
 | Part | Contents |
 |---|---|
-| Header, 16 bytes | The magic `MUV1`, the version 1, 3 spare bytes, the file size, and a CRC-32 of the records |
-| Record | 1 byte of kind, 2 bytes of length, and the data |
+| Header, 16 bytes | The magic `MUV2`, the format 2, the needs in 3 bytes, the file size in 4 bytes, the longest operation in 2 bytes, the deepest nesting in 1 byte, and 1 spare byte |
+| Operation | 1 byte of code, 2 bytes of length, and the data |
 
-There are three kinds of record, which the following table lists.
-
-| Kind | Meaning | Data |
-|---|---|---|
-| 1 | Element start | The attribute count, the tag, and then each attribute name and value. Each string ends with a zero byte. |
-| 2 | Text | Text, in pieces of up to `MUI_XML_TEXT_MAX` bytes, which is 64 by default |
-| 3 | Element end | None |
+The main operations are `NEW`, with a tag number and that tag's own arguments, and `END`, which
+ends the newest element. Between them, an element can have `RECT` for its position and size,
+`FLAGS`, `TOUCH`, `OPACITY`, `FONT`, `ID`, `HANDLERS`, `PLACE` for a flex item or a grid cell,
+`STYLE`, and `TEXT`. For every code and its data, see
+[The format](../SCREEN_BUNDLE_DESIGN.md#the-format).
 
 Keep the following properties in mind:
 
-- **Attribute values stay text.** The device still reads `"#336699"` and `"50%"`. A compiled screen
-  saves the parser, not the conversion of values.
-- **Everything in the screen survives, except what the compiler drops.** Comments and text that is
-  only white space are not stored. Your own tags, `<style>` rules, and `<script>` elements are
-  stored like any other element.
-- **The loader keeps nothing whole.** It reads one record at a time into a buffer on the stack of
-  `MUI_XML_BUF_MAX + 1` bytes, which is 385 by default.
-- **The loader checks the data.** It checks every length, the nesting depth against
-  `MUI_XML_DEPTH_MAX`, and the attribute count against `MUI_XML_ATTR_MAX`. It checks the CRC before
-  any script runs. Damaged data gives `MUI_RT_E_READ`, and the partial screen is discarded.
-- **A wrong screen fails on the device.** An unknown tag or a bad attribute value gives
-  `MUI_RT_E_TAG` or `MUI_RT_E_ATTR`, because only the device knows which tags it registered.
-
-> **Important:** The compiler and the loader share their limits. Build the tool that compiles your
-> screens and your firmware with the same `MUI_XML_BUF_MAX`, `MUI_XML_ATTR_MAX`, and
-> `MUI_XML_DEPTH_MAX`. mUI Studio compiles with the defaults, so don't set lower limits on the
-> board.
+- **Values are resolved.** The device reads numbers, not `"#336699"` or `"50%"`. A percentage is a
+  flag on the value, which the device applies to the size of the parent.
+- **Comments, white space, and rules don't survive.** The compiler folds `<style>` rules and
+  `class` attributes into each element, and drops comments and text that is only white space. The
+  text of a `<script>` goes into the bundle's scripts, not the screen.
+- **The header says what the screen needs.** The *needs* are the `MUI_RT_NEED_*` bits of the
+  features that the screen uses. The loader refuses a screen that needs a feature that the firmware
+  leaves out, and a screen of another format.
+- **The loader keeps nothing whole.** The header gives the longest operation and the deepest
+  nesting, so the loader allocates one buffer of the right size when it starts and reads one
+  operation at a time. The device has no fixed limits of the compiler.
+- **The loader checks the data.** It checks every length, the nesting, and every read of an
+  argument: a read past the end of an operation gives 0 or an empty string. Damaged data gives
+  `MUI_RT_E_READ`, and the partial screen is discarded.
+- **A missing tag fails on the device.** A `NEW` whose tag number isn't registered gives
+  `MUI_RT_E_TAG`, because only the device knows which tags it registered.
+- **The compiler and the tags are two halves of one format.** Each tag's `create` reads its
+  arguments in the order that the compiler writes them. Compile your screens again when you update
+  the library.
 
 ### Worked example: the size of a compiled screen
 
 The screen is `studio/tests/muis/main.screen`: three buttons, a label, a slider, and a script of 8
-lines. Its markup has 661 bytes. The one-button screen `plain.screen` next to it has 92 bytes.
+lines. Its markup has 662 bytes, and its compiled screen has 233 bytes, measured with the
+`mui_screen` tool at commit `02596e9`. The script isn't in the 233 bytes: it goes into the bundle
+as compiled code.
 
-| Screen | Markup | Compiled | Where the number comes from |
-|---|---|---|---|
-| `main.screen` | 661 bytes | 609 bytes | The entry sizes in the bundle that Studio builds from `studio/tests/muis` |
-| `plain.screen` | 92 bytes | 94 bytes | The same bundle |
+You can check a small screen by hand. The following screen has 84 bytes of markup:
 
-A compiled screen is not a compressed screen. `main.screen` shrinks by 8%, mostly because white
-space, quotes, and angle brackets go away, and the one-button screen grows by its 16-byte header.
-The saving of a compiled screen is the parser, not the data.
+```xml
+<mui>
+  <button id="ok" x="10" y="10" w="80" h="30" text="OK" onclick="go"/>
+</mui>
+```
 
-You can check the 94 bytes of `plain.screen` by hand. The screen is one `<mui>` with one `<button>`
-that has seven attributes:
+It compiles to 64 bytes:
 
-| Record | Bytes |
+| Part | Bytes |
 |---|---|
 | Header | 16 |
-| Start of `mui`: 3, the count, and `mui` with its zero | 8 |
-| Start of `button`: 3, the count, `button`, and 7 names and 7 values, each with its zero | 64 |
-| End of `button` | 3 |
-| End of `mui` | 3 |
-| Total | 94 |
+| `NEW` of `mui`: 3, the tag number, and one argument | 5 |
+| `RECT` of `mui`, with no values | 4 |
+| `NEW` of `button`: 3, the tag number, and `OK` with its zero | 7 |
+| `RECT` of `button`: 3, the mask, and four 2-byte values | 12 |
+| `ID`: 3 and `ok` with its zero | 6 |
+| `HANDLERS`: 3, then `go` and two empty names, each with its zero | 8 |
+| `END` of `button` | 3 |
+| `END` of `mui` | 3 |
+| Total | 64 |
 
 ## The bundle
 
@@ -106,7 +111,7 @@ The following table lists the parts. All numbers are little-endian.
 
 | Part | Contents |
 |---|---|
-| Header, 36 bytes | The magic `MUB1`, the version 3, the section count, the entry count, a CRC-32, the file size, and the offset of each of the five sections |
+| Header, 36 bytes | The magic `MUB1`, the version 4, the section count, the entry count, a CRC-32, the file size, and the offset of each of the five sections |
 | Table, 16 bytes for each entry | The hash of the name, the offset in its section, the size, the kind, the section, and the screen number |
 | Sections | Screens, scripts, fonts, images, and data, in this order. The CRC-32 of each data asset follows its bytes. |
 
@@ -435,7 +440,7 @@ generated arrays as plain `uint8_t` arrays, and Studio writes them as unions.
 
 ## What to remember
 
-- You make a screen in Studio, and a compiler on your computer turns it into records. The device
+- You make a screen in Studio, and a compiler on your computer turns it into operations. The device
   loads only compiled screens, so it needs no text parser to show them.
 - A bundle is a header, a table of hashed names, and five sections. It takes no RAM for its
   table, it needs no filesystem, and it can be one file or one file for each section.

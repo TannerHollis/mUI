@@ -112,16 +112,16 @@ The following table shows a whole linked firmware: the parts of the core that it
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
-| Every feature on (`size_muis_m0`) | 46,426 bytes | 3,644 bytes |
-| Lean: asset calls, optional runtime properties, watching, themes, and touch options off (`size_muis_lean_m0`) | 44,578 bytes | 3,620 bytes |
-| The five language groups and the asset calls off (`size_muis_groups_off_m0`) | 42,026 bytes | 3,616 bytes |
-| The same, and `MUI_SC_FLOAT=0` (`size_muis_groups_off_nofloat_m0`) | 37,386 bytes | 3,616 bytes |
-| Every feature on, `MUI_SC_FLOAT=0` (`size_muis_nofloat_m0`) | 41,266 bytes | 3,644 bytes |
-| Lean, `MUI_SC_FLOAT=0` (`size_muis_lean_nofloat_m0`) | 39,250 bytes | 3,620 bytes |
-| Every feature on, link-time optimization (`size_muis_lto_m0`) | 40,528 bytes | 3,536 bytes |
-| Link-time optimization and `MUI_SC_FLOAT=0` (`size_muis_lto_nofloat_m0`) | 35,373 bytes | 3,540 bytes |
+| Every feature on (`size_muis_m0`) | 42,414 bytes | 3,640 bytes |
+| Lean: asset calls, optional runtime properties, watching, themes, and touch options off (`size_muis_lean_m0`) | 40,818 bytes | 3,616 bytes |
+| The five language groups and the asset calls off (`size_muis_groups_off_m0`) | 38,090 bytes | 3,612 bytes |
+| The same, and `MUI_SC_FLOAT=0` (`size_muis_groups_off_nofloat_m0`) | 33,450 bytes | 3,612 bytes |
+| Every feature on, `MUI_SC_FLOAT=0` (`size_muis_nofloat_m0`) | 37,274 bytes | 3,640 bytes |
+| Lean, `MUI_SC_FLOAT=0` (`size_muis_lean_nofloat_m0`) | 35,490 bytes | 3,616 bytes |
+| Every feature on, link-time optimization (`size_muis_lto_m0`) | 36,904 bytes | 3,532 bytes |
+| Link-time optimization and `MUI_SC_FLOAT=0` (`size_muis_lto_nofloat_m0`) | 31,789 bytes | 3,532 bytes |
 
-These figures are from commit `0f66003`, with GCC 13.3.
+These figures are from commit `02596e9`, with GCC 13.3.
 
 For where the runtime's flash goes, see the
 [runtime size breakdown](../RUNTIME_SIZE_BREAKDOWN.md). It has the totals, the cost of each layer,
@@ -144,10 +144,9 @@ a script needs and the firmware leaves out is an error, not a silent gap:
 
 The loader checks before it builds anything, so a refused screen leaves no half-built tree.
 
-Some switches need others, and `mui_rt.h` stops the build with `#error` if you break a pair:
+Some switches need others, and `mui_rt.h` stops the build with `#error` if you break one of these four pairs:
 `MUI_USE_COMBOBOX` needs `MUI_USE_LISTBOX`, `MUI_RT_WATCH` needs `MUI_RT_HANDLERS`,
-`MUI_RT_STYLE_ATTRS` needs `MUI_CFG_OBJ_STYLE`, `MUI_RT_CLASSES` needs `MUI_RT_STYLE_ATTRS`, and
-`MUI_RT_TIMERS` needs `MUI_RT_SCRIPTS`. The tests `switches_*` build every switch on its own and
+`MUI_RT_STYLE_ATTRS` needs `MUI_CFG_OBJ_STYLE`, and `MUI_RT_TIMERS` needs `MUI_RT_SCRIPTS`. The tests `switches_*` build every switch on its own and
 in sets.
 [Choose what the firmware includes](../RUNTIME_TARGET.md) lists every tag and switch, what each
 one needs, and what each one costs in flash, and shows how to fail the build on your PC

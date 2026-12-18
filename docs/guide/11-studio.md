@@ -514,7 +514,8 @@ from that time:
   both extensions.
 - A screen whose root element is `<mgui>`, and a project file whose root element is
   `<mguiproj>`, are read as `<mui>` and `<muiproj>`. The same applies to text that you paste
-  from the clipboard.
+  from the clipboard. The `mui_screen` tool and the device don't accept `<mgui>`, so save such a
+  screen in Studio before you compile it elsewhere.
 - A script of type `mgs` is read as type `muis`. A project that names `global.mgs` and `board.mgs`
   keeps those files.
 - The first time that the renamed Studio starts, it copies its settings, such as the recent

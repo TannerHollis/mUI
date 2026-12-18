@@ -42,7 +42,7 @@ The following terms are about screens, scripts, and projects.
 | Board function | A function in C that a typed script can call | [8](08-script-language.md) |
 | Bundle | The screens, scripts, fonts, and images of a project, found by name | [9](09-screens-and-bundles.md) |
 | Bytecode | The compact form of a typed script that the device runs | [8](08-script-language.md) |
-| Compiled screen | A screen as records that the runtime turns into widgets, with no parser on the device | [9](09-screens-and-bundles.md) |
+| Compiled screen | A screen as operations that the compiler resolved, which the runtime turns into widgets with no parser on the device | [9](09-screens-and-bundles.md) |
 | Document | A screen that the runtime has loaded, which `mui_rt_doc_t` stands for | [7](07-runtime-screens.md) |
 | Element | One item in a screen, such as `<button>`. The runtime makes an object from it | [7](07-runtime-screens.md) |
 | Handler | A function that an attribute such as `onclick` names | [7](07-runtime-screens.md) |

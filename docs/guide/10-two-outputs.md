@@ -210,8 +210,8 @@ the generated `board_api.c`. You write the following:
 - **Screen names must differ as macros.** Two screens whose names give the same `MUI_SCREEN_`
   macro stop the build.
 - **At most 255 screens with scripts.**
-- **The default compiler limits.** Studio compiles screens with the default `MUI_XML_*` limits, so
-  don't set lower ones on the board.
+- **Compile again after an update.** A compiled screen holds resolved values in the format of
+  one version of the library, so compile your screens again when you update it.
 
 ### Change a screen in a bundle
 
@@ -325,8 +325,8 @@ Start from how the product changes after it ships, and then from how much flash 
 Without Studio's outputs, a firmware can still link the runtime and load compiled screens one by
 one with `mui_rt_load_screen()`, with no scripts.
 [Runtime screens](07-runtime-screens.md#compile-and-load-a-screen) shows how. The size checks
-measure a firmware with the core, the runtime, two tags, and the script VM: 35,373 to 46,426 bytes
-of flash on a Cortex-M0+ at commit `0f66003`, from [Measure the size](13-build-test-extend.md#measure-the-size).
+measure a firmware with the core, the runtime, two tags, and the script VM: 31,789 to 42,414 bytes
+of flash on a Cortex-M0+ at commit `02596e9`, from [Measure the size](13-build-test-extend.md#measure-the-size).
 
 You can change the output during development. Studio's tests run the same screens through the
 runtime and through the exported C code, with the same steps, and compare what they report.

@@ -25,7 +25,7 @@ The runtime lives in the `rt/` folder of the repository, apart from the core:
   pages (`mui_rt_nav.c`), and the services that script engines share (`mui_rt_script.c`).
 - `rt/sc/` holds the script compiler and the VM that runs the scripts, which
   [The script language](08-script-language.md) describes.
-- `rt/tools/` holds the compiler that runs on your computer and turns a screen into records.
+- `rt/tools/` holds the compiler that runs on your computer and turns a screen into operations.
 
 A firmware that doesn't link the runtime pays nothing for it. A firmware that links it still
 chooses, tag by tag and feature by feature, what goes into the flash.
@@ -55,10 +55,11 @@ The following figure shows the path from that screen to widgets.
 
 ## Choose the tags to link
 
-A tag is a `const mui_rt_tag_t` object. It has a name and up to four functions: `create` makes the
-widget from the attributes, `text` receives the text inside the element, `member` reads or
-writes a number member that only this tag has, such as `selected` on a tab view, and `place`, for
-a container, places each child from attributes such as `grow` or `row`. Because placing lives in
+A tag is a `const mui_rt_tag_t` object. It has a number, `MUI_RT_TAG_*`, which the compiler writes
+for the tag in place of its name, and up to four functions: `create` makes the widget from the
+arguments that the compiler resolved, `text` receives the text inside the element, `member` reads
+or writes a number member that only this tag has, such as `selected` on a tab view, and `place`,
+for a container, places each child from values such as `grow` or `row`. Because placing lives in
 the tag, a firmware that doesn't register `row`, `column`, or `grid` doesn't link the flex and
 grid layout.
 
@@ -94,20 +95,21 @@ leave the feature out. The following table lists the switches that this chapter 
 | `MUI_RT_IDS` | `id` attributes and `mui_rt_find()` |
 | `MUI_RT_HANDLERS` | `onclick`, `onchange`, and `onsubmit` |
 | `MUI_RT_STYLE_ATTRS` | `bg`, `color`, `radius`, `border`, and `shadow` |
-| `MUI_RT_CLASSES` | `<style>` rules and `class` attributes |
 | `MUI_RT_THEME` | The `theme` attribute on `<mui>` |
 | `MUI_RT_PERCENT` | Sizes and positions such as `w="50%"` |
 | `MUI_RT_SCRIPTS` | `<script>` elements and the script engine hook |
 | `MUI_RT_PAGES` | Named pages, `mui_rt_navigate()`, and `mui_rt_back()` |
 
-You can add a tag of your own: fill in a `mui_rt_tag_t` and put it in the table. The helpers
-`mui_rt_attr()`, `mui_rt_attr_int()`, `mui_rt_attr_range()`, `mui_rt_attr_u8()`, `mui_rt_attr_bool()`,
-and `mui_rt_attr_color()` read the attributes inside your `create` function. If your tag creates a
-checkbox, a toggle, a slider, or a progress bar, also register the built-in tag for that widget, or
-set its function in your tag as `mui_rt.h` describes, so that scripts reach `value` and `checked`.
-
-> **Note:** The root tag had the name `mgui` before the library was renamed. To load a screen file
-> from that time after you compile it, register `mui_rt_tag_mgui` next to `mui_rt_tag_mui`.
+You can add a tag of your own. It has two halves: a `mui_rt_tag_t` on the board, with a number from
+128 to 254, and an entry for the compiler on your computer, which you give it with
+`mui_bundle_set_tags()`. The entry names the tag, its number, and its arguments in order, such as
+`"value:i caption:s"`. Inside `create`, read the arguments in that order with `mui_rt_u8()`,
+`mui_rt_i16()`, `mui_rt_u32()`, and `mui_rt_str()`. A read past the arguments gives 0 or an empty
+string. Studio needs the same entry to compile your screens, and when you change the list, compile
+the screens again. [Add your own tag](../RUNTIME.md#add-your-own-tag) has the full example. If your
+tag creates a checkbox, a toggle, a slider, or a progress bar, also register the built-in tag for
+that widget, or set its function in your tag as `mui_rt.h` describes, so that scripts reach `value`
+and `checked`.
 
 ## Elements and attributes
 
@@ -177,11 +179,11 @@ a failed load returns `NULL`, removes every widget that it built, and fills in t
 
 | Status | Meaning |
 |---|---|
-| `MUI_RT_E_TAG` | An element that no registered tag handles. |
+| `MUI_RT_E_TAG` | An element whose tag number isn't registered. The error's `tag` is `#` and the number. |
 | `MUI_RT_E_ATTR` | A value that the tag can't use, such as an `image` whose `src` the resolver doesn't know. |
 | `MUI_RT_E_MEMORY` | The allocator has no room. |
-| `MUI_RT_E_READ` | Storage failed, or the compiled screen is damaged. |
-| `MUI_RT_E_SCRIPT` | A script failed. The screen still loaded, and the function returns it. |
+| `MUI_RT_E_READ` | Storage failed, or the compiled screen is damaged or of another format. |
+| `MUI_RT_E_FEATURE` | The screen needs a feature that the firmware leaves out. The error's `tag` names the switch. |
 
 The error also has the `tag` of the element. `mui_rt_error_text()` turns an error into a short
 constant string, such as "unknown element".
@@ -354,8 +356,9 @@ choose **View > Styles** to edit them. The following screen is from the
 ```
 
 A selector is a tag name or `.class`. An element can have several classes, separated by spaces. The
-properties that a rule can set are the six style attributes. The runtime resolves a conflict in
-this order:
+properties that a rule can set are the six style attributes. The compiler applies the rules on
+your computer, so the device gets each element's own values and has no code for rules or classes.
+It resolves a conflict in this order:
 
 1. An attribute on the element beats every rule.
 2. A class rule beats a tag rule.
@@ -365,13 +368,12 @@ In the example, the **Save** button gets `radius` 9 from `.primary` and `border`
 The **Delete** button gets `radius` 12 from its own attribute, `bg` red from `.danger`, and
 `border` 1 from `button`.
 
-> **Important:** Put the `<style>` element before the elements that use it. The runtime applies the
-> rules to each element when the element starts, so a rule that comes later has no effect on the
-> elements before it.
+> **Important:** Put the `<style>` element before the elements that use it. A rule that comes later
+> has no effect on the elements before it.
 
-A rule that the runtime can't read is skipped, and the load goes on. This is not CSS: there are no
-combined selectors, no `#id` selectors, and no properties besides the six. `MUI_RT_CLASSES` set to 0
-leaves the feature out.
+A rule that the compiler can't read is skipped. This is not CSS: there are no combined selectors, no
+`#id` selectors, and no properties besides the six. A screen with rules needs only what its values
+need, such as `MUI_RT_STYLE_ATTRS`.
 
 ### Themes
 
@@ -393,21 +395,22 @@ nothing.
 This example follows the first screen of this chapter through the runtime, on a display that is
 320 pixels wide and 240 pixels high.
 
-1. On your computer, the compiler reads the markup and writes one record for each element, with
-   its tag, its attributes, and its text. A mistake in the markup stops here, with the line.
+1. On your computer, the compiler reads the markup and writes the operations of each element: the
+   tag number with the tag's own arguments, then its position, id, handlers, and style, all resolved
+   to numbers. A mistake in the markup stops here, with the line.
 2. The firmware registers six tags: `mui_rt_tag_mui`, `mui_rt_tag_panel`, `mui_rt_tag_label`,
    `mui_rt_tag_button`, `mui_rt_tag_checkbox`, and `mui_rt_tag_slider`. It installs the handler table
    with `on_ok`, and it calls `mui_rt_load_screen()`.
-3. The loader allocates the document record, and it creates the screen's container, 320 by 240,
+3. The loader reads the header, allocates its buffer and the document record, and it creates the screen's container, 320 by 240,
    under the display's screen.
-4. The first record is `<mui>`. The loader finds `mui_rt_tag_mui` in the table and calls its
+4. The first `NEW` is `<mui>`. The loader finds `mui_rt_tag_mui` in the table and calls its
    `create`, which makes an invisible container that fills its parent.
-5. The `<panel>` record has seven attributes. The tag's `create` calls `mui_panel_create()`. Then the
+5. The `<panel>` arrives with its position, id, and style. The tag's `create` calls `mui_panel_create()`. Then the
    loader applies the common attributes: `x` and `y` are 10, `w` is 50% of the parent's 320 pixels,
    which is 160, and `h` is 80. It adds `card` to the list of ids. Because the element has `bg` and
    `radius`, the loader allocates one style block, copies the inherited style into it, sets the
    radius to 6, and gives the panel the color `#223344`.
-6. The `<label>` record arrives. Its `create` makes a label, the loader records the id `title` and a
+6. The `<label>` arrives. Its `create` makes a label, the loader records the id `title` and a
    style block for `color="white"`, and the tag's `text` function sets the text `Hello` and sizes
    the label to fit it, because the screen gave no `w` or `h`.
 7. The `<button>` arrives in the same way. For `onclick="on_ok"`, the loader allocates a handler
@@ -432,9 +435,11 @@ tag `checkbox`.
 
 ## Add a script
 
-A screen can carry code in a `<script>` element. The runtime runs the scripts after the whole
-screen has loaded, so a script can use any element, wherever it sits. A script that fails doesn't
-stop the others or the screen: the load succeeds, and `error.status` is `MUI_RT_E_SCRIPT`.
+A screen can carry code in a `<script>` element. A tool on your computer compiles the scripts of
+all screens into one image, which goes into the bundle, and the compiled screen holds no script
+text. The engine starts a page's script when the page shows, after the whole screen has loaded, so
+a script can use any element, wherever it sits. Script errors go to the log that you set with
+`mui_rt_set_log()`.
 
 The runtime knows no language itself. It hands each script to a script engine, and it gives the
 engine its services: timers, the log, pages, and the functions that read and write properties by
@@ -445,13 +450,12 @@ name. The engine of the repository is the `muis` VM, which
 
 The runtime uses the allocator that you gave the core, so screens share the heap with your widgets.
 
-- **While it loads.** The loader reads one record at a time into a small buffer, which it frees
-  when the load ends. A script or a style sheet is collected in a buffer that grows by doubling, up
-  to `MUI_RT_SCRIPT_MAX`, and that buffer is freed too.
+- **While it loads.** The loader reads one operation at a time into one buffer, with the frames of
+  the nesting. The header of the screen gives both sizes, so the loader allocates them once when it
+  starts and frees them when the load ends.
 - **While it is loaded.** Besides the widgets, the screen keeps a small record, one block for
-  each `id`, one for each element that has a handler, one for each element that has a style
-  attribute or a matching rule, one for each style rule, and one for each text that a tag kept
-  with `mui_rt_keep()`.
+  each `id`, one for each element that has a handler, one for each element that has a style, and
+  one for each text that a tag kept with `mui_rt_keep()`.
 - **After you unload it.** `mui_rt_unload()` frees all of it.
 
 > **Limitation:** What an added element needs for its style, handlers, and text stays with its
@@ -468,28 +472,25 @@ run on a physical board.
 
 The compiler on your computer reads a small markup language: elements, attributes in single or
 double quotes, text, and comments. It doesn't read DTDs or namespaces. It checks that end tags
-match.
+match. It also fixes these limits, which no switch changes:
 
-The runtime keeps its buffers at fixed sizes. The following table lists the defaults, which you can
-change when you build:
+- The text inside one element keeps 255 bytes, and the rest is dropped.
+- A style rule has at most 8 declarations. A selector holds at most 23 bytes, a property name 13,
+  and a value 23, and a longer rule or declaration is skipped. For one element, the compiler applies
+  at most 8 matching class rules and 8 matching tag rules, and it keeps the later ones.
+- A `<grid>` has at most 16 rows or columns.
+
+The compiler's buffers have their own limits on the length of a tag, the number of attributes, and
+the depth of nesting. The [Runtime guide](../RUNTIME.md#limits) lists their switches. The device
+has no limits of the compiler: the loader sizes its buffer from the header of the screen.
+
+The runtime keeps a few buffers at fixed sizes. The following table lists the defaults, which you
+can change when you build:
 
 | Limit | Default | Switch |
 |---|---|---|
-| Text inside one element | 255 bytes, and the rest is dropped | `MUI_RT_TEXT_MAX` |
-| One script or style sheet | 8,192 bytes | `MUI_RT_SCRIPT_MAX` |
-| Declarations in one style rule | 8 | `MUI_RT_RULE_DECLS` |
-| Rows or columns in one `<grid>` | 16 | `MUI_RT_GRID_TRACKS` |
 | Page name | 23 bytes | `MUI_RT_PAGE_NAME` |
 | Pages that `mui_rt_back()` can return to | 4 | `MUI_RT_NAV_DEPTH` |
-
-A script that is too long fails the load with `MUI_RT_E_MEMORY`. The compiler has limits of its own on the length of a tag, the number of
-attributes, and the depth of nesting. The [Runtime guide](../RUNTIME.md#limits) lists their
-switches.
-
-Style rules have a few fixed sizes that no switch changes: a selector holds at most 23 bytes, a
-property name 13, and a value 23. A rule or a declaration that is longer is skipped. For one
-element, the runtime applies at most 8 matching class rules and 8 matching tag rules, and it keeps
-the later ones.
 
 The following points are about what is tested, not about sizes:
 
@@ -502,7 +503,7 @@ The following points are about what is tested, not about sizes:
 
 ## What to remember
 
-- You make a screen in Studio, and the compiler on your computer turns it into records. The device
+- You make a screen in Studio, and the compiler on your computer turns it into operations. The device
   loads only compiled screens, with `mui_rt_load_screen()` or from a bundle.
 - Each element becomes one ordinary core widget, and the firmware links only the tags that it
   registers with `mui_rt_register()`.

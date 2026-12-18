@@ -5,7 +5,7 @@
 <text x="82.5" y="69" font-size="10.3" fill="#5f6368" text-anchor="middle">made in Studio</text>
 <rect x="180" y="30" width="135" height="54" rx="6" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
 <text x="247.5" y="53" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">Compiler, on the PC</text>
-<text x="247.5" y="69" font-size="10.3" fill="#5f6368" text-anchor="middle">one record per element</text>
+<text x="247.5" y="69" font-size="10.3" fill="#5f6368" text-anchor="middle">operations for each element</text>
 <rect x="345" y="30" width="135" height="54" rx="6" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.3"/>
 <text x="412.5" y="53" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">Loader, on the device</text>
 <text x="412.5" y="69" font-size="10.3" fill="#5f6368" text-anchor="middle">finds the registered tag</text>
@@ -21,7 +21,7 @@
 <rect x="345" y="150" width="135" height="70" rx="6" fill="#f1f3f4" stroke="#5f6368" stroke-width="1.3"/>
 <text x="412.5" y="173" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">Document record</text>
 <text x="412.5" y="189" font-size="10.3" fill="#5f6368" text-anchor="middle">ids, handler names,</text>
-<text x="412.5" y="203" font-size="10.3" fill="#5f6368" text-anchor="middle">styles, rules, kept text</text>
+<text x="412.5" y="203" font-size="10.3" fill="#5f6368" text-anchor="middle">styles, kept text</text>
 <rect x="510" y="150" width="135" height="70" rx="6" fill="#e6f4ea" stroke="#188038" stroke-width="1.3"/>
 <text x="577.5" y="173" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">Widget tree</text>
 <text x="577.5" y="189" font-size="10.3" fill="#5f6368" text-anchor="middle">core objects under</text>
@@ -30,7 +30,7 @@
 <path d="M412.5 150 L415.8 143 L409.2 143 Z" fill="#5f6368"/>
 <path d="M577.5 84 L577.5 143" fill="none" stroke="#5f6368" stroke-width="1.5"/>
 <path d="M577.5 150 L580.8 143 L574.2 143 Z" fill="#5f6368"/>
-<text x="418" y="120" font-size="10.3" fill="#5f6368">id, onclick, bg, class</text>
+<text x="418" y="120" font-size="10.3" fill="#5f6368">id, handlers, style</text>
 <text x="583" y="120" font-size="10.3" fill="#5f6368">one object</text>
 <rect x="15" y="150" width="300" height="70" rx="6" fill="#fce8e6" stroke="#d93025" stroke-width="1.3"/>
 <text x="165" y="173" font-size="12.5" fill="#202124" text-anchor="middle" font-weight="600">A load that fails</text>
