@@ -60,8 +60,10 @@ event void alarm_raised(int code);
 ```
 
 The syntax is C: statements end with `;`, blocks use braces, and comments are `//` and `/* */`.
-A script holds only variables, functions, structs, and `bind` statements at its top level. No
-statement runs when a screen opens. To show a value on open, use `bind`.
+A script holds only variables, functions, structs, and `bind` statements at its top level. To run code
+when a screen loads, define `void on_open(void)` in its script. `void on_close(void)` runs before
+the screen goes away, but not when your C code unloads the screen itself. The snippet
+`open-close.screen` counts visits this way.
 
 ## Compile and run
 
@@ -115,8 +117,12 @@ the same here.
 The compiler knows which tag has which member. `status->value` on a label is a compile error, not a
 fault on the device. The members are `x`, `y`, `w`, `h`, `opacity`, `hidden`, `enabled`, `checked`,
 `value`, `selected`, and `text`. The members `hidden`, `enabled`, and `checked` are `bool`, `text`
-is a string, and the others are `int`. The methods are `remove()`, `clear()`, and
-`animate("x", to, ms)`.
+is a string, and the others are `int`. A `dialog` also has `choice`, which you can only read: the
+number of the button that the user pressed, from 0, or -1 for Esc.
+
+The methods are `remove()`, `clear()`, and `animate("x", to, ms)`. `animate` takes an optional
+easing as a fourth argument: `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or
+`"bounce"`. The last two need `MUI_CFG_EASING_EXTRA`.
 
 A text needs care:
 
@@ -143,8 +149,7 @@ void on_more(void) { count += 1; }
 void on_ok(button *self) { self->text = "Again"; }
 ```
 
-A handler that takes the element works only for an element that has an `id`, because the VM refers
-to elements by `id`. `event_source()` returns the element where the event started, and
+A handler that takes the element works also for an element without an `id`. `event_source()` returns the element where the event started, and
 `event_stop()` stops the event there.
 
 ## Keep a member in step with `bind`

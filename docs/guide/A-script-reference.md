@@ -203,7 +203,8 @@ missing one traps when the script runs.
 | `checked` | `bool` | `checkbox`, `toggle` |
 | `value` | `int` | `slider`, `progress` |
 | `selected` | `int` | `tabview` |
-| `text` | String, at most 63 bytes | `label`, `button`, `textfield` |
+| `text` | String, at most 63 bytes | `label`, `button`, `textfield`, `textarea` |
+| `choice` | `int`, read only | `dialog`: the button that the user pressed, from 0, or -1 for Esc |
 
 The following table lists the methods. Each returns a `bool`.
 
@@ -211,7 +212,7 @@ The following table lists the methods. Each returns a `bool`.
 |---|---|
 | `e->remove()` | Removes `e` and everything inside it. |
 | `e->clear()` | Removes everything inside `e`. |
-| `e->animate("member", to, ms)` | Changes `x`, `y`, `w`, `h`, or `opacity` over `ms` milliseconds, 0 to 65,535. It needs `MUI_CFG_ANIM` in the core. |
+| `e->animate("member", to, ms)`, `e->animate("member", to, ms, "easing")` | Changes `x`, `y`, `w`, `h`, or `opacity` over `ms` milliseconds, 0 to 65,535. The easing is `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or `"bounce"`; the last two need `MUI_CFG_EASING_EXTRA`. It needs `MUI_CFG_ANIM` in the core. |
 
 There are no `show()`, `hide()`, `enable()`, and `disable()` methods: write `e->hidden = true;` or
 `e->enabled = false;`. A cast such as `(slider *)e` gives `NULL` if `e` lacks the member that sets
@@ -229,7 +230,8 @@ The following table lists the ways that a script function runs.
 
 | Source | The function |
 |---|---|
-| `onclick`, `onchange`, `onsubmit`, or `onchoice` in the document | `void f(void)`, or `void f(button *self)` with the type of the element. The element needs an `id`. |
+| `onclick`, `onchange`, `onsubmit`, or `onchoice` in the document | `void f(void)`, or `void f(button *self)` with the type of the element. |
+| The screen loads, or goes away | `void on_open(void)`, `void on_close(void)` in the screen's script. `on_close` doesn't run when your C code unloads the screen. |
 | A timer | `void f(void)` |
 | An `event` of the board file, raised with `board_raise_<name>()` | The parameters of the declaration |
 | `mui_sc_call()` from C | Scalar parameters only |
