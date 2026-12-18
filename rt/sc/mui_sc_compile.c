@@ -86,6 +86,7 @@ typedef struct {
     size_t diag_cap;
     jmp_buf *jmp;               /* where the current error goes */
     bool floats;                /* the program uses `float` */
+    uint8_t needs;              /* `MUI_SC_NEEDS_*` of what it uses, besides `float` */
     jmp_buf fatal;
 
     tok_t *tok;
@@ -786,7 +787,27 @@ static val_t array_arg(comp_t *c, const char *what, bool writes)
     return v;
 }
 
-static void sys(comp_t *c, mui_sc_sys_t what) { op(c, OP_SYS); u8(c, what); }
+/* Notes that the program uses a feature that the firmware may leave out. It is an
+ * error if the firmware has left it out. */
+static void need(comp_t *c, uint8_t bit)
+{
+    static const char *const names[] = MUI_SC_NEEDS_NAMES;
+    const uint8_t excluded = (uint8_t)(c->in->without | (c->in->no_float ? MUI_SC_NEEDS_FLOAT : 0));
+    if (excluded & bit) {
+        int i = 0;
+        while (!(bit >> i & 1u)) i++;
+        fail(c, &c->tok[c->pos ? c->pos - 1 : 0], "this firmware leaves this out: it is built with `%s=0`", names[i]);
+    }
+    c->needs |= bit;
+}
+
+static void sys(comp_t *c, mui_sc_sys_t what)
+{
+    if (what == MUI_SC_SYS_AFTER || what == MUI_SC_SYS_EVERY || what == MUI_SC_SYS_CANCEL) need(c, MUI_SC_NEEDS_TIMERS);
+    if (what == MUI_SC_SYS_ANIMATE) need(c, MUI_SC_NEEDS_ANIM);
+    op(c, OP_SYS);
+    u8(c, what);
+}
 
 static val_t null_element(void)
 {
@@ -918,6 +939,7 @@ static void format_text(comp_t *c, uint32_t slot)
 /* `asset("name")`: the name is in quotes, so that a tool can check it and list it */
 static val_t asset_find(comp_t *c)
 {
+    need(c, MUI_SC_NEEDS_ASSETS);
     const tok_t *t = cur(c);
     if (t->kind != TK_STRING || memchr(t->s, '\\', (size_t)t->len)) fail(c, t, "`asset` needs a name in quotes");
     advance(c);
@@ -953,6 +975,7 @@ static uint32_t asset_target(comp_t *c)
 
 static val_t asset_function(comp_t *c, const tok_t *name)
 {
+    need(c, MUI_SC_NEEDS_ASSETS);
     static const struct { const char *name; uint8_t size; } get[] = {
         { "asset_u8", 1 }, { "asset_i8", 9 }, { "asset_u16", 2 }, { "asset_i16", 10 }, { "asset_i32", 4 } };
     if (c->constant) fail(c, name, "the first value of a static can't call a function");
@@ -1331,6 +1354,7 @@ static val_t method(comp_t *c, const tok_t *name)
                     !memcmp(t->s + 1, names[ease], (size_t)t->len - 2)) break;
             if (ease == count) fail(c, t, "an easing is \"linear\", \"in\", \"out\", \"inout\", \"overshoot\", or \"bounce\"");
             advance(c);
+            if (ease >= 4) need(c, MUI_SC_NEEDS_EASING);
         }
         push(c, ease);
         sys(c, MUI_SC_SYS_ANIMATE);
@@ -2355,6 +2379,7 @@ static void binding(comp_t *c)
 {
     const tok_t *name = cur(c);
     if (!c->screen) fail(c, name, "`bind` belongs in the script of a screen");
+    need(c, MUI_SC_NEEDS_WATCH);
     expect_name(c);
     buf_t *back = c->cur;
     c->cur = &c->binds[c->screen];
@@ -2729,7 +2754,7 @@ static void write_image(comp_t *c)
     if (img) {
         memcpy(img, "MUSC", 4);
         img[4] = MUI_SC_VERSION;
-        img[5] = c->floats ? MUI_SC_NEEDS_FLOAT : 0;
+        img[5] = (uint8_t)(c->needs | (c->floats ? MUI_SC_NEEDS_FLOAT : 0));
         le16(img + 6, nf);
         le16(img + 8, nb);
         le16(img + 10, (uint32_t)c->npersist);

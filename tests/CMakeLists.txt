@@ -267,6 +267,24 @@ add_executable(test_rt_feature_bare test_rt_feature.c ${CMAKE_CURRENT_BINARY_DIR
 target_link_libraries(test_rt_feature_bare mui_rt_bare)
 add_test(NAME rt_feature_bare COMMAND test_rt_feature_bare)
 
+# Scripts that need timers, animation, or bindings are refused when the firmware leaves them out.
+mui_add_rt_sc(mui_rt_sc_full mui_rt_rgb565)
+add_executable(test_rt_sc_feature_full test_rt_sc_feature.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c
+    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c)
+target_link_libraries(test_rt_sc_feature_full mui_rt_sc_full)
+target_compile_definitions(test_rt_sc_feature_full PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
+add_test(NAME rt_sc_feature_full COMMAND test_rt_sc_feature_full)
+mui_add_library(mui_part RGB565)
+target_compile_definitions(mui_part PUBLIC MUI_CFG_ANIM=0 MUI_CFG_EASING_EXTRA=0)
+mui_add_rt(mui_rt_part mui_part)
+target_compile_definitions(mui_rt_part PUBLIC MUI_RT_TIMERS=0 MUI_RT_WATCH=0 MUI_SC_ASSETS=0)
+mui_add_rt_sc(mui_rt_sc_part mui_rt_part)
+add_executable(test_rt_sc_feature_part test_rt_sc_feature.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c
+    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c)
+target_link_libraries(test_rt_sc_feature_part mui_rt_sc_part)
+target_compile_definitions(test_rt_sc_feature_part PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
+add_test(NAME rt_sc_feature_part COMMAND test_rt_sc_feature_part)
+
 # The attribute tables in docs/RUNTIME_TAGS.md come from the schema table.
 add_executable(mui_rt_schema_md ${PROJECT_SOURCE_DIR}/rt/tools/mui_rt_schema_md.c ${PROJECT_SOURCE_DIR}/rt/src/mui_rt_schema.c)
 target_include_directories(mui_rt_schema_md PRIVATE ${PROJECT_SOURCE_DIR}/rt/include)
@@ -419,8 +437,8 @@ add_test(NAME sc_export COMMAND test_sc_export)
 # Tests that load screen text compile it first, as a build does.
 foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
     string(TOLOWER ${FMT} fmt)
-    foreach(name test_rt_${fmt} fuzz_rt_${fmt} test_rt_sc_${fmt} test_rt_theme_${fmt} test_rt_examples test_rt_lto test_rt_feature_full test_rt_feature_bare)
-        if(TARGET ${name} AND (NOT name MATCHES "^test_rt_(examples|lto|feature_full|feature_bare)$" OR FMT STREQUAL "RGB565"))
+    foreach(name test_rt_${fmt} fuzz_rt_${fmt} test_rt_sc_${fmt} test_rt_theme_${fmt} test_rt_examples test_rt_lto test_rt_feature_full test_rt_feature_bare test_rt_sc_feature_full test_rt_sc_feature_part)
+        if(TARGET ${name} AND (NOT name MATCHES "^test_rt_(examples|lto|feature_full|feature_bare|sc_feature_full|sc_feature_part)$" OR FMT STREQUAL "RGB565"))
             get_target_property(have ${name} SOURCES)
             foreach(writer mui_screen_write.c mui_bundle_write.c)
                 if(NOT have MATCHES "${writer}")

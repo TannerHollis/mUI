@@ -78,6 +78,9 @@ typedef struct {
     const mui_sc_template_t *templates;
     size_t template_count;
     bool no_float;                  /* The firmware has `MUI_SC_FLOAT=0`, so `float` is an error. */
+    /* Features that the firmware leaves out, as `MUI_SC_NEEDS_*` (in `mui_sc_bc.h`)
+     * or'd together. The first use of one is an error. */
+    uint8_t without;
 } mui_sc_input_t;
 
 #define MUI_SC_UNIT_BOARD (-1)
@@ -180,7 +183,8 @@ typedef enum {
     MUI_SC_E_CODE,          /* The bytecode is inconsistent. */
     MUI_SC_E_BUSY,          /* A `board` function called back into the VM. */
     MUI_SC_E_ELEMENT,       /* The element is gone, lacks the member, or there are no element hooks. */
-    MUI_SC_E_FLOAT          /* The image uses `float`, and the VM is built with `MUI_SC_FLOAT=0`. */
+    MUI_SC_E_FLOAT,         /* The image uses `float`, and the VM is built with `MUI_SC_FLOAT=0`. */
+    MUI_SC_E_FEATURE        /* The image uses a feature that this firmware leaves out, such as timers. */
 } mui_sc_status_t;
 
 /* Set to 0 to leave the asset calls out of the VM and the engine. A script that

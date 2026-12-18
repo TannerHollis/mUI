@@ -25,7 +25,8 @@ const char *mui_sc_status_text(mui_sc_status_t status)
     static const char *const text[] = { "ok", "bad image", "missing board function", "out of memory", "no such function",
                                         "index out of range", "stack overflow", "division by zero", "step limit", "bad code", "busy",
                                         "no such element or member",
-                                        "the image uses float, and this firmware has none" };
+                                        "the image uses float, and this firmware has none",
+                                        "the image uses a feature that this firmware leaves out" };
     return (unsigned)status < sizeof text / sizeof text[0] ? text[status] : "?";
 }
 

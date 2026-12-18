@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "mui_sc.h"
+#include "mui_sc_bc.h"
 
 static int failures;
 #define CHECK(x) do { if (!(x)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #x); failures++; } } while (0)
@@ -46,6 +47,32 @@ int main(void)
         CHECK(compile(needs_float[i], false, &r));
         CHECK(r.image && load(&r) == MUI_SC_E_FLOAT);      /* refused at load, not when it runs */
         mui_sc_result_free(&r);
+    }
+    /* each other feature that a firmware can leave out is an error too */
+    {
+        static const struct { const char *source; uint8_t without; } uses[] = {
+            { "void f(void) { after(10, f); }", MUI_SC_NEEDS_TIMERS },
+            { "void f(void) { every(10, f); }", MUI_SC_NEEDS_TIMERS },
+            { "void f(button *b) { b->animate(\"x\", 5, 100); }", MUI_SC_NEEDS_ANIM },
+            { "void f(void) { int h = asset(\"a\"); print(h); }", MUI_SC_NEEDS_ASSETS },
+        };
+        static const mui_sc_element_t els[] = { { "b", "button", 1 } };
+        for (size_t i = 0; i < sizeof uses / sizeof uses[0]; i++) {
+            const mui_sc_source_t unit = { "test", uses[i].source, strlen(uses[i].source), 1, 0, NULL };
+            mui_sc_input_t in;
+            memset(&in, 0, sizeof in);
+            in.units = &unit;
+            in.unit_count = 1;
+            in.elements = els;
+            in.element_count = 1;
+            CHECK(mui_sc_compile(&in, &r));
+            CHECK(r.image && (r.image[5] & uses[i].without) == uses[i].without);
+            mui_sc_result_free(&r);
+            in.without = uses[i].without;
+            CHECK(!mui_sc_compile(&in, &r));
+            CHECK(r.error_count && strstr(r.diags[0].message, "=0"));
+            mui_sc_result_free(&r);
+        }
     }
     /* an editor's two other calls say where the first `float` is */
     {

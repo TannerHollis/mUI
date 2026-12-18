@@ -408,6 +408,33 @@ mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_conf
 
     mui_sc_status_t status = mui_sc_init(&g_vm, image, size, memory, left, config->boards, config->board_count, &hooks);
     if (status != MUI_SC_OK) return status;
+    {   /* what the scripts use must be in this firmware: say which switch is off */
+        uint8_t have = 0;
+#if MUI_RT_TIMERS
+        have |= MUI_SC_NEEDS_TIMERS;
+#endif
+#if MUI_CFG_ANIM
+        have |= MUI_SC_NEEDS_ANIM;
+#endif
+#if MUI_SC_ASSETS
+        have |= MUI_SC_NEEDS_ASSETS;
+#endif
+#if MUI_RT_WATCH
+        have |= MUI_SC_NEEDS_WATCH;
+#endif
+#if MUI_CFG_EASING_EXTRA
+        have |= MUI_SC_NEEDS_EASING;
+#endif
+        static const char *const names[] = MUI_SC_NEEDS_NAMES;
+        const uint8_t missing = (uint8_t)(image[5] & ~have & ~MUI_SC_NEEDS_FLOAT);
+        for (unsigned bit = 1; missing && bit < 6; bit++)
+            if (missing >> bit & 1u) {
+                char text[64], *p = add_text(text, "the scripts need ", 17);
+                add_text(p, names[bit], 30);
+                mui_rt_log(text);
+                return MUI_SC_E_FEATURE;
+            }
+    }
     g_bundle = bundle;
     g_on = true;
     mui_rt_set_script_engine(&k_engine, NULL);

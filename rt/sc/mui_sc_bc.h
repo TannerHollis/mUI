@@ -26,7 +26,13 @@
 #define MUI_SC_BC_H
 
 #define MUI_SC_VERSION 10
-#define MUI_SC_NEEDS_FLOAT 1u   /* header byte 5: what the VM must be built with */
+#define MUI_SC_NEEDS_FLOAT 1u   /* header byte 5: what the firmware must have, as these bits */
+#define MUI_SC_NEEDS_TIMERS 2u  /* `after`, `every`, `cancel`: `MUI_RT_TIMERS` */
+#define MUI_SC_NEEDS_ANIM 4u    /* `animate`: `MUI_CFG_ANIM` */
+#define MUI_SC_NEEDS_ASSETS 8u  /* `asset()` and the others: `MUI_SC_ASSETS` */
+#define MUI_SC_NEEDS_WATCH 16u  /* `bind`: `MUI_RT_WATCH` */
+#define MUI_SC_NEEDS_EASING 32u /* `"overshoot"` and `"bounce"`: `MUI_CFG_EASING_EXTRA` */
+#define MUI_SC_NEEDS_NAMES { "MUI_SC_FLOAT", "MUI_RT_TIMERS", "MUI_CFG_ANIM", "MUI_SC_ASSETS", "MUI_RT_WATCH", "MUI_CFG_EASING_EXTRA" }
 #define MUI_SC_HEADER 40
 #define MUI_SC_SCREEN 20
 #define MUI_SC_FUNC   16
