@@ -200,16 +200,28 @@ static uint8_t rle_raw(rle_t *d)
 /* Decodes n bytes into dst, or skips them if dst is NULL */
 static void rle_read(rle_t *d, uint8_t *dst, uint32_t n)
 {
-    while (n--) {
-        uint8_t v;
+    while (n) {
         if (!d->literal && !d->run) {
             uint8_t control = rle_raw(d);
             if (control < 128) d->literal = control + 1;
             else { d->run = control - 125; d->value = rle_raw(d); }
         }
-        if (d->literal) { v = rle_raw(d); d->literal--; }
-        else { v = d->value; d->run--; }
-        if (dst) *dst++ = v;
+        if (d->run) {                       /* a run: set it in one go */
+            uint32_t k = (uint32_t)d->run < n ? (uint32_t)d->run : n;
+            if (dst) { memset(dst, d->value, k); dst += k; }
+            d->run -= (int)k;
+            n -= k;
+        } else {                            /* literals: copy what the buffer holds */
+            if (d->next == d->have && d->pos < d->end) { (void)rle_raw(d); d->next--; }  /* refill */
+            uint32_t k = (uint32_t)d->literal, in = (uint32_t)(d->have - d->next);
+            if (k > n) k = n;
+            if (k > in) k = in;
+            if (!k) { if (dst) memset(dst, 0, n); return; }     /* damaged data */
+            if (dst) { memcpy(dst, d->buf + d->next, k); dst += k; }
+            d->next = (uint8_t)(d->next + k);
+            d->literal -= (int)k;
+            n -= k;
+        }
     }
 }
 
