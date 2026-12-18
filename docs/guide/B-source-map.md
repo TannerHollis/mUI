@@ -33,10 +33,9 @@ The following table lists the headers that your firmware can include.
 | `include/mui/mui_config.h` | Every build option and its default |
 | `rt/include/mui/mui_rt.h` | The runtime: load a screen, register tags, handlers, pages, and timers |
 | `rt/include/mui/mui_bundle.h` | The bundle: find a screen or an asset by its name |
-| `rt/include/mui/mui_rt_ts.h` | The TinyScript engine |
 | `rt/include/mui/mui_rt_assets.h` | Data assets that scripts and firmware read by name |
 | `rt/include/mui/mui_rt_sc.h` | The engine for compiled, typed scripts |
-| `rt/include/mui/mui_xml.h` | The markup reader that the compiler and `mui_rt_append()` use |
+| `rt/include/mui/mui_xml.h` | The markup reader that the screen compiler on your PC uses |
 | `rt/include/mui/mui_rt_schema.h`, `rt/include/mui/mui_rt_lang.h` | Tables that describe the tags and the script language, for tools such as Studio |
 
 ## The core
@@ -65,25 +64,24 @@ The following table lists the files of the runtime, in `rt`.
 
 | File | Lines | What it does |
 | --- | ---: | --- |
-| `src/mui_rt.c` | 1,187 | Builds widgets from a compiled screen, applies styles, and owns the memory of a screen |
+| `src/mui_rt.c` | 1,304 | Builds widgets from a compiled screen, applies styles, and owns the memory of a screen |
 | `src/mui_rt_tags.c` | 326 | One object for each tag, except those in `mui_rt_widgets.c` |
-| `src/mui_xml.c` | 306 | The markup reader, for elements that a script or `mui_rt_append()` adds |
+| `src/mui_xml.c` | 306 | The markup reader, for the screen compiler on your PC |
 | `src/mui_rt_nav.c` | 138 | Pages: named screens that replace each other |
-| `src/mui_rt_bundle.c` | 143 | Reads a bundle |
+| `src/mui_rt_bundle.c` | 153 | Reads a bundle |
 | `src/mui_rt_assets.c` | 54 | Finds and reads data assets |
 | `src/mui_rt_props.c` | 125 | Reads and writes properties by name, for the script engines |
 | `src/mui_rt_script.c` | 97 | Timers, C functions for scripts, and the log |
 | `src/mui_rt_schema.c` | 122 | The table of tags and attributes |
-| `src/mui_rt_lang.c` | 76 | The table of the script language |
+| `src/mui_rt_lang.c` | 95 | The table of the script language |
 | `src/mui_rt_widgets.c` | 294 | The `scrollview` and `listbox` tags, in a separate file so that a firmware without them stays small |
-| `ts/tinyscript.c`, `ts/mui_rt_ts.c` | 2,575 | The TinyScript interpreter, and its connection to the runtime |
-| `sc/mui_sc_compile.c` | 2,917 | The compiler of the typed language, from source to bytecode |
-| `sc/mui_sc_vm.c` | 911 | The virtual machine that runs the bytecode on the device |
-| `sc/mui_sc_emit.c` | 822 | Writes the bytecode as C |
-| `sc/mui_rt_sc.c` | 346 | Connects the virtual machine to the runtime |
-| `sc/mui_sc_xml.c` | 58 | Lists the elements of a screen for the compiler |
+| `sc/mui_sc_compile.c` | 3,033 | The compiler of `muis`, from source to bytecode |
+| `sc/mui_sc_vm.c` | 963 | The virtual machine that runs the bytecode on the device |
+| `sc/mui_sc_emit.c` | 857 | Writes the bytecode as C |
+| `sc/mui_rt_sc.c` | 363 | Connects the virtual machine to the runtime |
+| `sc/mui_sc_xml.c` | 85 | Lists the elements of a screen for the compiler |
 
-Only `mui_sc_vm.c` and `mui_rt_sc.c` of the typed language go into a firmware. The compiler runs on your PC.
+Only `mui_sc_vm.c` and `mui_rt_sc.c` of `muis` go into a firmware. The compiler runs on your PC.
 
 ## Tools
 

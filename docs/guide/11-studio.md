@@ -346,27 +346,24 @@ problems.
 
 ![The script editor at the bottom of the window, with the script of the thermostat screen](../../studio/docs/images/script-editor.png "The script editor with the script of the thermostat screen")
 
-The editor serves both script languages. The `type` attribute of the `<script>` element decides
-which one: `tinyscript`, or `muis` for the typed language. The global script and the board
-declarations (`global.muis` and `board.muis`) are always in the typed language.
+The scripts are in `muis`: the `<script type="muis">` elements of the screens, the global script
+`global.muis`, and the board declarations `board.muis`. A project that still has a script of
+another type opens, and a build or an export names the screen and asks for `muis`.
 
 The following table shows where each kind of help gets its knowledge.
 
-| Help | TinyScript | Typed language |
-| --- | --- | --- |
-| Colors (`ScriptSyntax.cpp`) | The keywords, functions, methods, and event constants of the runtime's table, `mui_rt_lang.h`. | Lists of words in `ScriptSyntax.cpp` itself. |
-| Completion and call hints (`ScriptIntel.cpp`) | The same runtime table, and the members of each tag from `mui_rt_schema.h`. | The names that the compiler reports for your scripts, the members of each tag, and lists of the language's own words. |
-| Problems (`ScriptCheck.cpp`) | The transpiler of the C export (`TsToC.cpp`). | The compiler of the typed language, `rt/sc/mui_sc_compile.c`. |
+| Help | Source |
+| --- | --- |
+| Colors (`ScriptSyntax.cpp`) | Lists of words in `ScriptSyntax.cpp` itself. |
+| Completion and call hints (`ScriptIntel.cpp`) | The names that the compiler reports for your scripts, the members of each tag, the names of the templates, and lists of the language's own words. |
+| Problems (`ScriptCheck.cpp`) | The compiler, `rt/sc/mui_sc_compile.c`. |
 
-Studio keeps as few lists of its own as it can. For TinyScript, a function that the runtime
-learns shows up in the editor without a change to Studio. For the typed language, the check and
-the names come from the real compiler, which is built into Studio. The colors and the built-in
-words of the typed language are the exception: they are lists in Studio's code, and a new
-built-in function needs a line there.
+The check and the names come from the real compiler, which is built into Studio. The colors and
+the built-in words are the exception: they are lists in Studio's code, and a new built-in function
+needs a line there.
 
 The editor also knows your screen. The ids of the elements are colored, completion offers them,
-and after a dot it offers the members of that element's tag. The problems of a TinyScript
-script come from the transpiler, so the editor reports what the C export would report.
+and after a dot it offers the members of that element's tag.
 
 For the languages, see [The script language](08-script-language.md). For the steps in the
 editor, see [Write a script](../../studio/docs/GUIDE.md#write-a-script) and
@@ -374,7 +371,7 @@ editor, see [Write a script](../../studio/docs/GUIDE.md#write-a-script) and
 
 ## Testing board events
 
-A script in the typed language can react to events that your firmware raises, such as a new
+A script can react to events that your firmware raises, such as a new
 sensor value. **Project > Test Board Events** lets you raise such an event on the PC.
 
 The class behind it is `EventTester` (`studio/src/core/EventTester.h`). It does the following:
@@ -443,7 +440,7 @@ The build makes the following targets:
 
 | Target | What it is |
 | --- | --- |
-| `studio_mui` | The library, the runtime, and the compiler and virtual machine of the typed language, for 32-bit color. |
+| `studio_mui` | The library, the runtime, and the compiler and virtual machine of `muis`, for 32-bit color. |
 | `studio_bake` | The baker, `mui_bake`. |
 | `studio_core` | Everything in `studio/src/core/` and `studio/src/render/`: the model, the exporters, and the renderer. No window. |
 | `mui-studio` | The program: `studio_core` and `studio/src/ui/`. |
@@ -514,11 +511,10 @@ The following table lists the folders and files of `studio/` that this chapter n
 | `studio/src/core/ScriptCheck.cpp` | The problems that the editor underlines. |
 | `studio/src/core/EventTester.cpp` | The board event test. |
 | `studio/src/core/Exporter.cpp`, `MemoryMap.cpp` | **Build Resources**, and the memory map before a build. |
-| `studio/src/core/StaticExporter.cpp`, `TsToC.cpp`, `TsParser.cpp` | **Export C Code**, and the transpiler for TinyScript. |
+| `studio/src/core/StaticExporter.cpp` | **Export C Code**. |
 | `studio/src/core/BundleBuilder.cpp` | **Build Bundle**. |
 | `studio/src/render/` | `Renderer`, which draws a document with the real library, and `Quantizer`, which reduces the colors. |
 | `studio/src/ui/` | The window: `MainWindow`, `DesignCanvas`, and one class for each panel and dialog. |
-| `studio/templates/` | `muis.c` and `muis.h`, the support layer that the C export copies next to its code. |
 | `studio/tools/` | The command-line exporters for the tests, and the program that makes the icon. |
 | `studio/tests/` | The tests and their fixture projects. |
 | `studio/docs/GUIDE.md` | The user guide, with the steps for every task. |

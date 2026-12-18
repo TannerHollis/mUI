@@ -55,9 +55,9 @@ The runtime has these limits:
 - A device loads only compiled screens. The compiler on your computer reads a small markup language, without document type definitions and namespaces. Its buffers have fixed sizes.
 - Screens can use the tags in the [tag reference](../RUNTIME_TAGS.md). Widgets such as the chart, the list box, and the combo box have no tag, so you create them in C, or write a tag of your own.
 - Scripts run in the main context. A long script delays the next refresh.
-- A firmware runs one script engine. If a bundle has typed scripts, scripts of other types don't run.
+- Scripts are in `muis` only. A script of another type stops a build or an export.
 
-The typed script language is newer than the rest. Its design page still lists [open questions](../SCRIPT_LANGUAGE_DESIGN.md#open-questions), so details can change.
+The script language is newer than the rest. Its design page still lists [open questions](../SCRIPT_LANGUAGE_DESIGN.md#open-questions), so details can change.
 
 ## What Studio and its exports can't do
 
@@ -66,7 +66,7 @@ Studio has these limits:
 - The canvas can differ from the device by a small step in blended pixels, because it draws in 32-bit color and then reduces the colors. See
   [Canvas and device differences](../../studio/EXPORT.md#canvas-and-device-differences).
 - The C export can't do everything that the runtime can, because it has no screen loader on the device. See
-  [What the export doesn't do](../../studio/EXPORT.md#what-the-export-doesnt-do).
+  [Export a project as C code](../../studio/EXPORT.md).
 - A test of board events doesn't run timers, and it doesn't change the screen.
 
 ## What has been checked

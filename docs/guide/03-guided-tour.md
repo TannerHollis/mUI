@@ -100,7 +100,7 @@ bytes, and a row of 160 pixels needs 320, so 22 rows fit.
 ## Stop 3: A screen at run time
 
 The runtime builds widgets from a compiled screen, and a script in the same screen reacts to them.
-The demo compiles its pages when it starts, as Studio does when it builds a bundle. To start the demo, run the following command:
+The demo compiles its pages, its template, and its scripts into a bundle when it starts, as Studio does when it builds one. To start the demo, run the following command:
 
 ```sh
 out/build/release/sim/mui_rt_demo
@@ -111,15 +111,20 @@ out/build/release/sim/mui_rt_demo
 Click **Count**, drag the slider, and click **Add an item**. Then open `examples/runtime/home.screen` in a text editor. The following lines
 connect the slider to the progress bar and make the counter work:
 
-```text
-bind bar.value = vol.value
+```c
+persist int presses;                    // survives a restart
 
-func on_inc(who, ev) {
-  n = n + 1
-  count.text = n
-  store.count = n
+bind bar->value = vol->value;           // the progress bar follows the slider
+
+void on_inc(button *self) {
+  char text[12];
+  presses += 1;
+  format(text, "%d", presses);
+  count->text = text;
 }
 ```
+
+**Add an item** calls `template("Item", items)`, which adds a copy of the template in `item.screen`.
 
 > **Try it:** In `home.screen`, change the text of the button from `Count` to `Add one`, save the file, and start the demo again. You
 > didn't rebuild the demo: it compiled the changed page when it started.

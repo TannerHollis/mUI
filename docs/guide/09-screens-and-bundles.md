@@ -364,9 +364,6 @@ global variable `presses` is 1 after one click on the `main` screen. On the `sec
 handler reports `1000 + visits + presses`, and the test reads 1002 and then 1003: `visits`
 started at 0 on that screen, and `presses` kept its value from the other screen.
 
-> **Note:** TinyScript, the other script engine, has no global script. Every page starts with a
-> clean script state. A firmware uses one of the two engines, not both.
-
 ## Script memory
 
 The VM allocates nothing. You give it one block of memory when you start the engine. The
@@ -423,9 +420,6 @@ concern a bundle.
 The parts that this chapter describes are in the code and have tests. The following items are in
 the design, or follow from it, and are not built:
 
-- **Compiled templates.** A script that adds elements, and `mui_rt_append()`, still read markup
-  on the device, so a firmware that uses them links the markup reader. A compiled form of a
-  template is not designed.
 - **Compression of compiled screens.** A compiled screen is stored as it is.
 - **Fonts and images by name.** The bundle stores them, and the runtime doesn't fetch them from
   it without your resolver.

@@ -23,7 +23,7 @@ The runtime lives in the `rt/` folder of the repository, apart from the core:
 - `rt/include/mui/mui_rt.h` is the public header. Add `rt/include` to your include path.
 - `rt/src/` holds the loader (`mui_rt.c`), the tags (`mui_rt_tags.c` and `mui_rt_widgets.c`),
   pages (`mui_rt_nav.c`), and the services that script engines share (`mui_rt_script.c`).
-- `rt/ts/` and `rt/sc/` hold the two script engines, which
+- `rt/sc/` holds the script compiler and the VM that runs the scripts, which
   [The script language](08-script-language.md) describes.
 - `rt/tools/` holds the compiler that runs on your computer and turns a screen into records.
 
@@ -247,10 +247,12 @@ function on it. The functions `mui_rt_prop_get()`, `mui_rt_prop_set_num()`, and
 
 C code can add and remove elements after the load:
 
-- `mui_rt_append(parent_id, text, len, &error)` reads a fragment of screen markup and adds its
-  elements as the last children of the element with that `id`. An empty `parent_id` means the root
-  of the newest screen. `mui_rt_append_to()` does the same for an object that you hold. These two
-  calls keep a markup reader on the device.
+- `mui_rt_add(parent, "Row")` adds a copy of the template `Row` as the last child of `parent`, or
+  of the current screen if `parent` is `NULL`. A template is a small screen with one element, which
+  you design in Studio. The bundle holds the templates, and a firmware without a bundle lists them
+  with `mui_rt_set_templates()`. The call returns the copy, or `NULL`.
+- `mui_rt_part(copy, "title")` finds a part of a copy by its `id`, and `mui_rt_copy_of(obj)` finds
+  the copy that an object is in, so that a handler reaches the other parts of the copy it serves.
 - `mui_rt_remove(id)` and `mui_rt_remove_obj(obj)` delete an element and everything under it, and
   forget their ids. They are safe in an event handler. They refuse the root of a screen.
 
@@ -429,9 +431,10 @@ A screen can carry code in a `<script>` element. The runtime runs the scripts af
 screen has loaded, so a script can use any element, wherever it sits. A script that fails doesn't
 stop the others or the screen: the load succeeds, and `error.status` is `MUI_RT_E_SCRIPT`.
 
-The runtime knows no language itself. It hands each script to a script engine, and it gives every
-engine the same services: timers, the log, pages, and the functions that read and write properties
-by name. [The script language](08-script-language.md) describes the two engines of the repository.
+The runtime knows no language itself. It hands each script to a script engine, and it gives the
+engine its services: timers, the log, pages, and the functions that read and write properties by
+name. The engine of the repository is the `muis` VM, which
+[The script language](08-script-language.md) describes.
 
 ## Count the memory
 
@@ -452,7 +455,7 @@ The runtime uses the allocator that you gave the core, so screens share the heap
 > use `hidden` for rows that come and go.
 
 For flash, the size tests measure one whole firmware: a Cortex-M0+ build with the core, the runtime,
-two tags, and the TinyScript engine. [Measure the size](13-build-test-extend.md#measure-the-size)
+two tags, and the script VM. [Measure the size](13-build-test-extend.md#measure-the-size)
 has the figures. The tests compile and measure that firmware, but nothing in this repository has
 run on a physical board.
 
@@ -474,8 +477,7 @@ change when you build:
 | Page name | 23 bytes | `MUI_RT_PAGE_NAME` |
 | Pages that `mui_rt_back()` can return to | 4 | `MUI_RT_NAV_DEPTH` |
 
-A script that is too long fails the load with `MUI_RT_E_MEMORY`. The compiler and the fragment
-reader of `mui_rt_append()` have limits of their own on the length of a tag, the number of
+A script that is too long fails the load with `MUI_RT_E_MEMORY`. The compiler has limits of its own on the length of a tag, the number of
 attributes, and the depth of nesting. The [Runtime guide](../RUNTIME.md#limits) lists their
 switches.
 
@@ -506,5 +508,5 @@ The following points are about what is tested, not about sizes:
 - An attribute beats a class rule, a class rule beats a tag rule, and a `theme` on `<mui>` sets the
   style of the whole display until another screen names one.
 
-Next, [The script language](08-script-language.md) explains the two languages that give a screen
-its behavior, and how to choose between them.
+Next, [The script language](08-script-language.md) explains `muis`, the language that gives a
+screen its behavior.

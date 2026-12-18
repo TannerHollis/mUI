@@ -1,123 +1,19 @@
 # Script reference
 
-This appendix is a lookup for the two script languages of
-[The script language](08-script-language.md). For TinyScript, it gives a compact summary and links
-to the pages that hold the full tables. For the typed language, no such page exists, so this
-appendix is the reference. It is written from
-the compiler (`rt/sc/mui_sc_compile.c`), the VM (`rt/sc/mui_sc_vm.c`), the headers `rt/sc/mui_sc.h`
-and `rt/sc/mui_sc_bc.h`, and the tests `tests/test_sc.c`, `tests/test_rt_sc.c`, and
-`tests/test_board_api.c`.
+This appendix is the reference for `muis`, the script language of
+[The script language](08-script-language.md). It lists what the compiler accepts today, and it is
+written from the compiler (`rt/sc/mui_sc_compile.c`), the VM (`rt/sc/mui_sc_vm.c`), the headers
+`rt/sc/mui_sc.h` and `rt/sc/mui_sc_bc.h`, and the tests `tests/test_sc.c`, `tests/test_rt_sc.c`, and
+`tests/test_board_api.c`. Its design page is
+[A typed script language and a screen bundle](../SCRIPT_LANGUAGE_DESIGN.md). Other pages that help
+are these:
 
-## TinyScript
-
-The authoritative pages for TinyScript are the following:
-
-- [Script language reference](../RUNTIME_LANGUAGE.md): the language, the methods, the functions,
-  and the measured switches.
+- [Script language reference](../RUNTIME_LANGUAGE.md): a short summary and the switches.
 - [Tags and attributes reference](../RUNTIME_TAGS.md#the-attributes-of-each-tag): the members and
-  the events of each tag, in the rows of kind "member" and "sends".
-- [Script examples](../RUNTIME_EXAMPLES.md): one tested document for each feature.
-- `rt/include/mui/mui_rt_lang.h`: the same language as C data, for tools.
-  [The table of the script language](../RUNTIME_LANGUAGE.md#the-table-of-the-script-language)
-  describes it.
+  the events of each tag.
+- [Script examples](../RUNTIME_EXAMPLES.md): one tested screen for each feature.
 
-### Statements
-
-The following table lists the statements of TinyScript. A statement ends at a newline or a `;`,
-and a comment starts with `#`.
-
-| Statement | Form |
-|---|---|
-| `var` | `var n = 0` |
-| `array` | `array a[4] = 10, 20, 30`. `a[-1]` is the length. |
-| `func` | `func name(a, b) { ... }`. At most 4 parameters. An array parameter is written `array v`. |
-| `return` | `return value`. A function without it returns 0. |
-| `if`, `elseif`, `else` | `if n > 9 { ... } elseif n > 5 { ... } else { ... }` |
-| `while` | `while n < 10 { ... }`. Stops with the error "stopped" after `TS_LOOP_LIMIT` laps. |
-| `print` | `print "Clicked ", count`. Writes to the text buffer after `begin()`, or to the log. |
-| `bind` | `bind bar.value = level.value`. Needs `TS_BIND`. |
-| `on` | `on toggle.change { ... }`. Needs `TS_ON`. |
-
-### Values and operators
-
-A variable holds an integer. A string literal, in double quotes or in braces, is a value that you
-pass to a function or write to a member. Equal string literals are the same value, so `=` compares
-them. An element is a value too: a name that no variable has is looked up as an `id`.
-
-The following table lists the operators, from the ones that bind tightest:
-
-| Level | Operators |
-|---|---|
-| 1 | `*`, `/`, `%` |
-| 2 | `+`, `-` |
-| 3 | `&`, `\|`, `^`, `<<`, `>>` |
-| 4 | `=`, `<>`, `<`, `>`, `<=`, `>=` |
-
-Equal is `=`, and not equal is `<>`. There are no `&&` and `||`. To combine two comparisons, put
-each in parentheses and use `&` or `|`, because those operators bind tighter than a comparison.
-Dividing by zero gives 0.
-
-### Functions
-
-The following table groups the built-in functions. The
-[table of script functions](../RUNTIME_LANGUAGE.md#the-script-functions) describes each one.
-
-| Group | Functions |
-|---|---|
-| Elements | `get(element, "member")`, `set(element, "member", value)`, `find("id")` |
-| Add and remove | `append("parentId", text)`, `remove(element)` |
-| Text | `begin()`, `text()`, with the `print` statement between them |
-| Timers | `after(ms, "function")`, `every(ms, "function")`, `cancel(timer)` |
-| Pages | `navigate("page")`, `back()` |
-| Animation | `animate(element, "member", to, ms)` |
-| Firmware | `call("native", argument)`, `log(value)` |
-| Constants | `CLICK`, `CHANGE`, `SUBMIT` |
-
-### Element members and methods
-
-The members are `x`, `y`, `w`, `h`, `hidden`, `enabled`, and `opacity` on every element, and
-`text`, `checked`, `value`, `selected`, and `choice` on the tags that have them. The
-[tags and attributes reference](../RUNTIME_TAGS.md#the-attributes-of-each-tag) says which tag has
-which member, and which members a script can only read.
-
-The methods are `show()`, `hide()`, `enable()`, `disable()`, `remove()`, `clear()`,
-`add(template, a, b, c)`, and `animate("member", to, ms, ease)`. They need `TS_METHODS`. The
-[table of methods](../RUNTIME_LANGUAGE.md#methods-templates-bindings-handlers-and-the-store)
-describes each one. The object `store` has members that are your keys, and the method
-`store.get("key", fallback)`. It needs `MUI_RT_TS_STORE` and a store from `mui_rt_ts_set_store()`.
-
-### Events
-
-A handler is `func name(who, event)`. The following table lists the events:
-
-| Event | Attribute | `on` name | Value of `event` |
-|---|---|---|---|
-| The user pressed a button, or a button of a dialog | `onclick` | `click` | `CLICK` (0) |
-| A value changed, or the user picked a tab | `onchange` | `change` | `CHANGE` (1) |
-| The user pressed Enter in a text field | `onsubmit` | `submit` | `SUBMIT` (2) |
-| The user answered a dialog | `onchoice` | None | Arrives as a click. `who.choice` is the button. |
-
-### Limits and switches
-
-The following table lists the limits of TinyScript and its binding, with their defaults:
-
-| Switch | Default | Meaning |
-|---|---|---|
-| `TS_LOOP_LIMIT` | 5000 | Laps of one `while` before the script stops. 0 means no limit. |
-| `TS_STRING_POOL` | 512 | Bytes for string literals. |
-| `MUI_RT_TS_TEXT` | 96 | The longest text that `begin()` collects. |
-| `MUI_RT_TS_BINDS` | 8 | Bindings that are live at one time. |
-| `MUI_RT_TS_BIND_DEPS` | 3 | Elements that one binding reads. |
-| `MUI_RT_TS_BIND_PASSES` | 8 | Rounds of bindings in one `mui_rt_tick()`. |
-| `TS_METHODS`, `TS_BIND`, `TS_ON`, `MUI_RT_TS_STORE` | 1 | Set one to 0 to leave the feature out. |
-
-## The typed language
-
-The typed language has no reference page of its own.
-[A typed script language and a screen bundle](../SCRIPT_LANGUAGE_DESIGN.md) is its design page, and
-parts of that page are a proposal. This section lists what the compiler accepts today.
-
-### Source units
+## Source units
 
 The following table lists the kinds of source that the compiler takes.
 
@@ -131,7 +27,7 @@ At its top level, a script holds declarations only. A function can be called bef
 defines it. A screen's variable that has the name of a root variable hides it, and the compiler
 gives a warning.
 
-### Lexical rules
+## Lexical rules
 
 - Comments are `//` to the end of the line, and `/* */`.
 - A name starts with a letter or `_`, and goes on with letters, digits, and `_`.
@@ -144,7 +40,7 @@ gives a warning.
   `switch`, `case`, `default`, `true`, `false`, `NULL`, `bind`, and the built-in function names of
   [Built-in functions](#built-in-functions).
 
-### Types
+## Types
 
 The following table lists the types.
 
@@ -187,7 +83,7 @@ The following rules apply to types:
 - **Elements.** An element lives only in a local variable or a parameter, as in
   `label *s = status;`. It compares only with `NULL`.
 
-### Declarations
+## Declarations
 
 The following table lists the words that go before a declaration.
 
@@ -209,7 +105,7 @@ A `board` or `event` function takes values, one-dimensional arrays, and pointers
 doesn't take elements, arrays of arrays, or pointers to numbers. A script function that has the
 name of an `event` must take what the event declares, or the compiler reports an error.
 
-### Statements
+## Statements
 
 The following table lists the statements.
 
@@ -224,7 +120,7 @@ The following table lists the statements.
 | `bind element->member = expression;` | Outside every function, in a script of a screen. |
 | An expression and `;` | A call, an assignment, `++`, or `--`. |
 
-### Operators
+## Operators
 
 The following table lists the operators, from the ones that bind tightest. The order is that of C.
 
@@ -246,7 +142,7 @@ When one side of an arithmetic operator or a comparison is a `float`, the other 
 Integer division by zero, and a remainder by zero, trap. Integer overflow wraps: the test
 `tests/test_sc.c` checks that `2147483647 + 1` is `-2147483648`.
 
-### Built-in functions
+## Built-in functions
 
 The following table lists the built-in functions. Their names are reserved.
 
@@ -264,6 +160,9 @@ The following table lists the built-in functions. Their names are reserved.
 | `navigate("name")` | `bool` | Asks for another screen. `false` if the request is refused. |
 | `back()` | `bool` | Asks for the previous screen. `false` if there is none. |
 | `find("id")` | `element *` | The element of the screen that shows now, or `NULL`. The `id` holds at most 31 bytes. |
+| `template("Name")`, `template("Name", parent)` | `Name *` | Adds a copy of a template to the current screen, or inside `parent`. `NULL` if it can't. |
+| `event_source()` | `element *` | The element where the event started. |
+| `event_stop()` | `void` | Stops the event at that element. |
 | `asset("name")` | `int` | The handle of a data asset, or 0 if there is none. The name is a string literal. |
 | `asset_size(h)` | `int` | The size in bytes, or -1 for a bad handle. |
 | `asset_read(h, offset, to)` | `int` | Fills a variable, a struct, or an array from the asset. Returns the number of whole values or structs that it read. |
@@ -275,10 +174,10 @@ An asset call never stops a script. Past the end, at a negative offset, or with 
 struct takes the bytes as they are: each field starts on a multiple of its size, which is 1 byte
 for `char` and `bool`, and 4 bytes for `int` and `float`. A read waits for the data, also from
 external storage, so read large files in parts. To leave the calls out of the engine, define
-`MUI_SC_ASSETS=0`. TinyScript has no asset calls. For the C side, see
+`MUI_SC_ASSETS=0`. For the C side, see
 [Data assets](../RUNTIME.md#data-assets).
 
-The format of `format` and of the `add` method is a string literal, which the compiler checks
+The format of `format` is a string literal, which the compiler checks
 against the values. The following table lists what it holds:
 
 | In the format | Value |
@@ -291,7 +190,7 @@ against the values. The following table lists what it holds:
 | `%c` | A `char`. |
 | `%%` | A percent sign. |
 
-### Element members and methods
+## Element members and methods
 
 The following table lists the members. A member that the tag doesn't have is a compile error. An
 `element *`, and an element whose tag the compiler doesn't know, accepts every member, and a
@@ -312,8 +211,6 @@ The following table lists the methods. Each returns a `bool`.
 |---|---|
 | `e->remove()` | Removes `e` and everything inside it. |
 | `e->clear()` | Removes everything inside `e`. |
-| `e->append(text)` | Reads the string as screen markup and adds its elements inside `e`. `false` if the markup is wrong. |
-| `e->add("format", values...)` | Formats a text of at most 255 bytes, and appends it as screen markup. |
 | `e->animate("member", to, ms)` | Changes `x`, `y`, `w`, `h`, or `opacity` over `ms` milliseconds, 0 to 65,535. It needs `MUI_CFG_ANIM` in the core. |
 
 There are no `show()`, `hide()`, `enable()`, and `disable()` methods: write `e->hidden = true;` or
@@ -321,7 +218,12 @@ There are no `show()`, `hide()`, `enable()`, and `disable()` methods: write `e->
 that type apart: `value`, `checked`, `selected`, or `text`. So the cast doesn't tell a slider from a
 progress bar.
 
-### Events and handlers
+A copy of a template, of type `Name *`, has the members of its top element, and each part with an
+`id` is a member: `p->title->text`. The pointer lives only in a local variable or a parameter. In a
+template's own script, which holds functions only, the name of the template is the copy where the
+event started.
+
+## Events and handlers
 
 The following table lists the ways that a script function runs.
 
@@ -335,7 +237,7 @@ The following table lists the ways that a script function runs.
 When the root script and the current screen both have a function of the raised name, both run, the
 root's first. The language has no event constants and no `on` statement.
 
-### Traps and limits
+## Traps and limits
 
 A fault in a running script is a trap. The following table lists the status values that
 `mui_sc_status_text()` names, which appear in the log with the source line:
@@ -365,23 +267,3 @@ The following table lists the limits.
 | Local variables of one function | 65,532 bytes |
 | Screens | 255 |
 | Errors and warnings that one compile reports | 50 |
-
-## The same task in both languages
-
-The following table shows how the languages spell the same things.
-
-| Task | TinyScript | The typed language |
-|---|---|---|
-| Declare a counter | `var n = 0` | `int n = 0;` |
-| Write a text | `title.text = "Hi"` | `title->text = "Hi";` |
-| Show a number | `count.text = n` | `format(t, "%d", n); count->text = t;` |
-| Hide an element | `box.hide()` | `box->hidden = true;` |
-| Handler | `func on_ok(who, event) { }` | `void on_ok(button *self) { }` |
-| Attach from the script | `on ok.click { }` | Not available |
-| Binding | `bind bar.value = vol.value` | `bind bar->value = vol->value;` |
-| Timer | `every(1000, "tick")` | `every(1000, tick);` |
-| Add a row | `list.add(row, n)` with `$1` in the template | `list->add("<label id='r%d'/>", n);` |
-| Change the page | `navigate("settings")` | `navigate("settings");` |
-| Call the firmware | `call("backlight", 80)` | `backlight(80);` after `board void backlight(int level);` |
-| Keep a value | `store.volume = 30` | `persist int volume = 30;` |
-| Log | `log(n)` | `print(n);` |

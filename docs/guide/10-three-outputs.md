@@ -54,15 +54,11 @@ The following table lists the files in the `c` folder.
 |---|---|
 | `config.h` | The library features that your screens use, and nothing else. Studio writes it again on every export. |
 | `ui.c`, `ui.h` | The widget tree of each screen, `ui_init()`, `ui_show()`, and `ui_tick()`. An element with an `id` is a global pointer such as `ui_main_title`. |
-| `ui_script.c`, `ui_script.h`, `muis.c`, `muis.h` | For TinyScript: your scripts turned into C, and a small support layer. |
-| `muis_scripts.c`, `muis_scripts.h` | For the typed script language: your scripts as plain C, with no VM and no bytecode. |
+| `muis_scripts.c`, `muis_scripts.h` | Your scripts as plain C, with no VM and no bytecode. |
 | `ui_assets.c`, `ui_assets.h`, `assets.h` | Your fonts and images, at the addresses where Studio placed them. |
 | `ui_hooks.h` | The functions that you write. |
 | `ui_port.c`, `ui_port.h` | The functions that only your board can provide. Studio writes `ui_port.c` once and never overwrites it. |
 | `README.txt` | The build steps for this project. |
-
-A project gets either the TinyScript files or the typed-script files, not both, because the C
-export takes one script language.
 
 ### What the firmware needs for C code
 
@@ -76,10 +72,7 @@ You write the following functions:
   and `ui_port_read()` reads external memory.
 - **Handlers** that a screen names and no script defines. For `onclick="save"`, you write
   `void ui_on_save(mui_obj_t *obj, mui_event_t event)`.
-- **Native functions** that a TinyScript script calls with `call()`, such as
-  `int32_t ui_native_backlight(const char *argument)`.
-- **Storage for `store`**, if a TinyScript script uses it: `ui_store_get()` and `ui_store_set()`.
-- **For typed scripts**, the functions at the end of `muis_scripts.h` that your scripts use: the
+- **For scripts**, the functions at the end of `muis_scripts.h` that your scripts use: the
   `board_<name>()` functions, `muis_print()`, and `muis_load()` and `muis_save()` for `persist`
   variables.
 
@@ -98,17 +91,6 @@ Both rows are for Cortex-M0 with clang 22 and `-Os`, in the RGB565 format, befor
 the widgets that a program doesn't use. They don't include band buffers or objects. For the
 commit of the measurement, see [Sizes](06-widgets-and-style.md#sizes).
 
-The script support for TinyScript adds only what the scripts use. The following table lists the
-parts that [Export a project as C code](../../studio/EXPORT.md) measured on a Cortex-M0+ with GCC
-13 at `-Os`.
-
-| Script feature | Flash | RAM |
-|---|---|---|
-| `on` handlers | 221 bytes | 4 bytes, and 24 bytes for each element that has an `on` |
-| `store` | 125 bytes | None |
-| `add`, `append`, `remove`, and `clear` | 104 bytes, and 96 to 228 bytes for each template | None |
-| `bind` | About 1,340 bytes | 560 bytes for 8 bindings and 24 watched elements |
-
 > **Limitation:** The repository has no size check for a whole exported project, so this guide
 > can't give a total for one.
 
@@ -117,22 +99,21 @@ parts that [Export a project as C code](../../studio/EXPORT.md) measured on a Co
 The export accepts a subset of what the runtime accepts. Studio reports each item when it builds,
 with the file and the line, and the script editor marks it with a "C export" warning.
 
-For TinyScript, the limits are these:
-
-- **No markup that a script builds at run time.** `add()` and `append()` need the markup as a
-  text in the script, because Studio turns each text into a C function. The `$1` to `$9` slots of
-  `add()` don't export either.
-- **An array's length must be a number.** `array a[8]` exports, and `array a[n + 1]` doesn't.
-- **A function can't use its caller's variables.** The runtime allows it, and C doesn't.
-- **A closed dialog is skipped.** The export has no way to open a dialog later, so it exports only
-  a `dialog` that has `open="true"`, and warns about the others.
+- **A closed dialog in a screen is skipped.** The export opens a screen's `dialog` only if it has
+  `open="true"`, and warns about the others. To open a dialog while the screen shows, put it in a
+  template that holds the dialog with `open="true"`: adding a copy opens it.
+- **At most 32 copies of templates on a screen.** An add past that gives `NULL`, and
+  `muis_print()` names the limit. Compile with `-DUI_COPIES=64`, for example, to change it. A
+  removed copy frees its place.
+- **A template has one top element** without `grow`, `margin`, `self`, `row`, `col`, `row-span`,
+  `col-span`, or `cell`, and it can't add a `tooltip`.
 - **No rules at run time.** Studio folds `class` attributes and `<style>` rules into each
   element when it exports. The exported code has no classes and no rules.
 
-For the typed script language, the export translates the same bytecode that the VM runs, so the
-scripts behave the same, with two differences. There is no step limit, so a loop that never ends
-is not stopped. A script that calls `append()` or `add()` doesn't export, because those need the
-markup reader, and Studio tells you to use the bundle.
+The export translates the same bytecode that the VM runs, so the scripts behave the same, with one
+difference: there is no step limit, so a loop that never ends is not stopped. Your firmware can add
+copies of templates too, with `ui_add(parent, "Row")`, `ui_part(copy, "title")`, and
+`ui_copy_of(obj)`, which `ui.h` declares.
 
 Every function and text of `muis_scripts.c` carries `MUIS_CODE(n)` or `MUIS_DATA(n)`, where `n` is
 the number of the screen, and 0 is the global script. Both are empty unless you define them before
@@ -143,11 +124,11 @@ the file. To place each screen's script in its own linker section with GCC, defi
 #define MUIS_DATA(screen) __attribute__((section(".muis_data." #screen)))
 ```
 
-A project with scripts in both languages doesn't export. Studio asks you to change the others to
-type `muis`.
+A project that still has a script of another type doesn't export. Studio names the screen and asks
+for `muis`.
 
-For the full list with a way around each limit, see [What the export doesn't
-do](../../studio/EXPORT.md#what-the-export-doesnt-do) and [The subset for a static
+For the full list with a way around each limit, see [Export a project as C
+code](../../studio/EXPORT.md) and [The subset for a static
 export](../RUNTIME_EXPORT.md).
 
 ### Change a screen that is C code
@@ -220,9 +201,6 @@ the generated `board_api.c`. You write the following:
 
 ### What a bundle can't do
 
-- **One script engine.** The engine for a bundle runs the typed language. If the project also has
-  TinyScript scripts, they don't run, and Studio warns you when it builds. To run TinyScript, load
-  compiled screens yourself with `mui_rt_load_screen()` and link the TinyScript engine.
 - **No fonts and images by name without your resolver.** The bundle stores them, and the runtime
   asks your resolver for them.
 - **Screen names must differ as macros.** Two screens whose names give the same `MUI_SCREEN_`
@@ -318,12 +296,11 @@ The following table sets the two outputs side by side.
 | Command | **Export C Code** (F8) | **Build Bundle** (Shift+F7) |
 | A screen on the device is | Machine code | A compiled screen |
 | The firmware links | The core | The core and the runtime |
-| Scripts run as | C | Typed scripts, as bytecode in a VM |
-| Script language | TinyScript subset, or the typed language | The typed language |
-| State across screens | Your C code, `store`, or the global script | The global script |
+| Scripts run as | C | Bytecode in a VM |
+| State across screens | Your C code, or the global script | The global script |
 | Screens found by | A C name, such as `UI_SCREEN_MAIN` | A name in the table |
 | Measured flash, with the core | No total is measured | Not measured as a whole |
-| Elements added at run time | Only from text that the script writes out, in TinyScript | Yes, with the markup reader linked |
+| Elements added at run time | Copies of templates, up to 32 on a screen | Copies of templates |
 | Change a screen after shipping | New firmware | A new bundle at the same address |
 | Tested on | A PC | A PC |
 
@@ -342,9 +319,9 @@ Start from how the product changes after it ships, and then from how much flash 
   functions when the device starts. It needs the runtime and the script VM.
 
 Without Studio's outputs, a firmware can still link the runtime and load compiled screens one by
-one with `mui_rt_load_screen()`, with TinyScript as the script engine.
+one with `mui_rt_load_screen()`, with no scripts.
 [Runtime screens](07-runtime-documents.md#compile-and-load-a-screen) shows how. The size checks
-measure that firmware: the core, the runtime, two tags, and TinyScript are 41,594 to 45,970 bytes
+measure a firmware with the core, the runtime, two tags, and the script VM: 50,611 to 52,511 bytes
 of flash on a Cortex-M0+, from [Measure the size](13-build-test-extend.md#measure-the-size).
 
 You can change the output during development. Studio's tests run the same screens through the
@@ -352,7 +329,7 @@ runtime and through the exported C code, with the same steps, and compare what t
 
 > **Important:** Neither output has run on a physical board. The tests for both run on a PC. The
 > firmware size checks compile and measure for Cortex-M0 and Cortex-M0+, and they cover the core
-> and the runtime with TinyScript, not the C export or the bundle.
+> and the runtime with the script VM, not the C export or a bundle.
 
 ## What to remember
 
@@ -362,8 +339,8 @@ runtime and through the exported C code, with the same steps, and compare what t
   and links the runtime and the script VM.
 - The bundle finds screens by name, so it lets you replace screens at one fixed address without
   new firmware, as long as the tags and the `board` functions still match.
-- The typed script language runs from a bundle or as exported C. A project uses one language for
-  each output.
+- `muis` scripts run from a bundle or as exported C, and a script adds copies of templates in
+  both.
 
 Next, [mUI Studio](11-studio.md) describes the editor: the window, the canvas, the panels, and the
 commands that build these outputs.

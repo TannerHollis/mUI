@@ -64,7 +64,7 @@ The following table shows where each part is, and roughly how many lines of C or
 | `include/mui` | The C header, the C++ wrapper, and the build options | 2,000 |
 | `src` | The core, without the widgets | 3,100 |
 | `src/widgets` | One file for each of the 26 widgets | 2,900 |
-| `rt` | The runtime, the two script engines, and their tools | 12,400 |
+| `rt` | The runtime, the script compiler and VM, and their tools | 10,400 |
 | `tools` | `mui_bake`, the asset converter | 600 |
 | `studio/src` | The editor and its exporters | 19,500 |
 

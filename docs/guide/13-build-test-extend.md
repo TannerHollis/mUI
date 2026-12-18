@@ -42,7 +42,6 @@ The following table lists the options that you can pass to CMake with `-D`.
 | `MUI_BUILD_TOOLS` | On | Builds `mui_bake`. Turn it off for a cross build. |
 | `MUI_BUILD_SIM` | On | Builds the simulator and the runtime demo. |
 | `MUI_BUILD_TESTS` | On | Builds the tests. |
-| `MUI_RT_TS` | On | Builds the TinyScript engine. |
 | `MUI_BUILD_MATRIX` | Off | Builds the library once with each widget turned off. |
 
 ## Build Studio
@@ -84,7 +83,7 @@ The following table describes the groups of tests.
 | Golden checksums | That a reference scene draws exactly the same pixels as before |
 | Out of memory | A screen with every widget, with each allocation failing in turn |
 | Fuzzers | Random calls, and random damage to screens and scripts |
-| Runtime | The tags, both script engines, compiled screens, and bundles |
+| Runtime | The tags, the script VM, templates, compiled screens, and bundles |
 | Script export | That a typed script does the same in the virtual machine and as exported C |
 | Size | The flash and RAM of the library for a Cortex-M0, against a budget |
 | Documentation | That links in these pages work, that the tag tables match the code, and that the examples run |
@@ -109,12 +108,12 @@ ctest --test-dir out/build/release -R size -V
 The lean core has a budget, `MUI_M0_LEAN_BUDGET`, and so do the firmwares with the runtime. A test fails when its build grows past the budget. The core with every feature on only
 reports its size, unless you set `MUI_M0_BUDGET`.
 
-The following table shows a whole linked firmware: the parts of the core that it uses, the runtime with two tags, the TinyScript engine, and a small `main()`. It was measured with GCC 13 and `-Os` for a Cortex-M0+ at commit `2af8105`.
+The following table shows a whole linked firmware: the parts of the core that it uses, the runtime with two tags, the script VM with one screen and 1 KB of script memory, and a small `main()`. The tests `size_muis_m0` and `size_muis_lean_m0` measure it with GCC 13 and `-Os` for a Cortex-M0+, and they only report it: these two have no budget yet.
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
-| Every feature on | 45,970 bytes | 5,084 bytes |
-| Optional features off | 41,594 bytes | 4,788 bytes |
+| Every feature on | 52,511 bytes | 3,472 bytes |
+| Asset calls, optional runtime properties, watching, themes, and touch options off | 50,611 bytes | 3,448 bytes |
 
 ## Write a widget
 
