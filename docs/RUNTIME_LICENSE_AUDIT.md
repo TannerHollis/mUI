@@ -81,9 +81,10 @@ matters:
 - The screen and bundle formats hold your own screens, scripts, fonts, and
   images.
 
-None of this output carries a copyright or license line today. Core's
-`docs/LICENSING_AUDIT.md` decides the wording, for example Apache-2.0 or no
-rights claimed on the output.
+None of this output carries a copyright or license line today. The owner
+decided that generated output is Apache-2.0: phase 2 adds one
+`SPDX-License-Identifier: Apache-2.0` line to each generated header. See
+[the licensing audit](LICENSING_AUDIT.md).
 
 ## Open items for core
 
