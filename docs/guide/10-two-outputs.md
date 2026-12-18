@@ -84,8 +84,8 @@ the two ends of the range.
 
 | Build | Flash | Static RAM |
 |---|---|---|
-| Core, every feature on | 52,000 bytes | 1,128 bytes |
-| Core, optional features off | 28,776 bytes | 677 bytes |
+| Core, every feature on | 52,272 bytes | 1,148 bytes |
+| Core, optional features off | 29,012 bytes | 697 bytes |
 
 Both rows are for Cortex-M0 with clang 22 and `-Os`, in the RGB565 format, before the linker drops
 the widgets that a program doesn't use. They don't include band buffers or objects. For the
@@ -325,8 +325,8 @@ Start from how the product changes after it ships, and then from how much flash 
 Without Studio's outputs, a firmware can still link the runtime and load compiled screens one by
 one with `mui_rt_load_screen()`, with no scripts.
 [Runtime screens](07-runtime-screens.md#compile-and-load-a-screen) shows how. The size checks
-measure a firmware with the core, the runtime, two tags, and the script VM: 31,789 to 42,414 bytes
-of flash on a Cortex-M0+ at commit `02596e9`, from [Measure the size](13-build-test-extend.md#measure-the-size).
+measure a firmware with the core, the runtime, two tags, and the script VM: 31,477 to 42,276 bytes
+of flash on a Cortex-M0+ at commit `6295bd8`, from [Measure the size](13-build-test-extend.md#measure-the-size).
 
 You can change the output during development. Studio's tests run the same screens through the
 runtime and through the exported C code, with the same steps, and compare what they report.

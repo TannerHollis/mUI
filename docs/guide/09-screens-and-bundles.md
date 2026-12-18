@@ -40,7 +40,8 @@ The following table shows the layout. All numbers are little-endian.
 The main operations are `NEW`, with a tag number and that tag's own arguments, and `END`, which
 ends the newest element. Between them, an element can have `RECT` for its position and size,
 `FLAGS`, `TOUCH`, `OPACITY`, `FONT`, `ID`, `HANDLERS`, `PLACE` for a flex item or a grid cell,
-`STYLE`, and `TEXT`. For every code and its data, see
+`STYLE`, and `TEXT`. Every element has a `RECT`, even with no `x`, `y`, `w`, or `h`, because the
+runtime always sets the position and the size. For every code and its data, see
 [The format](../SCREEN_BUNDLE_DESIGN.md#the-format).
 
 Keep the following properties in mind:

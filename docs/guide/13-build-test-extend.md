@@ -112,16 +112,22 @@ The following table shows a whole linked firmware: the parts of the core that it
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
-| Every feature on (`size_muis_m0`) | 42,414 bytes | 3,640 bytes |
-| Lean: asset calls, optional runtime properties, watching, themes, and touch options off (`size_muis_lean_m0`) | 40,818 bytes | 3,616 bytes |
-| The five language groups and the asset calls off (`size_muis_groups_off_m0`) | 38,090 bytes | 3,612 bytes |
-| The same, and `MUI_SC_FLOAT=0` (`size_muis_groups_off_nofloat_m0`) | 33,450 bytes | 3,612 bytes |
-| Every feature on, `MUI_SC_FLOAT=0` (`size_muis_nofloat_m0`) | 37,274 bytes | 3,640 bytes |
-| Lean, `MUI_SC_FLOAT=0` (`size_muis_lean_nofloat_m0`) | 35,490 bytes | 3,616 bytes |
-| Every feature on, link-time optimization (`size_muis_lto_m0`) | 36,904 bytes | 3,532 bytes |
-| Link-time optimization and `MUI_SC_FLOAT=0` (`size_muis_lto_nofloat_m0`) | 31,789 bytes | 3,532 bytes |
+| Every feature on (`size_muis_m0`) | 42,276 bytes | 3,268 bytes |
+| Lean: asset calls, optional runtime properties, watching, themes, and touch options off (`size_muis_lean_m0`) | 40,700 bytes | 3,244 bytes |
+| The five language groups and the asset calls off (`size_muis_groups_off_m0`) | 37,956 bytes | 3,240 bytes |
+| The same, and `MUI_SC_FLOAT=0` (`size_muis_groups_off_nofloat_m0`) | 33,316 bytes | 3,240 bytes |
+| Every feature on, `MUI_SC_FLOAT=0` (`size_muis_nofloat_m0`) | 37,136 bytes | 3,268 bytes |
+| Lean, `MUI_SC_FLOAT=0` (`size_muis_lean_nofloat_m0`) | 35,372 bytes | 3,244 bytes |
+| Every feature on, link-time optimization (`size_muis_lto_m0`) | 36,588 bytes | 3,164 bytes |
+| Link-time optimization and `MUI_SC_FLOAT=0` (`size_muis_lto_nofloat_m0`) | 31,477 bytes | 3,164 bytes |
 
-These figures are from commit `02596e9`, with GCC 13.3.
+These figures are from commit `6295bd8`, with GCC 13.3. The RAM doesn't count the pool of 4,096
+bytes that each firmware gives `mui_rt_set_pool()`.
+
+The runtime also names three starting points for a firmware, which Studio's target profile offers.
+At commit `717287c` on a Cortex-M0+, **Minimal** (panels, labels, buttons, and rows and columns) is
+18,388 bytes of flash and 492 bytes of RAM, **Standard** is 50,072 and 3,300, and **Full** is 72,320
+and 3,316. `mui_rt_target_presets()` returns them.
 
 For where the runtime's flash goes, see the
 [runtime size breakdown](../RUNTIME_SIZE_BREAKDOWN.md). It has the totals, the cost of each layer,

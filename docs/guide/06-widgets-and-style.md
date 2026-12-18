@@ -188,10 +188,10 @@ The following table shows what the switches do to the size of the whole core lib
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
-| Every feature on | 52,000 bytes | 1,128 bytes |
-| Optional features off | 28,776 bytes | 677 bytes |
+| Every feature on | 52,272 bytes | 1,148 bytes |
+| Optional features off | 29,012 bytes | 697 bytes |
 
-The numbers are for a Cortex-M0 in RGB565, compiled with clang 22 and `-Os` at commit `1295145`. They don't include the band buffers or the objects, which the library
+The numbers are for a Cortex-M0 in RGB565, compiled with clang 22 and `-Os` at commit `6295bd8`. They don't include the band buffers or the objects, which the library
 allocates when it runs. To measure again, see [Measure the size](13-build-test-extend.md#measure-the-size).
 
 ## What to remember

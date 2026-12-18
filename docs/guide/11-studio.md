@@ -457,8 +457,12 @@ explains the errors for anything left out.
 A project has a *target profile*, which says what your board supports. Choose **Project > Target**,
 the last tab of **Project Properties**. Start from a preset, **Minimal**, **Standard**, or **Full**,
 and clear the widgets and the drawing, runtime, and script features that your board doesn't have.
-Each item shows the flash that leaving it out saves, as an estimate. You can also limit the number
+Each item shows the flash that leaving it out saves, as an estimate. To start from your
+firmware's real settings, click **Match my firmware…** and choose its config header, its `-D`
+options, or a report of its `MUI_*` settings. Studio only reads the file. You can also limit the number
 of screens and the elements on a screen. A project that you never set is **Full**.
+
+![The Target tab of Project Properties, with a preset, a checklist of widgets and features with the flash that each saves, and limits for screens and elements](../../studio/docs/images/target-tab.png "The Target tab")
 
 Studio then keeps the project inside the profile:
 
@@ -472,7 +476,8 @@ The build log says what the profile is and what it saves, and the `config.h` of 
 it in a comment. The profile saves in the project file as `<target>`. Studio doesn't write the
 firmware's list of tags: it keeps you inside what you chose, and you register the tags. The
 **Scripts can use float** box on the **Display** tab is the same setting as float in the profile.
-Rules for the other script features, such as strings or arrays, come in a later version. For the
+A script that uses a script feature that the profile turns off, such as strings or arrays, is an
+error in the editor and in the builds. For the
 details, see [the target profile](../../studio/docs/TARGET_PROFILE.md) and
 [Set what your board supports](../../studio/docs/GUIDE.md#set-what-your-board-supports).
 
