@@ -43,12 +43,11 @@ Each part of the window is one class in `studio/src/ui/`. The following table li
 | --- | --- | --- |
 | Title bar and menus | `TitleBar.cpp` | On Windows, Studio draws its own title bar, with the menus in it. On other systems, the window has the title bar of the system. |
 | **Toolbox** | `Toolbox` | Lists the tags from the schema. You drag one onto the canvas. |
-| **Project Explorer** | `ProjectExplorer` | Lists the root script, the screens with their scripts, and the resources. |
-| Tab strip and canvas | `MainWindow`, `DesignCanvas` | One tab for each open screen. The canvas shows the screen that the tab selects. |
+| **Project Explorer** | `ProjectExplorer` | Lists the global script, the board declarations, the screens with their scripts, and the resources. Double-click a script to open it in a tab. |
+| Tab strip and canvas | `MainWindow`, `DesignCanvas` | One tab for each open screen and each open script. A screen tab shows the canvas. F4 switches between a screen and its script. |
 | **Document Outline** | `Outline` | The tree of elements. Dragging a row moves the element. |
 | **Properties** | `PropertyGrid` | The properties of the selection, in groups. |
 | **Build Output** | `BuildPanel` | The memory map and the messages of a build. |
-| **Script** | `ScriptPanel`, `ScriptEdit` | The text of one `<script>` element. |
 | **Styles** | `StylePanel` | The text of the `<style>` element. |
 
 The panels are Qt dock widgets, so you can move them. Studio saves the layout in its settings,
@@ -342,11 +341,13 @@ For every command and its shortcut, see
 
 ## The script editor
 
-The script editor is the class `ScriptEdit`, a plain text editor with line numbers, automatic
+Each script opens as a tab in the strip of screens: the script of a screen or a template
+(`ScriptPanel`), and the global script and the board declarations (`SharedScriptPage`). The
+editor is the class `ScriptEdit`, a plain text editor with line numbers, automatic
 indent, bracket pairs, find and replace, and three kinds of help: colors, completion, and
 problems.
 
-![The script editor at the bottom of the window, with the script of the thermostat screen](../../studio/docs/images/script-editor.png "The script editor with the script of the thermostat screen")
+![The script editor in a tab of the screen strip, with the script of the thermostat screen](../../studio/docs/images/script-editor.png "The script editor with the script of the thermostat screen")
 
 The scripts are in `muis`: the `<script type="muis">` elements of the screens, the global script
 `global.muis`, and the board declarations `board.muis`. A project that still has a script of

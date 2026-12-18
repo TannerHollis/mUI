@@ -161,6 +161,7 @@ in the **Global Script** dialog.
 
 | Action | Shortcut |
 | --- | --- |
+| Switch between a screen and its script | F4 |
 | Show the completion list | Ctrl+Space |
 | Move in the completion list by one row | Up arrow, Down arrow |
 | Move in the completion list by seven rows | Page Up, Page Down |
