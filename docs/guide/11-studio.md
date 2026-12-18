@@ -351,7 +351,10 @@ problems.
 
 The scripts are in `muis`: the `<script type="muis">` elements of the screens, the global script
 `global.muis`, and the board declarations `board.muis`. A project that still has a script of
-another type opens, and a build or an export names the screen and asks for `muis`.
+another type opens, and a build or an export names the screen and asks for `muis`. A new `board.muis`
+starts with a comment that says what the file is and what Studio generates from it
+(`board_api.h` and `board_api.c`), with commented examples of a function, a struct, and an event. A
+new `global.muis` starts with one comment line. Studio doesn't change files that already exist.
 
 The following table shows where each kind of help gets its knowledge.
 
