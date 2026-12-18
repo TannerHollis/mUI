@@ -172,6 +172,12 @@ typedef struct {
      * A tag of your own that creates a checkbox, toggle, slider, or progress bar
      * sets this to the built-in tag's function, or has you register that tag. */
     bool (*member)(mui_obj_t *obj, const char *name, bool write, int32_t *value);
+    /* Optional, for a container. Called for every element that loads, with
+     * the element's attributes: if `child->parent` is this tag's widget, place
+     * the child, for example from a flex item's `grow` or a grid cell's `row`.
+     * Keeping it here means a firmware that doesn't register the container
+     * doesn't link it. */
+    void (*place)(mui_obj_t *child, const mui_rt_attrs_t *attrs);
 } mui_rt_tag_t;
 
 /* The tags that the library provides. Each exists only if its widget is
@@ -271,14 +277,15 @@ void mui_rt_changed(mui_obj_t *obj);
 
 #if MUI_RT_SCRIPTS
 
-/* A script engine runs the code in `<script type="...">` elements. The runtime
- * collects the scripts while it parses, and runs them in document order after
- * the whole document has loaded, so a script can use any element. Put code in a
- * CDATA section, so that `<` and `&` need no escapes. The library's engine,
+/* A script engine runs the `<script type="...">` elements of a screen, in
+ * document order, after the whole screen has loaded, so a script can use any
+ * element. The bundle holds the compiled scripts, so the runtime passes only
+ * each script's type: it doesn't copy the source text. The library's engine,
  * for `muis`, is in `mui_rt_sc.h`. */
 typedef struct {
     /* Runs one script. `type` is the element's `type` attribute, and is
-     * "muis" if the document leaves it out. Return false if it fails. */
+     * "muis" if the document leaves it out. `source` is empty. Return false
+     * if it fails. */
     bool (*run)(void *user, const char *type, const char *source, mui_rt_doc_t *doc);
     /* Called before a document is unloaded. Drop everything that refers to it. */
     void (*unload)(void *user, mui_rt_doc_t *doc);

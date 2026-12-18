@@ -11,6 +11,10 @@ what to remove. Nothing here is estimated: each number comes from a build.
   scripted screen from a bundle, two tags: `label` and `button`, and 1 KB of script
   memory), and `tests/arm_all/main.c` for the switches (every tag registered)
 
+Since this measurement, the loader no longer links `flex` and `grid` unless you
+register `row`, `column`, or `grid`: the full build is 46,426 B. The current totals
+are in [the language reference](RUNTIME_LANGUAGE.md).
+
 To reproduce all the tables, run one command from the root of the repository. It takes
 about 3 minutes:
 
@@ -346,4 +350,4 @@ These are not switches today. Each is tagged C.
 | Trusted image: skip the structure checks in `mui_sc_init()` | 0.3 to 0.5 kB | Small | A corrupt image can run |
 | Shorter `run()`: merge the load and store opcodes, call helpers for the checks | 0.3 to 0.6 kB | Large: changes the bytecode | Nothing, but every test and golden file changes |
 | A screen format that Studio resolves: typed fields instead of attribute names ([the loader study](LOADER_STUDY.md)) | 5.1 kB measured, 1.5 to 2 kB more with every tag | 14 to 18 days: a new screen format and every tag | Old screens and bundles, and your own tags must be ported |
-| Link `flex` and `grid` only when you register them ([the loader study](LOADER_STUDY.md)) | 1.6 kB in `tests/arm_sc` | 1 day | Nothing |
+| Link `flex` and `grid` only when you register them ([the loader study](LOADER_STUDY.md)) | Done: 2,048 B in `tests/arm_sc` | | Nothing |

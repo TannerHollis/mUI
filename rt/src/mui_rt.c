@@ -602,30 +602,9 @@ static bool apply_common(struct mui_rt_load *L, mui_obj_t *obj, mui_obj_t *paren
 #if MUI_RT_HANDLERS
     if (!attach_handlers(L->doc, obj, a)) return set_error(L, MUI_RT_E_MEMORY, "handler");
 #endif
-#if MUI_USE_FLEX
-    /* a child of a flex container: grow, margin, and its own alignment */
-    if (mui_is_flex(parent) && (mui_rt_attr(a, "grow") || mui_rt_attr(a, "margin") || mui_rt_attr(a, "self"))) {
-        static const char *const names[] = { "start", "center", "end", "stretch" };
-        uint8_t self = MUI_FLEX_SELF_AUTO;
-        s = mui_rt_attr(a, "self");
-        for (uint8_t i = 0; s && i < 4; i++)
-            if (!strcmp(s, names[i])) self = i;
-        mui_flex_item(obj, mui_rt_attr_u8(a, "grow", 0), mui_rt_attr_u8(a, "margin", 0), self);
-    }
-#endif
-#if MUI_USE_GRID
-    /* a child of a grid: its cell, its span, and how it sits in them */
-    if (mui_is_grid(parent) && (mui_rt_attr(a, "row") || mui_rt_attr(a, "col"))) {
-        static const char *const names[] = { "fill", "center", "left", "right", "top", "bottom",
-                                             "top-left", "top-right", "bottom-left", "bottom-right" };
-        mui_align_t align = MUI_ALIGN_FILL;
-        s = mui_rt_attr(a, "cell");
-        for (uint8_t i = 0; s && i < 10; i++)
-            if (!strcmp(s, names[i])) align = (mui_align_t)i;
-        mui_grid_place_span(obj, mui_rt_attr_u8(a, "row", 0), mui_rt_attr_u8(a, "col", 0),
-                            (uint8_t)mui_rt_attr_range(a, "row-span", 1, 1, 255), (uint8_t)mui_rt_attr_range(a, "col-span", 1, 1, 255), align);
-    }
-#endif
+    /* a child of a flex container or a grid: the container's tag places it */
+    for (uint8_t i = 0; i < g_ntags; i++)
+        if (g_tags[i] && g_tags[i]->place) g_tags[i]->place(obj, a);
 #if MUI_RT_STYLE_ATTRS && MUI_CFG_OBJ_STYLE
 #if MUI_RT_CLASSES
     mui_xml_attr_t merged[MUI_RT_MERGED_MAX];
@@ -866,7 +845,8 @@ static bool on_text(void *user, const char *text, uint16_t len)
 {
     struct mui_rt_load *L = (struct mui_rt_load *)user;
 #if MUI_RT_SCRIPTS || MUI_RT_CLASSES
-    if (L->in_script) return script_append(L, text, len);
+    /* the bundle holds the compiled script: keep only a style sheet's text */
+    if (L->in_script) return L->collect == 2 ? script_append(L, text, len) : true;
 #endif
     if (!L->depth || !L->stack[L->depth - 1].tag->text) return true;
     for (uint16_t i = 0; i < len; i++) {

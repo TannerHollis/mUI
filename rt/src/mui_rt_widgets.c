@@ -12,7 +12,7 @@ static mui_obj_t *create_scrollview(mui_obj_t *parent, const mui_rt_attrs_t *a)
     (void)a;
     return mui_scrollview_create(parent);
 }
-const mui_rt_tag_t mui_rt_tag_scrollview = { "scrollview", create_scrollview, NULL, NULL };
+const mui_rt_tag_t mui_rt_tag_scrollview = { "scrollview", create_scrollview, NULL, NULL, NULL };
 #endif
 
 #if MUI_USE_LISTBOX || MUI_USE_ROLLER
@@ -60,7 +60,7 @@ static bool member_listbox(mui_obj_t *o, const char *name, bool write, int32_t *
     else *v = mui_listbox_selected(o);
     return true;
 }
-const mui_rt_tag_t mui_rt_tag_listbox = { "listbox", create_listbox, NULL, member_listbox };
+const mui_rt_tag_t mui_rt_tag_listbox = { "listbox", create_listbox, NULL, member_listbox, NULL };
 #endif
 
 #if MUI_USE_COMBOBOX && MUI_USE_LISTBOX
@@ -84,7 +84,7 @@ static bool member_combobox(mui_obj_t *o, const char *name, bool write, int32_t 
     else *v = mui_combobox_selected(o);
     return true;
 }
-const mui_rt_tag_t mui_rt_tag_combobox = { "combobox", create_combobox, NULL, member_combobox };
+const mui_rt_tag_t mui_rt_tag_combobox = { "combobox", create_combobox, NULL, member_combobox, NULL };
 #endif
 
 #if MUI_USE_ROLLER
@@ -108,7 +108,7 @@ static bool member_roller(mui_obj_t *o, const char *name, bool write, int32_t *v
     else *v = mui_roller_selected(o);
     return true;
 }
-const mui_rt_tag_t mui_rt_tag_roller = { "roller", create_roller, NULL, member_roller };
+const mui_rt_tag_t mui_rt_tag_roller = { "roller", create_roller, NULL, member_roller, NULL };
 #endif
 
 #if MUI_USE_RADIO
@@ -129,7 +129,7 @@ static bool member_radio(mui_obj_t *o, const char *name, bool write, int32_t *v)
     else if (*v) mui_radio_select(o);
     return true;
 }
-const mui_rt_tag_t mui_rt_tag_radio = { "radio", create_radio, NULL, member_radio };
+const mui_rt_tag_t mui_rt_tag_radio = { "radio", create_radio, NULL, member_radio, NULL };
 #endif
 
 #if MUI_USE_TEXTAREA
@@ -144,7 +144,7 @@ static mui_obj_t *create_textarea(mui_obj_t *parent, const mui_rt_attrs_t *a)
 #endif
     return o;
 }
-const mui_rt_tag_t mui_rt_tag_textarea = { "textarea", create_textarea, NULL, NULL };
+const mui_rt_tag_t mui_rt_tag_textarea = { "textarea", create_textarea, NULL, NULL, NULL };
 #endif
 
 #if MUI_USE_ARC
@@ -166,7 +166,7 @@ static bool member_arc(mui_obj_t *o, const char *name, bool write, int32_t *v)
     else *v = mui_arc_value(o);
     return true;
 }
-const mui_rt_tag_t mui_rt_tag_arc = { "arc", create_arc, NULL, member_arc };
+const mui_rt_tag_t mui_rt_tag_arc = { "arc", create_arc, NULL, member_arc, NULL };
 #endif
 
 #if MUI_USE_SPINNER
@@ -176,7 +176,7 @@ static mui_obj_t *create_spinner(mui_obj_t *parent, const mui_rt_attrs_t *a)
     if (o && mui_rt_attr(a, "period")) mui_spinner_set_period(o, (uint16_t)mui_rt_attr_range(a, "period", 1000, 1, 65535));
     return o;
 }
-const mui_rt_tag_t mui_rt_tag_spinner = { "spinner", create_spinner, NULL, NULL };
+const mui_rt_tag_t mui_rt_tag_spinner = { "spinner", create_spinner, NULL, NULL, NULL };
 #endif
 
 #if (MUI_USE_SCROLLBAR && MUI_USE_SCROLLVIEW) || MUI_USE_TOOLTIP
@@ -219,7 +219,7 @@ static bool member_scrollbar(mui_obj_t *o, const char *name, bool write, int32_t
     else *v = mui_scrollbar_value(o);
     return true;
 }
-const mui_rt_tag_t mui_rt_tag_scrollbar = { "scrollbar", create_scrollbar, NULL, member_scrollbar };
+const mui_rt_tag_t mui_rt_tag_scrollbar = { "scrollbar", create_scrollbar, NULL, member_scrollbar, NULL };
 #endif
 
 #if MUI_USE_TOOLTIP
@@ -233,7 +233,7 @@ static mui_obj_t *create_tooltip(mui_obj_t *parent, const mui_rt_attrs_t *a)
     if (o && !mui_rt_own(o)) { mui_obj_delete(o); return NULL; }
     return o;
 }
-const mui_rt_tag_t mui_rt_tag_tooltip = { "tooltip", create_tooltip, NULL, NULL };
+const mui_rt_tag_t mui_rt_tag_tooltip = { "tooltip", create_tooltip, NULL, NULL, NULL };
 #endif
 
 #if MUI_USE_CHART
@@ -319,5 +319,5 @@ static bool member_chart(mui_obj_t *o, const char *name, bool write, int32_t *v)
     }
     return true;
 }
-const mui_rt_tag_t mui_rt_tag_chart = { "chart", create_chart, NULL, member_chart };
+const mui_rt_tag_t mui_rt_tag_chart = { "chart", create_chart, NULL, member_chart, NULL };
 #endif

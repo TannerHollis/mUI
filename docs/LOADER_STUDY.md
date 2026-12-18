@@ -18,6 +18,12 @@ To reproduce the sizes, run one command from the root of the repository:
 python rt/prototype/loader/measure.py --gcc-prefix PATH/arm-none-eabi-
 ```
 
+## Status
+
+The user chose both steps. Step 1 is done: the loader links `flex` and `grid` only
+when you register their tags, and it doesn't copy script text. `tests/arm_sc` went
+from 48,474 B to 46,426 B (2,048 B). Step 2, the new format, is in progress.
+
 ## Results
 
 - **Measured:** on a screen of panels, labels, and buttons, with ids, handlers,

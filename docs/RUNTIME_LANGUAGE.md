@@ -89,14 +89,14 @@ themes, and the touch options.
 
 | Build | Flash | RAM | Test |
 | --- | --- | --- | --- |
-| Full | 48,474 B | 3,644 B | `size_muis_m0` |
-| Lean | 46,618 B | 3,620 B | `size_muis_lean_m0` |
-| Full, no `float` | 43,314 B | 3,644 B | `size_muis_nofloat_m0` |
-| Lean, no `float` | 41,290 B | 3,620 B | `size_muis_lean_nofloat_m0` |
-| Full, groups and assets off | 44,074 B | 3,616 B | `size_muis_groups_off_m0` |
-| Full, groups and assets off, no `float` | 39,434 B | 3,616 B | `size_muis_groups_off_nofloat_m0` |
-| Full, LTO | 42,636 B | 3,540 B | `size_muis_lto_m0` |
-| Full, LTO, no `float` | 37,524 B | 3,540 B | `size_muis_lto_nofloat_m0` |
+| Full | 46,426 B | 3,644 B | `size_muis_m0` |
+| Lean | 44,578 B | 3,620 B | `size_muis_lean_m0` |
+| Full, no `float` | 41,266 B | 3,644 B | `size_muis_nofloat_m0` |
+| Lean, no `float` | 39,250 B | 3,620 B | `size_muis_lean_nofloat_m0` |
+| Full, groups and assets off | 42,026 B | 3,616 B | `size_muis_groups_off_m0` |
+| Full, groups and assets off, no `float` | 37,386 B | 3,616 B | `size_muis_groups_off_nofloat_m0` |
+| Full, LTO | 40,528 B | 3,536 B | `size_muis_lto_m0` |
+| Full, LTO, no `float` | 35,373 B | 3,540 B | `size_muis_lto_nofloat_m0` |
 
 ## The script functions
 

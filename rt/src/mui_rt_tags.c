@@ -53,9 +53,9 @@ static mui_obj_t *create_mui(mui_obj_t *parent, const mui_rt_attrs_t *a)
     }
     return o;
 }
-const mui_rt_tag_t mui_rt_tag_mui = { "mui", create_mui, NULL, NULL };
+const mui_rt_tag_t mui_rt_tag_mui = { "mui", create_mui, NULL, NULL, NULL };
 /* The name of the root tag before the library was renamed to mUI */
-const mui_rt_tag_t mui_rt_tag_mgui = { "mgui", create_mui, NULL, NULL };
+const mui_rt_tag_t mui_rt_tag_mgui = { "mgui", create_mui, NULL, NULL, NULL };
 
 #if MUI_USE_PANEL
 static mui_obj_t *create_panel(mui_obj_t *parent, const mui_rt_attrs_t *a)
@@ -63,7 +63,7 @@ static mui_obj_t *create_panel(mui_obj_t *parent, const mui_rt_attrs_t *a)
     (void)a;
     return mui_panel_create(parent);
 }
-const mui_rt_tag_t mui_rt_tag_panel = { "panel", create_panel, NULL, NULL };
+const mui_rt_tag_t mui_rt_tag_panel = { "panel", create_panel, NULL, NULL, NULL };
 #endif
 
 #if MUI_USE_LABEL
@@ -83,7 +83,7 @@ static void text_label(mui_obj_t *o, const char *text, uint8_t fixed)
     mui_label_set_text(o, text);
     fit(o, fixed, 0, 0, text);
 }
-const mui_rt_tag_t mui_rt_tag_label = { "label", create_label, text_label, NULL };
+const mui_rt_tag_t mui_rt_tag_label = { "label", create_label, text_label, NULL, NULL };
 #endif
 
 #if MUI_USE_BUTTON
@@ -96,7 +96,7 @@ static void text_button(mui_obj_t *o, const char *text, uint8_t fixed)
     mui_button_set_text(o, text);
     fit(o, fixed, 16, 8, text);
 }
-const mui_rt_tag_t mui_rt_tag_button = { "button", create_button, text_button, NULL };
+const mui_rt_tag_t mui_rt_tag_button = { "button", create_button, text_button, NULL, NULL };
 #endif
 
 #if MUI_USE_CHECKBOX
@@ -114,7 +114,7 @@ static bool member_checkbox(mui_obj_t *o, const char *name, bool write, int32_t 
     else *v = mui_checkbox_checked(o);
     return true;
 }
-const mui_rt_tag_t mui_rt_tag_checkbox = { "checkbox", create_checkbox, NULL, member_checkbox };
+const mui_rt_tag_t mui_rt_tag_checkbox = { "checkbox", create_checkbox, NULL, member_checkbox, NULL };
 #endif
 
 #if MUI_USE_TOGGLE
@@ -131,7 +131,7 @@ static bool member_toggle(mui_obj_t *o, const char *name, bool write, int32_t *v
     else *v = mui_toggle_on(o);
     return true;
 }
-const mui_rt_tag_t mui_rt_tag_toggle = { "toggle", create_toggle, NULL, member_toggle };
+const mui_rt_tag_t mui_rt_tag_toggle = { "toggle", create_toggle, NULL, member_toggle, NULL };
 #endif
 
 #if MUI_USE_SLIDER
@@ -150,7 +150,7 @@ static bool member_slider(mui_obj_t *o, const char *name, bool write, int32_t *v
     else *v = mui_slider_value(o);
     return true;
 }
-const mui_rt_tag_t mui_rt_tag_slider = { "slider", create_slider, NULL, member_slider };
+const mui_rt_tag_t mui_rt_tag_slider = { "slider", create_slider, NULL, member_slider, NULL };
 #endif
 
 #if MUI_USE_PROGRESS
@@ -171,7 +171,7 @@ static bool member_progress(mui_obj_t *o, const char *name, bool write, int32_t 
 #endif
     return true;
 }
-const mui_rt_tag_t mui_rt_tag_progress = { "progress", create_progress, NULL, member_progress };
+const mui_rt_tag_t mui_rt_tag_progress = { "progress", create_progress, NULL, member_progress, NULL };
 #endif
 
 #if MUI_USE_SEPARATOR
@@ -180,7 +180,7 @@ static mui_obj_t *create_separator(mui_obj_t *parent, const mui_rt_attrs_t *a)
     (void)a;
     return mui_separator_create(parent);
 }
-const mui_rt_tag_t mui_rt_tag_separator = { "separator", create_separator, NULL, NULL };
+const mui_rt_tag_t mui_rt_tag_separator = { "separator", create_separator, NULL, NULL, NULL };
 #endif
 
 #if MUI_USE_TEXTFIELD
@@ -193,7 +193,7 @@ static mui_obj_t *create_textfield(mui_obj_t *parent, const mui_rt_attrs_t *a)
     if (o) mui_rt_use_text(&text);
     return o;
 }
-const mui_rt_tag_t mui_rt_tag_textfield = { "textfield", create_textfield, NULL, NULL };
+const mui_rt_tag_t mui_rt_tag_textfield = { "textfield", create_textfield, NULL, NULL, NULL };
 #endif
 
 #if MUI_USE_IMAGE
@@ -202,7 +202,7 @@ static mui_obj_t *create_image(mui_obj_t *parent, const mui_rt_attrs_t *a)
     const mui_image_t *img = (const mui_image_t *)mui_rt_resolve('i', mui_rt_attr(a, "src"));
     return img ? mui_image_create(parent, img) : NULL;
 }
-const mui_rt_tag_t mui_rt_tag_image = { "image", create_image, NULL, NULL };
+const mui_rt_tag_t mui_rt_tag_image = { "image", create_image, NULL, NULL, NULL };
 #endif
 
 /* -------------------------------------------------------------------- layout */
@@ -235,8 +235,20 @@ static mui_obj_t *create_flex(mui_obj_t *parent, const mui_rt_attrs_t *a, mui_fl
 }
 static mui_obj_t *create_row(mui_obj_t *parent, const mui_rt_attrs_t *a) { return create_flex(parent, a, MUI_FLEX_ROW); }
 static mui_obj_t *create_column(mui_obj_t *parent, const mui_rt_attrs_t *a) { return create_flex(parent, a, MUI_FLEX_COLUMN); }
-const mui_rt_tag_t mui_rt_tag_row = { "row", create_row, NULL, NULL };
-const mui_rt_tag_t mui_rt_tag_column = { "column", create_column, NULL, NULL };
+/* a child of a flex container: grow, margin, and its own alignment */
+static void place_flex(mui_obj_t *child, const mui_rt_attrs_t *a)
+{
+    static const char *const names[] = { "start", "center", "end", "stretch" };
+    const char *s = mui_rt_attr(a, "self");
+    uint8_t self = MUI_FLEX_SELF_AUTO;
+    if (!mui_is_flex(child->parent) || (!s && !mui_rt_attr(a, "grow") && !mui_rt_attr(a, "margin"))) return;
+    for (uint8_t i = 0; s && i < 4; i++)
+        if (!strcmp(s, names[i])) self = i;
+    mui_flex_item(child, mui_rt_attr_u8(a, "grow", 0), mui_rt_attr_u8(a, "margin", 0), self);
+}
+const mui_rt_tag_t mui_rt_tag_row = { "row", create_row, NULL, NULL, place_flex };
+/* with both registered, a child is placed twice, with the same result */
+const mui_rt_tag_t mui_rt_tag_column = { "column", create_column, NULL, NULL, place_flex };
 #endif
 
 #if MUI_USE_GRID
@@ -272,7 +284,20 @@ static mui_obj_t *create_grid(mui_obj_t *parent, const mui_rt_attrs_t *a)
     if (o) mui_grid_set_gap(o, mui_rt_attr_u8(a, "gap", 0));
     return o;
 }
-const mui_rt_tag_t mui_rt_tag_grid = { "grid", create_grid, NULL, NULL };
+/* a child of a grid: its cell, its span, and how it sits in them */
+static void place_grid(mui_obj_t *child, const mui_rt_attrs_t *a)
+{
+    static const char *const names[] = { "fill", "center", "left", "right", "top", "bottom",
+                                         "top-left", "top-right", "bottom-left", "bottom-right" };
+    const char *s = mui_rt_attr(a, "cell");
+    mui_align_t align = MUI_ALIGN_FILL;
+    if (!mui_is_grid(child->parent) || (!mui_rt_attr(a, "row") && !mui_rt_attr(a, "col"))) return;
+    for (uint8_t i = 0; s && i < 10; i++)
+        if (!strcmp(s, names[i])) align = (mui_align_t)i;
+    mui_grid_place_span(child, mui_rt_attr_u8(a, "row", 0), mui_rt_attr_u8(a, "col", 0),
+                        (uint8_t)mui_rt_attr_range(a, "row-span", 1, 1, 255), (uint8_t)mui_rt_attr_range(a, "col-span", 1, 1, 255), align);
+}
+const mui_rt_tag_t mui_rt_tag_grid = { "grid", create_grid, NULL, NULL, place_grid };
 #endif
 
 /* ------------------------------------------------------------------ widgets */
@@ -300,7 +325,7 @@ static bool member_tabview(mui_obj_t *o, const char *name, bool write, int32_t *
     else *v = mui_tabview_selected(o);
     return true;
 }
-const mui_rt_tag_t mui_rt_tag_tabview = { "tabview", create_tabview, NULL, member_tabview };
+const mui_rt_tag_t mui_rt_tag_tabview = { "tabview", create_tabview, NULL, member_tabview, NULL };
 
 /* A `tab` is the page, so the elements inside it are the page's content */
 static mui_obj_t *create_tab(mui_obj_t *parent, const mui_rt_attrs_t *a)
@@ -309,7 +334,7 @@ static mui_obj_t *create_tab(mui_obj_t *parent, const mui_rt_attrs_t *a)
     if (page && parent == g_tabs_obj && g_tabs_added++ == g_tabs_want) mui_tabview_select(parent, g_tabs_want);
     return page;
 }
-const mui_rt_tag_t mui_rt_tag_tab = { "tab", create_tab, NULL, NULL };
+const mui_rt_tag_t mui_rt_tag_tab = { "tab", create_tab, NULL, NULL, NULL };
 #endif
 
 #if MUI_USE_KEYBOARD
@@ -318,7 +343,7 @@ static mui_obj_t *create_keyboard(mui_obj_t *parent, const mui_rt_attrs_t *a)
     (void)a;
     return mui_keyboard_create(parent);
 }
-const mui_rt_tag_t mui_rt_tag_keyboard = { "keyboard", create_keyboard, NULL, NULL };
+const mui_rt_tag_t mui_rt_tag_keyboard = { "keyboard", create_keyboard, NULL, NULL, NULL };
 #endif
 
 #if MUI_USE_DIALOG
@@ -360,5 +385,5 @@ static bool member_dialog(mui_obj_t *o, const char *name, bool write, int32_t *v
     *v = mui_dialog_choice(o);
     return true;
 }
-const mui_rt_tag_t mui_rt_tag_dialog = { "dialog", create_dialog, NULL, member_dialog };
+const mui_rt_tag_t mui_rt_tag_dialog = { "dialog", create_dialog, NULL, member_dialog, NULL };
 #endif
