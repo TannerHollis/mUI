@@ -9,79 +9,99 @@ up, see [Memory](RUNTIME.md#memory) for the runtime and
 
 ## The plan
 
-mUI has two kinds of RAM, and each gets one rule:
+mUI doesn't bring an allocator of its own for you to call. Each feature whose
+memory depends on the content, or is large, takes it in one of two ways:
 
-- **Dynamic memory has one mode for everything.** `MUI_RT_MEM` chooses where
-  it comes from when you build, and only that mode's code compiles.
-- **Everything else is a fixed array**, sized by its own macro. To save RAM on a
-  small board, you lower the macro.
+- **Static:** a block that the runtime declares, sized by a macro when you
+  build. Nothing is allocated.
+- **Allocated:** your allocator, through `mui_rt_set_heap()`, or `malloc()` on
+  a PC.
 
-| `MUI_RT_MEM` | Where the memory is | Call before `mui_init()` |
+| Feature | Macro | What it holds |
 | --- | --- | --- |
-| `MUI_RT_MEM_STATIC` | An arena of `MUI_RT_MEM_SIZE` bytes that the runtime declares. The firmware links no allocator, and every byte is placed when you build. | `mui_rt_set_arena()` |
-| `MUI_RT_MEM_POOL`, the default | A block that you give, such as an array in a RAM bank of your choice. | `mui_rt_set_pool()` |
-| `MUI_RT_MEM_HEAP` | Your functions, such as an RTOS's heap, or `malloc()` through `mui_rt_malloc` and `mui_rt_free`. Screens take what they need. | `mui_rt_set_heap()` |
+| Screen | `MUI_RT_MEM_SCREEN` | The widgets, element records, copied text, and template copies of the page that is shown |
+| Image rows | `MUI_RT_MEM_IMAGE` | The rows of a compressed or scaled image while it draws |
+| Display | `MUI_RT_MEM_DISPLAY` | The band buffers |
+| Storage | `MUI_RT_MEM_STORAGE` | The buffer that assets in storage read through |
+| Script | `MUI_RT_MEM_SCRIPT` | The script engine's block, with the `persist` values inside it |
 
-In every mode, the runtime counts what is in use (`mui_rt_mem_usage()`), and a
-load that runs out fails with `MUI_RT_E_MEMORY` and gives back everything that it
-took. A firmware with the core alone keeps `mui_set_allocator()`, and
-`MUI_CFG_STDLIB_ALLOC` stays the core's switch for it. The pool code stays in the
-runtime.
-
-## Who takes RAM
-
-**The dynamic memory** is everything whose size depends on the screen, or that
-the core takes once at start:
-
-- The display's band buffers, which `mui_init()` takes.
-- The storage buffer, which `mui_storage_init()` takes.
-- The rows of a compressed or scaled image, while it draws, unless you give a
-  work buffer in `mui_display_t`.
-- Each screen's widgets, element records, copied text, chart points, and the
-  copies of templates that its scripts make.
-
-Pages swap one at a time, so the memory needs the display, the storage buffer, and
-the largest page with its template copies. Studio's build report gives the size.
-A fixed count of elements was not chosen, because widgets differ in size, from 48
-to 120 bytes, so a count would waste RAM or fail early.
-
-**The fixed arrays** are the changed areas, the animations, the compressed image
-stops, the font cache, the page history and names, the timers, the script
-engine's state and stack, and the loader's window and frames on the stack. The
-limits table, `mui_rt_target_limits()`, lists each macro with where one more unit
-takes RAM and how many bytes, measured on a Cortex-M0+. See
+Each is `MUI_RT_MEM_STATIC` or `MUI_RT_MEM_ALLOC`, and each has a size,
+`MUI_RT_MEM_<FEATURE>_SIZE`. Everything else is a fixed array sized by its own
+macro: the timers, the animations, the page history, the font cache, the
+compressed image stops, and the script engine's state. The limits table lists
+each with its RAM per unit; see
 [Shrink the limits](RUNTIME_TARGET.md#shrink-the-limits).
 
-The script engine's block stays a pointer that you give in
-`mui_rt_sc_config_t.memory`, so you place it as you place a pool.
+### Profiles
+
+`MUI_RT_MEM_PROFILE` sets all five at once, and a feature's own macro overrides
+it. The profiles are also data, `mui_rt_target_mem_profiles()`, which Studio
+reads.
+
+| Profile | Screen and image rows | Display, storage, and script |
+| --- | --- | --- |
+| `MUI_RT_MEM_STANDARD`, the default | Allocated | Static |
+| `MUI_RT_MEM_CONSTRAINED` | Static | Static |
+| `MUI_RT_MEM_DYNAMIC` | Allocated | Allocated |
+
+Standard is the default because it puts each feature where its size is known.
+The display, storage, and script blocks are the same size from start to end, so
+a static block costs nothing over a heap and can't fragment or run out later.
+Screens differ from page to page, so a heap shares their memory with the rest of
+the product, and nobody has to size the largest page by hand. A board with no
+heap chooses Constrained in one line. A board that sets no allocator with
+Standard gets `MUI_ERR_NO_HEAP` from `mui_rt_mem_setup()`, which names the fix.
+
+## How it works
+
+The core asks for memory with a kind: `MUI_MEM_SCREEN` for widgets and their
+data, and `MUI_MEM_IMAGE`, `MUI_MEM_DISPLAY`, or `MUI_MEM_STORAGE`. The hook of
+`mui_set_allocator()` gets the kind, so `mui_rt_mem_setup()` sends each kind to
+its feature's place. A static display, image rows, or storage buffer never
+reaches the hook: the runtime gives its block to the core, in
+`mui_display_t.bands` and `work`, and to `mui_storage_init()`. The core alone,
+without the runtime, keeps one hook for every kind.
+
+### The static screen keeps a free list
+
+A static screen can't hand out memory in one direction and reset it when the
+page unloads, because a page frees and takes memory while it is shown. A label's
+text is freed and copied on every write from a script, and a `bind` writes
+every 50 ms; the rows of a list are replaced on every update; and a removed
+template copy frees its widgets. Without reuse, one bound label would fill any
+block in seconds.
+
+So the screen's block keeps a free list: first fit, with a header of 4 bytes on
+each allocation, which joins free neighbors. It is about 200 bytes of code, and
+it is internal: there is no call to allocate from it, only `mui_rt_mem_peak()`
+to size it.
 
 ## What it costs
 
-On a Cortex-M0+, `tests/arm_sc` costs this much, without the 4 KB of memory that
-its screens use:
+On a Cortex-M0+, `tests/arm_sc` costs this much in each profile, without the
+blocks:
 
-| `MUI_RT_MEM` | Flash (B) | Static RAM (B) |
+| Profile | Flash (B) | Static RAM (B) |
 | --- | --- | --- |
-| `STATIC` | 42,244 | 3,268 |
-| `POOL` | 42,276 | 3,268 |
-| `HEAP`, your functions | 42,276 | 3,276 |
-| `HEAP`, `mui_rt_malloc` | 42,914 | 3,684 |
+| `CONSTRAINED` | 42,432 | 2,248 |
+| `STANDARD`, your functions | 42,500 | 2,268 |
+| `DYNAMIC`, your functions | 42,488 | 2,268 |
+| `STANDARD`, `malloc()` | 43,122 | 2,676 |
 
-The pool code is 216 bytes, and `STATIC` and `POOL` share it. See
-[A pool or a heap](RUNTIME_SIZE_BREAKDOWN.md#a-pool-or-a-heap) for what each
+See [Memory profiles](RUNTIME_SIZE_BREAKDOWN.md#memory-profiles) for what each
 difference is.
 
-## Considered and rejected: a mode for each consumer
+## Considered and rejected
 
-The first draft gave every consumer its own mode, `MUI_MEM_<NAME>`, with
-`STATIC`, `POOL`, or `HEAP` for the band buffers, the storage buffer, the screens,
-the timers, the page history, the animations, and the rest. A table of consumers
-would have told Studio each one's mode and size.
-
-The user chose the plan above instead, for this reason: a fixed table costs the
-same RAM whether it is used or not, so a dynamic mode for each table adds code, an
-allocation and a check for each, and saves nothing. RAM is saved only while a table is
-unused, and on a board with one firmware the worst case must fit anyway. The
-dynamic memory already shares one mode, so a mode for each of its parts would
-need one size for each, where one block for all of them needs one size for the
-sum. Lowering a fixed array's macro gives the same saving with no code.
+- **A pool that you give, as the one allocator.** An earlier step had
+  `mui_rt_set_pool()`, a block that the runtime ran as a heap for every
+  feature. The user rejected it: it is an allocator of mUI's own, where a
+  product either places a block when it builds or already has an allocator.
+  Only the static screen keeps that code, internal, for the reason above.
+- **One mode for all memory.** It made a board choose between all static and
+  all allocated. Per feature, a board can keep its fixed blocks static and
+  allocate only the screens, which is the default.
+- **A mode for every fixed table**, such as the timers, the page history, and
+  the animations. A fixed table costs the same RAM whether it is used or not, so
+  a mode for each adds an allocation and a check, and saves nothing. Lowering
+  its macro gives the saving with no code.
