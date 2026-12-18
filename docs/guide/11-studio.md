@@ -478,7 +478,9 @@ The table below it has five rows: **Screen**, **Image rows**, **Display band**, 
 and **Script block**. Each is **Static**, a block of a size set when you build, or **Allocator**.
 Change a row to differ from the profile, and type a size to replace the one that the build report
 computes. For a static feature, the build report says to set `MUI_RT_MEM_<FEATURE>_SIZE` to at least
-the size that your screens need. **Export C Code** writes the choices to `config.h`, declares a
+the size that your screens need. Studio sizes the display band for double buffering with 16 lines, the band that the exported
+`ui_port_display()` sets. **Export C Code** writes `MUI_RT_MEM_<FEATURE>` and
+`MUI_RT_MEM_<FEATURE>_SIZE` for each feature to `config.h`, declares a
 static block in `ui.c` for each static feature, and takes each allocated feature from `UI_MALLOC()`
 and `UI_FREE()`, which are `malloc()` and `free()` until you define them to call your own heap. A
 project from an older Studio, with a Pool, Heap, or Arena mode, opens as Standard, Everything
