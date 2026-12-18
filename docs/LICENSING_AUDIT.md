@@ -33,7 +33,6 @@ so. No first-party file has an SPDX or license header.
 | Studio and its docs | `studio/` | GPL-3.0 | GPL-3.0, in its own repository |
 | Studio's output templates | String literals in `studio/src/core/` | GPL-3.0 | Apache-2.0, in a `templates/` folder (see [Templates](#where-the-templates-live)) |
 | Test image | `resources/test_image.png`, drawn by `tools/make_test_image.py` | GPL-3.0 | Apache-2.0 |
-| Checkbox animation frames | `resources/animations/checkbox/` | GPL-3.0 | Remove: see [Images and icons](#images-and-icons) |
 | Fonts | `resources/fonts/` | Ubuntu Font Licence 1.0, SIL OFL 1.1 | Unchanged |
 | Third-party code | `third_party/` | Its own | Unchanged |
 
@@ -50,7 +49,7 @@ so. No first-party file has an SPDX or license header.
 
 No first-party code was copied or adapted. `mui_xml.c` and the `muis` compiler and VM were written
 here. CRC-32, FNV-1a, and djb2 were written from their published descriptions. Studio found no copied
-code, and its SVG icons have no recorded source. **Owner to confirm the icons.**
+code, and the owner confirms that its icons were drawn for it.
 
 **Removed code that is still in the public history:**
 
@@ -67,8 +66,8 @@ Old commits keep the license they were published under.
 | Files | How they were made | Plan |
 | --- | --- | --- |
 | `resources/test_image.png` | Until `827f62c` it had no recorded source. Since then, `tools/make_test_image.py` draws it from math alone, with no random numbers and no outside asset. | Apache-2.0, with the script |
-| `resources/animations/checkbox/`, 10 PNG frames | Drawn by hand, a checkbox and a green check in strokes, in the C++ version before the first commit here (`1f20fdb`). No source is recorded, and nothing in the build, the tests, Studio, or the docs uses them. | Remove them before the relicensing |
-| Studio's icons, 63 SVG files in `studio/resources/icons/` and `icon/` | Written as SVG text in Studio's commits (`def5615`, `563ddbe`, `f7116d4`): rectangles and paths on a 16-pixel grid, with no outside set recorded. `studio/tools/mkicon.cpp` makes the program icon from them. | GPL-3.0 with Studio. **Owner to confirm** that none were copied from an icon set. If unsure, redraw them, or replace them with a set under a permissive license. |
+| `resources/animations/checkbox/`, 10 PNG frames | Drawn by hand in the C++ version, and used by nothing. | Removed in phase 1 |
+| Studio's icons, 63 SVG files in `studio/resources/icons/` and `icon/` | Original work: the owner confirms that they were drawn for mUI Studio, as SVG text in Studio's commits (`def5615`, `563ddbe`, `f7116d4`). `studio/tools/mkicon.cpp` makes the program icon from them. | GPL-3.0, with Studio |
 
 ### The right to relicense
 
@@ -222,8 +221,6 @@ repository's. **Recommendation:** the `templates/` folder in Studio's repository
       later. **Lawyer:** which one.
 - [ ] Say in the README that versions published under GPL-3.0 stay GPL-3.0 for anyone who has them,
       and that Apache-2.0 applies from the relicensing commit on. **Lawyer:** the wording.
-- [ ] Remove `resources/animations/`.
-- [ ] Confirm the origin of Studio's icons, or redraw them.
 
 ## Not checked
 
