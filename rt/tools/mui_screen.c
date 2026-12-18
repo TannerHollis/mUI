@@ -1,13 +1,22 @@
 /* Compiles a screen on the host, for `mui_rt_load_screen()`.
  *
- *     mui_screen <name.screen> <screen.bin>
- *     mui_screen <name.screen> <screen.h> <name>
+ *     mui_screen [options] <name.screen> <screen.bin>
+ *     mui_screen [options] <name.screen> <screen.h> <name>
  *
- * With a name, the output is a C array `name` and its size `name_size`. */
+ * With a name, the output is a C array `name` and its size `name_size`.
+ *
+ * The options describe the firmware that the screen is for, and the compiler
+ * refuses what that firmware would refuse, with the line:
+ *
+ *     --preset NAME        the switches that a preset turns off: Minimal, Standard, or Full
+ *     --off "A B"          more switches that the firmware turns off
+ *     --limit MACRO=N      a limit that differs from its default; repeat it for more */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "mui/mui_bundle.h"
+#include "mui/mui_rt_target.h"
 
 static char *read_all(const char *path, size_t *len)
 {
@@ -52,10 +61,57 @@ static bool write_out(const char *path, const uint8_t *data, uint32_t size, cons
     return fclose(f) == 0 && ok;
 }
 
+#define LIMITS_MAX 16
+
 int main(int argc, char **argv)
 {
+    static char off[2048];
+    mui_bundle_limit_t limits[LIMITS_MAX];
+    mui_bundle_profile_t profile = { off, limits, 0 };
+    bool profiled = false;
+    int i = 1;
+    for (; i + 1 < argc && !strncmp(argv[i], "--", 2); i += 2) {
+        const char *v = argv[i + 1];
+        profiled = true;
+        if (!strcmp(argv[i], "--preset")) {
+            unsigned n, k = 0;
+            const mui_rt_target_preset_t *p = mui_rt_target_presets(&n);
+            while (k < n && strcmp(p[k].name, v)) k++;
+            if (k == n) {
+                fprintf(stderr, "no such preset: %s\n", v);
+                return 2;
+            }
+            v = p[k].off;
+        } else if (!strcmp(argv[i], "--limit")) {
+            const char *eq = strchr(v, '=');
+            if (!eq || profile.limit_count == LIMITS_MAX) {
+                fprintf(stderr, "--limit takes MACRO=N\n");
+                return 2;
+            }
+            argv[i + 1][eq - v] = 0;
+            limits[profile.limit_count].macro = v;
+            limits[profile.limit_count++].value = atoi(eq + 1);
+            continue;
+        } else if (strcmp(argv[i], "--off")) {
+            fprintf(stderr, "unknown option: %s\n", argv[i]);
+            return 2;
+        }
+        if (strlen(off) + strlen(v) + 2 > sizeof off) {
+            fprintf(stderr, "too many switches\n");
+            return 2;
+        }
+        if (off[0]) strcat(off, " ");
+        strcat(off, v);
+    }
+    argc -= i - 1;
+    argv += i - 1;
     if (argc != 3 && argc != 4) {
-        fprintf(stderr, "usage: mui_screen <name.screen> <output> [C name]\n");
+        fprintf(stderr, "usage: mui_screen [--preset NAME] [--off \"A B\"] [--limit MACRO=N] <name.screen> <output> [C name]\n");
+        return 2;
+    }
+    char error[96];
+    if (profiled && !mui_bundle_set_profile(&profile, error)) {
+        fprintf(stderr, "%s\n", error);
         return 2;
     }
     size_t len = 0;
@@ -66,7 +122,6 @@ int main(int argc, char **argv)
     }
     uint8_t *screen = NULL;
     uint32_t size = 0;
-    char error[96];
     bool ok = mui_bundle_compile_screen(text, len, &screen, &size, error);
     free(text);
     if (!ok) {

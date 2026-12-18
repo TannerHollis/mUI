@@ -170,7 +170,10 @@ mui_bundle_item_t item = { "home", MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, scree
 ```
 
 The writer is in `rt/tools/mui_screen_write.c`, and `rt/tools/mui_screen.c` is a
-command-line tool for it. `mui_rt_navigate()` loads a screen from the bundle. To
+command-line tool for it. `mui_bundle_set_profile()` makes the compiler refuse
+what a firmware leaves out; see
+[Check screens and scripts against a firmware](RUNTIME_TARGET.md#check-screens-and-scripts-against-a-firmware).
+`mui_rt_navigate()` loads a screen from the bundle. To
 load one yourself, call `mui_rt_load_screen()`.
 
 ### The format

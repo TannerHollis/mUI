@@ -46,6 +46,52 @@ tables, the `need` field of a switch row gives its bits, and the `need` field of
 the `row`, `column`, and `grid` tags gives the attributes of their children.
 Each bit is in exactly one row.
 
+## Check screens and scripts against a firmware
+
+Give the screen compiler a *profile* of the firmware, and it refuses what that
+firmware would refuse, at the first element that needs it, with its line. One
+rule then holds in every tool: Studio, a build script, and `mui_screen`.
+
+```c
+static const mui_bundle_limit_t limits[] = { { "MUI_CFG_TABS_MAX", 4 } };
+const mui_bundle_profile_t profile = { preset->off, limits, 1 };   /* or your own list of switches */
+char error[96];
+if (!mui_bundle_set_profile(&profile, error)) { /* a name that isn't in the tables */ }
+/* then mui_bundle_compile_screen() as before, and for scripts: */
+in.without = mui_bundle_profile_without();
+```
+
+`off` is a list of switches separated by spaces, such as the `off` of a preset.
+The compiler adds each switch that needs one that is off. A limit that you leave
+out has its default. `mui_bundle_set_profile(NULL, error)` turns the checks off.
+
+| Rule | The compiler refuses | Error, after `line N: ` |
+| --- | --- | --- |
+| A tag that is off | The element, also a `<tab>` without `MUI_USE_TABVIEW` | ``<chart>: the firmware is built with `MUI_USE_CHART=0` `` |
+| An attribute that a switch controls | The first element that uses it, naming the switch that the screen needs first | ``<panel>: the firmware is built with `MUI_CFG_SHADOW=0` `` |
+| The attribute of a child of `row`, `column`, or `grid` | `grow`, `margin`, `self`, `row`, `col`, `cell`, and the spans | ``<panel>: the firmware is built with `MUI_USE_FLEX=0` `` |
+| A script | `<script>` without `MUI_RT_SCRIPTS` | ``<script>: the firmware is built with `MUI_RT_SCRIPTS=0` `` |
+| `MUI_CFG_TABS_MAX` | A tab past it | `<tabview> has 7 tabs: the firmware allows 6 (MUI_CFG_TABS_MAX)` |
+| `MUI_CFG_CHART_SERIES_MAX` | A chart with more series | `<chart> has 4 series: the firmware allows 3 (...)` |
+| `MUI_CFG_GRID_MAX` | A grid with more rows or columns | `<grid> has 9 tracks: the firmware allows 8 (...)` |
+| `MUI_RT_DEPTH_MAX` | An element nested deeper | `<panel> has 17 levels: the firmware allows 16 (...)` |
+| `MUI_RT_WINDOW` | An element whose strings need more bytes; set it when the screens are in external storage | `<label> has 300 bytes of strings: ...` |
+| `MUI_SC_ID` | An `id` that a script can't find | `<label> has 40 bytes of id: ...` |
+
+The other limits of the table depend on what runs, not on the screen, so the
+compiler takes them and checks nothing. Scripts follow the same rule through
+`mui_bundle_profile_without()`, which gives the script compiler the bits of
+[the switches that are off](#what-happens-when-something-is-missing).
+
+The `mui_screen` tool takes the same profile:
+
+```powershell
+mui_screen --preset Standard --off "MUI_USE_GRID" --limit MUI_CFG_TABS_MAX=4 home.screen home.bin
+```
+
+It prints, for example, ``home.screen: line 13: <button>: the firmware is built with `MUI_RT_PAGES=0` ``,
+and exits with 1. A name that isn't in the tables exits with 2.
+
 ## Read the tables
 
 `mui_rt_target.h` declares four tables of plain data. They have no dependencies, so

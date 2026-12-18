@@ -65,6 +65,102 @@ void mui_bundle_set_tags(const mui_bundle_tag_t *tags, size_t count)
     g_own_count = tags ? count : 0;
 }
 
+/* ------------------------------------------------------------- the profile */
+
+enum { L_TABS, L_SERIES, L_GRID, L_DEPTH, L_WINDOW, L_ID, L_COUNT };
+static const char *const k_limits[L_COUNT] = {
+    "MUI_CFG_TABS_MAX", "MUI_CFG_CHART_SERIES_MAX", "MUI_CFG_GRID_MAX", "MUI_RT_DEPTH_MAX", "MUI_RT_WINDOW", "MUI_SC_ID",
+};
+
+static struct {
+    bool on;
+    const char *tag_off[MUI_RT_TAG_COUNT];      /* the switch that leaves out each tag, or NULL */
+    const char *need_off[32];                   /* the switch that leaves out each `MUI_RT_NEED_*` bit, or NULL */
+    uint32_t forbid;                            /* the `MUI_RT_NEED_*` bits that the firmware lacks */
+    uint16_t without;                           /* the `MUI_RT_SCRIPT_*` bits */
+    int32_t limit[L_COUNT];
+} g_profile;
+
+/* Whether `list` holds the word `word` */
+static bool listed(const char *const *list, unsigned n, const char *word)
+{
+    for (unsigned i = 0; i < n; i++)
+        if (!strcmp(list[i], word)) return true;
+    return false;
+}
+
+bool mui_bundle_set_profile(const mui_bundle_profile_t *profile, char error[96])
+{
+    unsigned nt, ns, nl, n = 0;
+    const mui_rt_target_tag_t *t = mui_rt_target_tags(&nt);
+    const mui_rt_target_switch_t *s = mui_rt_target_switches(&ns);
+    const mui_rt_target_limit_t *l = mui_rt_target_limits(&nl);
+    const char *off[96];                        /* the names of the tables that are off */
+    memset(&g_profile, 0, sizeof g_profile);
+    error[0] = 0;
+    if (!profile) return true;
+    for (const char *p = profile->off ? profile->off : ""; *p; ) {
+        size_t len = strcspn(p, " ");
+        const char *name = NULL;
+        for (unsigned i = 0; i < nt && !name; i++)
+            if (t[i].macro[0] && strlen(t[i].macro) == len && !strncmp(t[i].macro, p, len)) name = t[i].macro;
+        for (unsigned i = 0; i < ns && !name; i++)
+            if (strlen(s[i].macro) == len && !strncmp(s[i].macro, p, len)) name = s[i].macro;
+        if (!name) {
+            snprintf(error, 96, "not a switch of the tables: %.*s", (int)(len > 60 ? 60 : len), p);
+            return false;
+        }
+        if (!listed(off, n, name) && n < sizeof off / sizeof off[0]) off[n++] = name;
+        p += len;
+        while (*p == ' ') p++;
+    }
+    /* what needs a switch that is off is off too, as the firmware fails to build otherwise */
+    for (bool more = true; more; ) {
+        more = false;
+        for (unsigned i = 0; i < nt + ns; i++) {
+            const char *macro = i < nt ? t[i].macro : s[i - nt].macro, *req = i < nt ? t[i].requires : s[i - nt].requires;
+            if (macro[0] && req[0] && listed(off, n, req) && !listed(off, n, macro) && n < sizeof off / sizeof off[0]) {
+                off[n++] = macro;
+                more = true;
+            }
+        }
+    }
+    for (unsigned k = 0; k < L_COUNT; k++)
+        for (unsigned i = 0; i < nl; i++)
+            if (!strcmp(l[i].macro, k_limits[k])) g_profile.limit[k] = l[i].value;
+    for (size_t k = 0; k < profile->limit_count; k++) {
+        const mui_bundle_limit_t *v = &profile->limits[k];
+        bool known = false;
+        for (unsigned i = 0; i < nl; i++) known = known || (v->macro && l[i].macro[0] && !strcmp(l[i].macro, v->macro));
+        if (!known || v->value < 1) {
+            snprintf(error, 96, known ? "a limit below 1: %.60s" : "not a limit of the tables: %.60s", v->macro ? v->macro : "");
+            memset(&g_profile, 0, sizeof g_profile);
+            return false;
+        }
+        for (unsigned i = 0; i < L_COUNT; i++)
+            if (!strcmp(k_limits[i], v->macro)) g_profile.limit[i] = v->value;
+    }
+    for (unsigned i = 0; i < nt; i++) {
+        if (!t[i].macro[0] || !listed(off, n, t[i].macro)) continue;
+        for (unsigned k = 0; k < MUI_RT_TAG_COUNT; k++)
+            if (!strcmp(k_tags[k], t[i].name)) g_profile.tag_off[k] = t[i].macro;
+        g_profile.forbid |= t[i].need;          /* the attributes of a row's or a grid's children */
+        for (unsigned b = 0; b < 32; b++)
+            if (t[i].need >> b & 1u) g_profile.need_off[b] = t[i].macro;
+    }
+    for (unsigned i = 0; i < ns; i++) {
+        if (!listed(off, n, s[i].macro)) continue;
+        g_profile.forbid |= s[i].need;
+        g_profile.without |= s[i].script;
+        for (unsigned b = 0; b < 32; b++)
+            if (s[i].need >> b & 1u) g_profile.need_off[b] = s[i].macro;
+    }
+    g_profile.on = true;
+    return true;
+}
+
+uint16_t mui_bundle_profile_without(void) { return g_profile.without; }
+
 static const mui_bundle_tag_t *own_tag(uint8_t id)
 {
     for (size_t i = 0; i < g_own_count; i++)
@@ -89,6 +185,7 @@ typedef struct rule {
 typedef struct {
     uint8_t tag;                /* `MUI_RT_TAG_*`, or the number of one of your own tags */
     bool has_text;              /* a label or a button: its text goes in TEXT */
+    uint16_t tabs;              /* the tabs of a tab view so far */
 } frame_t;
 
 typedef struct {
@@ -103,6 +200,8 @@ typedef struct {
     size_t longest;             /* the window that the strings need */
     size_t str_end;             /* the end of the last string of the operation being written */
     uint8_t depth, deepest;     /* open elements */
+    int series, tracks;         /* of the chart or the grid being written */
+    const char *cur;            /* the name of the element being written */
     frame_t stack[MUI_XML_DEPTH_MAX + 1];
     char text[TEXT_MAX + 1];    /* the text since the last tag, with runs of white space as one space */
     size_t text_len;
@@ -122,6 +221,38 @@ static bool fail(writer_t *w, const char *what, const char *name)
         w->why = w->why_buf;
     }
     return false;
+}
+
+/* An element that the profile's firmware leaves out: `macro` is the switch */
+static bool fail_off(writer_t *w, const char *tag, const char *macro)
+{
+    if (!w->why) {
+        snprintf(w->why_buf, sizeof w->why_buf, "line %u: <%s>: the firmware is built with `%s=0`",
+                 (unsigned)(w->x ? w->x->line : 0), tag, macro);
+        w->why = w->why_buf;
+    }
+    return false;
+}
+
+/* An element past a limit of the profile's firmware */
+static bool fail_limit(writer_t *w, const char *tag, const char *what, long have, int k)
+{
+    if (!w->why) {
+        snprintf(w->why_buf, sizeof w->why_buf, "line %u: <%s> has %ld %s: the firmware allows %ld (%s)",
+                 (unsigned)(w->x ? w->x->line : 0), tag, have, what, (long)g_profile.limit[k], k_limits[k]);
+        w->why = w->why_buf;
+    }
+    return false;
+}
+
+/* The first `MUI_RT_NEED_*` bit that the screen uses and the profile leaves out */
+static bool check_needs(writer_t *w, const char *tag)
+{
+    const uint32_t bad = g_profile.on ? w->needs & g_profile.forbid : 0;
+    if (!bad) return true;
+    unsigned b = 0;
+    while (!(bad >> b & 1u)) b++;
+    return fail_off(w, tag, g_profile.need_off[b] ? g_profile.need_off[b] : "?");
 }
 
 static bool append(writer_t *w, const void *data, size_t len)
@@ -172,6 +303,8 @@ static bool finish(writer_t *w)
     if (w->op_len > sizeof w->op) return fail(w, "an element is too big", NULL);
     size_t len = w->op_len - 3;
     if (w->str_end > WINDOW_MAX) return fail(w, "the strings of one element are longer than 288 bytes", NULL);
+    if (g_profile.on && (int32_t)w->str_end > g_profile.limit[L_WINDOW])
+        return fail_limit(w, w->cur, "bytes of strings", (long)w->str_end, L_WINDOW);
     w->op[1] = (uint8_t)len;
     w->op[2] = (uint8_t)(len >> 8);
     if (w->str_end > w->longest) w->longest = w->str_end;
@@ -423,6 +556,7 @@ static void put_tracks(writer_t *w, const char *s)
     }
     put_u8(w, n);
     for (uint8_t i = 0; i < n; i++) put_i16(w, t[i]);
+    if (n > w->tracks) w->tracks = n;
 }
 
 /* The number at `*p` of a chart's values, and moves `*p` past it. Returns false at the end of a series. */
@@ -455,6 +589,7 @@ static void put_chart(writer_t *w, const mui_xml_attr_t *a, uint8_t n)
         series++;
         count = 0;
     }
+    w->series = series;
     put_i16(w, range(attr(a, n, "points"), longest > 1 ? longest : 20, 2, CHART_POINTS_MAX));
     put_u8(w, (unsigned)(series > 255 ? 255 : series));
     put_u8(w, choice(attr(a, n, "type"), "line,bar", 0));
@@ -713,9 +848,15 @@ static bool element(writer_t *w, uint8_t tag, const mui_xml_attr_t *a, uint8_t n
     if (panel_none) w->needs |= MUI_RT_NEED_PANEL_NONE;
     note_needs(w, a, n);
 
+    if (g_profile.on && (s = attr(a, n, "id")) && (int32_t)strlen(s) >= g_profile.limit[L_ID])
+        return fail_limit(w, tag_name(tag), "bytes of id", (long)strlen(s) + 1, L_ID);
+
+    w->series = w->tracks = 0;
     begin(w, OP_NEW);
     put_u8(w, tag);
     if (!tag_args(w, tag, a, n, panel_none) || !finish(w)) return false;
+    if (g_profile.on && w->series > g_profile.limit[L_SERIES]) return fail_limit(w, tag_name(tag), "series", w->series, L_SERIES);
+    if (g_profile.on && w->tracks > g_profile.limit[L_GRID]) return fail_limit(w, tag_name(tag), "tracks", w->tracks, L_GRID);
 
     /* RECT: always, as the device always sets the position and the size */
     static const char *const keys[4] = { "x", "y", "w", "h" };
@@ -806,6 +947,7 @@ static bool on_start(void *user, const char *name, const mui_xml_attr_t *attrs, 
         const char *type = attr(attrs, count, "type");
         if (!type || strcmp(type, "muis")) return fail(w, "<script> needs type=\"muis\"", NULL);
         w->needs |= MUI_RT_NEED_SCRIPTS;
+        if (!check_needs(w, "script")) return false;
         w->collect = 1;
     } else if (!strcmp(name, "style")) {
         w->collect = 2;
@@ -816,10 +958,19 @@ static bool on_start(void *user, const char *name, const mui_xml_attr_t *attrs, 
         for (size_t i = 0; i < g_own_count && tag == 255; i++)
             if (!strcmp(g_own[i].name, name) && g_own[i].id >= 128 && g_own[i].id < 255) tag = g_own[i].id;
         if (tag == 255) return fail(w, "unknown element", name);
-        if (!element(w, tag, attrs, count)) return false;
+        w->cur = name;
+        if (g_profile.on) {
+            if (tag < MUI_RT_TAG_COUNT && g_profile.tag_off[tag]) return fail_off(w, name, g_profile.tag_off[tag]);
+            if (w->depth + 1 > g_profile.limit[L_DEPTH]) return fail_limit(w, name, "levels", w->depth + 1L, L_DEPTH);
+            if (tag == MUI_RT_TAG_TAB && w->depth && w->stack[w->depth].tag == MUI_RT_TAG_TABVIEW &&
+                ++w->stack[w->depth].tabs > g_profile.limit[L_TABS])
+                return fail_limit(w, "tabview", "tabs", w->stack[w->depth].tabs, L_TABS);
+        }
+        if (!element(w, tag, attrs, count) || !check_needs(w, name)) return false;
         w->depth++;
         if (w->depth > w->deepest) w->deepest = w->depth;
         w->stack[w->depth].tag = tag;
+        w->stack[w->depth].tabs = 0;
         w->stack[w->depth].has_text = tag == MUI_RT_TAG_LABEL || tag == MUI_RT_TAG_BUTTON ||
                                       (tag >= MUI_RT_TAG_COUNT && own_tag(tag)->content);
     }
@@ -840,6 +991,7 @@ static bool on_end(void *user, const char *name)
         return ok;
     }
     if (w->stack[w->depth].has_text && w->text_len) {
+        w->cur = tag_name(w->stack[w->depth].tag);
         if (w->text[w->text_len - 1] == ' ') w->text_len--;
         w->text[w->text_len] = 0;
         begin(w, OP_TEXT);

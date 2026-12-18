@@ -112,8 +112,49 @@ typedef struct {
  * is in `rt/tools/mui_screen_write.c`, with `rt/src/mui_xml.c`. Returns false,
  * with `error` and the line, for an unknown element, a `<script>` that isn't
  * `type="muis"`, a slider or an arc whose `max` isn't above `min`, bad markup, or
- * too little memory. Free `*out` with `free()`. */
+ * too little memory, and for what the profile of `mui_bundle_set_profile()`
+ * leaves out. Free `*out` with `free()`. */
 bool mui_bundle_compile_screen(const char *text, size_t len, uint8_t **out, uint32_t *size, char error[96]);
+
+/* A limit of the firmware that the screens are for: the macro, as in
+ * `mui_rt_target_limits()`, and its value. */
+typedef struct {
+    const char *macro;
+    int32_t value;
+} mui_bundle_limit_t;
+
+/* What the firmware that the screens are for leaves out, and its limits. The
+ * compiler then refuses a screen that the firmware would refuse, at the first
+ * element that needs what is missing, with its line. */
+typedef struct {
+    /* The switches that the firmware turns off, separated by spaces, such as
+     * "MUI_USE_CHART MUI_CFG_SHADOW": the `off` of a `mui_rt_target_preset_t`,
+     * or your own list. The compiler adds each switch that needs one that is
+     * off. NULL or "" for none. */
+    const char *off;
+    /* The limits that differ from their defaults. The compiler checks
+     * `MUI_CFG_TABS_MAX`, `MUI_CFG_CHART_SERIES_MAX`, `MUI_CFG_GRID_MAX`,
+     * `MUI_RT_DEPTH_MAX`, `MUI_RT_WINDOW`, and `MUI_SC_ID`, at their defaults if
+     * you leave them out. It takes the other limits of the table, and ignores
+     * them: a screen can't break them. */
+    const mui_bundle_limit_t *limits;
+    size_t limit_count;
+} mui_bundle_profile_t;
+
+/* Makes `mui_bundle_compile_screen()` check each screen against `profile`. With
+ * NULL, it checks nothing, as before. Returns false, with `error`, for a name
+ * that isn't a switch or a limit of the tables, or a limit below 1; the compiler
+ * then checks nothing. The strings needn't stay valid. Call it from the thread
+ * that compiles. The errors that a profile adds are, with the line:
+ *   "line 12: <chart>: the firmware is built with `MUI_USE_CHART=0`"
+ *   "line 12: <panel>: the firmware is built with `MUI_CFG_SHADOW=0`"
+ *   "line 12: <tabview> has 7 tabs: the firmware allows 6 (MUI_CFG_TABS_MAX)" */
+bool mui_bundle_set_profile(const mui_bundle_profile_t *profile, char error[96]);
+
+/* The `MUI_RT_SCRIPT_*` bits that the profile leaves out, to give the script
+ * compiler as `mui_sc_input_t.without`, so that its scripts follow the same
+ * rule. 0 without a profile. */
+uint16_t mui_bundle_profile_without(void);
 
 /* A tag of your own, for the compiler. `id` is the number that its
  * `mui_rt_tag_t` has, from 128 to 254. `args` lists the attributes that `create`

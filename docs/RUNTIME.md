@@ -81,6 +81,10 @@ the `mui_screen` tool or `mui_bundle_compile_screen()`:
 mui_screen home.screen home.h home_screen
 ```
 
+To refuse at compile time what your firmware leaves out, give the tool the
+firmware's switches and limits, for example `--preset Standard`. See
+[Check screens and scripts against a firmware](RUNTIME_TARGET.md#check-screens-and-scripts-against-a-firmware).
+
 Then load the array, or the same bytes in external storage:
 
 ```c

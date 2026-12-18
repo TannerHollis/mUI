@@ -154,8 +154,97 @@ static void table_presets(void)
     }
 }
 
+/* The compiler with a profile refuses, at the element and its line, what the
+ * profile's firmware would refuse: one case for each kind of rule */
+static void profile_rules(void)
+{
+    static const struct { const char *off; const char *limit; int32_t value; const char *markup; const char *error; } cases[] = {
+        /* a tag that is off, by its own switch, by the one it needs, and a tab by its tab view */
+        { "MUI_USE_CHART", NULL, 0, "<mui>\n<label/>\n<chart/></mui>", "line 3: <chart>: the firmware is built with `MUI_USE_CHART=0`" },
+        { "MUI_USE_LISTBOX", NULL, 0, "<mui><combobox/></mui>", "line 1: <combobox>: the firmware is built with `MUI_USE_COMBOBOX=0`" },
+        { "MUI_USE_TABVIEW", NULL, 0, "<mui><tabview><tab/></tabview></mui>", "line 1: <tabview>: the firmware is built with `MUI_USE_TABVIEW=0`" },
+        /* an attribute that a switch controls, also by the switch that it needs */
+        { "MUI_CFG_SHADOW", NULL, 0, "<mui><panel shadow=\"4\"/></mui>", "line 1: <panel>: the firmware is built with `MUI_CFG_SHADOW=0`" },
+        { "MUI_CFG_OBJ_STYLE", NULL, 0, "<mui><panel bg=\"#fff\"/></mui>", "line 1: <panel>: the firmware is built with `MUI_RT_STYLE_ATTRS=0`" },
+        { "MUI_RT_PAGES", NULL, 0, "<mui><button goto=\"b\"/></mui>", "line 1: <button>: the firmware is built with `MUI_RT_PAGES=0`" },
+        { "MUI_RT_PERCENT", NULL, 0, "<mui><panel w=\"50%\"/></mui>", "line 1: <panel>: the firmware is built with `MUI_RT_PERCENT=0`" },
+        /* the attribute of a container's child, by the container's tag */
+        { "MUI_USE_FLEX", NULL, 0, "<mui><panel grow=\"1\"/></mui>", "line 1: <panel>: the firmware is built with `MUI_USE_FLEX=0`" },
+        /* a script */
+        { "MUI_RT_SCRIPTS", NULL, 0, "<mui><label/>\n<script type=\"muis\"></script></mui>", "line 2: <script>: the firmware is built with `MUI_RT_SCRIPTS=0`" },
+        /* each limit that a screen can break */
+        { "", "MUI_CFG_TABS_MAX", 2, "<mui><tabview><tab/><tab/>\n<tab/></tabview></mui>", "line 2: <tabview> has 3 tabs: the firmware allows 2 (MUI_CFG_TABS_MAX)" },
+        { "", "MUI_CFG_CHART_SERIES_MAX", 1, "<mui><chart values=\"1,2|3,4\"/></mui>", "line 1: <chart> has 2 series: the firmware allows 1 (MUI_CFG_CHART_SERIES_MAX)" },
+        { "", "MUI_CFG_GRID_MAX", 2, "<mui><grid rows=\"1fr,1fr,1fr\"/></mui>", "line 1: <grid> has 3 tracks: the firmware allows 2 (MUI_CFG_GRID_MAX)" },
+        { "", "MUI_RT_DEPTH_MAX", 2, "<mui><panel>\n<panel/></panel></mui>", "line 2: <panel> has 3 levels: the firmware allows 2 (MUI_RT_DEPTH_MAX)" },
+        { "", "MUI_RT_WINDOW", 40, "<mui><label text=\"0123456789012345678901234567890123456789\"/></mui>",
+          "line 1: <label> has 42 bytes of strings: the firmware allows 40 (MUI_RT_WINDOW)" },
+        { "", "MUI_RT_WINDOW", 40, "<mui><label>0123456789012345678901234567890123456789</label></mui>",
+          "line 1: <label> has 41 bytes of strings: the firmware allows 40 (MUI_RT_WINDOW)" },
+        { "", "MUI_SC_ID", 8, "<mui><label id=\"abcdefghij\"/></mui>", "line 1: <label> has 11 bytes of id: the firmware allows 8 (MUI_SC_ID)" },
+        /* within the limits, and what is on, compiles */
+        { "MUI_USE_CHART MUI_CFG_SHADOW", "MUI_CFG_TABS_MAX", 2, "<mui><tabview><tab/><tab/></tabview><panel bg=\"#fff\"/></mui>", NULL },
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        mui_bundle_limit_t limit = { cases[i].limit, cases[i].value };
+        const mui_bundle_profile_t profile = { cases[i].off, &limit, cases[i].limit ? 1u : 0u };
+        char error[96];
+        uint8_t *out = NULL;
+        uint32_t size;
+        CHECK(mui_bundle_set_profile(&profile, error));
+        const bool ok = mui_bundle_compile_screen(cases[i].markup, strlen(cases[i].markup), &out, &size, error);
+        if (cases[i].error) CHECK((!ok && !strcmp(error, cases[i].error)) || (printf("case %u: %s\n", i, error), 0));
+        else CHECK(ok || (printf("case %u: %s\n", i, error), 0));
+        free(out);
+        /* without a profile, the compiler checks nothing, as before */
+        CHECK(mui_bundle_set_profile(NULL, error));
+        CHECK(mui_bundle_compile_screen(cases[i].markup, strlen(cases[i].markup), &out, &size, error));
+        free(out);
+    }
+    /* the script bits, with the switches that need one that is off */
+    {
+        const mui_bundle_profile_t profile = { "MUI_SC_STRINGS MUI_RT_SCRIPTS", NULL, 0 };
+        char error[96];
+        CHECK(mui_bundle_set_profile(&profile, error));
+        CHECK(mui_bundle_profile_without() == (MUI_RT_SCRIPT_STRINGS | MUI_RT_SCRIPT_TIMERS));
+    }
+    /* a name that isn't in the tables, and a limit below 1, are refused, and leave no profile */
+    {
+        static const mui_bundle_limit_t zero = { "MUI_CFG_TABS_MAX", 0 }, odd = { "MUI_NO_SUCH", 4 };
+        const mui_bundle_profile_t bad[] = { { "MUI_USE_CHART MUI_NO_SUCH", NULL, 0 }, { "", &zero, 1 }, { "", &odd, 1 } };
+        static const char *const why[] = { "not a switch of the tables: MUI_NO_SUCH", "a limit below 1: MUI_CFG_TABS_MAX",
+                                           "not a limit of the tables: MUI_NO_SUCH" };
+        for (unsigned i = 0; i < 3; i++) {
+            char error[96];
+            CHECK(!mui_bundle_set_profile(&bad[i], error) && !strcmp(error, why[i]));
+            CHECK(mui_bundle_profile_without() == 0);
+        }
+    }
+    /* every preset takes, and Full refuses nothing */
+    {
+        unsigned n;
+        const mui_rt_target_preset_t *p = mui_rt_target_presets(&n);
+        for (unsigned i = 0; i < n; i++) {
+            const mui_bundle_profile_t profile = { p[i].off, NULL, 0 };
+            char error[96];
+            CHECK(mui_bundle_set_profile(&profile, error));
+        }
+        static const char full[] = "<mui theme=\"dark\"><row><panel grow=\"1\" shadow=\"2\" opacity=\"50%\" w=\"50%\" id=\"p\"/>"
+            "<chart values=\"1,2|3,4|5\"/></row><tabview><tab/><tab/></tabview><button goto=\"b\"/>"
+            "<script type=\"muis\"></script></mui>";
+        uint8_t *out = NULL;
+        uint32_t size;
+        char error[96];
+        CHECK(mui_bundle_compile_screen(full, sizeof full - 1, &out, &size, error) || (printf("full: %s\n", error), 0));
+        free(out);
+    }
+    char error[96];
+    mui_bundle_set_profile(NULL, error);
+}
+
 int main(void)
 {
+    profile_rules();
     table_needs();
     table_limits();
     table_presets();
