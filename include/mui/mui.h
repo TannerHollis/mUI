@@ -68,7 +68,11 @@ typedef enum {
     MUI_ERR_DISPLAY_TIMEOUT,    /* A display transfer didn't finish in time. */
     MUI_ERR_DISPLAY_FAILED,     /* The driver reported a failed display transfer. */
     MUI_ERR_STORAGE_TIMEOUT,    /* A storage read didn't finish in time. */
-    MUI_ERR_STORAGE_FAILED      /* The driver reported a failed storage read. */
+    MUI_ERR_STORAGE_FAILED,     /* The driver reported a failed storage read. */
+    /* Memory set to ALLOC has no heap: call mui_rt_set_heap(), choose
+     * MUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED, or build with
+     * MUI_CFG_STDLIB_ALLOC=1. */
+    MUI_ERR_NO_HEAP
 #if MUI_CFG_SCAN
     , MUI_ERR_NOT_LOCKED        /* An object changed without `mui_scan_lock()`. */
 #endif
