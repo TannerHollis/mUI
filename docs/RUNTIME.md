@@ -272,20 +272,27 @@ Don't call into the engine from an interrupt.
 ### Add and remove elements
 
 To add elements while the program runs, design a template: a screen with one
-element. You give it a name, such as `Row`, and a script adds copies of it. A
-device never reads markup.
+element, which can be anything, such as a popup, a card, or a single button. You
+give it a name, and a script makes copies of it. A device never reads markup.
 
 ```
+func ask(who, event) {
+  var p = template("Popup")         # in the current screen, where it was designed
+  p.x = 20
+  p.title.text = "Stop the pump?"
+}
 func add_row(who, event) {
-  var r = list.add(Row)
-  r.title.text = "Pump"
+  var r = template("Row", sidebar)  # inside the element `sidebar`
 }
 func drop(who, event) { who.copy.remove() }
 ```
 
-Each copy has its own part names, so `r.title` is the `title` of that copy. In a
-handler, `who.copy` is the copy that `who` is in. A button with
-`onclick="drop"` inside the template therefore deletes its own row.
+A script can make any number of copies, move them, and remove them. Each copy
+has its own part names, so `p.title` is the `title` of that copy. In a handler,
+`who.copy` is the copy that `who` is in. A button with `onclick="drop"` inside
+the template therefore removes its own copy. A script can't move a copy to
+another parent, and inside a row, a column, or a grid, the layout sets the
+position.
 
 A bundle carries its templates. A firmware without a bundle gives the compiled
 templates to `mui_rt_set_templates()`. From C, call `mui_rt_add()`,

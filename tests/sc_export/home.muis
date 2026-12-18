@@ -23,7 +23,7 @@ void sys_calls(void) {
   char f[64]; char small[6]; float x = -12.346; float y = 2.0;
   format(f, "n=%d %03d %d|%f %.2f %.0f %f|%s%c 100%%", -7, 5, -2147483647 - 1, x, x, 2.5, y, "ok", 'z'); print(f);
   format(small, "ab%dcd", 123456); print(small); format(f, ""); print(strlen(f));
-  Row *kept = status.add(Row);
+  Row *kept = template("Row", status); Row *free = template("Row"); free.x = 4;
   print(kept != NULL); kept.title.text = "x"; print(kept.title.text); kept.del.hidden = true; kept->remove();
   print(after(5, later)); print(every(-1, later)); print(cancel(7));
   print(navigate("next")); print(back());

@@ -68,7 +68,7 @@ static const char seed_script[] =
     "func on_ok(who, e) {\n"
     "  n = n + 1\n"
     "  a[n % 4] = a[(n + 1) % 4] + a[-1]\n"
-    "  row = box.add(Card)\n"
+    "  row = template(\"Card\", box)\n  template(\"Card\").x = n\n"
     "  row.title.text = \"x\"\n"
     "  who.y = who.y + 1\n"
     "  if n > 3 { box.clear() } elseif n = 2 { vol.hide() } else { vol.show() }\n"
@@ -85,7 +85,7 @@ static const char seed_script[] =
 
 static const char *const bits[] = {
     "(", ")", "{", "}", "[", "]", ".", ",", "\"", "$1", "$", "-1", "0", "9999999999", "bind ", "on ",
-    "array ", "func ", "if ", "while ", "return ", "store.", "title.", "box.", "vol.", "who.", "find(", "add(Card)", ".title", ".copy",
+    "array ", "func ", "if ", "while ", "return ", "store.", "title.", "box.", "vol.", "who.", "find(", "template(\"Card\")", ".title", ".copy",
     "remove(", "navigate(", "text()", "begin()", "x", "=", "+", "*", "/", "%", "<<", "\n", ";", "<", "&", "]]>",
 };
 

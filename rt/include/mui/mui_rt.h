@@ -341,8 +341,11 @@ typedef struct {
 void mui_rt_set_templates(const mui_rt_template_t *templates, size_t count);
 
 /* Adds a copy of the template `name` as the last child of `parent`, which is in
- * a loaded document. Returns the copy, or NULL if there is no such template or
- * memory runs out. Part names are local to the copy. Remove it with
+ * a loaded document. If `parent` is NULL, the copy goes into the `<mui>` element
+ * of the current screen: the screen that is loading, else `mui_rt_page()`, else
+ * the newest document. The template's `x`, `y`, and layout attributes place it.
+ * Returns the copy, or NULL if there is no such template or screen, or memory
+ * runs out. Part names are local to the copy. Remove it with
  * `mui_rt_remove_obj()`. Call it from the main context. */
 mui_obj_t *mui_rt_add(mui_obj_t *parent, const char *name);
 
@@ -352,9 +355,6 @@ mui_obj_t *mui_rt_part(const mui_obj_t *copy, const char *name);
 /* The copy that `obj` is in, or is, or NULL. In a handler, use it on the object
  * to reach the other parts of the same copy. */
 mui_obj_t *mui_rt_copy_of(const mui_obj_t *obj);
-
-/* True if `mui_rt_add()` knows this template. */
-bool mui_rt_has_template(const char *name);
 
 /* For `mui_rt_set_bundle()`. */
 void mui_rt_set_template_source(bool (*source)(const char *, mui_asset_t *, uint32_t *));

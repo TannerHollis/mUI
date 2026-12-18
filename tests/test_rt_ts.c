@@ -219,11 +219,11 @@ static void test_language_table(void)
     CHECK(engine && core);
     if (!engine || !core) { free(engine); free(core); return; }
 
-    /* functions: the engine's table is `{ "name", CFUNC(` */
+    /* functions: the engine's table is `{ "name", CFUNC` */
     int n = 0;
     {
         const char *p = engine;
-        while ((p = strstr(p, "\", CFUNC("))) {
+        while ((p = strstr(p, "\", CFUNC"))) {           /* and `CFUNC_OPT(` */
             const char *q = p;
             while (q > engine && q[-1] != '"') q--;
             if (n < 64 && p - q < 16) { memcpy(names[n], q, (size_t)(p - q)); names[n][p - q] = 0; n++; }
@@ -404,7 +404,7 @@ int main(void)
 
     /* methods, and copies of templates */
     mui_obj_t *box = mui_rt_find(doc, "box");
-    CHECK(mui_rt_ts_exec("var a = box.add(Card)\nvar b = box.add(\"Card\")"));
+    CHECK(mui_rt_ts_exec("var a = template(\"Card\", box)\nvar b = template(\"Card\", box)"));
     mui_obj_t *first = box->child, *second = first ? first->next : NULL;
     CHECK(first && second && !second->next);
     CHECK(mui_rt_ts_exec("a.title.text = \"A\"\nb.title.text = a.title.text\nb.title.x = 3"));   /* two levels */
@@ -413,8 +413,18 @@ int main(void)
     CHECK(value_of("a.del.copy.title.x") == 0);                          /* `copy` is the copy that an element is in */
     CHECK(!mui_rt_ts_exec("a.nothing.text = \"x\""));                     /* no such part */
     CHECK(!mui_rt_ts_exec("var q = title.copy"));                        /* not in a copy */
-    CHECK(value_of("box.add(\"Absent\")") == 0);
-    CHECK(!mui_rt_ts_exec("box.add(Absent)"));                            /* no such name */
+    CHECK(value_of("template(\"Absent\")") == 0);                       /* no such template */
+    CHECK(value_of("template(\"Card\", 5)") == 0);                      /* not an element */
+    CHECK(!mui_rt_ts_exec("var n = template()"));
+    CHECK(!mui_rt_ts_exec("box.add(\"Card\")"));                         /* the old form is gone */
+
+    /* without a parent, the copy goes into the screen, and a script moves it */
+    CHECK(mui_rt_ts_exec("var free = template(\"Card\")\nfree.x = 20\nfree.y = 30"));
+    mui_obj_t *screen = mui_rt_root(mui_rt_page() ? mui_rt_page() : doc)->child, *top = screen->child;
+    while (top && top->next) top = top->next;
+    CHECK(top && top->rect.x == 20 && top->rect.y == 30 && top->rect.w == 40);
+    CHECK(value_of("free.x + free.y") == 50);
+    CHECK(mui_rt_ts_exec("free.remove()"));
 
     /* a copy's button removes its own copy */
     CHECK(mui_rt_ts_exec("func drop(who, e) { who.copy.remove() }"));
@@ -435,7 +445,7 @@ int main(void)
     CHECK(mui_rt_ts_exec("vol.animate(\"x\", 70, 100)"));
     mui_tick(100);
     CHECK(vol->rect.x == 70);
-    CHECK(mui_rt_ts_exec("a.remove()\nbox.add(Card)"));
+    CHECK(mui_rt_ts_exec("a.remove()\ntemplate(\"Card\", box)"));
     CHECK(mui_rt_ts_exec("box.clear()"));
     mui_refresh();
     CHECK(box->child == NULL);
@@ -528,10 +538,10 @@ int main(void)
     mui_rt_ts_set_store(NULL);                                            /* the later tests start without a store */
 
     /* an element that a script removes ends the bindings that read it, and a new element with the same id doesn't inherit them */
-    CHECK(mui_rt_ts_exec("var tmp = box.add(One)\nbind box.y = tmp.x + 50"));
+    CHECK(mui_rt_ts_exec("var tmp = template(\"One\", box)\nbind box.y = tmp.x + 50"));
     CHECK(box->rect.y == 51);
     log_text[0] = 0;
-    CHECK(mui_rt_ts_exec("tmp.remove()\ntmp = box.add(Seven)"));
+    CHECK(mui_rt_ts_exec("tmp.remove()\ntmp = template(\"Seven\", box)"));
     CHECK(strstr(log_text, "bind: dropped"));                             /* at once, not at the next tick */
     mui_rt_tick(0);
     CHECK(box->rect.y == 51);                                             /* the new element's x is 7, and the binding is gone */
@@ -588,7 +598,7 @@ int main(void)
     CHECK(mui_rt_ts_exec("animate(vol, \"x\", 50, 100)"));
     mui_tick(100);
     CHECK(mui_rt_find(doc, "vol")->rect.x == 50);
-    CHECK(mui_rt_ts_exec("var made = box.add(Card)\nbegin()\nprint \"item \", 1\nmade.title.text = text()"));
+    CHECK(mui_rt_ts_exec("var made = template(\"Card\", box)\nbegin()\nprint \"item \", 1\nmade.title.text = text()"));
     mui_obj_t *item = box->child;
     while (item && item->next) item = item->next;
     CHECK(item && !strcmp(mui_label_text(mui_rt_part(item, "title")), "item 1"));

@@ -266,6 +266,7 @@ mui_obj_t *mui_rt_find(const mui_rt_doc_t *doc, const char *id)
 #endif
 
 static mui_rt_doc_t *g_live;
+static mui_rt_doc_t *g_running;      /* the document whose scripts run while it loads */
 
 bool mui_rt_doc_live(const mui_rt_doc_t *doc)
 {
@@ -949,6 +950,8 @@ static mui_rt_doc_t *load_end(mui_rt_load_t *L, mui_rt_error_t *error)
 #if MUI_RT_SCRIPTS
     /* Scripts run after the whole tree exists. One that fails doesn't stop the
      * others or the document, but the error says so. */
+    mui_rt_doc_t *const before = g_running;
+    g_running = doc;
     if (g_engine && g_engine->run)
         for (script_blk_t *s = doc->scripts; s; s = s->next)
             if (!g_engine->run(g_engine_user, s->type, s->source, doc)) {
@@ -957,6 +960,7 @@ static mui_rt_doc_t *load_end(mui_rt_load_t *L, mui_rt_error_t *error)
             }
     while (doc->scripts) { script_blk_t *n = doc->scripts->next; mui_free(doc->scripts); doc->scripts = n; }
     doc->scripts_tail = NULL;
+    g_running = before;
 #endif
     if (error) *error = L->error;
     mui_free(L);
@@ -1134,17 +1138,24 @@ static bool template_find(const char *name, mui_asset_t *asset, uint32_t *size)
     return g_bundle_template && g_bundle_template(name, asset, size);
 }
 
-bool mui_rt_has_template(const char *name)
+/* The `<mui>` element of the screen that the user sees, or NULL. While a
+ * screen loads, its own scripts mean that screen. */
+static mui_obj_t *current_screen(void)
 {
-    mui_asset_t asset;
-    uint32_t size;
-    return name && template_find(name, &asset, &size);
+    mui_rt_doc_t *d = g_running;
+#if MUI_RT_PAGES
+    if (!d) d = mui_rt_page();
+#endif
+    if (!d) d = g_live;                 /* the newest document */
+    if (!d) return NULL;
+    return d->root->child ? d->root->child : d->root;
 }
 
 mui_obj_t *mui_rt_add(mui_obj_t *parent, const char *name)
 {
     mui_asset_t asset;
     uint32_t size;
+    if (!parent) parent = current_screen();
     mui_rt_doc_t *doc = owner_of(parent);
     if (!doc || !name || !template_find(name, &asset, &size)) return NULL;
     struct mui_rt_load *L = (struct mui_rt_load *)mui_malloc(sizeof *L);

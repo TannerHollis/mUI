@@ -5,7 +5,7 @@
     var n = 0
     func on_add(who, event) {
       n = n + 1
-      var r = list.add(Row)
+      var r = template("Row", list)
       begin()
       print "Row ", n, " (tap to delete)"
       r.text = text()

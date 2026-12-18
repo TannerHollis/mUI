@@ -439,7 +439,7 @@ Three more tags need their widget, `MUI_USE_TABVIEW`, `MUI_USE_DIALOG`, or
   fit, and the default is `OK`. A dialog is a popup that deletes itself when the
   user answers, so a dialog is closed when the document loads. It opens when it
   has `open="true"`. A script opens one by adding a template that holds
-  it, for example `list.add(Confirm)`. The `onchoice` handler runs
+  it, for example `template("Confirm")`. The `onchoice` handler runs
   when the user answers. Inside it, `who.choice` is the number of the button,
   starting at 0, and -1 means that the user pressed Esc. A dialog belongs to the
   page that opened it, so it closes when that page unloads, for example when you

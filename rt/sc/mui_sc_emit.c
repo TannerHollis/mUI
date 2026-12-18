@@ -558,6 +558,7 @@ static const char element_code[] =
     "    out[n] = 0;\n    return out;\n}\n"
     "static MUIS_UNUSED const char *id_(int32_t off)\n{\n"
     "    if (off == 0x20000000) return g_self;\n"
+    "    if (off == 0x30000000) return \"\";\n"
     "    if (off >= 0x40000000) return (const char *)at_(off - 0x40000000, 32);\n"
     "    if (off >= 0x10000000 && off < 0x20000000) return copy_id_(off);\n"
     "    if ((uint32_t)off >= sizeof g_names) trap_(MUIS_E_ELEMENT);\n    return (const char *)g_names + off;\n}\n"
@@ -768,7 +769,7 @@ static bool header(emit_t *e, const mui_sc_input_t *in, text_t *h)
     str(h, header_top);
     if (in->template_count) {
         str(h, "/* You write these, or Studio does. Each adds a copy of a template to the element\n"
-               " * `parent_id`, and returns its number, 1 to 4095, or 0. The copy's `id` is \"#<number>\"\n"
+               " * `parent_id`, or to the current screen if it is empty, and returns its number, 1 to 4095, or 0. The copy's `id` is \"#<number>\"\n"
                " * and a part's is \"#<number>.<part>\". `muis_event_copy()` returns the number of the copy\n"
                " * where the event that runs started, or 0. */\n");
         for (size_t i = 0; i < in->template_count; i++) out(h, "int muis_add_%s(const char *parent_id);\n", in->templates[i].name);

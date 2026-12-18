@@ -105,6 +105,7 @@ enum { AS_FIND, AS_SIZE, AS_GET, AS_READ, AS_TEXT };
 /* A copy of a template, or a part of one, is an element with this bit, the
  * copy's number from bit 16, and the part's name in the low 16 bits */
 #define MUI_SC_COPY  0x10000000
+#define MUI_SC_ON_SCREEN 0x30000000  /* as the parent for `OP_NEW`: the current screen */
 #define MUI_SC_WHOLE 0xFFFF     /* in place of a name: the copy itself */
 
 /* What `OP_FMT` appends. `FMT_FIXED` has a fixed count of decimals. */

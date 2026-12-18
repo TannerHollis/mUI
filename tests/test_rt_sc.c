@@ -78,9 +78,10 @@ static const char more_script[] =\
     "void later(void) { print(\"later\"); }\n"
     "void on_wait(void) { ticks = 0; timer = every(10, tick); after(5, later); }\n"
     "void on_grow(void) {\n"
-    "  Row *r = list.add(Row);\n"
+    "  Row *r = template(\"Row\", list);\n"
     "  print(r != NULL); r.title.text = \"Row\"; print(r.title.text);\n  r->remove();\n"
-    "  Row *kept = list.add(Row); r = list.add(Row); r = kept; print(r != NULL);\n  r.title.text = \"Kept\"; print(kept.title.text);\n"
+    "  Row *kept = template(\"Row\", list); r = template(\"Row\", list); r = kept; print(r != NULL);\n  r.title.text = \"Kept\"; print(kept.title.text);\n"
+    "  Row *top = template(\"Row\"); top.x = 7; top->y = 9; print(top.x + top.y); top.remove();\n"
     "  list->animate(\"x\", 4, 0);\n"
     "}\n"
     "void on_go(void) { print(back()); print(navigate(\"other\")); }\n";
@@ -154,7 +155,7 @@ static void play(const mui_bundle_t *bundle)
 
     logged[0] = 0;
     click("grow");
-    CHECK(!strcmp(logged, "1;Row;1;Kept;") || (printf("%s\n", logged), 0));
+    CHECK(!strcmp(logged, "1;Row;1;Kept;16;") || (printf("%s\n", logged), 0));
     mui_obj_t *list = mui_rt_find(mui_rt_page(), "list");
     mui_obj_t *first = list ? list->child : NULL, *del = mui_rt_part(first, "del");
     CHECK(first && first->next && del && del->cb);

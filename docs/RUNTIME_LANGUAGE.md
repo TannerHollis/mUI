@@ -40,20 +40,23 @@ func bump(by) {
 
 ## Methods, templates, bindings, handlers, and the store
 
-An element has methods, and `add` adds a copy of a template. A template is a
+An element has methods. `template()` makes a copy of a template, which is a
 screen with one element that you design outside the script:
 
 ```
-func on_add(who, event) {
-  var r = items.add(Row)
-  r.title.text = "Pump"
+func on_ask(who, event) {
+  var p = template("Popup")
+  p.x = 20
+  p.title.text = "Stop the pump?"
 }
-func on_del(who, event) { who.copy.remove() }
+func on_close(who, event) { who.copy.remove() }
 ```
 
-`add` returns the copy. `r.title` is the part of the copy whose `id` in the
-template is `title`, and `who.copy` is the copy that `who` is in. A part whose
-`id` is the name of a property, such as `text`, is hidden by the property.
+`template("Name")` puts the copy in the current screen, where the template
+places it, and `template("Name", parent)` puts it in `parent`. It returns the
+copy, or 0. `p.title` is the part of the copy whose `id` in the template is
+`title`, and `who.copy` is the copy that `who` is in. A part whose `id` is the
+name of a property, such as `text`, is hidden by the property.
 
 | Method | Does |
 |---|---|
@@ -61,7 +64,6 @@ template is `title`, and `who.copy` is the copy that `who` is in. A part whose
 | `enable()`, `disable()` | Sets `enabled` to 1 or 0. |
 | `remove()` | Deletes the element and everything under it. |
 | `clear()` | Deletes everything under the element. |
-| `add(Row)` | Adds a copy of the template `Row` as the last child. Returns the copy, or 0 if there is no such template. |
 | `animate("property", to, ms, ease)` | Animates `x`, `y`, `w`, `h`, or `opacity`. `ease` is optional: `"linear"`, `"in"`, `"out"`, `"inout"`, `"overshoot"`, or `"bounce"`. |
 
 A **binding** says that a member follows an expression. You write it once, and
@@ -195,6 +197,7 @@ later, so don't keep an element in a variable across a `remove()`.
 | `get(element, "property")` | Returns a number property, like `element.property`. Use it when the property name is a variable. |
 | `set(element, "property", value)` | Sets a property, like `element.property = value`. |
 | `find("id")` | Returns an element, or 0. |
+| `template("Name", parent)` | Makes a copy of a template and returns it, or 0. Without `parent`, the copy goes into the current screen. |
 | `animate(element, "property", to, ms)` | Animates `"x"`, `"y"`, `"w"`, `"h"`, or `"opacity"`. |
 | `remove(element)` | Deletes an element and everything under it. `element.remove()` does the same. |
 | `navigate("page")` | Shows another page after the handler returns. |

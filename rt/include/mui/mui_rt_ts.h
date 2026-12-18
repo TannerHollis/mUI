@@ -34,8 +34,6 @@
  *   show(), hide(), enable(), disable()
  *   remove()                  Deletes the element and everything under it.
  *   clear()                   Deletes everything under the element.
- *   add(Row)                  Adds a copy of the template `Row` as the last
- *                             child, and returns it, or 0.
  *   animate("prop", to, ms, ease)  `ease` is optional.
  * You design a template as a screen with one element, not in the script. Reach
  * an element of a copy by its `id` there: `r.title.text = "Pump"`. In a
@@ -66,6 +64,9 @@
  *   set(h, "prop", value)     Sets a property. The value is a number or a string.
  *                             Returns 1, or 0 if the element lacks the property.
  *   find("id")                Returns the handle of an element, or 0.
+ *   template("Row")           Makes a copy of the template `Row` in the current
+ *                             screen, where the template places it, and returns
+ *                             it, or 0. `template("Row", box)` puts it in `box`.
  *   animate(h, "prop", to, ms)  Animates "x", "y", "w", "h", or "opacity".
  *   remove(h)                 Deletes an element.
  *   navigate("page")          Shows a page. `back()` returns to the last one.

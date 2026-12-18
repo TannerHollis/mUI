@@ -38,7 +38,7 @@
     func tick() { secs = secs + 1 }
     func on_add(who, ev) {
       rows = rows + 1
-      var item = items.add(Item)             # item.screen, a template
+      var item = template("Item", items)     # item.screen, a template
       begin()
       print "Delete item ", rows
       item.text = text()

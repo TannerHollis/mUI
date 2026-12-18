@@ -75,7 +75,7 @@ The compiler doesn't read screen markup. You give it a list of `{id, tag, screen
 | `cancel(timer)` | `true` if the timer was running. |
 | `navigate("name")`, `back()` | Changes the screen after the handler returns. `false` if there is no screen to go to. |
 | `find("id")` | The element, or `NULL`. The `id` holds at most 31 bytes. |
-| `e->add(Row)` | Adds a copy of the template `Row` inside `e`. `NULL` if it can't. |
+| `template("Name")`, `template("Name", e)` | Makes a copy of a template in the current screen, or in `e`. A `Name *`, or `NULL` if it can't. |
 | `e->remove()`, `e->clear()` | Removes `e`, or everything inside `e`. |
 | `e->animate("x", to, ms)` | Changes a member over time. |
 | `event_source()` | The element where the current click or change started, or `NULL` if it has no `id`, or if a timer or the firmware called you. |
@@ -110,19 +110,22 @@ Don't use `dst` as one of its own values, because `format` empties it first.
 
 ### Add copies of templates
 
-A template is a screen with one element. You design it in Studio, and its name,
-such as `Row`, is a type in every script:
+A template is a screen with one element, of any kind. You design it in Studio,
+and its name, such as `Popup`, is a type in every script:
 
 ```c
 void add_pump(button *self) {
-  Row *r = list->add(Row);
-  r->title->text = "Pump";
+  Popup *p = template("Popup");     // in the current screen
+  p->x = 20;
+  p->title->text = "Stop the pump?";
+  Row *r = template("Row", sidebar);
 }
 ```
 
-The compiler checks the template name and every part name, so a misspelled name
+A script can make any number of copies. The compiler checks the template name and every part name, so a misspelled name
 fails the build. A part is the element with that `id` in the template, and each
-copy has its own parts. `r->remove()` deletes a copy.
+copy has its own parts. `r->remove()` deletes a copy. A copy stays in the
+parent that you create it in.
 
 A template can have a script of its own. It holds functions only, and a part's
 `id` there names that part of the copy where the event started. The template's

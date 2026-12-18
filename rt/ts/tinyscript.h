@@ -127,6 +127,8 @@ static inline void StringSetPtr(String *s, const char *ptr) { s->ptr_ = ptr; }
 
 #define BINOP(x) (((x)<<8)+TOK_BINOP)
 #define CFUNC(x) (((x)<<8)+BUILTIN)
+// mUI: a builtin whose last `o` of `x` arguments can be left out. They arrive as 0.
+#define CFUNC_OPT(x, o) CFUNC((x) | ((o) << 4))
 
 typedef struct symbol {
     String name;

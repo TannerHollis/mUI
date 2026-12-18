@@ -174,7 +174,7 @@ static const char *copy_id(mui_sc_vm_t *vm, int32_t element)
 
 static const char *id_of(mui_sc_vm_t *vm, int32_t element)
 {
-    if (element == MUI_SC_NULL) return "";
+    if (element == MUI_SC_NULL || element == MUI_SC_ON_SCREEN) return "";
     if (element == EL_SELF) return vm->self_id;
     if (element >= 0 && (element & EL_FOUND)) {
         const uint8_t *p = at(vm, (uint32_t)(element - EL_FOUND), MUI_SC_ID);

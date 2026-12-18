@@ -24,7 +24,7 @@ subset.
 a function, an `if`, or a `while`.
 
 The subset also has `bind` (with the rules under "Bindings in an export"
-below), `remove`, and the methods `add`, `remove`, and `clear`.
+below), `remove`, and `template()`, and the methods `remove` and `clear`.
 
 **Runtime only.** A static export builds each template as a function when it
 compiles, and it can't build one while the program runs. These limits remain, and
@@ -66,7 +66,7 @@ the export's tests check the same text:
 - **Removed elements.** A binding holds the element, not its `id`. When a script
   removes an element that a binding uses (as its target or as a source), the
   binding is dropped at once, and the log says "bind: dropped". An element that
-  `add` creates later with the same `id` is a new element, and the
+  `template()` creates later with the same `id` is a new element, and the
   binding doesn't attach to it. After C code removes an element, call
   `mui_rt_changed(NULL)`.
 - **One name.** Firmware code that sets a value quietly calls `mui_rt_changed(obj)`

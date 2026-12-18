@@ -824,7 +824,7 @@ ParseFuncCall(Cfunc op, Val *vp, UserFunc *uf)
     if (uf) {
         expectargs = uf->nargs;
     } else {
-        expectargs = tokenArgs;
+        expectargs = tokenArgs & 15;
     }
     c = NextToken();
     if (c != '(') return SyntaxError();
@@ -838,11 +838,12 @@ ParseFuncCall(Cfunc op, Val *vp, UserFunc *uf)
         return SyntaxError();
     }
     // make sure the right number of params is on the stack
-    if (expectargs != paramCount) {
+    if (paramCount > expectargs || paramCount < expectargs - (uf ? 0 : tokenArgs >> 4)) {  // mUI: optional ones
         return ArgMismatch();
     }
     // we now have "paramCount" items pushed on to the stack
     // pop em off
+    for (c = paramCount; c < MAX_BUILTIN_PARAMS; c++) fArgs[c] = 0;
     while (paramCount > 0) {
         --paramCount;
         fArgs[paramCount] = Pop();

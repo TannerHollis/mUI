@@ -174,6 +174,19 @@ static Val fn_find(Val id, Val u1, Val u2, Val u3)
     return o ? handle_for(o) : 0;
 }
 
+/* template(name [, parent]): a new copy, in the current screen without a parent */
+static Val fn_template(Val name, Val parent, Val u2, Val u3)
+{
+    const char *which = str_of(name);
+    mui_obj_t *into = parent ? object_for(parent) : NULL, *copy;
+    (void)u2; (void)u3;
+    if (!which || (parent && !into)) return fail("template: needs a name, and an element to put it in");
+    copy = mui_rt_add(into, which);
+    if (!copy) return fail("template: no such template");
+    TOUCH_ALL();
+    return handle_for(copy);
+}
+
 static Val fn_begin(Val u0, Val u1, Val u2, Val u3)
 {
     (void)u0; (void)u1; (void)u2; (void)u3;
@@ -464,11 +477,6 @@ static int host_resolve(const char *name, Val *out)
 #endif
     o = mui_rt_find_any(name);
     if (o) *out = handle_for(o);
-    else if (mui_rt_has_template(name)) {           /* so that `list.add(Row)` needs no quotes */
-        snprintf(g_read, sizeof g_read, "%s", name);
-        *out = (Val)g_read;
-        return 1;
-    }
     return o != NULL;
 }
 
@@ -541,12 +549,6 @@ static int host_call(Val v, const char *m, int n, const Val *a, Val *out)
             mui_rt_remove_obj(c);
         }
         TOUCH_ALL();
-    } else if (!strcmp(m, "add")) {
-        /* list.add(Row): the new copy, or 0 */
-        const char *which = n == 1 ? str_of(a[0]) : NULL;
-        mui_obj_t *copy = which ? mui_rt_add(o, which) : NULL;
-        if (!copy) mui_rt_log("add: no such template");
-        *out = copy ? handle_for(copy) : 0;
     } else if (!strcmp(m, "animate")) {
 #if MUI_CFG_ANIM
         const char *prop = n >= 3 ? str_of(a[0]) : NULL;
@@ -667,6 +669,7 @@ static bool setup(void)
     static const struct { const char *name; int type; Val value; } defs[] = {
         { "get", CFUNC(2), (Val)fn_get }, { "set", CFUNC(3), (Val)fn_set },
         { "find", CFUNC(1), (Val)fn_find },
+        { "template", CFUNC_OPT(2, 1), (Val)fn_template },
         { "begin", CFUNC(0), (Val)fn_begin }, { "text", CFUNC(0), (Val)fn_text },
         { "remove", CFUNC(1), (Val)fn_remove },
         { "call", CFUNC(2), (Val)fn_call }, { "log", CFUNC(1), (Val)fn_log },

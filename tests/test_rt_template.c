@@ -54,7 +54,7 @@ int main(void)
     mui_refresh();
 
     int before = live;
-    CHECK(!mui_rt_add(list, "Nope") && !mui_rt_add(list, "Two") && !mui_rt_add(NULL, "Row"));
+    CHECK(!mui_rt_add(list, "Nope") && !mui_rt_add(list, "Two") && !mui_rt_add(NULL, "Nope"));
     CHECK(live == before);                              /* a failure changes nothing */
     CHECK(mui_rt_remove_obj(a));
     CHECK(!mui_rt_part(a, "title") && mui_rt_part(b, "title") == tb);
@@ -87,6 +87,8 @@ int main(void)
     CHECK(c && mui_rt_prop_set_num(c, "x", 50) && mui_rt_prop_set_num(c, "y", 60));
     mui_refresh();
     CHECK(c && c->rect.x == 50 && c->rect.y == 60);
+    mui_obj_t *top = mui_rt_add(NULL, "Card");          /* no parent: the current screen */
+    CHECK(top && top->parent == whole && top->rect.x == 10);
     mui_rt_unload(page);
     free(card);
 

@@ -279,7 +279,7 @@ What you see:
 
 A template is a screen with one element. You design it once, in Studio or in a
 file of its own, and the firmware or the bundle gives it a name, here `Row`.
-`list.add(Row)` adds a copy to `list` and returns it, so the script can set its
+`template("Row", list)` adds a copy to `list` and returns it, so the script can set its
 text. `who.remove()` deletes the element that sent the event. A copy has the
 handlers that its template names.
 
@@ -303,7 +303,7 @@ The screen:
     var n = 0
     func on_add(who, event) {
       n = n + 1
-      var r = list.add(Row)
+      var r = template("Row", list)
       begin()
       print "Row ", n, " (tap to delete)"
       r.text = text()

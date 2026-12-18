@@ -55,7 +55,7 @@ typedef struct {
     int screen;                 /* 1 to 255. */
 } mui_sc_element_t;
 
-/* A template, which `element.add(Name)` copies. */
+/* A template, which `template("Name")` copies. */
 typedef struct {
     const char *name;
     const char *tag;                    /* of its one element */

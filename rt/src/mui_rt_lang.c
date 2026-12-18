@@ -28,6 +28,8 @@ static const mui_rt_lang_func_t functions[] = {
     { "get", "Reads a member of an element.", { "element", "member" }, { E, T }, 2, 2, X, 1 },
     { "set", "Writes a member of an element.", { "element", "member", "value" }, { E, T, X }, 3, 3, N, 1 },
     { "find", "Returns the element with an id, or 0 if there is none.", { "id" }, { T }, 1, 1, E, 1 },
+    { "template", "Makes a copy of a template and returns it, or 0. Without a parent, the copy goes into the current screen.",
+      { "name", "parent" }, { T, E }, 2, 1, E, 1 },
     { "begin", "Starts a new text for `print` to fill.", P0, { 0 }, 0, 0, V, 1 },
     { "text", "Returns the text that `print` built since `begin()`.", P0, { 0 }, 0, 0, T, 1 },
     { "remove", "Deletes an element.", { "element" }, { E }, 1, 1, V, 1 },
@@ -48,8 +50,6 @@ static const mui_rt_lang_func_t methods[] = {
     { "disable", "Stops the user from using the element.", P0, { 0 }, 0, 0, V, 1 },
     { "remove", "Deletes the element.", P0, { 0 }, 0, 0, V, 1 },
     { "clear", "Deletes all the children of the element.", P0, { 0 }, 0, 0, V, 1 },
-    { "add", "Adds a copy of a template as the last child, and returns it, or 0. Reach a part of the copy by its id.",
-      { "template" }, { T }, 1, 1, N, 1 },
     { "animate", "Moves a property to a value over a time, with an optional easing.",
       { "property", "to", "ms", "ease" }, { T, N, N, T }, 4, 3, N, 1 },
 };

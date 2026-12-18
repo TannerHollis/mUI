@@ -443,7 +443,7 @@ static bool reserved(const tok_t *t)
     static const char *const words[] = {
         "if", "else", "while", "for", "do", "break", "continue", "return", "static", "persist", "const", "board",
         "event", "struct", "switch", "case", "default", "true", "false", "print", "len", "parse_int", "strlen", "strcmp",
-        "strcpy", "strcat", "after", "every", "cancel", "navigate", "back", "find", "event_source", "event_stop", "NULL", "format", "bind",
+        "strcpy", "strcat", "after", "every", "cancel", "navigate", "back", "find", "event_source", "event_stop", "NULL", "format", "bind", "template",
         "asset", "asset_size", "asset_read", "asset_text", "asset_u8", "asset_i8", "asset_u16", "asset_i16", "asset_i32",
     };
     for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
@@ -986,6 +986,33 @@ static bool is_asset_name(const tok_t *t)
     return false;
 }
 
+/* `template("Name" [, parent])`, after the `(`: a new copy, typed as that template */
+static val_t template_call(comp_t *c, const tok_t *name)
+{
+    if (c->constant) fail(c, name, "the first value of a static can't call a function");
+    const tok_t *which = cur(c);
+    if (which->kind != TK_STRING) fail(c, which, "`template` needs a name in quotes");
+    advance(c);
+    tok_t bare = *which;
+    bare.s++;
+    bare.len -= 2;
+    bare.kind = TK_NAME;
+    int tm = template_of(c, &bare);
+    if (tm < 0) fail(c, which, "there is no template `%.*s`", bare.len, bare.s);
+    if (eat(c, ",")) {
+        const tok_t *at = cur(c);
+        val_t into = expression(c);
+        if (into.t.base != T_ELEM) fail(c, at, "expected an element to put the copy in");
+        load(c, at, into);
+    } else {
+        push(c, MUI_SC_ON_SCREEN);
+    }
+    op(c, OP_NEW);
+    u16(c, template_name(c, tm));
+    expect(c, ")");
+    return copy_value(c, tm);
+}
+
 static val_t builtin(comp_t *c, const tok_t *name)
 {
     expect(c, "(");
@@ -995,6 +1022,7 @@ static val_t builtin(comp_t *c, const tok_t *name)
         tok_is(name, "back") || tok_is(name, "find") ||
         tok_is(name, "event_source") || tok_is(name, "event_stop"))
         return host_function(c, name);
+    if (tok_is(name, "template")) return template_call(c, name);
     if (is_asset_name(name)) return asset_function(c, name);
     if (tok_is(name, "format")) {
         if (!c->f) fail(c, name, "`format` belongs in a function");
@@ -1141,7 +1169,7 @@ static val_t primary(comp_t *c)
         if (eat(c, "NULL")) { push(c, MUI_SC_NULL); return null_element(); }
         if (tok_is(t, "print") || tok_is(t, "len") || tok_is(t, "parse_int") || tok_is(t, "strlen") || tok_is(t, "strcmp") || tok_is(t, "strcpy") ||
             tok_is(t, "strcat") || tok_is(t, "after") || tok_is(t, "every") || tok_is(t, "cancel") ||
-            tok_is(t, "navigate") || tok_is(t, "back") || tok_is(t, "find") || tok_is(t, "event_source") || tok_is(t, "event_stop") || tok_is(t, "format") ||
+            tok_is(t, "navigate") || tok_is(t, "back") || tok_is(t, "find") || tok_is(t, "event_source") || tok_is(t, "event_stop") || tok_is(t, "format") || tok_is(t, "template") ||
             is_asset_name(t)) {
             advance(c);
             return builtin(c, t);
@@ -1209,7 +1237,7 @@ static val_t read_member(comp_t *c, const tok_t *at, uint8_t prop)
 
 static bool is_method(const tok_t *t)
 {
-    return tok_is(t, "remove") || tok_is(t, "clear") || tok_is(t, "animate") || tok_is(t, "add");
+    return tok_is(t, "remove") || tok_is(t, "clear") || tok_is(t, "animate");
 }
 
 /* `element->name(...)`, with the element on the stack */
@@ -1220,14 +1248,6 @@ static val_t method(comp_t *c, const tok_t *name)
         sys(c, MUI_SC_SYS_REMOVE);
     } else if (tok_is(name, "clear")) {
         sys(c, MUI_SC_SYS_CLEAR);
-    } else if (tok_is(name, "add")) {
-        const tok_t *which = advance(c);
-        int tm = template_of(c, which);
-        if (tm < 0) fail(c, which, "there is no template `%.*s`", which->len, which->s);
-        op(c, OP_NEW);
-        u16(c, template_name(c, tm));
-        expect(c, ")");
-        return copy_value(c, tm);
     } else {
         string_arg(c, "`animate`");
         expect(c, ",");

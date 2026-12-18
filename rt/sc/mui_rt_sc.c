@@ -132,6 +132,12 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
 #endif
         return true;
     }
+    case MUI_SC_SYS_ADD: {                  /* no parent: the current screen */
+        mui_obj_t *into = NULL;
+        if (*texts[0] && !(into = element(texts[0]))) return false;
+        *result = copy_number(mui_rt_add(into, texts[1]));
+        return true;
+    }
     case MUI_SC_SYS_COPY:
         *result = copy_number(mui_rt_copy_of(g_target));
         return true;
@@ -155,9 +161,6 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
             mui_rt_remove_obj(c);
         }
         *result = 1;
-        return true;
-    case MUI_SC_SYS_ADD:
-        *result = copy_number(mui_rt_add(o, texts[1]));
         return true;
 #if MUI_CFG_ANIM
     case MUI_SC_SYS_ANIMATE:
