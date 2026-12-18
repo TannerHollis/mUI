@@ -136,43 +136,52 @@ To check a type yourself, call the function for that widget, such as `mui_is_sli
 
 ## Memory
 
-All memory comes from one allocator, and you choose it before `mui_init()`. With the runtime, the build switch `MUI_RT_MEM` chooses
-one of three modes, and one call before `mui_init()` gives the memory:
+The core tells your allocator what each allocation is for, so one allocator can take each kind from a different place. The kinds are
+`MUI_MEM_SCREEN` (widgets and their data), `MUI_MEM_IMAGE` (image rows while they draw), `MUI_MEM_DISPLAY` (the band buffers), and
+`MUI_MEM_STORAGE` (the storage buffer). A buffer that you give never reaches the allocator: the band buffers in
+`mui_display_t.bands`, the storage buffer in `mui_storage_init(drv, buf, size)`, and the image rows in `mui_display_t.work`.
 
-| Mode | Call | The memory | Pick it when |
+**With the runtime**, five features each take their memory one of two ways, chosen when you build: `MUI_RT_MEM_STATIC`, a block that
+the runtime declares, or `MUI_RT_MEM_ALLOC`, your allocator from `mui_rt_set_heap()`. The features are the screen, image rows, the
+display bands, the storage buffer, and the script block. `MUI_RT_MEM_PROFILE` sets all five at once:
+
+| Profile | Screen and image rows | Display, storage, and script | Choose it when |
 | --- | --- | --- | --- |
-| `MUI_RT_MEM_STATIC` | `mui_rt_set_arena()` | An arena of `MUI_RT_MEM_SIZE` bytes that the runtime declares, placed when you build. | The product allocates nothing, and the map file shows every byte. |
-| `MUI_RT_MEM_POOL`, the default | `mui_rt_set_pool(buffer, size)` | A block that you give, fixed in size, which can live anywhere, such as external RAM. | The memory is fixed, but you place it yourself. |
-| `MUI_RT_MEM_HEAP` | `mui_rt_set_heap(alloc, release, ctx)` | Grows as screens need it, from your RTOS or your own allocator. Give `mui_rt_malloc` and `mui_rt_free` to use `malloc()`. | You have a heap and want screens to take what they need. |
+| `MUI_RT_MEM_STANDARD`, the default | Allocated | Static | Your board has a heap. |
+| `MUI_RT_MEM_CONSTRAINED` | Static | Static | Your board has no heap, or you want every byte placed when you build. |
+| `MUI_RT_MEM_DYNAMIC` | Allocated | Allocated | A large board, or a PC, that sizes everything as it runs. |
 
-The runtime counts the memory and the failures in every mode, so a load that runs out fails with `MUI_RT_E_MEMORY` and frees what it
-took. After your largest page loads, `mui_rt_mem_usage()` gives the most that was in use, to size the arena or the pool.
+Call `mui_rt_mem_setup(&display)` before `mui_init()`, and `mui_rt_storage_init()` in place of `mui_storage_init()`. If a feature
+allocates and you gave no allocator, `mui_rt_mem_setup()` fails and reports `MUI_ERR_NO_HEAP`. In every profile, a page that runs out
+fails to load with `MUI_RT_E_MEMORY` and gives back what it took. After your largest page loads, `mui_rt_mem_peak()` gives the most
+that the screen held. For each feature's macro and default size, see [Memory](../RUNTIME.md#memory).
 
-A firmware with only the core has no runtime, so it gives its own allocator with `mui_set_allocator()`. By default the core links no
-`malloc()` (`MUI_CFG_STDLIB_ALLOC=0`), so a core-only firmware that gives nothing has no memory, and `mui_init()` fails. Build it with
-`MUI_CFG_STDLIB_ALLOC=1` to use `malloc()` and `free()`. The runtime ignores that switch, so leave it at 0 with the runtime. The PC
-builds of this repository, the simulator and the tests, set it to 1: the CMake option `MUI_STDLIB_ALLOC` is on unless you
-cross-compile.
+**Without the runtime**, give your own allocator with `mui_set_allocator()`. By default the core links no `malloc()`
+(`MUI_CFG_STDLIB_ALLOC=0`), so a firmware that gives nothing, and supplies no buffers, has no memory, and `mui_init()` fails. Build with
+`MUI_CFG_STDLIB_ALLOC=1` to use `malloc()` and `free()`. The PC builds of this repository, the simulator and the tests, set it to 1:
+the CMake option `MUI_STDLIB_ALLOC` is on unless you cross-compile. With the runtime, the same switch means that a feature set to
+allocate uses `malloc()` when you give no allocator.
 
-The following table shows what each mode costs in the test firmware with the script VM, on a Cortex-M0+ with GCC 13.3 and `-Os`,
-at commit `aee3b80`. The RAM doesn't count the 4 KB of screen memory itself.
+The following table shows what each profile costs in the scripted test firmware on a Cortex-M0+ with GCC 13.3 and `-Os`, as the
+runtime measured it. The RAM leaves out the blocks themselves: in `CONSTRAINED`, the screen 4,096 bytes, image rows 640, display
+4,096, and script 1,024.
 
-| Mode | Flash | Static RAM |
+| Profile | Flash | Static RAM |
 | --- | ---: | ---: |
-| `MUI_RT_MEM_STATIC` | 42,244 bytes | 3,268 bytes |
-| `MUI_RT_MEM_POOL` | 42,276 bytes | 3,268 bytes |
-| `MUI_RT_MEM_HEAP` with your own functions | 42,276 bytes | 3,276 bytes |
-| `MUI_RT_MEM_HEAP` with `malloc()` | 42,914 bytes | 3,684 bytes |
+| `CONSTRAINED` | 42,432 bytes | 2,248 bytes |
+| `STANDARD`, with your functions | 42,500 bytes | 2,268 bytes |
+| `DYNAMIC`, with your functions | 42,488 bytes | 2,268 bytes |
+| `STANDARD`, with `malloc()` | 43,122 bytes | 2,676 bytes |
 
-`malloc()` costs about 640 bytes of flash and 420 bytes of RAM more, for the C library's allocator and its tables. For when to choose
-each, see [Memory](../RUNTIME.md#memory) and [A pool or a heap](../RUNTIME_SIZE_BREAKDOWN.md#a-pool-or-a-heap).
+`malloc()` costs about 620 bytes of flash and 410 bytes of RAM more, for the C library's allocator and its tables. For when to choose
+each, see [Choose a profile](../RUNTIME.md#choose-a-profile) and [Memory profiles](../RUNTIME_SIZE_BREAKDOWN.md#memory-profiles).
 
 The library allocates memory at these times:
 
 - **At the start.** `mui_init()` allocates the band buffers, and `mui_storage_init()` allocates the streaming buffer.
 - **When you create a widget**, and when you set a text that the widget copies.
 - **While it draws** some images: a compressed image, a scaled image, or a palette in external storage needs a short-lived buffer.
-  Give `mui_display_t` a `work` buffer and `work_size`, and these come from it, so the heap or pool doesn't depend on your images.
+  Give `mui_display_t` a `work` buffer and `work_size`, and these come from it, so your allocator doesn't depend on your images.
   Images draw one at a time, so the buffer needs what the largest image takes in one draw. Each piece rounds up to 8 bytes, and the
   start of the buffer can lose up to 7 bytes to alignment:
   - A palette image (P1 to P8) in external storage: 4 bytes for each color, on every draw.

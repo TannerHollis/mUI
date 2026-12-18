@@ -305,8 +305,8 @@ When the runtime applies a change, it does these steps in order:
 
 Keep these rules in mind:
 
-- **One page at a time.** The old page unloads before the new one loads, so the pool holds only
-  one page.
+- **One page at a time.** The old page unloads before the new one loads, so the screen's memory
+  holds only one page.
 - **A page that fails to load brings the old one back.** The runtime loads the old page again.
 - **The back stack is short.** It holds `MUI_RT_NAV_DEPTH` names, which is 4 by default. When it is
   full, the runtime forgets the oldest name.

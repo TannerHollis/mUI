@@ -88,7 +88,7 @@ out/build/release/sim/mui_sim
 
 The first three commands build everything except Studio and run the tests. The last one shows the widgets in a window. The build is tested on Windows and Linux, and nobody has tried it on macOS yet. [Build the library](docs/guide/13-build-test-extend.md#build-the-library) has the details for each system. Then follow the [guided tour](docs/guide/03-guided-tour.md).
 
-On a board, the library links no `malloc()` by default. Screens take their memory from an arena placed when you build, a pool that you give, or your own heap, chosen with one switch. [Memory](docs/guide/04-core.md#memory) compares them.
+On a board, the library links no `malloc()` by default. Each feature that takes memory is static or uses your allocator, and three profiles set them all at once: Constrained, Standard, and Dynamic. [Memory](docs/guide/04-core.md#memory) compares them.
 
 To build mUI Studio, you also need Qt 6.5 or later. It builds and passes its tests on Windows and Linux, and its window opens on Linux under WSL. Nobody has tried it on a native Linux desktop yet. See [Build Studio](docs/guide/13-build-test-extend.md#build-studio).
 

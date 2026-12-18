@@ -461,9 +461,9 @@ name. The engine of the repository is the `muis` VM, which
 ## Count the memory
 
 Everything in the runtime is static except the screen. Choose where screen memory comes from
-with `MUI_RT_MEM`: an arena that the runtime declares, a pool that you give, or your heap, as
-[Memory](04-core.md#memory) compares: the band buffers, the storage buffer, and each screen's
-elements come from it. Timers, pages, animations, styles, and the script engine have fixed tables.
+with `MUI_RT_MEM_SCREEN`: a block that the runtime declares, or your allocator, as
+[Memory](04-core.md#memory) compares. Each screen's widgets, records, and template copies come
+from it. Timers, pages, animations, styles, and the script engine have fixed tables.
 
 - **While it loads.** The loader allocates nothing. From memory that the processor maps, it reads
   the operations in place. From external storage, it reads each one through a window of
@@ -475,9 +475,9 @@ elements come from it. Timers, pages, animations, styles, and the script engine 
 - **After you unload it.** `mui_rt_unload()` frees all of it.
 
 When the memory is full, the load fails with `MUI_RT_E_MEMORY` and gives back all that it took. Size
-the arena or the pool for the display, the storage buffer, and your largest page: pages swap one at
-a time, so it never holds two. On the board, call `mui_rt_mem_usage()` after your largest page loads,
-and read `peak`. For the details, see [Memory](../RUNTIME.md#memory).
+the screen's memory for your largest page: pages swap one at a time, so it never holds two. On the
+board, call `mui_rt_mem_peak()` after your largest page loads: it returns the most that the screen
+held. For the details, see [Memory](../RUNTIME.md#memory).
 
 > **Limitation:** What an added element needs for its style, handlers, and text stays with its
 > screen until you unload the screen, even after you remove the element. A page that adds and

@@ -289,7 +289,7 @@ typedef struct {
     uint8_t *bands[2];
 
     /* Optional. Memory that drawing uses in place of the allocator, so that
-     * images need no heap or pool. Compressed and scaled images take one
+     * images need no allocator. Compressed and scaled images take one
      * decoded row plus one row at the scaled width, with one byte more for
      * each pixel of a transparent image. A palette image in external storage
      * takes 4 bytes for each color. If it is too small, the image is skipped

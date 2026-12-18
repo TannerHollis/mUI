@@ -28,10 +28,11 @@
 #define MUI_CFG_RGB565_SWAP 0
 #endif
 
-/* For firmware without the runtime: 0, the default, links no malloc(), so
+/* Where memory comes from. 0, the default, links no malloc(): without the runtime,
  * give your own allocator with mui_set_allocator() before mui_init(). Set to 1
  * to use the standard malloc and free until you call it, as a program on a PC
- * usually does. The runtime ignores this switch and chooses with MUI_RT_MEM. */
+ * usually does. With the runtime, a feature set to MUI_RT_MEM_ALLOC
+ * uses malloc() when this is 1 and you give no heap. */
 #ifndef MUI_CFG_STDLIB_ALLOC
 #define MUI_CFG_STDLIB_ALLOC 0
 #endif

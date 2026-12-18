@@ -903,11 +903,15 @@ style's font.
 
 ## Manage memory
 
-All allocation goes through one allocator. With the runtime, `MUI_RT_MEM`
-chooses an arena (`mui_rt_set_arena()`), a pool (`mui_rt_set_pool()`), or a
-heap (`mui_rt_set_heap()`). Without the runtime, call `mui_set_allocator()`, or
-build with `MUI_CFG_STDLIB_ALLOC=1` for `malloc()`. Do either before you call
-`mui_init()`. [Memory](guide/04-core.md#memory) compares them.
+All allocation goes through one allocator, which learns the kind of each
+allocation (`MUI_MEM_SCREEN`, `_IMAGE`, `_DISPLAY`, or `_STORAGE`). A buffer
+that you give never reaches it: the band buffers in `mui_display_t.bands`, the
+storage buffer in `mui_storage_init()`, and the image rows in
+`mui_display_t.work`. With the runtime, `MUI_RT_MEM_PROFILE` makes each feature
+static or allocated: call `mui_rt_mem_setup()` before `mui_init()`, and
+`mui_rt_set_heap()` if a feature allocates. Without the runtime, call
+`mui_set_allocator()`, or build with `MUI_CFG_STDLIB_ALLOC=1` for `malloc()`.
+[Memory](guide/04-core.md#memory) compares them.
 
 The library allocates the band buffers and the stream buffer once. It allocates
 a widget when you create it. A constructor returns `NULL` and reports
@@ -919,7 +923,7 @@ try again.
 
 Drawing needs short-lived memory for a compressed image, a scaled image, and
 the palette of an image in external storage. Give `mui_display_t` a `work`
-buffer and `work_size`, and that memory comes from it, so the heap or pool
+buffer and `work_size`, and that memory comes from it, so your allocator
 doesn't depend on your images. It needs what the largest image takes in one
 draw: a decoded row for a compressed image, a row of `(w + 2) × n` pixels for an
 image scaled by `n`, and 4 bytes for each color of a palette in storage. Each
