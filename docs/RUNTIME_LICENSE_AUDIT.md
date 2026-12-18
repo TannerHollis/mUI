@@ -5,14 +5,15 @@ move from GPL-3.0 to Apache-2.0. It's phase 1 of the relicensing: an audit
 only. No license text or file header changes here.
 
 In short, nothing in `rt/`, the runtime tests, or `examples/runtime` comes from
-another project. The one copied component, TinyScript, was removed before this
-audit. The runtime and its host tools build without `studio/`.
+another project. The two outside components, TinyScript and Elk, were removed before
+this audit. The runtime and its host tools build without `studio/`.
 
 ## What came from another project
 
 | Item | Where | Origin and license | Apache-2.0 |
 | --- | --- | --- | --- |
 | TinyScript | `rt/ts`, removed in fb12c39 | A fork of [TinyScript](https://github.com/totalspectrum/tinyscript), copyright 2016–2021 Total Spectrum Software Inc., MIT | Not in the tree anymore. Older commits still carry it with its MIT notice, which is compatible. |
+| Elk | `third_party/elk`, used through `rt/elk/mg_rt_elk.c`, both removed in 2b3feeb | The Elk JavaScript engine by Cesanta, AGPL-3.0 | It was a git submodule, so its source was never committed here. No runtime code comes from it, and the wrapper was written here. |
 | Ubuntu font | `resources/fonts/Ubuntu-Regular.ttf` | Canonical, Ubuntu Font Licence 1.0 | The tests link a font that the build bakes from it into the build folder. Nothing baked is committed. The font keeps its own license, as `resources/fonts/README.md` says. |
 | Test image | `resources/test_image.png` | In the repository since the first baseline commit, with no recorded source | Some runtime tests link an image baked from it. Core owns it: confirm its origin. |
 | `mui_bake` | `tools/`, with `third_party/lodepng` (zlib) and `third_party/libschrift` (ISC, in the header of `schrift.c`) | Core's asset tool. The runtime tests use it only to bake the font and image. | zlib and ISC are compatible. libschrift has no separate license file. |
@@ -41,6 +42,8 @@ shows each one added from scratch:
 - The test data (`tests/*.muis`, `tests/sc_export/*`) and the examples
   (`examples/runtime/*.screen`, `bundle.h`) were written here.
 
+- The number formatting in `rt/sc/mui_sc_vm.c` is short digit loops written here.
+
 A search of `rt/`, the runtime tests, and `examples/runtime` finds no
 copyright line, license header, or "adapted from" note.
 
@@ -64,6 +67,23 @@ name Studio as one tool that reads the runtime's tables.
 The host tools need only the C standard library and the core headers in
 `include/mui`. The Python tools need only the Python standard library and
 `arm-none-eabi-gcc`.
+
+## What the tools write into your project
+
+The tools write files that become part of your firmware, so their license
+matters:
+
+- `mui_sc_export` writes `muis_scripts.h` and a C file of the compiled
+  scripts. The header's comments describe the API, for example
+  "Made from the scripts. Don't edit it."
+- `mui_screen` writes a C array of the compiled screen, headed "A compiled
+  screen, made by mui_screen."
+- The screen and bundle formats hold your own screens, scripts, fonts, and
+  images.
+
+None of this output carries a copyright or license line today. Core's
+`docs/LICENSING_AUDIT.md` decides the wording, for example Apache-2.0 or no
+rights claimed on the output.
 
 ## Open items for core
 
