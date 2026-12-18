@@ -85,7 +85,7 @@ the two ends of the range.
 | Build | Flash | Static RAM |
 |---|---|---|
 | Core, every feature on | 52,272 bytes | 1,148 bytes |
-| Core, optional features off | 29,012 bytes | 697 bytes |
+| Core, optional features off | 28,780 bytes | 685 bytes |
 
 Both rows are for Cortex-M0 with clang 22 and `-Os`, in the RGB565 format, before the linker drops
 the widgets that a program doesn't use. They don't include band buffers or objects. For the

@@ -125,9 +125,9 @@ These figures are from commit `6295bd8`, with GCC 13.3. The RAM doesn't count th
 bytes that each firmware gives `mui_rt_set_pool()`.
 
 The runtime also names three starting points for a firmware, which Studio's target profile offers.
-At commit `717287c` on a Cortex-M0+, **Minimal** (panels, labels, buttons, and rows and columns) is
-18,388 bytes of flash and 492 bytes of RAM, **Standard** is 50,072 and 3,300, and **Full** is 72,320
-and 3,316. `mui_rt_target_presets()` returns them.
+At commit `55d95bf` on a Cortex-M0+, **Minimal** (panels, labels, buttons, and rows and columns) is
+18,316 bytes of flash and 488 bytes of RAM, **Standard** is 50,044 and 3,296, and **Full** is 72,296
+and 3,312. `mui_rt_target_presets()` returns them.
 
 For where the runtime's flash goes, see the
 [runtime size breakdown](../RUNTIME_SIZE_BREAKDOWN.md). It has the totals, the cost of each layer,
