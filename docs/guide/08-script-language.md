@@ -352,8 +352,8 @@ Most optional work happens in the compiler on your PC, so the VM has few switche
   timers and of `animate`. A script that uses a removed feature traps.
 
 A Cortex-M0+ test firmware with the core, the runtime, two tags, the VM, one screen, and 1 KB of
-script memory links to 52,511 B of flash and 3,472 B of RAM. With `MUI_SC_ASSETS`, the optional
-runtime properties, watching, themes, and the touch options off, it is 50,611 B and 3,448 B. The
+script memory links to 54,987 B of flash and 3,648 B of RAM. With `MUI_SC_ASSETS`, the optional
+runtime properties, watching, themes, and the touch options off, it is 53,063 B and 3,624 B. The
 tests `size_muis_m0` and `size_muis_lean_m0` report these sizes. They have no budget yet, so they
 report and don't fail.
 

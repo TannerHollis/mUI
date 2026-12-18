@@ -321,7 +321,7 @@ Start from how the product changes after it ships, and then from how much flash 
 Without Studio's outputs, a firmware can still link the runtime and load compiled screens one by
 one with `mui_rt_load_screen()`, with no scripts.
 [Runtime screens](07-runtime-screens.md#compile-and-load-a-screen) shows how. The size checks
-measure a firmware with the core, the runtime, two tags, and the script VM: 50,611 to 52,511 bytes
+measure a firmware with the core, the runtime, two tags, and the script VM: 53,063 to 54,987 bytes
 of flash on a Cortex-M0+, from [Measure the size](13-build-test-extend.md#measure-the-size).
 
 You can change the output during development. Studio's tests run the same screens through the

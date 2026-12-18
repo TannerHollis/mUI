@@ -112,8 +112,8 @@ The following table shows a whole linked firmware: the parts of the core that it
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
-| Every feature on | 52,511 bytes | 3,472 bytes |
-| Asset calls, optional runtime properties, watching, themes, and touch options off | 50,611 bytes | 3,448 bytes |
+| Every feature on | 54,987 bytes | 3,648 bytes |
+| Asset calls, optional runtime properties, watching, themes, and touch options off | 53,063 bytes | 3,624 bytes |
 
 ## Write a widget
 
