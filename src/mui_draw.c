@@ -182,20 +182,88 @@ void mui_draw_gradient(mui_canvas_t *c, mui_rect_t r, mui_corners_t radii, mui_c
 #endif
 
 #if MUI_CFG_SHADOW
+/* The alpha of a shadow at distance d outside its body, in 1/16 pixels. It
+ * fades with the square of the distance, to 0 at `span`. `inv` is 2^24 / span. */
+static uint32_t shade(int d, int span, uint32_t inv, uint32_t alpha)
+{
+    if (d <= 0) return alpha;
+    if (d >= span) return 0;
+    uint32_t f = ((uint32_t)(span - d) * inv) >> 16;   /* 0 to 256 */
+    return (f * f * alpha) >> 16;
+}
+
+/* Blends a run of per-pixel alpha values, 8 bits each, in one call */
+static void blend_run(mui_canvas_t *c, int x, int y, int n, const uint8_t *alphas, mui_color_t color)
+{
+    mui_rect_t r = mui_rect(x, y, n, 1);
+    if (n <= 0 || !mui_rect_intersect(&r, c->clip)) return;
+    int16_t sx = (int16_t)(r.x - x);
+    r.x = (int16_t)(r.x - c->ox);
+    r.y = (int16_t)(r.y - c->oy);
+    mui_2d_blend_mask(&c->surf, r, alphas, (uint32_t)n, sx, 8, color);
+}
+
+/* Draws the shadow in one pass, a row at a time: one distance for each pixel
+ * near a corner or an edge, and one fill for the middle of the row. `cover` is
+ * an opaque box that is drawn on top later, whose inside needs no shadow. */
+static void draw_shadow(mui_canvas_t *c, mui_rect_t r, uint8_t radius, uint8_t blur, int8_t dx, int8_t dy,
+                        mui_color_t color, uint8_t alpha, const mui_rect_t *cover, int cover_rad)
+{
+    if (!alpha || r.w <= 0 || r.h <= 0) return;
+    mui_rect_t body = mui_rect(r.x + dx, r.y + dy, r.w, r.h);
+    mui_rect_t vis = mui_rect(body.x - blur, body.y - blur, body.w + 2 * blur, body.h + 2 * blur);
+    if (!mui_rect_intersect(&vis, c->clip)) return;
+    const int rad = clamp_radius(radius, body.w, body.h), r16 = rad * 16, span = (blur + 1) * 16;
+    const uint32_t inv = (1u << 24) / (uint32_t)span;
+    const int ix0 = (body.x + rad) * 16, ix1 = (body.x + body.w - rad) * 16;
+    const int iy0 = (body.y + rad) * 16, iy1 = (body.y + body.h - rad) * 16;
+    const int mx0 = body.x + rad, mx1 = body.x + body.w - rad, end = vis.x + vis.w;
+    uint8_t run[32];
+    for (int y = vis.y; y < vis.y + vis.h; y++) {
+        const int py = y * 16 + 8, qy = py < iy0 ? iy0 - py : py > iy1 ? py - iy1 : 0;
+        int cx0 = 0, cx1 = 0;                   /* the covered part of this row */
+        if (cover && y >= cover->y && y < cover->y + cover->h) {
+            int in = y >= cover->y + cover_rad && y < cover->y + cover->h - cover_rad ? 0 : cover_rad;
+            cx0 = cover->x + in;
+            cx1 = cover->x + cover->w - in;
+        }
+        int n = 0, at = 0;                      /* the pixels in `run`, from x = at */
+        for (int x = vis.x; x < end;) {
+            if (x >= mx0 && x < mx1) {          /* the middle: one alpha for the run */
+                blend_run(c, at, y, n, run, color);
+                n = 0;
+                int stop = mx1 < end ? mx1 : end;
+                uint32_t a = shade(qy - r16, span, inv, alpha);
+                if (a) {
+                    if (cx1 > cx0 && cx0 < stop && cx1 > x) {
+                        if (cx0 > x) fill_a(c, mui_rect(x, y, cx0 - x, 1), color, a);
+                        if (cx1 < stop) fill_a(c, mui_rect(cx1, y, stop - cx1, 1), color, a);
+                    } else {
+                        fill_a(c, mui_rect(x, y, stop - x, 1), color, a);
+                    }
+                }
+                x = stop;
+                continue;
+            }
+            uint32_t a = 0;
+            if (x < cx0 || x >= cx1) {
+                const int px = x * 16 + 8, qx = px < ix0 ? ix0 - px : px > ix1 ? px - ix1 : 0;
+                int d = !qy ? qx : !qx ? qy : (int)isqrt32((uint32_t)(qx * qx + qy * qy));
+                a = shade(d - r16, span, inv, alpha);
+            }
+            if (!n) at = x;
+            run[n++] = (uint8_t)a;
+            if (n == (int)sizeof run) { blend_run(c, at, y, n, run, color); n = 0; }
+            x++;
+        }
+        blend_run(c, at, y, n, run, color);
+    }
+}
+
 void mui_draw_shadow(mui_canvas_t *c, mui_rect_t r, uint8_t radius, uint8_t blur, int8_t dx, int8_t dy,
                      mui_color_t color, uint8_t alpha)
 {
-    mui_rect_t body = mui_rect(r.x + dx, r.y + dy, r.w, r.h);
-    mui_corners_t k = MUI_CORNERS(radius);
-    draw_shape(c, body, k, 0, color, color, alpha);
-    /* one-pixel rings that fade out with distance from the body */
-    for (int i = 1; i <= blur; i++) {
-        uint32_t fade = (uint32_t)(blur + 1 - i);
-        uint32_t a = (uint32_t)alpha * fade * fade / ((uint32_t)(blur + 1) * (uint32_t)(blur + 1));
-        mui_corners_t rk = MUI_CORNERS((uint8_t)(radius + i > 255 ? 255 : radius + i));
-        draw_shape(c, mui_rect(body.x - i, body.y - i, body.w + 2 * i, body.h + 2 * i), rk, 1,
-                   color, color, a);
-    }
+    draw_shadow(c, r, radius, blur, dx, dy, color, alpha, NULL, 0);
 }
 #endif
 
@@ -205,8 +273,20 @@ void mui_draw_box(mui_canvas_t *c, mui_rect_t r, const mui_style_t *s, mui_color
     mui_corners_t k = { (uint8_t)(m & MUI_CORNER_TL ? rad : 0), (uint8_t)(m & MUI_CORNER_TR ? rad : 0),
                         (uint8_t)(m & MUI_CORNER_BR ? rad : 0), (uint8_t)(m & MUI_CORNER_BL ? rad : 0) };
 #if MUI_CFG_SHADOW
-    if (s->shadow)
-        mui_draw_shadow(c, r, rad, s->shadow, s->shadow_dx, s->shadow_dy, s->shadow_color, s->shadow_alpha);
+    if (s->shadow) {
+        /* the box is drawn over the shadow, so an opaque box hides its inside */
+        bool opaque = true;
+#if MUI_CFG_OPACITY
+        uint8_t now = mui_set_draw_alpha(255);
+        mui_set_draw_alpha(now);
+        opaque = now == 255;
+#endif
+        int kr = k.tl > k.tr ? k.tl : k.tr;
+        if (k.br > kr) kr = k.br;
+        if (k.bl > kr) kr = k.bl;
+        draw_shadow(c, r, rad, s->shadow, s->shadow_dx, s->shadow_dy, s->shadow_color, s->shadow_alpha,
+                    opaque ? &r : NULL, clamp_radius(kr, r.w, r.h));
+    }
 #endif
 #if MUI_CFG_GRADIENT
     if (s->gradient) draw_shape(c, r, k, 0, fill, s->gradient_to, 255);
