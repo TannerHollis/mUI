@@ -112,14 +112,16 @@ The following table shows a whole linked firmware: the parts of the core that it
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
-| Every feature on (`size_muis_m0`) | 48,378 bytes | 3,644 bytes |
-| Lean: asset calls, optional runtime properties, watching, themes, and touch options off (`size_muis_lean_m0`) | 46,510 bytes | 3,620 bytes |
-| Every feature on, `MUI_SC_FLOAT=0` (`size_muis_nofloat_m0`) | 43,218 bytes | 3,644 bytes |
-| Lean, `MUI_SC_FLOAT=0` (`size_muis_lean_nofloat_m0`) | 41,182 bytes | 3,620 bytes |
-| Every feature on, link-time optimization (`size_muis_lto_m0`) | 42,544 bytes | 3,540 bytes |
-| Link-time optimization and `MUI_SC_FLOAT=0` (`size_muis_lto_nofloat_m0`) | 37,432 bytes | 3,540 bytes |
+| Every feature on (`size_muis_m0`) | 48,474 bytes | 3,644 bytes |
+| Lean: asset calls, optional runtime properties, watching, themes, and touch options off (`size_muis_lean_m0`) | 46,618 bytes | 3,620 bytes |
+| The five language groups and the asset calls off (`size_muis_groups_off_m0`) | 44,074 bytes | 3,616 bytes |
+| The same, and `MUI_SC_FLOAT=0` (`size_muis_groups_off_nofloat_m0`) | 39,434 bytes | 3,616 bytes |
+| Every feature on, `MUI_SC_FLOAT=0` (`size_muis_nofloat_m0`) | 43,314 bytes | 3,644 bytes |
+| Lean, `MUI_SC_FLOAT=0` (`size_muis_lean_nofloat_m0`) | 41,290 bytes | 3,620 bytes |
+| Every feature on, link-time optimization (`size_muis_lto_m0`) | 42,636 bytes | 3,540 bytes |
+| Link-time optimization and `MUI_SC_FLOAT=0` (`size_muis_lto_nofloat_m0`) | 37,524 bytes | 3,540 bytes |
 
-These figures are from commit `d307450`, with GCC 13.3.
+These figures are from commit `66d3816`, with GCC 13.3.
 
 ## Choose what your firmware includes
 

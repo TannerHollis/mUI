@@ -262,6 +262,8 @@ A fault in a running script is a trap. The following table lists the status valu
 | `MUI_SC_E_IMAGE`, `MUI_SC_E_CODE` | bad image, bad code | The image is damaged or from another version |
 | `MUI_SC_E_MEMORY` | out of memory | The memory block is too small for the variables |
 | `MUI_SC_E_BUSY` | busy | A `board` function called back into the VM |
+| `MUI_SC_E_FLOAT` | the image uses float, and this firmware has none | The image uses `float`, and the VM is built with `MUI_SC_FLOAT=0`. `mui_rt_sc_start()` returns it. |
+| `MUI_SC_E_FEATURE` | the image uses a feature that this firmware leaves out | A switch such as `MUI_SC_STRINGS`, `MUI_SC_TEMPLATES`, or `MUI_RT_TIMERS` is off. `mui_rt_sc_start()` returns it and logs the switch. |
 
 The following table lists the limits.
 
