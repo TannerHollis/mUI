@@ -159,6 +159,7 @@ The following table lists the built-in functions. Their names are reserved.
 | `cancel(timer)` | `bool` | `true` if the timer was running. |
 | `navigate("name")` | `bool` | Asks for another screen. `false` if the request is refused. |
 | `back()` | `bool` | Asks for the previous screen. `false` if there is none. |
+| `millis()` | `int` | The milliseconds since the scripts started, as `mui_rt_tick()` counts them. |
 | `find("id")` | `element *` | The element of the screen that shows now, or `NULL`. The `id` holds at most 31 bytes. |
 | `template("Name")`, `template("Name", parent)` | `Name *` | Adds a copy of a template to the current screen, or inside `parent`. `NULL` if it can't. |
 | `event_source()` | `element *` | The element where the event started. |
@@ -211,6 +212,11 @@ The following table lists the methods. Each returns a `bool`.
 | Method | Does |
 |---|---|
 | `e->remove()` | Removes `e` and everything inside it. |
+| `e->items("a\|b\|c")` | Sets the rows of a list box, a roller, or a combo box. |
+| `e->push(series, v)`, `e->set_point(series, i, v)`, `e->point(series, i)` | Write and read the values of a chart. |
+| `e->focus()` | Gives `e` the focus. |
+| `e->on("click", f)`, `e->off("click")` | Attaches or detaches the handler of `"click"`, `"change"`, or `"submit"`. `f` takes nothing, or the element. |
+| `e->get("name")`, `e->set("name", value)` | Reads or writes a number member whose name is a text. The compiler can't check the name, and a member that `e` lacks reads 0. |
 | `e->clear()` | Removes everything inside `e`. |
 | `e->animate("member", to, ms)`, `e->animate("member", to, ms, "easing")` | Changes `x`, `y`, `w`, `h`, or `opacity` over `ms` milliseconds, 0 to 65,535. The easing is `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or `"bounce"`; the last two need `MUI_CFG_EASING_EXTRA`. It needs `MUI_CFG_ANIM` in the core. |
 
@@ -237,7 +243,7 @@ The following table lists the ways that a script function runs.
 | `mui_sc_call()` from C | Scalar parameters only |
 
 When the root script and the current screen both have a function of the raised name, both run, the
-root's first. The language has no event constants and no `on` statement.
+root's first. The language has no event constants. To attach a handler from a script, use `e->on()`.
 
 ## Traps and limits
 

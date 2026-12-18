@@ -120,9 +120,20 @@ fault on the device. The members are `x`, `y`, `w`, `h`, `opacity`, `hidden`, `e
 is a string, and the others are `int`. A `dialog` also has `choice`, which you can only read: the
 number of the button that the user pressed, from 0, or -1 for Esc.
 
-The methods are `remove()`, `clear()`, and `animate("x", to, ms)`. `animate` takes an optional
-easing as a fourth argument: `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or
-`"bounce"`. The last two need `MUI_CFG_EASING_EXTRA`.
+The methods are these:
+
+- `remove()` and `clear()` delete the element, or everything inside it.
+- `animate("x", to, ms)` changes `x`, `y`, `w`, `h`, or `opacity` over time. An optional fourth
+  argument names the easing: `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or
+  `"bounce"`. The last two need `MUI_CFG_EASING_EXTRA`.
+- `items("a|b|c")` sets the rows of a list box, a roller, or a combo box.
+- `push(series, v)`, `set_point(series, i, v)`, and `point(series, i)` write and read the values of a
+  chart.
+- `focus()` gives the element the focus.
+- `get("value")` and `set("value", n)` read and write a number member whose name is a text. The
+  compiler can't check that name, and a member that the element lacks reads 0.
+
+`millis()` returns the milliseconds since the scripts started, as `mui_rt_tick()` counts them.
 
 A text needs care:
 
@@ -151,6 +162,10 @@ void on_ok(button *self) { self->text = "Again"; }
 
 A handler that takes the element works also for an element without an `id`. `event_source()` returns the element where the event started, and
 `event_stop()` stops the event there.
+
+A script can also attach a handler without an attribute. `e->on("click", f)` attaches `f` for
+`"click"`, `"change"`, or `"submit"`, and `e->off("click")` detaches it. `f` takes nothing, or the
+element. The snippet `attach.screen` shows it.
 
 ## Keep a member in step with `bind`
 
