@@ -1,4 +1,4 @@
-/* `mui_sc_export outdir board.muis global.muis [screen.muis name.screen]... [Name=file.screen[,script.muis]]...` writes
+/* `mui_sc_export [--no-float] outdir board.muis global.muis [screen.muis name.screen]... [Name=file.screen[,script.muis]]...` writes
  * `muis_scripts.h` and `muis_scripts.c`. The screens are numbered from 1. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,11 +35,14 @@ static bool write_text(const char *dir, const char *name, const char *text)
 
 int main(int argc, char **argv)
 {
+    /* `--no-float`, first: the firmware has no `float` */
+    const bool no_float = argc > 1 && !strcmp(argv[1], "--no-float");
+    if (no_float) argv++, argc--;
     /* the templates come last: `Name=file.screen`, with `,script.muis` for one that has a script */
     int templates = 0;
     while (argc - templates > 4 && strchr(argv[argc - templates - 1], '=')) templates++;
     if (argc - templates < 4 || (argc - templates - 4) % 2 || (argc - templates - 4) / 2 > SCREENS || templates > SCREENS) {
-        fprintf(stderr, "usage: mui_sc_export outdir board.muis global.muis [screen.muis name.screen]... "
+        fprintf(stderr, "usage: mui_sc_export [--no-float] outdir board.muis global.muis [screen.muis name.screen]... "
                         "[Name=file.screen[,script.muis]]...\n");
         return 2;
     }
@@ -98,6 +101,7 @@ int main(int argc, char **argv)
 
     mui_sc_input_t in;
     memset(&in, 0, sizeof in);
+    in.no_float = no_float;
     in.units = units;
     in.unit_count = (size_t)count;
     in.templates = list;

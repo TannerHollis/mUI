@@ -258,6 +258,21 @@ library, when it calls `mui_rt_load()`, `mui_rt_tick()`, or the input functions.
 Don't call into the engine from an interrupt.
 `rt/include/mui/mui_rt_sc.h` is the reference for the C side.
 
+### Build without float
+
+If your scripts use no `float`, define `MUI_SC_FLOAT=0` when you compile
+`mui_sc_vm.c`. On a Cortex-M0+, this saves about 5 kB of flash, because nothing
+else in the firmware needs the floating-point routines.
+
+Tell the compiler too, so that a script with a `float` fails on your computer and
+not on the device:
+
+- In your own tool, set `no_float` in `mui_sc_input_t`.
+- With the export tool, put `--no-float` first: `mui_sc_export --no-float outdir ...`.
+
+The image records that it needs `float`. A VM without it refuses such an image:
+`mui_rt_sc_start()` returns `MUI_SC_E_FLOAT`.
+
 ### Add and remove elements
 
 To add elements while the program runs, design a template: a screen with one

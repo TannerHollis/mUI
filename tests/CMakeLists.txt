@@ -177,6 +177,16 @@ if(MSVC)
 endif()
 add_test(NAME rt_lang COMMAND test_rt_lang)
 
+# A VM without `float`, and the compiler option that goes with it.
+add_executable(test_sc_nofloat test_sc_nofloat.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c
+    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_vm.c)
+target_include_directories(test_sc_nofloat PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
+target_compile_definitions(test_sc_nofloat PRIVATE MUI_SC_FLOAT=0)
+if(MSVC)
+    target_compile_definitions(test_sc_nofloat PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+add_test(NAME sc_nofloat COMMAND test_sc_nofloat)
+
 # Bundles, compiled screens, scripts, assets, and themes.
 foreach(FMT MONO1 RGB565)
     string(TOLOWER ${FMT} fmt)
@@ -260,6 +270,17 @@ if(MUI_ARM_GCC AND MUI_ARM_SIZE)
         -DRAM_BUDGET=${MUI_SC_LEAN_RAM_BUDGET} -DENGINE=muis-lean "-DENGINE_DEFS=${lean}"
         "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc -DFIRMWARE=tests/arm_sc/main.c
         -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+    # Full and lean without `float`.
+    add_test(NAME size_muis_nofloat_m0 COMMAND ${CMAKE_COMMAND}
+        -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_nofloat_m0 -DFLASH_BUDGET=0 -DRAM_BUDGET=0
+        -DENGINE=muis-nofloat -DENGINE_DEFS=-DMUI_SC_FLOAT=0 "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc
+        -DFIRMWARE=tests/arm_sc/main.c -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+    add_test(NAME size_muis_lean_nofloat_m0 COMMAND ${CMAKE_COMMAND}
+        -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_lean_nofloat_m0 -DFLASH_BUDGET=0 -DRAM_BUDGET=0
+        -DENGINE=muis-lean-nofloat "-DENGINE_DEFS=${lean}$<SEMICOLON>-DMUI_SC_FLOAT=0" "-DENGINE_FILES=${sc_files}"
+        -DENGINE_INC=rt/sc -DFIRMWARE=tests/arm_sc/main.c -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
 endif()
 
 # Every relative link in the README, in docs/, and in docs/guide/ points at a

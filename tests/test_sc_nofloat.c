@@ -1,0 +1,52 @@
+/* A VM that is built with `MUI_SC_FLOAT=0`, and the compiler's `no_float`
+ * option that goes with it. */
+#include <stdio.h>
+#include <string.h>
+
+#include "mui_sc.h"
+
+static int failures;
+#define CHECK(x) do { if (!(x)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #x); failures++; } } while (0)
+
+static bool compile(const char *source, bool no_float, mui_sc_result_t *r)
+{
+    const mui_sc_source_t unit = { "test", source, strlen(source), 1, 0, NULL };
+    mui_sc_input_t in;
+    memset(&in, 0, sizeof in);
+    in.units = &unit;
+    in.unit_count = 1;
+    in.no_float = no_float;
+    return mui_sc_compile(&in, r);
+}
+
+static mui_sc_status_t load(const mui_sc_result_t *r)
+{
+    static mui_sc_vm_t vm;
+    static uint32_t memory[1024];
+    return mui_sc_init(&vm, r->image, r->size, memory, sizeof memory, NULL, 0, NULL);
+}
+
+int main(void)
+{
+    static const char *const needs_float[] = {
+        "float level;",
+        "int n = 1.5 > 1;",
+        "void f(void) { char t[8]; int n = 2; format(t, \"%.1f\", n); }",
+    };
+    mui_sc_result_t r;
+
+    CHECK(compile("int n = 6; void f(void) { char t[8]; format(t, \"%d\", n * 7); }", true, &r));
+    CHECK(r.image && load(&r) == MUI_SC_OK);
+    mui_sc_result_free(&r);
+
+    for (size_t i = 0; i < sizeof needs_float / sizeof needs_float[0]; i++) {
+        CHECK(!compile(needs_float[i], true, &r));
+        CHECK(r.error_count && strstr(r.diags[0].message, "MUI_SC_FLOAT=0"));
+        mui_sc_result_free(&r);
+        CHECK(compile(needs_float[i], false, &r));
+        CHECK(r.image && load(&r) == MUI_SC_E_FLOAT);      /* refused at load, not when it runs */
+        mui_sc_result_free(&r);
+    }
+    printf(failures ? "sc_nofloat: %d failures\n" : "sc_nofloat: all passed\n", failures);
+    return failures != 0;
+}

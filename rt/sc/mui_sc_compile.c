@@ -85,6 +85,7 @@ typedef struct {
     bool present[256];          /* the screen has code */
     size_t diag_cap;
     jmp_buf *jmp;               /* where the current error goes */
+    bool floats;                /* the program uses `float` */
     jmp_buf fatal;
 
     tok_t *tok;
@@ -115,6 +116,8 @@ typedef struct {
 } comp_t;
 
 /* ------------------------------------------------------------ errors and memory */
+
+#define NO_FLOAT "this firmware has no `float`: it is built with `MUI_SC_FLOAT=0`"
 
 static uint8_t screen_of(const comp_t *c, const tok_t *t)
 {
@@ -720,7 +723,12 @@ static void coerce(comp_t *c, const tok_t *at, val_t v, uint8_t to)
     uint8_t from = v.t.base;
     if (from == to) return;
     if (to == T_INT && integral(from)) return;
-    if (to == T_FLOAT && integral(from)) { op(c, OP_I2F); return; }
+    if (to == T_FLOAT && integral(from)) {      /* `%f` of an `int` needs no `float` in the source */
+        if (c->in->no_float) fail(c, at, "%s", NO_FLOAT);
+        c->floats = true;
+        op(c, OP_I2F);
+        return;
+    }
     if (to == T_CHAR && v.literal) return;
     fail(c, at, "can't convert %s to %s without a cast", type_name(from), type_name(to));
 }
@@ -2523,6 +2531,11 @@ static void compile(comp_t *c, const mui_sc_input_t *in)
         end.col = last->col + last->len;
     }
     for (int i = 0; i < 3; i++) add_tok(c, end);    /* so that looking ahead needs no check */
+    for (size_t i = 0; i < c->ntok && !c->floats; i++) {
+        const tok_t *t = &c->tok[i];
+        c->floats = t->kind == TK_FLOAT || (t->kind == TK_NAME && tok_is(t, "float"));
+        if (c->floats && c->in->no_float) report(c, t, NO_FLOAT);
+    }
 
     c->cur = &c->code;
     /* every `id` is in the names, so that the firmware can pass any element to a handler */
@@ -2716,6 +2729,7 @@ static void write_image(comp_t *c)
     if (img) {
         memcpy(img, "MUSC", 4);
         img[4] = MUI_SC_VERSION;
+        img[5] = c->floats ? MUI_SC_NEEDS_FLOAT : 0;
         le16(img + 6, nf);
         le16(img + 8, nb);
         le16(img + 10, (uint32_t)c->npersist);

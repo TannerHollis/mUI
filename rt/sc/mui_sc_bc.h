@@ -1,6 +1,6 @@
 /* The bytecode image, shared by the compiler and the VM. All numbers are little-endian.
  *
- *   header     MUI_SC_HEADER bytes: "MUSC", version, 0, u16 functions, u16 boards,
+ *   header     MUI_SC_HEADER bytes: "MUSC", version, needs, u16 functions, u16 boards,
  *              u16 persists, u32 globals size, u32 code size, u32 names size,
  *              u32 resident size, u32 CRC-32 of bytes 32 to the resident size,
  *              u32 root literal size, u16 screens, u16 0
@@ -25,7 +25,8 @@
 #ifndef MUI_SC_BC_H
 #define MUI_SC_BC_H
 
-#define MUI_SC_VERSION 9
+#define MUI_SC_VERSION 10
+#define MUI_SC_NEEDS_FLOAT 1u   /* header byte 5: what the VM must be built with */
 #define MUI_SC_HEADER 40
 #define MUI_SC_SCREEN 20
 #define MUI_SC_FUNC   16

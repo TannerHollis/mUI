@@ -24,7 +24,8 @@ const char *mui_sc_status_text(mui_sc_status_t status)
 {
     static const char *const text[] = { "ok", "bad image", "missing board function", "out of memory", "no such function",
                                         "index out of range", "stack overflow", "division by zero", "step limit", "bad code", "busy",
-                                        "no such element or member" };
+                                        "no such element or member",
+                                        "the image uses float, and this firmware has none" };
     return (unsigned)status < sizeof text / sizeof text[0] ? text[status] : "?";
 }
 
@@ -909,6 +910,9 @@ mui_sc_status_t mui_sc_init(mui_sc_vm_t *vm, const uint8_t *image, size_t size, 
     if (size < MUI_SC_HEADER) return MUI_SC_E_IMAGE;
     uint32_t resident = mui_sc_resident_size(image);
     if (!resident || resident > size) return MUI_SC_E_IMAGE;
+#if !MUI_SC_FLOAT
+    if (image[5] & MUI_SC_NEEDS_FLOAT) return MUI_SC_E_FLOAT;
+#endif
     vm->image = image;
     vm->image_size = size > UINT32_MAX ? UINT32_MAX : (uint32_t)size;
     if (hooks) vm->hooks = *hooks;
