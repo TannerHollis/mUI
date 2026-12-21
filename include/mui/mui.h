@@ -409,7 +409,8 @@ void mui_draw_image_tiled(mui_canvas_t *c, mui_rect_t area, const mui_image_t *i
 void mui_draw_image_nine(mui_canvas_t *c, mui_rect_t r, const mui_image_t *img, mui_insets_t insets, mui_color_t tint);
 #endif
 
-/* Draws UTF-8 text with its top-left corner at (x, y) and returns the width. */
+/* Draws UTF-8 text with its top-left corner at (x, y). Returns the width of the
+ * whole text, also of the part that the clip hides. */
 int16_t mui_draw_text(mui_canvas_t *c, int16_t x, int16_t y, const mui_font_t *font,
                       const char *text, mui_color_t color);
 /* Returns the width of UTF-8 text in pixels. */

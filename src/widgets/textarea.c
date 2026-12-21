@@ -163,21 +163,23 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
     if (!mui_rect_intersect(&view, saved)) return;
     c->clip = view;
     SPACING_ON(a);
-    int p = pitch(a), y = r.y + PAD_Y - a->scroll, x0 = r.x + PAD_X, caret_x = 0, caret_y = y;
+    const int p = pitch(a), tall = mui_font_height(font_of(a));
+    int y = r.y + PAD_Y - a->scroll, x0 = r.x + PAD_X, caret_x = 0, caret_y = y;
     iter_t it = { a->text, 0 };
     line_t l;
     int caret_line = locate(a, a->caret, NULL, &caret_x), i = 0;
     while (iter_next(a, &it, &l)) {
         int ly = y + i * p;
         if (i == caret_line) caret_y = ly;
-        if (ly + p > view.y && ly < view.y + view.h && l.end > l.s)
+        /* letters reach outside their line, by less than the height of a line */
+        if (ly + 2 * tall > view.y && ly - tall < view.y + view.h && l.end > l.s)
             mui_draw_text_n(c, (int16_t)x0, (int16_t)ly, font_of(a), l.s, (size_t)(l.end - l.s), color);
         i++;
     }
     if (!a->len && a->placeholder)
         mui_draw_text(c, (int16_t)x0, (int16_t)(r.y + PAD_Y), font_of(a), a->placeholder, s->disabled);
     if ((o->flags & MUI_F_FOCUSED) && a->cursor)
-        mui_draw_fill(c, mui_rect(x0 + caret_x, caret_y, 1, mui_font_height(font_of(a))), color);
+        mui_draw_fill(c, mui_rect(x0 + caret_x, caret_y, 1, tall), color);
     SPACING_OFF();
     c->clip = saved;
 }

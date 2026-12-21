@@ -97,6 +97,14 @@ foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
     add_test(NAME alloc_${fmt} COMMAND alloc_${fmt})
 endforeach()
 
+# Text in every band height and from every row and column, for each format
+foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
+    string(TOLOWER ${FMT} fmt)
+    add_executable(test_text_bands_${fmt} test_text_bands.c ${CMAKE_CURRENT_BINARY_DIR}/${fmt}/test_wide_all.c)
+    target_link_libraries(test_text_bands_${fmt} mui_${fmt})
+    add_test(NAME text_bands_${fmt} COMMAND test_text_bands_${fmt})
+endforeach()
+
 # Starting with buffers, with an allocator, and with both. The library is built
 # without malloc(), as a firmware is.
 file(GLOB MUI_CORE_SOURCES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/src/*.c ${PROJECT_SOURCE_DIR}/src/widgets/*.c)

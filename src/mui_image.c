@@ -799,7 +799,9 @@ int16_t mui_text_width_n(const mui_font_t *font, const char *text, size_t bytes)
     return width_to(font, text, text ? text + (bytes < n ? bytes : n) : NULL);
 }
 
-/* Draws a string, or the part of it before `end`. */
+/* Draws a string, or the part of it before `end`. Letters can reach outside
+ * their line on every side, so each one is checked against the clip, and not the
+ * line. That costs about as much as measuring the text, which gives the result. */
 static int16_t draw_to(mui_canvas_t *c, int16_t x, int16_t y, const mui_font_t *font,
                        const char *text, const char *end, mui_color_t color)
 {
@@ -809,22 +811,20 @@ static int16_t draw_to(mui_canvas_t *c, int16_t x, int16_t y, const mui_font_t *
     uint32_t idx, prev = NO_GLYPH;
     int pen = x;
     if (!text || !font_info(font, &i)) return 0;
-    /* skip the whole line when it is outside the current band */
-    if (y >= c->clip.y + c->clip.h || y + i.height <= c->clip.y) return width_to(font, text, end);
     job_t j;
     memset(&j, 0, sizeof j);
     j.kind = K_MASK;
     j.bpp = i.bpp;
     j.color = color;
     j.tindex = -1;
-    while ((end ? text < end : *text) && pen < c->clip.x + c->clip.w) {
+    while (end ? text < end : *text) {
         if (!glyph_read(font, &i, utf8_next(&text), g, &bits, &idx)) continue;
         pen += kerning(font, &i, prev, idx);
         prev = idx;
-        int w = g[4], h = g[5];
-        if (w && h) {
+        const int w = g[4], h = g[5], gx = pen + (int8_t)g[6], gy = y + (int8_t)g[7];
+        if (gx < c->clip.x + c->clip.w && gx + w > c->clip.x && gy < c->clip.y + c->clip.h && gy + h > c->clip.y) {
             mui_asset_t cached = MUI_ASSET_MEM(bits);
-            blit(c, pen + (int8_t)g[6], y + (int8_t)g[7], w, h, bits ? &cached : &font->asset,
+            blit(c, gx, gy, w, h, bits ? &cached : &font->asset,
                  bits ? 0u : mui_rd32(g), ((uint32_t)w * i.bpp + 7u) / 8u, &j);
         }
         pen += g[8] + LETTER;
