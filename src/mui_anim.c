@@ -3,13 +3,13 @@
  * helpers that animate the properties of an object. */
 #include "mui_internal.h"
 
-#if MUI_CFG_ANIM
+#if MUI_USE_ANIM
 
 /* ----------------------------------------------------------------- easing */
 
 /* All the curves work on a progress p from 0 to 1024, and return a value from
  * 0 to about 1024. */
-#if MUI_CFG_EASING_EXTRA
+#if MUI_USE_ANIM
 static int32_t bounce_out(int32_t x)
 {
     if (x < 372) return (int32_t)((7744 * x * x) >> 20);
@@ -27,7 +27,7 @@ static int32_t curve(mui_ease_t ease, int32_t p)
     case MUI_EASE_OUT: return 1024 - (1024 - p) * (1024 - p) / 1024;
     case MUI_EASE_IN_OUT:
         return p < 512 ? 2 * p * p / 1024 : 1024 - 2 * (1024 - p) * (1024 - p) / 1024;
-#if MUI_CFG_EASING_EXTRA
+#if MUI_USE_ANIM
     case MUI_EASE_OVERSHOOT: {
         int32_t u = p - 1024, sq = u * u / 1024, cube = u * sq / 1024;
         return 1024 + 2767 * cube / 1024 + 1743 * sq / 1024;
@@ -55,13 +55,13 @@ typedef struct {
     bool used, back;            /* back: a yoyo is on its way back */
 } slot_t;
 
-static slot_t g_pool[MUI_CFG_ANIM_MAX];
+static slot_t g_pool[MUI_MAX_ANIMS];
 
 bool mui_anim_start(const mui_anim_t *a)
 {
     slot_t *free_slot = NULL;
     if (!a || !a->set) return false;
-    for (int i = 0; i < MUI_CFG_ANIM_MAX; i++) {
+    for (int i = 0; i < MUI_MAX_ANIMS; i++) {
         slot_t *s = &g_pool[i];
         if (s->used && s->a.target == a->target && s->a.set == a->set) { free_slot = s; break; }
         if (!s->used && !free_slot) free_slot = s;
@@ -78,13 +78,13 @@ bool mui_anim_start(const mui_anim_t *a)
 
 void mui_anim_cancel(void *target)
 {
-    for (int i = 0; i < MUI_CFG_ANIM_MAX; i++)
+    for (int i = 0; i < MUI_MAX_ANIMS; i++)
         if (g_pool[i].used && g_pool[i].a.target == target) g_pool[i].used = false;
 }
 
 bool mui_anim_running(const void *target)
 {
-    for (int i = 0; i < MUI_CFG_ANIM_MAX; i++)
+    for (int i = 0; i < MUI_MAX_ANIMS; i++)
         if (g_pool[i].used && g_pool[i].a.target == target) return true;
     return false;
 }
@@ -98,7 +98,7 @@ void mui_anim_reset(void)
  * it needs and looks at the slot again afterwards. */
 void mui_anim_tick(uint32_t ms)
 {
-    for (int i = 0; i < MUI_CFG_ANIM_MAX; i++) {
+    for (int i = 0; i < MUI_MAX_ANIMS; i++) {
         slot_t *s = &g_pool[i];
         if (!s->used) continue;
         if (s->wait) {
@@ -138,7 +138,7 @@ static void set_x(void *o, int32_t v) { mui_obj_set_pos((mui_obj_t *)o, (int16_t
 static void set_y(void *o, int32_t v) { mui_obj_set_pos((mui_obj_t *)o, ((mui_obj_t *)o)->rect.x, (int16_t)v); }
 static void set_w(void *o, int32_t v) { mui_obj_set_size((mui_obj_t *)o, (int16_t)v, ((mui_obj_t *)o)->rect.h); }
 static void set_h(void *o, int32_t v) { mui_obj_set_size((mui_obj_t *)o, ((mui_obj_t *)o)->rect.w, (int16_t)v); }
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
 static void set_opacity(void *o, int32_t v) { mui_obj_set_opacity((mui_obj_t *)o, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v)); }
 #endif
 
@@ -156,7 +156,7 @@ bool mui_obj_animate(mui_obj_t *o, mui_prop_t prop, int32_t to, uint16_t duratio
     case MUI_PROP_Y: a.set = set_y; a.from = o->rect.y; break;
     case MUI_PROP_WIDTH: a.set = set_w; a.from = o->rect.w; break;
     case MUI_PROP_HEIGHT: a.set = set_h; a.from = o->rect.h; break;
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
     case MUI_PROP_OPACITY: a.set = set_opacity; a.from = 255 - o->fade; break;
 #endif
     default: return false;

@@ -8,7 +8,7 @@ typedef struct {
     mui_obj_t *bar;
     int16_t x, y;
     bool scrolling;
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
     mui_kinetic_t kin;
 #endif
 } view_t;
@@ -74,7 +74,7 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
     view_t *v = (view_t *)o;
     switch (in->type) {
     case MUI_IN_PRESS:
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
         mui_kin_press(&v->kin);
 #endif
         v->scrolling = false;
@@ -83,7 +83,7 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
         /* small jitter must not steal a press from a child */
         if (in->travel >= 6) v->scrolling = true;
         if (!v->scrolling) return false;
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
         int w, h;
         content(o, &w, &h);
         move(o, (int16_t)(v->x - in->dx), mui_kin_pull(&v->kin, v->y, h - o->rect.h, o->rect.h, in->dy), w, h);
@@ -97,7 +97,7 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
         return true;
     case MUI_IN_RELEASE:
         if (!v->scrolling) return false;        /* a tap on the content */
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
         mui_kin_release(&v->kin);
 #endif
         v->scrolling = false;
@@ -106,7 +106,7 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
         return false;
     }
 }
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
 static void tick(mui_obj_t *o, uint32_t ms)
 {
     view_t *v = (view_t *)o;
@@ -120,7 +120,7 @@ static void tick(mui_obj_t *o, uint32_t ms)
 static void layout(mui_obj_t *o)
 {
     view_t *v = (view_t *)o;
-#if MUI_CFG_BOUNCE
+#if MUI_USE_FLICK
     if (v->kin.over) {                          /* tick() brings it back */
         int w, h;
         content(o, &w, &h);
@@ -135,7 +135,7 @@ static void forget(mui_obj_t *o, const mui_obj_t *dead)
     if (((view_t *)o)->bar == dead) ((view_t *)o)->bar = NULL;
 }
 static const mui_class_t cls = { .input = input, .layout = layout, .forget = forget
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
                                 , .tick = tick
 #endif
                               };

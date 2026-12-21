@@ -4,7 +4,8 @@
  *
  * The compiler (`mui_sc_compile.c`) is portable C that uses `malloc()`. A PC tool
  * or a board can link it. The VM (`mui_sc_vm.c`) allocates nothing: you give it
- * one block of memory. Neither file depends on the rest of mUI or on the screen markup. */
+ * one block of memory. Of the rest of mUI, both need only
+ * `mui/mui_config.h`, for the features and the limits. */
 #ifndef MUI_SC_H
 #define MUI_SC_H
 
@@ -12,18 +13,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "mui/mui_config.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#ifndef MUI_SC_FLOAT
-#define MUI_SC_FLOAT 1      /* The `float` type. 0 removes soft-float code from the VM. */
+#ifndef MUI_MAX_CALL_DEPTH
+#define MUI_MAX_CALL_DEPTH 16     /* The deepest chain of script calls. */
 #endif
-#ifndef MUI_SC_DEPTH
-#define MUI_SC_DEPTH 16     /* The deepest chain of script calls. */
-#endif
-#ifndef MUI_SC_STACK
-#define MUI_SC_STACK 48     /* The most values that expressions and arguments hold at once. */
+#ifndef MUI_MAX_VALUES
+#define MUI_MAX_VALUES 48     /* The most values that expressions and arguments hold at once. */
 #endif
 
 /* ----------------------------------------------------------------- compiler */
@@ -78,7 +78,7 @@ typedef struct {
     size_t asset_count;
     const mui_sc_template_t *templates;
     size_t template_count;
-    bool no_float;                  /* The firmware has `MUI_SC_FLOAT=0`, so `float` is an error. */
+    bool no_float;                  /* The firmware has `MUI_USE_FLOAT=0`, so `float` is an error. */
     /* Features that the firmware leaves out, as `MUI_SC_NEEDS_*` (in `mui_sc_bc.h`)
      * or'd together. The first use of one is an error. */
     uint16_t without;
@@ -184,37 +184,17 @@ typedef enum {
     MUI_SC_E_CODE,          /* The bytecode is inconsistent. */
     MUI_SC_E_BUSY,          /* A `board` function called back into the VM. */
     MUI_SC_E_ELEMENT,       /* The element is gone, lacks the member, or there are no element hooks. */
-    MUI_SC_E_FLOAT,         /* The image uses `float`, and the VM is built with `MUI_SC_FLOAT=0`. */
+    MUI_SC_E_FLOAT,         /* The image uses `float`, and the VM is built with `MUI_USE_FLOAT=0`. */
     MUI_SC_E_FEATURE        /* The image uses a feature that this firmware leaves out, such as timers. */
 } mui_sc_status_t;
 
-/* Set to 0 to leave the asset calls out of the VM and the engine. A script that
- * uses one then traps with `MUI_SC_E_CODE`. */
-#ifndef MUI_SC_ASSETS
-#define MUI_SC_ASSETS 1
-#endif
-
-/* Set to 0 to leave a group of the language out of the VM and the engine. A script that
+/* `MUI_USE_FLOAT`, `MUI_USE_STRINGS`, `MUI_USE_TEMPLATES`, and `MUI_USE_ASSETS` in your
+ * configuration leave a group of the language out of the VM and the engine. A script that
  * uses it is an error at build time if the compiler knows (`mui_sc_input_t.without`), and
  * `mui_rt_sc_start()` refuses its image if not. */
-#ifndef MUI_SC_ARRAYS
-#define MUI_SC_ARRAYS 1         /* Indexing arrays and copying structs. */
-#endif
-#ifndef MUI_SC_STRINGS
-#define MUI_SC_STRINGS 1        /* `print`, `format`, `strlen()`, `strcmp()`, `strcpy()`, `strcat()`, and `parse_int()`. */
-#endif
-#ifndef MUI_SC_TEMPLATES
-#define MUI_SC_TEMPLATES 1      /* `template()`, copies of a template, and their parts. */
-#endif
-#ifndef MUI_SC_ATTACH
-#define MUI_SC_ATTACH 1         /* `e->on()` and `e->off()`. */
-#endif
-#ifndef MUI_SC_LISTS
-#define MUI_SC_LISTS 1          /* `e->items()` and the points of a chart. */
-#endif
 
 /* The most bytes of an element's text that a script reads or writes, with the final zero. */
-#define MUI_SC_TEXT 64
+#define MUI_MAX_SCRIPT_TEXT 64
 
 /* A value that moves between C and a script. `char`, `bool`, and elements travel in `i`. */
 typedef union {
@@ -235,7 +215,7 @@ typedef struct {
 } mui_sc_board_t;
 
 /* The most bytes of an `id` that `find()` takes, with the final zero. */
-#define MUI_SC_ID 32
+#define MUI_MAX_SCRIPT_ID 32
 
 /* What a script asks of its host, besides reading and writing elements. */
 typedef enum {
@@ -250,7 +230,7 @@ typedef enum {
     MUI_SC_SYS_ANIMATE,     /* texts: id, property; numbers: target, ms. */
     MUI_SC_SYS_FIND,        /* texts: id. Result: 1 if there is such an element. */
     MUI_SC_SYS_IS,          /* texts: id; numbers: property index. Result: 1 if the element has it. */
-    MUI_SC_SYS_SOURCE,      /* texts: a buffer of `MUI_SC_ID` bytes. Cast it to `char *`, write the `id` of the
+    MUI_SC_SYS_SOURCE,      /* texts: a buffer of `MUI_MAX_SCRIPT_ID` bytes. Cast it to `char *`, write the `id` of the
                              * element where the event started, and set the result to 1. */
     MUI_SC_SYS_STOP,        /* Keeps the current click from going to the parents. */
     MUI_SC_SYS_COPY,        /* Result: the number of the copy where the event started, or 0. */
@@ -321,12 +301,12 @@ struct mui_sc_vm {
     uint8_t *mem;               /* globals, then the frames of running functions */
     uint32_t mem_size, globals, top, code_size;
     uint16_t nfuncs, nboards, npersists;
-    int32_t stack[MUI_SC_STACK];
+    int32_t stack[MUI_MAX_VALUES];
     uint16_t sp;
     uint8_t depth;
     uint8_t screen;             /* The screen that `mui_sc_enter()` chose, or 0. */
-    char self_id[MUI_SC_ID];    /* The `id` of `mui_sc_element()` for one that the image doesn't name. */
-    char copy_id[2][MUI_SC_ID]; /* The `id` of a copy or its part, while a call uses it. */
+    char self_id[MUI_MAX_SCRIPT_ID];    /* The `id` of `mui_sc_element()` for one that the image doesn't name. */
+    char copy_id[2][MUI_MAX_SCRIPT_ID]; /* The `id` of a copy or its part, while a call uses it. */
     uint8_t copy_next;
     mui_sc_status_t status;
     uint32_t runs;              /* Counts the functions that C started, so a host sees that one ran. */
@@ -397,7 +377,7 @@ const char *mui_sc_signature(const mui_sc_vm_t *vm, const char *name);
 /* The value that stands for an element in an `e` argument. For an `id` that the
  * image doesn't name, as of an element that a script added, it keeps the `id`
  * in `vm`, until the next such call. Returns false if the `id` is longer than
- * `MUI_SC_ID - 1` bytes. Call it from the main context. */
+ * `MUI_MAX_SCRIPT_ID - 1` bytes. Call it from the main context. */
 bool mui_sc_element(mui_sc_vm_t *vm, const char *id, mui_sc_value_t *value);
 
 /* Reads an array argument of a `board` function: `args` points at its two

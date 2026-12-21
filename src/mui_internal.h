@@ -73,7 +73,6 @@ void mui_stream_begin(mui_stream_t *s, const mui_asset_t *a, uint32_t offset, ui
 const uint8_t *mui_stream_next(mui_stream_t *s, int *rows, uint32_t *pitch);
 uint32_t mui_stream_capacity(void);     /* largest row_len that can be streamed */
 
-
 /* time, in milliseconds added up by mui_tick() */
 uint32_t mui_ticks(void);
 void mui_time_add(uint32_t ms);
@@ -81,12 +80,12 @@ void mui_time_add(uint32_t ms);
 /* colors */
 mui_color_t mui_color_mix(mui_color_t a, mui_color_t b, uint32_t t); /* t is 0 to 255 */
 
-#if MUI_CFG_ANIM
+#if MUI_USE_ANIM
 void mui_anim_tick(uint32_t ms);
 void mui_anim_reset(void);
 #endif
 
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
 /* Flick scrolling. Call `mui_kin_press()` when a press starts, and
  * `mui_kin_drag()` with the finger's movement on each drag. When the finger
  * lifts, `mui_kin_release()` returns true if the content keeps moving. Then
@@ -125,7 +124,7 @@ bool mui_display_shared_bus(void);
 int16_t mui_display_width(void);
 int16_t mui_display_height(void);
 
-#if MUI_CFG_SCAN
+#if MUI_USE_SCAN
 /* video output (mui_scan.c) */
 void mui_display_scan(int16_t w, int16_t h);
 void mui_display_forget_dirty(void);
@@ -135,13 +134,8 @@ bool mui_scan_drawing(void);
 #endif
 /* The driver's work buffer, which images draw with in place of the allocator
  * (mui_image.c). */
-#define MUI_IMG_WORK (MUI_CFG_IMG_WORK || MUI_CFG_SCAN)
-#if MUI_IMG_WORK
 void mui_image_work(void *buf, uint32_t size);
-#else
-#define mui_image_work(buf, size) ((void)0)
-#endif
-#if MUI_CFG_IMG_RLE && (MUI_CFG_SCAN || MUI_CFG_RLE_STOPS)
+#if MUI_USE_IMG_RLE
 void mui_rle_forget(void);
 #endif
 

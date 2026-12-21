@@ -8,15 +8,15 @@ static struct {
     mui_display_t drv;
     uint8_t *buf[2];
     uint32_t buf_size;
-    mui_rect_t dirty[MUI_CFG_DIRTY_MAX]; /* collected for the next frame */
-    mui_rect_t frame[MUI_CFG_DIRTY_MAX]; /* being drawn */
+    mui_rect_t dirty[MUI_MAX_DIRTY]; /* collected for the next frame */
+    mui_rect_t frame[MUI_MAX_DIRTY]; /* being drawn */
     uint8_t ndirty, nframe, area;
     int16_t line;                       /* next row within the current area */
     uint8_t next_buf;
     uint8_t x_align, y_align;           /* in pixels, powers of two */
     bool owns_buffers;                  /* false in direct mode */
     bool frame_open;                    /* frame_done is still due */
-#if MUI_CFG_SCAN
+#if MUI_USE_SCAN
     bool scan;                          /* the video code asks for lines */
 #endif
 } d;
@@ -98,12 +98,12 @@ void mui_deinit(void)
     mui_display_wait();
     mui_2d_sync();
     mui_image_work(NULL, 0);
-#if MUI_CFG_SCAN
+#if MUI_USE_SCAN
     mui_scan_deinit();
     if (d.scan) mui_obj_delete(mui_screen());
 #endif
     if (d.buf[0]) mui_obj_delete(mui_screen());
-#if MUI_CFG_ANIM
+#if MUI_USE_ANIM
     mui_anim_reset();
 #endif
     mui_storage_deinit();
@@ -115,7 +115,7 @@ void mui_deinit(void)
     memset(&d, 0, sizeof d);
 }
 
-#if MUI_CFG_SCAN
+#if MUI_USE_SCAN
 void mui_display_scan(int16_t w, int16_t h)
 {
     d.drv.width = w;
@@ -138,7 +138,7 @@ static mui_rect_t rect_union(mui_rect_t a, mui_rect_t b)
 
 void mui_invalidate(mui_rect_t r)
 {
-#if MUI_CFG_SCAN
+#if MUI_USE_SCAN
     if (mui_scan_unguarded()) mui_report(MUI_ERR_NOT_LOCKED);
 #endif
     if (!mui_rect_intersect(&r, mui_rect(0, 0, d.drv.width, d.drv.height))) return;
@@ -162,7 +162,7 @@ void mui_invalidate(mui_rect_t r)
             i = -1;
         }
     }
-    if (d.ndirty == MUI_CFG_DIRTY_MAX) r = rect_union(r, d.dirty[--d.ndirty]);
+    if (d.ndirty == MUI_MAX_DIRTY) r = rect_union(r, d.dirty[--d.ndirty]);
     d.dirty[d.ndirty++] = r;
 }
 
@@ -193,7 +193,7 @@ bool mui_refresh_step(void)
         d.area = 0;
         d.line = 0;
         d.frame_open = true;
-#if MUI_CFG_IMG_RLE && MUI_CFG_RLE_STOPS && !MUI_CFG_SCAN
+#if MUI_USE_IMG_RLE && !MUI_USE_SCAN
         mui_rle_forget();               /* the images may have changed */
 #endif
         if (d.drv.frame_start) d.drv.frame_start(d.drv.ctx);

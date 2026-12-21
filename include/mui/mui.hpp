@@ -29,13 +29,13 @@ namespace mui
     // timed out. Pass nullptr to remove it.
     inline void on_error(mui_error_cb_t handler, void* user = nullptr) { mui_set_error_handler(handler, user); }
 
-#if MUI_CFG_MULTITOUCH
+#if MUI_USE_MULTITOUCH
     // Reports a second touch point. See mui_input_pointer2().
     inline void pointer2(int16_t x, int16_t y, bool pressed) { mui_input_pointer2(x, y, pressed); }
     // The state of the pinch. The pointer stays valid.
     inline const mui_pinch_t& pinch() { return *mui_pinch(); }
 #endif
-#if MUI_CFG_SWIPE
+#if MUI_USE_GESTURES
     // The most recent swipe. Read it inside the MUI_EV_SWIPE callback.
     inline const mui_gesture_t& gesture() { return *mui_gesture(); }
 #endif
@@ -52,10 +52,10 @@ namespace mui
         Obj& font(const mui_font_t& f) { mui_obj_set_font(h_, &f); return *this; }
         Obj& hidden(bool v) { mui_obj_set_hidden(h_, v); return *this; }
         Obj& enabled(bool v) { mui_obj_set_enabled(h_, v); return *this; }
-#if MUI_CFG_TOUCH_THROUGH
+#if MUI_USE_TOUCH_EXTRAS
         Obj& touch(mui_touch_t v) { mui_obj_set_touch(h_, v); return *this; }
 #endif
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
         uint8_t opacity() const { return mui_obj_opacity(h_); }
 #endif
         // Deletes the widget. This is safe inside an event callback. The
@@ -118,7 +118,7 @@ namespace mui
         Label& align(mui_text_align_t a) { mui_label_set_align(h_, a); return *this; }
         Label& color(mui_color_t c) { mui_label_set_color(h_, c); return *this; }
         Label& wrap(mui_wrap_t w) { mui_label_set_wrap(h_, w); return *this; }
-#if MUI_CFG_TEXT_SPACING
+#if MUI_USE_STYLES
         Label& spacing(int8_t letter, int8_t line = 0) { mui_label_set_spacing(h_, letter, line); return *this; }
 #endif
     };
@@ -136,11 +136,11 @@ namespace mui
     {
         Image(Obj parent, const mui_image_t& img) : Obj(mui_image_create(parent.handle(), &img)) {}
         Image& tint(Color c) { mui_image_set_tint(h_, c); return *this; }
-#if MUI_CFG_IMG_SCALE
+#if MUI_USE_IMG_SCALE
         // Shows the image at a whole-number scale and resizes the object.
         Image& scale(uint8_t s) { mui_image_set_scale(h_, s); return *this; }
 #endif
-#if MUI_CFG_IMG_NINE
+#if MUI_USE_IMG_NINE
         // Fills the object with a nine-slice. Resize the object freely.
         Image& nine(uint8_t left, uint8_t top, uint8_t right, uint8_t bottom)
         {
@@ -155,10 +155,8 @@ namespace mui
     {
         explicit Panel(Obj parent) : Obj(mui_panel_create(parent.handle())) {}
         Panel& color(Color c) { mui_panel_set_color(h_, c); return *this; }
-#if MUI_CFG_PANEL_NONE
         Panel& box(bool on) { mui_panel_set_box(h_, on); return *this; }
         bool box() const { return mui_panel_box(h_); }
-#endif
     };
 #endif
 #if MUI_USE_SEPARATOR
@@ -232,7 +230,7 @@ namespace mui
         uint16_t caret() const { return mui_textarea_caret(h_); }
         // The string isn't copied, so it must outlive the text area.
         TextArea& placeholder(const char* t) { mui_textarea_set_placeholder(h_, t); return *this; }
-#if MUI_CFG_TEXT_SPACING
+#if MUI_USE_STYLES
         TextArea& spacing(int8_t letter, int8_t line = 0) { mui_textarea_set_spacing(h_, letter, line); return *this; }
 #endif
     };
@@ -294,12 +292,8 @@ namespace mui
         Flex& padding(uint8_t p) { mui_flex_set_padding(h_, p); return *this; }
         Flex& justify(mui_flex_justify_t j) { mui_flex_set_justify(h_, j); return *this; }
         Flex& align(mui_flex_align_t a) { mui_flex_set_align(h_, a); return *this; }
-#if MUI_CFG_FLEX_WRAP
         Flex& wrap(bool w = true) { mui_flex_set_wrap(h_, w); return *this; }
-#endif
-#if MUI_CFG_FLEX_AUTOSIZE
         Flex& autosize(bool a = true) { mui_flex_set_autosize(h_, a); return *this; }
-#endif
         // Settings for a child of a flex container.
         static void item(Obj child, uint8_t grow, uint8_t margin = 0, uint8_t align = MUI_FLEX_SELF_AUTO)
         {

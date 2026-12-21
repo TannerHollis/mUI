@@ -10,6 +10,9 @@ that the muis engine needs and the build has the engine.
 The switches, their dependencies, and the tags come from the tables in
 `rt/src/mui_rt_target_tables.c`, so the tool never has a list of its own.
 
+`singles --save` writes the sizes to `tools/feature_sizes.txt`, which
+`tools/gen_features.py` puts in the tables.
+
 Usage:
   python size_matrix.py --gcc-prefix PATH/arm-none-eabi- singles
   python size_matrix.py --gcc-prefix PATH/arm-none-eabi- singles --no-engine
@@ -31,9 +34,9 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 def read_tables():
     text = open(os.path.join(ROOT, "rt", "src", "mui_rt_target_tables.c"), encoding="utf-8").read()
     tags, switches = [], []
-    for m in re.finditer(r'^\s*\{ "([^"]*)", "(mui_rt_tag_\w+)", "([^"]*)", "([^"]*)", (\d+)(?:, \w+)* \},', text, re.M):
+    for m in re.finditer(r'^\s*\{ "([^"]*)", "(mui_rt_tag_\w+)", "([^"]*)", "([^"]*)", (\d+)(?:, [\w |]+)* \},', text, re.M):
         tags.append(dict(name=m[1], symbol=m[2], macro=m[3], requires=m[4], flash=int(m[5])))
-    for m in re.finditer(r'^\s*\{ "(MUI_\w+)", "(\w+)", "([^"]*)", "((?:[^"\\]|\\.)*)", (\d+), (-?\d+), (\d)(?:, \w+)* \},', text, re.M):
+    for m in re.finditer(r'^\s*\{ "(MUI_\w+)", "(\w+)", "([^"]*)", "((?:[^"\\]|\\.)*)", (\d+), (-?\d+), (\d)(?:, [\w |]+)* \},', text, re.M):
         switches.append(dict(macro=m[1], group=m[2], requires=m[3], flash=int(m[5]), ram=int(m[6]), engine=m[7] == "1"))
     return tags, switches
 
@@ -82,7 +85,7 @@ def close_off(off, table):
     """Turns off what needs a switch that is off, until nothing more changes."""
     off = set(off)
     while True:
-        more = {m for m, s in table.items() if s["requires"] and s["requires"] in off} - off
+        more = {m for m, s in table.items() if off & set(s["requires"].split())} - off
         if not more:
             return off
         off |= more
@@ -158,7 +161,7 @@ def presets(args, table):
 
 
 # A limit that only costs RAM with another switch on: the switch, in both builds
-LIMIT_NEEDS = {"MUI_CFG_SCAN_RLE": ["-DMUI_CFG_RLE_STOPS=1"]}
+LIMIT_NEEDS = {}
 
 
 def limits(args):
@@ -206,6 +209,7 @@ def main():
     ap.add_argument("--count", type=int, default=20)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--save", action="store_true", help="with singles: write tools/feature_sizes.txt from builds with the engine")
     ap.add_argument("--table", action="store_true", help="print the costs as table rows")
     args = ap.parse_args()
     if not args.gcc_prefix:
@@ -235,6 +239,10 @@ def main():
     failed = 0
     with cf.ThreadPoolExecutor(max_workers=args.jobs) as ex:
         results = list(ex.map(lambda kv: build(args, kv[0], kv[1], engine), jobs.items()))
+        if args.save:
+            # Without what the engine needs, there is no engine either
+            results += ex.map(lambda m: build(args, m, close_off({m}, table), False), sorted(keep))
+            jobs.update({m: close_off({m}, table) for m in keep})
     base = next((r for n, r, e in results if n == "base" and r), None)
     for name, result, error in results:
         if not result:
@@ -248,6 +256,15 @@ def main():
             print("%-24s flash %6d  ram %5d" % (name, result[0], result[1]))
         if args.mode == "random":
             print("%-24s       off: %s" % ("", " ".join(sorted(jobs[name])) or "-"))
+    if args.save and not failed and args.mode == "singles" and engine:
+        got = {name: result for name, result, _ in results}
+        with open(os.path.join(ROOT, "tools", "feature_sizes.txt"), "w", encoding="utf-8", newline="\n") as f:
+            f.write("# SPDX-License-Identifier: Apache-2.0\n"
+                    "# What each switch saves when it is off, with what needs it: bytes of flash and of RAM on a\n"
+                    "# Cortex-M0+, with GCC and -Os, from a firmware that has everything else. Made by\n"
+                    "# rt/tools/size_matrix.py singles --save. Then run tools/gen_features.py.\n")
+            for m in table:
+                f.write("%s %d %d\n" % (m[len("MUI_USE_"):], base[0] - got[m][0], base[1] - got[m][1]))
     for w in sorted(core_warnings):
         print("library warning: " + w)
     print("%d of %d builds failed" % (failed, len(results)))

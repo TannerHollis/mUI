@@ -58,7 +58,7 @@ void *mui_sc_pointer(mui_sc_vm_t *vm, const mui_sc_value_t *arg, size_t size)
     return size && size <= vm->mem_size ? at(vm, (uint32_t)arg->i, (uint32_t)size) : NULL;
 }
 
-#if MUI_SC_STRINGS
+#if MUI_USE_STRINGS
 /* Writes `v` in decimal, and returns the end */
 static char *number_text(char *out, uint32_t v)
 {
@@ -71,11 +71,11 @@ static char *number_text(char *out, uint32_t v)
 }
 #endif
 
-#if MUI_SC_FLOAT
+#if MUI_USE_FLOAT
 static float as_float(int32_t v) { float f; memcpy(&f, &v, 4); return f; }
 static int32_t as_int(float f) { int32_t v; memcpy(&v, &f, 4); return v; }
 
-#if MUI_SC_STRINGS
+#if MUI_USE_STRINGS
 /* Up to 3 decimals, without trailing zeros. `printf()` often leaves floats out on a small part. */
 static void float_text(char *out, float x)
 {
@@ -96,12 +96,12 @@ static void float_text(char *out, float x)
 #endif
 #endif
 
-#if MUI_SC_STRINGS
+#if MUI_USE_STRINGS
 /* The text of one number for `OP_FMT`, in at most 23 bytes */
 static void format_number(char *out, unsigned kind, unsigned n, int32_t v)
 {
     char *p = out;
-#if MUI_SC_FLOAT
+#if MUI_USE_FLOAT
     if (kind == FMT_FLOAT) { float_text(out, as_float(v)); return; }
     if (kind == FMT_FIXED) {
         float x = as_float(v);
@@ -133,7 +133,7 @@ static void format_number(char *out, unsigned kind, unsigned n, int32_t v)
 #endif
 
 /* The length of the string in an array, which is at most the array's length */
-#if MUI_SC_STRINGS
+#if MUI_USE_STRINGS
 /* The number that a text starts with, or 0. Too large a number stops at the largest. */
 static int32_t parse_int(const uint8_t *s, uint32_t cap)
 {
@@ -177,7 +177,7 @@ static const char *copy_id(mui_sc_vm_t *vm, int32_t element)
     if (name != MUI_SC_WHOLE) {
         const char *part = name_at(vm, name);
         out[n++] = '.';
-        while (*part && n < MUI_SC_ID - 1) out[n++] = *part++;
+        while (*part && n < MUI_MAX_SCRIPT_ID - 1) out[n++] = *part++;
     }
     out[n] = 0;
     return out;
@@ -188,8 +188,8 @@ static const char *id_of(mui_sc_vm_t *vm, int32_t element)
     if (element == MUI_SC_NULL || element == MUI_SC_ON_SCREEN) return "";
     if (element == EL_SELF) return vm->self_id;
     if (element >= 0 && (element & EL_FOUND)) {
-        const uint8_t *p = at(vm, (uint32_t)(element - EL_FOUND), MUI_SC_ID);
-        return p && memchr(p, 0, MUI_SC_ID) ? (const char *)p : "";
+        const uint8_t *p = at(vm, (uint32_t)(element - EL_FOUND), MUI_MAX_SCRIPT_ID);
+        return p && memchr(p, 0, MUI_MAX_SCRIPT_ID) ? (const char *)p : "";
     }
     if (element >= 0 && (element & MUI_SC_COPY)) return copy_id(vm, element);
     return name_at(vm, (uint32_t)element);
@@ -197,7 +197,7 @@ static const char *id_of(mui_sc_vm_t *vm, int32_t element)
 
 static mui_sc_status_t run(mui_sc_vm_t *vm, unsigned func)
 {
-    frame_t frames[MUI_SC_DEPTH];
+    frame_t frames[MUI_MAX_CALL_DEPTH];
     int32_t *s = vm->stack;
     uint32_t pc = 0, fp = 0, steps = vm->hooks.step_limit ? vm->hooks.step_limit : 1000000u;
     unsigned depth = 0, sp = vm->sp, call = func;
@@ -210,7 +210,7 @@ static mui_sc_status_t run(mui_sc_vm_t *vm, unsigned func)
 
 #define TRAP(e)     do { vm->fault_at = pc; return (e); } while (0)
 #define NEED(n)     do { if (sp < (unsigned)(n)) TRAP(MUI_SC_E_CODE); } while (0)
-#define PUSH(v)     do { int32_t v_ = (int32_t)(v); if (sp >= MUI_SC_STACK) TRAP(MUI_SC_E_STACK); s[sp++] = v_; } while (0)
+#define PUSH(v)     do { int32_t v_ = (int32_t)(v); if (sp >= MUI_MAX_VALUES) TRAP(MUI_SC_E_STACK); s[sp++] = v_; } while (0)
 #define OPERAND(n)  do { if (pc + (n) > code_size) TRAP(MUI_SC_E_CODE); pc += (n); } while (0)
 #define U8          (code[pc - 1])
 #define U16         (rd16(code + pc - 2))
@@ -225,7 +225,7 @@ enter:
         if (call >= vm->nfuncs) TRAP(MUI_SC_E_CODE);
         const uint8_t *f = vm->funcs + call * MUI_SC_FUNC;
         uint32_t size = rd16(f + 12), argc = f[14];
-        if (depth >= MUI_SC_DEPTH || size > vm->mem_size - vm->top) TRAP(MUI_SC_E_STACK);
+        if (depth >= MUI_MAX_CALL_DEPTH || size > vm->mem_size - vm->top) TRAP(MUI_SC_E_STACK);
         if (argc * 4u > size || sp < argc) TRAP(MUI_SC_E_CODE);
         if (f[15] && (f[15] != vm->screen || !vm->screen_code)) TRAP(MUI_SC_E_CODE);
         frames[depth].pc = pc;
@@ -259,7 +259,6 @@ enter:
         case OP_ST4:    NEED(2); MEM(s[sp - 2], 4); memcpy(p, &s[sp - 1], 4); s[sp - 2] = s[sp - 1]; sp--; break;
         case OP_LDREF:  OPERAND(2); MEM(fp + U16, 8); memcpy(&a, p, 4); memcpy(&b, p + 4, 4); PUSH(a); PUSH(b); break;
         case OP_STREF:  OPERAND(2); NEED(2); MEM(fp + U16, 8); memcpy(p, &s[sp - 2], 8); sp -= 2; break;
-#if MUI_SC_ARRAYS
         case OP_INDEX:
             OPERAND(1); NEED(3);
             if ((uint32_t)s[sp - 1] >= (uint32_t)s[sp - 2]) TRAP(MUI_SC_E_INDEX);
@@ -282,9 +281,7 @@ enter:
             sp--;
             break;
         }
-#endif
         case OP_LEN:    NEED(2); s[sp - 2] = s[sp - 1]; sp--; break;
-#if MUI_SC_ARRAYS
         case OP_ALLOCA: {
             OPERAND(1); NEED(1);
             uint32_t n = (uint32_t)s[sp - 1], es = U8;          /* a negative length is a huge one */
@@ -297,7 +294,6 @@ enter:
             PUSH(n);
             break;
         }
-#endif
         case OP_MARK:   OPERAND(2); MEM(fp + U16, 4); memcpy(p, &vm->top, 4); break;
         case OP_RESET:
             OPERAND(2); MEM(fp + U16, 4); memcpy(&addr, p, 4);
@@ -349,7 +345,7 @@ enter:
             sp--;
             break;
         }
-#if MUI_SC_FLOAT
+#if MUI_USE_FLOAT
         case OP_FNEG:   NEED(1); s[sp - 1] = as_int(-as_float(s[sp - 1])); break;
         case OP_I2F:    NEED(1); s[sp - 1] = as_int((float)s[sp - 1]); break;
         case OP_I2F1:   NEED(2); s[sp - 2] = as_int((float)s[sp - 2]); break;
@@ -416,13 +412,13 @@ enter:
             SEGMENT(frames[depth].screen);
             if (!depth) { vm->sp = (uint16_t)sp; return MUI_SC_OK; }
             break;
-#if MUI_SC_STRINGS
+#if MUI_USE_STRINGS
         case OP_PRINTI: case OP_PRINTF: {
             NEED(1);
             sp--;
             if (!vm->hooks.print) break;
             char text[24];
-#if MUI_SC_FLOAT
+#if MUI_USE_FLOAT
             if (op == OP_PRINTF) { float_text(text, as_float(s[sp])); vm->hooks.print(text, vm->hooks.user); break; }
 #endif
             if (s[sp] < 0) { text[0] = '-'; number_text(text + 1, 0u - (uint32_t)s[sp]); }
@@ -504,7 +500,7 @@ enter:
                 while (len + 1 < cap && text[len]) len++;
                 if (cap) { memmove(p, text, len); p[len] = 0; }
             } else {
-                char copy[MUI_SC_TEXT];
+                char copy[MUI_MAX_SCRIPT_TEXT];
                 uint32_t len = str_len(p, cap);
                 if (len >= sizeof copy) len = sizeof copy - 1;
                 memcpy(copy, p, len);
@@ -514,7 +510,7 @@ enter:
             }
             break;
         }
-#if MUI_SC_STRINGS
+#if MUI_USE_STRINGS
         case OP_FMT: {
             OPERAND(2); NEED(3);
             uint32_t cap = (uint32_t)s[sp - 2];
@@ -531,7 +527,7 @@ enter:
             break;
         }
 #endif
-#if MUI_SC_ASSETS
+#if MUI_USE_ASSETS
         case OP_ASSET: {
             OPERAND(3);
             unsigned what = code[pc - 3], size = U16;
@@ -597,7 +593,7 @@ enter:
                 if (*k == 'i') numbers[nn++] = *v;
                 else if (*k == 'f') texts[nt++] = name_at(vm, (uint32_t)*v);
                 else if (*k == 'e') { null = null || *v == MUI_SC_NULL; texts[nt++] = id_of(vm, *v); }
-                else if (*k == 'a') { MEM(*v, MUI_SC_ID); keep = p; }
+                else if (*k == 'a') { MEM(*v, MUI_MAX_SCRIPT_ID); keep = p; }
                 else {                                          /* a string needs its final zero */
                     MEM(v[0], v[1]);
                     if (!memchr(p, 0, (uint32_t)v[1])) TRAP(MUI_SC_E_INDEX);
@@ -607,7 +603,7 @@ enter:
             }
             if (what == MUI_SC_SYS_SOURCE) { keep[0] = 0; texts[0] = (const char *)keep; }   /* the host fills it */
             if (!(what == MUI_SC_SYS_IS && null)) {
-                if (keep && strlen(texts[0]) >= MUI_SC_ID) result = 0;
+                if (keep && strlen(texts[0]) >= MUI_MAX_SCRIPT_ID) result = 0;
                 else if (!vm->hooks.sys || !vm->hooks.sys(what, numbers, texts, &result, vm->hooks.user))
                     TRAP(MUI_SC_E_ELEMENT);
             }
@@ -615,7 +611,7 @@ enter:
                 if (result) { memmove(keep, texts[0], strlen(texts[0]) + 1); result = EL_FOUND + (int32_t)(keep - vm->mem); }
                 else result = MUI_SC_NULL;
             } else if (what == MUI_SC_SYS_SOURCE) {
-                keep[MUI_SC_ID - 1] = 0;
+                keep[MUI_MAX_SCRIPT_ID - 1] = 0;
                 result = result && keep[0] ? EL_FOUND + (int32_t)(keep - vm->mem) : MUI_SC_NULL;
             } else if (what == MUI_SC_SYS_IS) {
                 result = result ? s[sp] : MUI_SC_NULL;
@@ -623,7 +619,7 @@ enter:
             if (args[0] != 'v') PUSH(result);
             break;
         }
-#if MUI_SC_TEMPLATES
+#if MUI_USE_TEMPLATES
         case OP_NEW: {
             OPERAND(2);
             const uint32_t name = U16;
@@ -798,7 +794,7 @@ static mui_sc_status_t arguments(mui_sc_vm_t *vm, const char *signature, const m
         uint32_t size;
         bool array;
         p = parameter(p, &letter, &size, &array);
-        if (!p || vm->sp + 2u > MUI_SC_STACK) return MUI_SC_E_NAME;
+        if (!p || vm->sp + 2u > MUI_MAX_VALUES) return MUI_SC_E_NAME;
         if (!array && letter != '{') {
             if (!args) return MUI_SC_E_NAME;
             vm->stack[vm->sp++] = (args++)->i;
@@ -871,7 +867,7 @@ bool mui_sc_element(mui_sc_vm_t *vm, const char *id, mui_sc_value_t *value)
             value->i = (int32_t)off;
             return true;
         }
-    if (strlen(id) >= MUI_SC_ID) return false;
+    if (strlen(id) >= MUI_MAX_SCRIPT_ID) return false;
     strcpy(vm->self_id, id);
     value->i = EL_SELF;
     return true;
@@ -930,7 +926,7 @@ mui_sc_status_t mui_sc_init(mui_sc_vm_t *vm, const uint8_t *image, size_t size, 
     if (size < MUI_SC_HEADER) return MUI_SC_E_IMAGE;
     uint32_t resident = mui_sc_resident_size(image);
     if (!resident || resident > size) return MUI_SC_E_IMAGE;
-#if !MUI_SC_FLOAT
+#if !MUI_USE_FLOAT
     if (image[5] & MUI_SC_NEEDS_FLOAT) return MUI_SC_E_FLOAT;
 #endif
     vm->image = image;

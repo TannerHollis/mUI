@@ -196,7 +196,7 @@ static void play(const mui_bundle_t *bundle)
     /* a binding doesn't make an element that only shows something block touches */
     CHECK(!meter->cb);
 
-#if MUI_CFG_CLICK_UP
+#if MUI_USE_TOUCH_EXTRAS
     CHECK(mui_rt_navigate("taps"));
     mui_rt_tick(1);
     mui_refresh();

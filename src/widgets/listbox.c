@@ -10,7 +10,7 @@ typedef struct {
     uint16_t count;
     int16_t selected, scroll;       /* scroll in pixels */
     int16_t dragged;
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
     mui_kinetic_t kin;
 #endif
 } list_t;
@@ -68,21 +68,21 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
     list_t *l = (list_t *)o;
     switch (in->type) {
     case MUI_IN_PRESS:
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
         mui_kin_press(&l->kin);
 #endif
         l->dragged = 0;
         return true;
     case MUI_IN_DRAG:
         l->dragged = mui_clamp16(l->dragged + (in->dy < 0 ? -in->dy : in->dy), 0, 1000);
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
         move(o, mui_kin_pull(&l->kin, l->scroll, last_scroll(o), o->rect.h, in->dy));
 #else
         scroll_to(o, l->scroll - in->dy);
 #endif
         return true;
     case MUI_IN_RELEASE:
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
         if (l->dragged >= 4) mui_kin_release(&l->kin);
 #endif
         if (in->inside && l->dragged < 4) {
@@ -110,7 +110,7 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
         return false;
     }
 }
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
 static void tick(mui_obj_t *o, uint32_t ms)
 {
     list_t *l = (list_t *)o;
@@ -120,7 +120,7 @@ static void tick(mui_obj_t *o, uint32_t ms)
 #endif
 static const mui_class_t cls = { .draw = draw, .input = input, .focus = MUI_FOCUS_ADJUST,
                                  .font_offset = offsetof(list_t, font)
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
                                 , .tick = tick
 #endif
                               };

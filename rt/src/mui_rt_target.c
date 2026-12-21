@@ -5,8 +5,8 @@
 const char *mui_rt_need_name(unsigned bit)
 {
     static const char *const names[MUI_RT_NEED_COUNT] = {
-        "MUI_RT_IDS", "MUI_RT_HANDLERS", "MUI_RT_STYLE_ATTRS", "MUI_CFG_BORDER", "MUI_CFG_SHADOW", "MUI_RT_PERCENT", "MUI_RT_SCRIPTS", "MUI_RT_THEME", "MUI_CFG_OPACITY", "MUI_CFG_TOUCH_THROUGH", "MUI_RT_PAGES",
-        "MUI_CFG_PANEL_NONE", "MUI_USE_FLEX", "MUI_USE_GRID",
+        "?", "?", "MUI_USE_STYLES", "MUI_USE_STYLES", "MUI_USE_SHADOW", "?", "MUI_USE_SCRIPTS", "MUI_USE_STYLES", "MUI_USE_OPACITY", "MUI_USE_TOUCH_EXTRAS", "MUI_USE_PAGES",
+        "?", "MUI_USE_FLEX", "MUI_USE_GRID",
     };
     return bit < MUI_RT_NEED_COUNT ? names[bit] : "?";
 }
@@ -14,40 +14,34 @@ const char *mui_rt_need_name(unsigned bit)
 uint32_t mui_rt_have_mask(void)
 {
     uint32_t have = 0;
-#if MUI_RT_IDS
     have |= MUI_RT_NEED_IDS;
-#endif
-#if MUI_RT_HANDLERS
     have |= MUI_RT_NEED_HANDLERS;
-#endif
-#if MUI_RT_STYLE_ATTRS
+#if MUI_USE_STYLES
     have |= MUI_RT_NEED_STYLE;
-#if MUI_CFG_BORDER
+#if MUI_USE_STYLES
     have |= MUI_RT_NEED_BORDER;
 #endif
-#if MUI_CFG_SHADOW
+#if MUI_USE_SHADOW
     have |= MUI_RT_NEED_SHADOW;
 #endif
 #endif
-#if MUI_USE_PANEL && MUI_CFG_PANEL_NONE
+#if MUI_USE_PANEL
     have |= MUI_RT_NEED_PANEL_NONE;
 #endif
-#if MUI_RT_PERCENT
     have |= MUI_RT_NEED_PERCENT;
-#endif
-#if MUI_RT_SCRIPTS
+#if MUI_USE_SCRIPTS
     have |= MUI_RT_NEED_SCRIPTS;
 #endif
-#if MUI_RT_THEME
+#if MUI_USE_STYLES
     have |= MUI_RT_NEED_THEME;
 #endif
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
     have |= MUI_RT_NEED_OPACITY;
 #endif
-#if MUI_CFG_TOUCH_THROUGH
+#if MUI_USE_TOUCH_EXTRAS
     have |= MUI_RT_NEED_TOUCH;
 #endif
-#if MUI_RT_PAGES
+#if MUI_USE_PAGES
     have |= MUI_RT_NEED_PAGES;
 #endif
 #if MUI_USE_FLEX

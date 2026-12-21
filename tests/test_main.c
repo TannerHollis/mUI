@@ -479,7 +479,7 @@ extern const uint8_t test_wide[], test_rle[], test_alpha[], test_pal4[], test_pa
                      test_mask[], test_other[];
 extern const size_t test_wide_size, test_rle_size, test_alpha_size, test_pal4_size, test_pal8r_size,
                     test_argb_size, test_mask_size, test_other_size;
-#if MUI_CFG_FORMAT == MUI_FMT_RGB565
+#if MUI_FORMAT == MUI_FMT_RGB565
 extern const uint8_t test_swap[];
 extern const size_t test_swap_size;
 #endif
@@ -591,7 +591,7 @@ static void test_images(void)
     CHECK(mui_image_size(&good, &w, &h) && w > 0 && h > 0);
     CHECK(!mui_image_size(&other, &w, &h));
     CHECK(!mui_image_size(NULL, &w, &h));
-#if MUI_CFG_FORMAT == MUI_FMT_RGB565
+#if MUI_FORMAT == MUI_FMT_RGB565
     mui_image_t swap = MUI_IMAGE_MEM(test_swap);
     CHECK(!mui_image_size(&swap, &w, &h));
 #endif
@@ -726,7 +726,7 @@ static void test_text_boxes(void)
 
 /* ------------------------------------------------------------------ animation */
 
-#if MUI_CFG_ANIM
+#if MUI_USE_ANIM
 
 static int32_t rec_value[64];
 static int rec_n, done_n;
@@ -755,7 +755,7 @@ static void test_easing(void)
     CHECK(mui_ease(MUI_EASE_LINEAR, 100, 0, 25, 100) == 75);   /* downwards */
     CHECK(mui_ease(MUI_EASE_LINEAR, 0, 100, 5, 0) == 100);     /* no duration */
     CHECK(mui_ease(MUI_EASE_LINEAR, 0, 100, 500, 100) == 100); /* past the end */
-#if MUI_CFG_EASING_EXTRA
+#if MUI_USE_ANIM
     int32_t peak = 0;
     for (uint32_t t = 0; t <= 100; t++) {
         int32_t v = mui_ease(MUI_EASE_OVERSHOOT, 0, 1000, t, 100);
@@ -820,18 +820,18 @@ static void test_animator(void)
     mui_anim_cancel(&target1);
 
     /* the pool is finite, and a full pool says so */
-    static int targets[MUI_CFG_ANIM_MAX + 1];
+    static int targets[MUI_MAX_ANIMS + 1];
     a.repeat = 0; a.duration_ms = 1000;
     int started = 0;
-    for (int i = 0; i <= MUI_CFG_ANIM_MAX; i++) {
+    for (int i = 0; i <= MUI_MAX_ANIMS; i++) {
         a.target = &targets[i];
         started += mui_anim_start(&a);
     }
-    CHECK(started == MUI_CFG_ANIM_MAX);
+    CHECK(started == MUI_MAX_ANIMS);
     mui_anim_cancel(&targets[0]);
-    a.target = &targets[MUI_CFG_ANIM_MAX];
+    a.target = &targets[MUI_MAX_ANIMS];
     CHECK(mui_anim_start(&a));                          /* a slot is free again */
-    for (int i = 0; i <= MUI_CFG_ANIM_MAX; i++) mui_anim_cancel(&targets[i]);
+    for (int i = 0; i <= MUI_MAX_ANIMS; i++) mui_anim_cancel(&targets[i]);
 
     /* two different setters for one target are different animations */
     a.target = &target2; a.set = rec_set;
@@ -888,7 +888,7 @@ static void test_property_animation(void)
     CHECK(checksum(panel, sizeof panel) == sum);
     mui_deinit();
 
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
     mui_style_t saved_style = *mui_style();             /* a black background shows a white panel */
     start(16, false, false, 256);
     mui_style()->background = MUI_RGB(0, 0, 0);
@@ -900,7 +900,7 @@ static void test_property_animation(void)
     CHECK(mui_obj_animate(p, MUI_PROP_OPACITY, 0, 100, MUI_EASE_LINEAR));
     run_ticks(2, 20);
     mui_refresh();
-#if MUI_CFG_FORMAT != MUI_FMT_MONO1                     /* 60% white is still white on 1 bit */
+#if MUI_FORMAT != MUI_FMT_MONO1                     /* 60% white is still white on 1 bit */
     CHECK(checksum(panel, sizeof panel) != solid);
 #endif
     run_ticks(10, 20);
@@ -934,7 +934,7 @@ static void test_property_animation(void)
     CHECK(live_allocs == 0);
 }
 
-#if MUI_CFG_STATE_ANIM
+#if MUI_USE_ANIM
 static void test_state_fade(void)
 {
     memset(panel, 0, sizeof panel);
@@ -948,14 +948,14 @@ static void test_state_fade(void)
     mui_input_pointer(15, 15, false);                   /* hover */
     mui_refresh();
     CHECK(checksum(panel, sizeof panel) == idle);       /* it has barely started */
-    mui_tick(MUI_CFG_STATE_ANIM_MS / 2);
+    mui_tick(MUI_FADE_MS / 2);
     mui_refresh();
     uint32_t half = checksum(panel, sizeof panel);
     (void)half;
-    mui_tick(MUI_CFG_STATE_ANIM_MS);
+    mui_tick(MUI_FADE_MS);
     mui_refresh();
     uint32_t full = checksum(panel, sizeof panel);
-#if MUI_CFG_FORMAT != MUI_FMT_MONO1                     /* the mono style has no hover color */
+#if MUI_FORMAT != MUI_FMT_MONO1                     /* the mono style has no hover color */
     CHECK(full != idle);
 #if MUI_BPP >= 8                                        /* 4 bits can't tell the steps apart */
     CHECK(half != idle && half != full);                /* a color between the two */
@@ -965,7 +965,7 @@ static void test_state_fade(void)
 #endif
 
     mui_input_pointer(180, 100, false);                 /* the pointer leaves */
-    mui_tick(MUI_CFG_STATE_ANIM_MS * 2);
+    mui_tick(MUI_FADE_MS * 2);
     mui_refresh();
     CHECK(checksum(panel, sizeof panel) == idle);
     mui_deinit();
@@ -974,7 +974,7 @@ static void test_state_fade(void)
 
 #endif
 
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
 static int16_t view_y(mui_obj_t *v)
 {
     int16_t y;
@@ -1098,7 +1098,7 @@ static void test_gestures(void)
     mui_obj_set_callback(box, on_gesture, NULL);
     mui_label_create(box, "inside");
 
-#if MUI_CFG_LONG_PRESS
+#if MUI_USE_GESTURES
     /* a short tap clicks, and does not long-press */
     gesture_reset();
     tap(20, 20);
@@ -1107,7 +1107,7 @@ static void test_gestures(void)
     /* holding in place fires once, at the time, and the release doesn't click */
     gesture_reset();
     mui_input_pointer(20, 20, true);
-    mui_tick(MUI_CFG_LONG_PRESS_MS - 1);
+    mui_tick(MUI_LONG_PRESS_MS - 1);
     CHECK(ev_count[MUI_EV_LONG_PRESS] == 0);
     mui_tick(1);
     CHECK(ev_count[MUI_EV_LONG_PRESS] == 1 && ev_last == btn);
@@ -1121,27 +1121,27 @@ static void test_gestures(void)
     /* moving more than the slop cancels it, and small movement doesn't */
     gesture_reset();
     mui_input_pointer(20, 20, true);
-    mui_input_pointer(20 + MUI_CFG_TOUCH_SLOP / 2, 20, true);
-    mui_tick(MUI_CFG_LONG_PRESS_MS);
+    mui_input_pointer(20 + MUI_TOUCH_SLOP / 2, 20, true);
+    mui_tick(MUI_LONG_PRESS_MS);
     CHECK(ev_count[MUI_EV_LONG_PRESS] == 1);
     mui_input_pointer(20, 20, false);
     gesture_reset();
     mui_input_pointer(20, 20, true);
-    mui_input_pointer(20 + MUI_CFG_TOUCH_SLOP + 5, 20, true);
-    mui_tick(MUI_CFG_LONG_PRESS_MS * 2);
+    mui_input_pointer(20 + MUI_TOUCH_SLOP + 5, 20, true);
+    mui_tick(MUI_LONG_PRESS_MS * 2);
     CHECK(ev_count[MUI_EV_LONG_PRESS] == 0);
     mui_input_pointer(20, 20, false);
 
     /* an object that takes no input still gets the event, from its child's spot */
     gesture_reset();
     mui_input_pointer(30, 80, true);
-    mui_tick(MUI_CFG_LONG_PRESS_MS);
+    mui_tick(MUI_LONG_PRESS_MS);
     CHECK(ev_count[MUI_EV_LONG_PRESS] == 1 && ev_last == box);
     mui_input_pointer(30, 80, false);
 
     /* pressing nothing, or an object with no callback up the tree, is harmless */
     mui_input_pointer(155, 118, true);
-    mui_tick(MUI_CFG_LONG_PRESS_MS);
+    mui_tick(MUI_LONG_PRESS_MS);
     mui_input_pointer(155, 118, false);
 
     /* a handler can delete the object that was pressed */
@@ -1149,12 +1149,12 @@ static void test_gestures(void)
     mui_obj_set_pos(tmp, 100, 10);
     mui_obj_set_callback(tmp, on_delete_cb, NULL);
     mui_input_pointer(105, 15, true);
-    mui_tick(MUI_CFG_LONG_PRESS_MS);
+    mui_tick(MUI_LONG_PRESS_MS);
     mui_input_pointer(105, 15, false);
     mui_refresh();
 #endif
 
-#if MUI_CFG_SWIPE
+#if MUI_USE_GESTURES
     /* a fast, long move is a swipe, in the direction of its longer side */
     gesture_reset();
     mui_tick(10);
@@ -1186,11 +1186,11 @@ static void test_gestures(void)
     CHECK(ev_count[MUI_EV_SWIPE] == 0);
     mui_input_pointer(20, 80, true);
     mui_tick(10);
-    mui_input_pointer(20 + MUI_CFG_SWIPE_MIN - 1, 80, false);
+    mui_input_pointer(20 + MUI_SWIPE_MIN - 1, 80, false);
     CHECK(ev_count[MUI_EV_SWIPE] == 0);
 #endif
 
-#if MUI_CFG_MULTITOUCH
+#if MUI_USE_MULTITOUCH
     /* two fingers pinch, and the first press doesn't click */
     gesture_reset();
     mui_input_pointer2(100, 100, true);                         /* no first finger: ignored */
@@ -1236,8 +1236,6 @@ static void test_gestures(void)
 
 /* ------------------------------------------------------------------ image scaling and nine-slice */
 
-#if MUI_CFG_IMG_SCALE || MUI_CFG_IMG_NINE || MUI_USE_ARC || MUI_USE_CHART || MUI_CFG_BUTTON_DEPTH || MUI_CFG_PANEL_NONE
-
 static uint8_t shot_a[sizeof panel], shot_b[sizeof panel], shot_c[sizeof panel];
 
 static uint32_t pixel_at(const uint8_t *buf, int x, int y)
@@ -1261,10 +1259,10 @@ static void shoot(uint8_t *out, const mui_image_t *img, int x, int y, int scale,
     start(lines, true, false, stream);
     mui_obj_t *o = mui_image_create(mui_screen(), img);
     mui_obj_set_pos(o, (int16_t)x, (int16_t)y);
-#if MUI_CFG_IMG_SCALE
+#if MUI_USE_IMG_SCALE
     if (scale) mui_image_set_scale(o, (uint8_t)scale);
 #endif
-#if MUI_CFG_IMG_NINE
+#if MUI_USE_IMG_NINE
     if (nine) { mui_image_set_nine(o, *nine); mui_obj_set_size(o, (int16_t)w, (int16_t)h); }
 #endif
     (void)scale; (void)nine; (void)w; (void)h;
@@ -1272,11 +1270,10 @@ static void shoot(uint8_t *out, const mui_image_t *img, int x, int y, int scale,
     memcpy(out, panel, sizeof panel);
     mui_deinit();
 }
-#endif
 
 /* --------------------------------------------------------------------- touch */
 
-#if MUI_CFG_TOUCH_THROUGH || MUI_CFG_CLICK_UP || MUI_CFG_SLIDE_OFF
+#if MUI_USE_TOUCH_EXTRAS
 static mui_obj_t *place(mui_obj_t *o, int16_t x, int16_t y, int16_t w, int16_t h)
 {
     mui_obj_set_pos(o, x, y);
@@ -1285,7 +1282,7 @@ static mui_obj_t *place(mui_obj_t *o, int16_t x, int16_t y, int16_t w, int16_t h
 }
 #endif
 
-#if MUI_CFG_TOUCH_THROUGH
+#if MUI_USE_TOUCH_EXTRAS
 static void test_touch_through(void)
 {
     start(16, false, false, 256);
@@ -1309,7 +1306,7 @@ static void test_touch_through(void)
     CHECK(ev_count[MUI_EV_CLICKED] == 1);
     mui_obj_set_callback(label, on_gesture, NULL);
     tap(25, 20);
-    CHECK(ev_last == (MUI_CFG_CLICK_UP ? label : btn));
+    CHECK(ev_last == (MUI_USE_TOUCH_EXTRAS ? label : btn));
     mui_obj_set_callback(label, NULL, NULL);
 
     /* a panel blocks, one that draws nothing doesn't, and its children still work */
@@ -1317,14 +1314,12 @@ static void test_touch_through(void)
     gesture_reset();
     tap(60, 40);
     CHECK(ev_count[MUI_EV_CLICKED] == 0);
-#if MUI_CFG_PANEL_NONE
     mui_panel_set_box(cover, false);
     tap(60, 40);
     CHECK(ev_count[MUI_EV_CLICKED] == 1 && ev_last == btn);
     mui_panel_set_box(cover, true);
     tap(60, 40);
     CHECK(ev_count[MUI_EV_CLICKED] == 1);
-#endif
     mui_obj_set_touch(cover, MUI_TOUCH_PASS);
     mui_obj_t *inner = place(mui_button_create(cover, "in"), 50, 30, 30, 20);
     mui_obj_set_callback(inner, on_gesture, NULL);
@@ -1355,7 +1350,7 @@ static void test_touch_through(void)
 }
 #endif
 
-#if MUI_CFG_CLICK_UP
+#if MUI_USE_TOUCH_EXTRAS
 static struct { mui_obj_t *obj, *source; } heard[8];
 static int nheard;
 static void on_up(mui_obj_t *o, mui_event_t ev, void *u)
@@ -1406,12 +1401,12 @@ static void test_click_up(void)
     tap(20, 70);                                        /* the card itself */
     CHECK(nheard == 2 && heard[1].source == card);
     mui_input_pointer(80, 60, true);
-    mui_input_pointer(80 + MUI_CFG_TOUCH_SLOP + 1, 60, true);
-    mui_input_pointer(80 + MUI_CFG_TOUCH_SLOP + 1, 60, false);
+    mui_input_pointer(80 + MUI_TOUCH_SLOP + 1, 60, true);
+    mui_input_pointer(80 + MUI_TOUCH_SLOP + 1, 60, false);
     CHECK(nheard == 2);
-#if MUI_CFG_LONG_PRESS
+#if MUI_USE_GESTURES
     mui_input_pointer(80, 60, true);
-    mui_tick(MUI_CFG_LONG_PRESS_MS + 1);
+    mui_tick(MUI_LONG_PRESS_MS + 1);
     mui_input_pointer(80, 60, false);
     CHECK(nheard == 2);
 #endif
@@ -1496,7 +1491,7 @@ static void test_click_up(void)
 }
 #endif
 
-#if MUI_CFG_SLIDE_OFF
+#if MUI_USE_TOUCH_EXTRAS
 static void test_slide_off(void)
 {
     start(16, false, false, 256);
@@ -1530,7 +1525,7 @@ static void test_slide_off(void)
 }
 #endif
 
-#if MUI_CFG_BOUNCE
+#if MUI_USE_FLICK
 static void test_bounce(void)
 {
     start(16, false, false, 256);
@@ -1623,10 +1618,9 @@ static void test_bounce(void)
 }
 #endif
 
-
 static void test_image_scale(void)
 {
-#if MUI_CFG_IMG_SCALE
+#if MUI_USE_IMG_SCALE
     for (size_t i = 0; i < sizeof assets / sizeof assets[0]; i++) {
         if (assets[i].data == test_font || assets[i].data == test_wide) continue;
         mui_image_t mem = MUI_IMAGE_MEM(assets[i].data), ext_img = MUI_IMAGE_EXT(assets[i].addr);
@@ -1679,7 +1673,7 @@ static void test_image_scale(void)
 
 static void test_image_nine(void)
 {
-#if MUI_CFG_IMG_NINE
+#if MUI_USE_IMG_NINE
     mui_image_t img = MUI_IMAGE_MEM(test_image), ext_img = MUI_IMAGE_EXT(0);
     int16_t w, h;
     CHECK(mui_image_size(&img, &w, &h) && w > 100 && h > 100);
@@ -1752,14 +1746,14 @@ static void test_image_nine(void)
 /* Counts the pixels that differ from the background and that the rule rejects, or the
  * other way round. The rule is the geometry that the arc is meant to follow. */
 /* Mono has one ink, so the track and the value look the same, and it needs a white page. */
-#if MUI_CFG_FORMAT == MUI_FMT_MONO1
+#if MUI_FORMAT == MUI_FMT_MONO1
 #define SET_TEST_BACKGROUND() ((void)0)
 #else
 #define SET_TEST_BACKGROUND() (mui_style()->background = MUI_RGB(0, 0, 0))
 #endif
 /* With smooth edges, a pixel within one pixel of an edge can be partly drawn,
  * so the rule is checked one pixel inside the shape and one pixel outside it. */
-#if MUI_CFG_AA && MUI_CFG_FORMAT != MUI_FMT_MONO1
+#if MUI_USE_AA && MUI_FORMAT != MUI_FMT_MONO1
 #define ARC_MARGIN 1
 #else
 #define ARC_MARGIN 0
@@ -1806,19 +1800,19 @@ static void test_mui_style(void)
         CHECK(s->font == &font_mem);                            /* a preset keeps the font */
         CHECK((luma_of(s->background) < 128) == (dark == 1));
         CHECK(apart(s->text, s->background) >= 128 && apart(s->text, s->surface) >= 128);
-#if MUI_CFG_FORMAT == MUI_FMT_MONO1
+#if MUI_FORMAT == MUI_FMT_MONO1
         CHECK(s->outline && s->accent == s->text);
 #else
         /* a button draws its text in the surface color on the accent or the hover color */
         CHECK(apart(s->surface, s->accent) >= 64 && apart(s->surface, s->accent_hover) >= 64);
         CHECK(apart(s->accent, s->background) >= 64 && apart(s->disabled, s->background) >= 32);
         CHECK(s->accent != s->accent_hover);
-#if MUI_CFG_FORMAT == MUI_FMT_GRAY4 || MUI_CFG_FORMAT == MUI_FMT_GRAY8
+#if MUI_FORMAT == MUI_FMT_GRAY4 || MUI_FORMAT == MUI_FMT_GRAY8
         CHECK(apart(s->accent, s->accent_hover) >= 48);         /* at least three of 16 gray levels */
 #endif
 #endif
     }
-#if MUI_CFG_FORMAT == MUI_FMT_MONO1
+#if MUI_FORMAT == MUI_FMT_MONO1
     mui_style_mono();
 #else
     mui_style_light();
@@ -1849,7 +1843,7 @@ static void test_getters(void)
     CHECK(mui_progress_value(p) == 100);
     CHECK(mui_progress_value(mui_screen()) == 0 && mui_progress_value(NULL) == 0);
 #endif
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
     CHECK(mui_obj_opacity(mui_screen()) == 255 && mui_obj_opacity(NULL) == 255);
     mui_obj_set_opacity(mui_screen(), 100);
     CHECK(mui_obj_opacity(mui_screen()) == 100);
@@ -1863,7 +1857,7 @@ static void test_getters(void)
 
 static void test_button_depth(void)
 {
-#if MUI_CFG_BUTTON_DEPTH && MUI_USE_BUTTON && MUI_CFG_FORMAT != MUI_FMT_MONO1
+#if MUI_USE_BUTTON && MUI_FORMAT != MUI_FMT_MONO1
     memset(panel, 0, sizeof panel);
     start(16, false, false, 256);
     mui_obj_t *b = mui_button_create(mui_screen(), "");
@@ -1882,9 +1876,6 @@ static void test_button_depth(void)
     mui_input_pointer(40, 20, true);
     mui_refresh();
     CHECK(pixel_at(panel, 40, 10) != top);
-#if !MUI_CFG_FOCUS_OUTLINE
-    CHECK(pixel_at(panel, 40, 10) == pixel_at(panel, 40, 20) && pixel_at(panel, 40, 33) != pixel_at(panel, 40, 20));
-#endif
     mui_input_pointer(40, 20, false);
 
     /* a disabled button is flat */
@@ -1897,16 +1888,16 @@ static void test_button_depth(void)
 #endif
 }
 
-#if MUI_CFG_PANEL_NONE && MUI_USE_PANEL
-/* A tap on a panel is a click if `MUI_CFG_CLICK_UP` is on, and a gesture on it goes to its callback */
+#if MUI_USE_PANEL
+/* A tap on a panel is a click if `MUI_USE_TOUCH_EXTRAS` is on, and a gesture on it goes to its callback */
 static void panel_input(mui_obj_t *p)
 {
     gesture_reset();
     tap(20, 20);
-    CHECK(ev_count[MUI_EV_CLICKED] == MUI_CFG_CLICK_UP);
-#if MUI_CFG_LONG_PRESS
+    CHECK(ev_count[MUI_EV_CLICKED] == MUI_USE_TOUCH_EXTRAS);
+#if MUI_USE_GESTURES
     mui_input_pointer(20, 20, true);
-    mui_tick(MUI_CFG_LONG_PRESS_MS);
+    mui_tick(MUI_LONG_PRESS_MS);
     CHECK(ev_count[MUI_EV_LONG_PRESS] == 1 && ev_last == p);
     mui_input_pointer(20, 20, false);
 #endif
@@ -1917,7 +1908,7 @@ static void panel_input(mui_obj_t *p)
 /* A panel with its box off draws nothing, and is a panel in every other way */
 static void test_panel_box(void)
 {
-#if MUI_CFG_PANEL_NONE && MUI_USE_PANEL
+#if MUI_USE_PANEL
     mui_style_t saved_style = *mui_style();
     memset(panel, 0, sizeof panel);
     start(16, false, false, 256);
@@ -1930,7 +1921,7 @@ static void test_panel_box(void)
     mui_obj_set_size(p, 60, 40);                        /* x 10 to 69, y 10 to 49 */
     mui_panel_set_color(p, MUI_RGB(255, 255, 255));
     mui_obj_set_callback(p, on_gesture, NULL);
-#if MUI_CFG_OBJ_STYLE
+#if MUI_USE_STYLES
     static mui_style_t shadowed, plain;                 /* a shadow reaches outside the panel */
     plain = shadowed = *mui_style();
     shadowed.shadow = 6; shadowed.shadow_dy = 3; shadowed.shadow_alpha = 200;
@@ -1941,7 +1932,7 @@ static void test_panel_box(void)
     mui_obj_set_pos(child, 50, 30);
     mui_obj_set_size(child, 30, 30);
     mui_panel_set_color(child, MUI_RGB(255, 255, 255));
-#if MUI_CFG_OBJ_STYLE
+#if MUI_USE_STYLES
     mui_obj_set_style(child, &plain);
 #endif
     CHECK(mui_panel_box(p) && !mui_panel_box(mui_screen()) && !mui_panel_box(NULL));
@@ -2025,7 +2016,7 @@ static void test_arc(void)
     mui_arc_set(a, 50);
     mui_refresh();
     uint32_t half = checksum(panel, sizeof panel);
-#if MUI_CFG_FORMAT != MUI_FMT_MONO1
+#if MUI_FORMAT != MUI_FMT_MONO1
     CHECK(empty != half && half != whole);
 #else
     (void)empty; (void)half;
@@ -2062,7 +2053,7 @@ static void test_arc(void)
     mui_input_pointer(40, 20, true);
     mui_input_pointer(40, 20, false);
     mui_input_key(MUI_KEY_RIGHT);
-    CHECK(events == MUI_CFG_CLICK_UP && mui_arc_value(a) == 45);
+    CHECK(events == MUI_USE_TOUCH_EXTRAS && mui_arc_value(a) == 45);
 
     /* odd angles and bad calls are safe */
     mui_arc_set_angles(a, -45, 400);
@@ -2092,7 +2083,7 @@ static void test_spinner(void)
     mui_tick(250);
     mui_refresh();
     uint32_t b = checksum(panel, sizeof panel);
-#if MUI_CFG_FORMAT != MUI_FMT_MONO1
+#if MUI_FORMAT != MUI_FMT_MONO1
     CHECK(b != a);                                              /* in mono the track and the arc look alike */
 #else
     (void)b;
@@ -2342,7 +2333,7 @@ static void test_tabview(void)
     /* only the selected page takes input */
     int bx = pr.x + 8, by = pr.y + 8;
     tap(bx, by);
-    CHECK(ev_count[MUI_EV_CLICKED] == 1 + MUI_CFG_CLICK_UP);    /* the button, and the tab view above it */
+    CHECK(ev_count[MUI_EV_CLICKED] == 1 + MUI_USE_TOUCH_EXTRAS);    /* the button, and the tab view above it */
     gesture_reset();
     mui_obj_set_callback(tv, on_gesture, NULL);
     mui_refresh();
@@ -2355,7 +2346,7 @@ static void test_tabview(void)
     mui_refresh();
     CHECK(checksum(panel, sizeof panel) != first);
     tap(bx, by);
-    CHECK(ev_count[MUI_EV_CLICKED] == 1 + MUI_CFG_CLICK_UP);    /* the second page's button */
+    CHECK(ev_count[MUI_EV_CLICKED] == 1 + MUI_USE_TOUCH_EXTRAS);    /* the second page's button */
     gesture_reset();
     mui_obj_set_callback(tv, on_gesture, NULL);
 
@@ -2458,7 +2449,7 @@ static void test_keyboard(void)
 
 static void test_text_spacing(void)
 {
-#if MUI_CFG_TEXT_SPACING
+#if MUI_USE_STYLES
     start(16, false, false, 256);
     const mui_font_t *f = &font_mem;
     int16_t base = mui_text_width(f, "abc");
@@ -2613,7 +2604,7 @@ static void test_textarea(void)
     mui_textarea_set(a, "");
     mui_textarea_set_placeholder(a, "Type here");
     mui_refresh();
-#if MUI_CFG_TEXT_SPACING
+#if MUI_USE_STYLES
     mui_textarea_set_spacing(a, 1, 2);
     mui_refresh();
     CHECK(mui_text_width(&font_mem, "abc") == mui_text_width(&font_mem, "abc"));
@@ -2744,7 +2735,6 @@ static void test_flex(void)
     CHECK(at(a).x == 15 && at(b).x == 14);
     mui_obj_delete(f);
 
-#if MUI_CFG_FLEX_WRAP
     /* wrapping starts a new line when a child doesn't fit */
     f = flex_box(MUI_FLEX_ROW, 100, 100);
     mui_flex_set_gap(f, 5);
@@ -2761,9 +2751,7 @@ static void test_flex(void)
     mui_refresh();
     CHECK(at(c).y == 0 && at(c).x == 90);                          /* it overflows instead */
     mui_obj_delete(f);
-#endif
 
-#if MUI_CFG_FLEX_AUTOSIZE
     /* a container can fit its children, and a nested one fits first */
     f = mui_flex_create(mui_screen(), MUI_FLEX_COLUMN);
     mui_flex_set_autosize(f, true);
@@ -2779,7 +2767,6 @@ static void test_flex(void)
     CHECK(at(row).w == 21 && at(row).h == 12);
     CHECK(at(f).w == 30 + 4 && at(f).h == 12 + 3 + 20 + 4);
     mui_obj_delete(f);
-#endif
 
     /* bad calls do nothing */
     mui_obj_t *panel_obj = mui_panel_create(mui_screen());
@@ -2854,7 +2841,7 @@ static void test_shapes(void)
     CHECK(shape_sum(7, false, &fancy, 255) == whole);
     CHECK(shape_sum(1, true, &fancy, 255) == whole);
     CHECK(whole != shape_sum(H, false, &plain_style, 255));
-#if MUI_CFG_SHADOW
+#if MUI_USE_SHADOW
     fancy.shadow = 0;
     CHECK(shape_sum(H, false, &fancy, 255) != whole);       /* the shadow draws outside the panel */
     fancy.shadow = 5;
@@ -2877,7 +2864,7 @@ static void test_shapes(void)
 
     /* opacity: 255 changes nothing, and 0 draws nothing */
     CHECK(shape_sum(H, false, &plain_style, 255) == shape_sum(H, false, &plain_style, 255));
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
     memset(panel, 0, sizeof panel);
     shape_start(H, false);
     mui_refresh();
@@ -2885,7 +2872,7 @@ static void test_shapes(void)
     mui_deinit();
     CHECK(shape_sum(H, false, &fancy, 0) == empty);
     uint32_t half = shape_sum(H, false, &plain_style, 128);
-#if MUI_CFG_FORMAT != MUI_FMT_MONO1   /* half of white is still white on a 1-bit display */
+#if MUI_FORMAT != MUI_FMT_MONO1   /* half of white is still white on a 1-bit display */
     CHECK(half != empty && half != shape_sum(H, false, &plain_style, 255));
 #endif
     CHECK(shape_sum(5, true, &plain_style, 128) == half);
@@ -3195,16 +3182,16 @@ int main(void)
     test_roller();
     test_chart();
     test_gestures();
-#if MUI_CFG_TOUCH_THROUGH
+#if MUI_USE_TOUCH_EXTRAS
     test_touch_through();
 #endif
-#if MUI_CFG_CLICK_UP
+#if MUI_USE_TOUCH_EXTRAS
     test_click_up();
 #endif
-#if MUI_CFG_SLIDE_OFF
+#if MUI_USE_TOUCH_EXTRAS
     test_slide_off();
 #endif
-#if MUI_CFG_BOUNCE
+#if MUI_USE_FLICK
     test_bounce();
 #endif
     test_image_scale();
@@ -3215,15 +3202,15 @@ int main(void)
 #if MUI_USE_FLEX
     test_flex();
 #endif
-#if MUI_CFG_ANIM
+#if MUI_USE_ANIM
     test_easing();
     test_animator();
     test_property_animation();
-#if MUI_CFG_STATE_ANIM
+#if MUI_USE_ANIM
     test_state_fade();
 #endif
 #endif
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
     test_kinetic();
 #endif
     test_display_options();

@@ -46,7 +46,7 @@ enum { OP_NEW = 1, OP_END, OP_RECT, OP_FLAGS, OP_TOUCH, OP_OPACITY, OP_FONT, OP_
 #define FR(n) ((int16_t)-(n))   /* `MUI_FR()` */
 
 #define TEXT_MAX 255            /* the longest text inside an element, and the longest string */
-#define WINDOW_MAX 288          /* the default of `MUI_RT_WINDOW`: every string of an operation is in its first 288 bytes */
+#define WINDOW_MAX 288          /* the default of `MUI_MAX_WINDOW`: every string of an operation is in its first 288 bytes */
 #define RULE_DECLS 8            /* declarations in one rule */
 #define CHART_POINTS_MAX 1024
 
@@ -70,7 +70,7 @@ void mui_bundle_set_tags(const mui_bundle_tag_t *tags, size_t count)
 
 enum { L_TABS, L_SERIES, L_GRID, L_DEPTH, L_WINDOW, L_ID, L_COUNT };
 static const char *const k_limits[L_COUNT] = {
-    "MUI_CFG_TABS_MAX", "MUI_CFG_CHART_SERIES_MAX", "MUI_CFG_GRID_MAX", "MUI_RT_DEPTH_MAX", "MUI_RT_WINDOW", "MUI_SC_ID",
+    "MUI_MAX_TABS", "MUI_MAX_CHART_SERIES", "MUI_MAX_GRID", "MUI_MAX_DEPTH", "MUI_MAX_WINDOW", "MUI_MAX_SCRIPT_ID",
 };
 
 static struct {
@@ -87,6 +87,17 @@ static bool listed(const char *const *list, unsigned n, const char *word)
 {
     for (unsigned i = 0; i < n; i++)
         if (!strcmp(list[i], word)) return true;
+    return false;
+}
+
+/* Whether `list` holds one of the words of `needs`, which spaces separate */
+static bool needs_listed(const char *const *list, unsigned n, const char *needs)
+{
+    for (size_t len; *needs; needs += len + (needs[len] == ' ')) {
+        len = strcspn(needs, " ");
+        for (unsigned i = 0; i < n; i++)
+            if (strlen(list[i]) == len && !strncmp(list[i], needs, len)) return true;
+    }
     return false;
 }
 
@@ -120,7 +131,7 @@ bool mui_bundle_set_profile(const mui_bundle_profile_t *profile, char error[96])
         more = false;
         for (unsigned i = 0; i < nt + ns; i++) {
             const char *macro = i < nt ? t[i].macro : s[i - nt].macro, *req = i < nt ? t[i].requires : s[i - nt].requires;
-            if (macro[0] && req[0] && listed(off, n, req) && !listed(off, n, macro) && n < sizeof off / sizeof off[0]) {
+            if (macro[0] && needs_listed(off, n, req) && !listed(off, n, macro) && n < sizeof off / sizeof off[0]) {
                 off[n++] = macro;
                 more = true;
             }
@@ -782,7 +793,7 @@ static void put_handlers(writer_t *w, const mui_xml_attr_t *a, uint8_t n)
 {
     static const char *const names[3] = { "onclick", "onchange", "onsubmit" };
     const char *v[3];
-    char nav[MUI_RT_PAGE_NAME + 6];
+    char nav[MUI_MAX_PAGE_NAME + 6];
     bool any = false;
     for (int i = 0; i < 3; i++) {
         v[i] = attr(a, n, names[i]);
@@ -794,7 +805,7 @@ static void put_handlers(writer_t *w, const mui_xml_attr_t *a, uint8_t n)
     }
     if (!v[0]) {
         const char *page = attr(a, n, "goto");
-        if (page && *page && strlen(page) < MUI_RT_PAGE_NAME) {
+        if (page && *page && strlen(page) < MUI_MAX_PAGE_NAME) {
             snprintf(nav, sizeof nav, "@goto:%s", page);
             v[0] = nav;
         } else if (attr(a, n, "back")) {

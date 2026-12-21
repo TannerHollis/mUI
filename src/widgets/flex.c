@@ -9,12 +9,8 @@
 typedef struct {
     mui_obj_t o;
     uint8_t dir, gap, pad, justify, align;
-#if MUI_CFG_FLEX_WRAP
     bool wrap;
-#endif
-#if MUI_CFG_FLEX_AUTOSIZE
     bool autosize;
-#endif
 } flex_t;
 
 static bool is_flex_class(const mui_obj_t *o);    /* the class is defined below */
@@ -54,7 +50,6 @@ static void layout(mui_obj_t *o)
     for (mui_obj_t *c = o->child; c; c = c->next)
         if (is_flex_class(c) && is_item(c)) layout(c);
 
-#if MUI_CFG_FLEX_AUTOSIZE
     if (f->autosize) {
         int main = 0, cross = 0, n = 0;
         for (mui_obj_t *c = next_item(o->child); c; c = next_item(c->next), n++) {
@@ -64,7 +59,6 @@ static void layout(mui_obj_t *o)
         main += n > 1 ? gap * (n - 1) : 0;
         mui_obj_set_size(o, (int16_t)((col ? cross : main) + 2 * pad), (int16_t)((col ? main : cross) + 2 * pad));
     }
-#endif
 
     int inner_main = (col ? o->rect.h : o->rect.w) - 2 * pad;
     int inner_cross = (col ? o->rect.w : o->rect.h) - 2 * pad;
@@ -77,18 +71,14 @@ static void layout(mui_obj_t *o)
         mui_obj_t *end = c;
         for (; end; end = next_item(end->next)) {
             int need = main_of(col, end) + 2 * margin_of(end);
-#if MUI_CFG_FLEX_WRAP
             if (f->wrap && n > 0 && used + gap + need > inner_main) break;
-#endif
             used += (n ? gap : 0) + need;
             grow_sum += end->row;
             if (cross_of(col, end) + 2 * margin_of(end) > line_cross) line_cross = cross_of(col, end) + 2 * margin_of(end);
             n++;
         }
         int single = 1;
-#if MUI_CFG_FLEX_WRAP
         single = !f->wrap;
-#endif
         if (single) line_cross = inner_cross;
 
         int spare = inner_main - used;
@@ -151,23 +141,19 @@ SETTER(mui_flex_set_padding, pad, uint8_t)
 SETTER(mui_flex_set_justify, justify, mui_flex_justify_t)
 SETTER(mui_flex_set_align, align, mui_flex_align_t)
 
-#if MUI_CFG_FLEX_WRAP
 void mui_flex_set_wrap(mui_obj_t *o, bool wrap)
 {
     if (!mui_is_flex(o)) return;
     ((flex_t *)o)->wrap = wrap;
     mui_request_layout();
 }
-#endif
 
-#if MUI_CFG_FLEX_AUTOSIZE
 void mui_flex_set_autosize(mui_obj_t *o, bool autosize)
 {
     if (!mui_is_flex(o)) return;
     ((flex_t *)o)->autosize = autosize;
     mui_request_layout();
 }
-#endif
 
 void mui_flex_item(mui_obj_t *child, uint8_t grow, uint8_t margin, uint8_t align)
 {

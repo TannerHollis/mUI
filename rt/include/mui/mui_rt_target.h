@@ -21,45 +21,46 @@ extern "C" {
  * compiler sets a bit for what the screen uses after it applies the style
  * rules, so a `border` from a class counts. A tag that a firmware doesn't
  * register fails differently, with `MUI_RT_E_TAG`. */
-#define MUI_RT_NEED_IDS         0x000001u   /* `id`: `MUI_RT_IDS` */
-#define MUI_RT_NEED_HANDLERS    0x000002u   /* `onclick`, `onchange`, `onsubmit`, `onchoice`: `MUI_RT_HANDLERS` */
-#define MUI_RT_NEED_STYLE       0x000004u   /* `bg`, `color`, `radius`: `MUI_RT_STYLE_ATTRS` */
-#define MUI_RT_NEED_BORDER      0x000008u   /* `border`, `border-color`: `MUI_CFG_BORDER` */
-#define MUI_RT_NEED_SHADOW      0x000010u   /* `shadow`: `MUI_CFG_SHADOW` */
-#define MUI_RT_NEED_PERCENT     0x000020u   /* `w="50%"`: `MUI_RT_PERCENT` */
-#define MUI_RT_NEED_SCRIPTS     0x000040u   /* `<script>`: `MUI_RT_SCRIPTS` */
-#define MUI_RT_NEED_THEME       0x000080u   /* `theme`: `MUI_RT_THEME` */
-#define MUI_RT_NEED_OPACITY     0x000100u   /* `opacity`: `MUI_CFG_OPACITY` */
-#define MUI_RT_NEED_TOUCH       0x000200u   /* `touch`: `MUI_CFG_TOUCH_THROUGH` */
-#define MUI_RT_NEED_PAGES       0x000400u   /* `goto` and `back`: `MUI_RT_PAGES` */
-#define MUI_RT_NEED_PANEL_NONE  0x000800u   /* `bg="none"`: `MUI_CFG_PANEL_NONE` */
+#define MUI_RT_NEED_IDS         0x000001u   /* `id`: always there */
+#define MUI_RT_NEED_HANDLERS    0x000002u   /* `onclick`, `onchange`, `onsubmit`, `onchoice`: always there */
+#define MUI_RT_NEED_STYLE       0x000004u   /* `bg`, `color`, `radius`: `MUI_USE_STYLES` */
+#define MUI_RT_NEED_BORDER      0x000008u   /* `border`, `border-color`: `MUI_USE_STYLES` */
+#define MUI_RT_NEED_SHADOW      0x000010u   /* `shadow`: `MUI_USE_SHADOW` */
+#define MUI_RT_NEED_PERCENT     0x000020u   /* `w="50%"`: always there */
+#define MUI_RT_NEED_SCRIPTS     0x000040u   /* `<script>`: `MUI_USE_SCRIPTS` */
+#define MUI_RT_NEED_THEME       0x000080u   /* `theme`: `MUI_USE_STYLES` */
+#define MUI_RT_NEED_OPACITY     0x000100u   /* `opacity`: `MUI_USE_OPACITY` */
+#define MUI_RT_NEED_TOUCH       0x000200u   /* `touch`: `MUI_USE_TOUCH_EXTRAS` */
+#define MUI_RT_NEED_PAGES       0x000400u   /* `goto` and `back`: `MUI_USE_PAGES` */
+#define MUI_RT_NEED_PANEL_NONE  0x000800u   /* `bg="none"`: always there */
 #define MUI_RT_NEED_FLEX_ITEM   0x001000u   /* `grow`, `margin`, `self`: `MUI_USE_FLEX` */
 #define MUI_RT_NEED_GRID_ITEM   0x002000u   /* `row`, `col`, `row-span`, `col-span`, `cell`: `MUI_USE_GRID` */
 #define MUI_RT_NEED_COUNT 14
 
 /* The features of a script that a firmware can leave out. Give the bits of the
  * switches that your firmware turns off to the script compiler, in
- * `mui_sc_input_t.without` (and `MUI_SC_FLOAT` also as `no_float`). The first use
+ * `mui_sc_input_t.without` (and `MUI_USE_FLOAT` also as `no_float`). The first use
  * of one is then an error at its line, with the text `MUI_RT_SCRIPT_ERROR` and
  * the switch's name. The bits are in the head of a script image, so they change
  * only with the image's format. */
-#define MUI_RT_SCRIPT_FLOAT     0x0001u     /* `float`: `MUI_SC_FLOAT` */
-#define MUI_RT_SCRIPT_TIMERS    0x0002u     /* `after()`, `every()`, `cancel()`: `MUI_RT_TIMERS` */
-#define MUI_RT_SCRIPT_ANIM      0x0004u     /* `e->animate()`: `MUI_CFG_ANIM` */
-#define MUI_RT_SCRIPT_ASSETS    0x0008u     /* `asset()` and the functions that read one: `MUI_SC_ASSETS` */
-#define MUI_RT_SCRIPT_WATCH     0x0010u     /* `bind`: `MUI_RT_WATCH` */
-#define MUI_RT_SCRIPT_EASING    0x0020u     /* the easings "overshoot" and "bounce": `MUI_CFG_EASING_EXTRA` */
-#define MUI_RT_SCRIPT_ARRAYS    0x0040u     /* indexing arrays and copying structs: `MUI_SC_ARRAYS` */
-#define MUI_RT_SCRIPT_STRINGS   0x0080u     /* `print`, `format`, and the string functions: `MUI_SC_STRINGS` */
-#define MUI_RT_SCRIPT_TEMPLATES 0x0100u     /* `template()` and copies of a template: `MUI_SC_TEMPLATES` */
-#define MUI_RT_SCRIPT_ATTACH    0x0200u     /* `e->on()` and `e->off()`: `MUI_SC_ATTACH` */
-#define MUI_RT_SCRIPT_LISTS     0x0400u     /* `e->items()` and the points of a chart: `MUI_SC_LISTS` */
+#define MUI_RT_SCRIPT_FLOAT     0x0001u     /* `float`: `MUI_USE_FLOAT` */
+#define MUI_RT_SCRIPT_TIMERS    0x0002u     /* `after()`, `every()`, `cancel()`: `MUI_USE_TIMERS` */
+#define MUI_RT_SCRIPT_ANIM      0x0004u     /* `e->animate()`: `MUI_USE_ANIM` */
+#define MUI_RT_SCRIPT_ASSETS    0x0008u     /* `asset()` and the functions that read one: `MUI_USE_ASSETS` */
+#define MUI_RT_SCRIPT_WATCH     0x0010u     /* `bind`: always there */
+#define MUI_RT_SCRIPT_EASING    0x0020u     /* the easings "overshoot" and "bounce": `MUI_USE_ANIM` */
+#define MUI_RT_SCRIPT_ARRAYS    0x0040u     /* indexing arrays and copying structs: always there */
+#define MUI_RT_SCRIPT_STRINGS   0x0080u     /* `print`, `format`, and the string functions: `MUI_USE_STRINGS` */
+#define MUI_RT_SCRIPT_TEMPLATES 0x0100u     /* `template()` and copies of a template: `MUI_USE_TEMPLATES` */
+#define MUI_RT_SCRIPT_ATTACH    0x0200u     /* `e->on()` and `e->off()`: always there */
+#define MUI_RT_SCRIPT_LISTS     0x0400u     /* `e->items()` and the points of a chart: always there */
 #define MUI_RT_SCRIPT_COUNT 11
 /* The error of a script that uses a feature that the firmware leaves out, as a
- * `printf()` format whose `%s` is the switch, such as "MUI_SC_STRINGS". */
+ * `printf()` format whose `%s` is the switch, such as "MUI_USE_STRINGS". */
 #define MUI_RT_SCRIPT_ERROR "this firmware leaves this out: it is built with `%s=0`"
 
-/* The name of the switch for one bit, such as "MUI_RT_PERCENT", or "?". `bit` is a
+/* The name of the switch for one bit, such as "MUI_USE_SHADOW", or "?"
+ * for a feature that is always there. `bit` is a
  * bit number, 0 to `MUI_RT_NEED_COUNT` - 1. */
 const char *mui_rt_need_name(unsigned bit);
 
@@ -85,15 +86,15 @@ typedef struct {
     const char *name;               /* The element name in markup, such as "label". */
     const char *symbol;             /* The C name of its `mui_rt_tag_t`, such as "mui_rt_tag_label". */
     const char *macro;              /* The switch that builds its widget, or "" if it is always there. */
-    const char *requires;           /* A second switch that it needs, or "". */
+    const char *requires;           /* The other switches that it needs, separated by spaces, or "". */
     uint16_t flash;                 /* Bytes of flash that leaving it out saves. 0 for a tag that shares code. */
     uint32_t need;                  /* The `MUI_RT_NEED_*` bits of the attributes that its children get, or 0. */
 } mui_rt_target_tag_t;
 
 typedef struct {
-    const char *macro;              /* Such as "MUI_RT_TIMERS". All of them default to 1. */
+    const char *macro;              /* Such as "MUI_USE_TIMERS". All of them default to 1. */
     const char *group;              /* "display", "runtime", or "script". */
-    const char *requires;           /* Another switch that this one needs, or "". */
+    const char *requires;           /* The switches that it needs, separated by spaces, or "". */
     const char *enables;            /* What a screen or script can use when it is on. */
     uint16_t flash;                 /* Bytes of flash that leaving it out saves. */
     int16_t ram;                    /* Bytes of RAM that it saves. */
@@ -115,7 +116,7 @@ typedef struct {
 #define MUI_RT_COST_MEMORY 3        /* The screen's memory, `MUI_RT_MEM_SCREEN`, in each element that uses it. */
 
 typedef struct {
-    const char *macro;              /* The macro that sets it, such as "MUI_RT_TIMER_MAX", or "" for a value that the firmware gives at run time or a fixed one. */
+    const char *macro;              /* The macro that sets it, such as "MUI_MAX_TIMERS", or "" for a value that the firmware gives at run time or a fixed one. */
     const char *group;              /* "display", "runtime", "script", "firmware" (given at run time), or "compiler" (on your computer). */
     const char *name;               /* What it limits, in plain words. */
     int32_t value;                  /* The default, or the fixed value. 0 for a value that only the firmware gives. */

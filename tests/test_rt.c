@@ -251,7 +251,7 @@ static void test_click_on_panel(void)
     }
     mui_input_pointer(95, 75, true);
     mui_input_pointer(95, 75, false);
-    CHECK(clicks == 3 * MUI_CFG_CLICK_UP);
+    CHECK(clicks == 3 * MUI_USE_TOUCH_EXTRAS);
     mui_rt_unload(doc);
     mui_deinit();
 }
@@ -332,15 +332,13 @@ static void test_own_tag(void)
     mui_rt_doc_t *d = load_text(mui_screen(), doc, sizeof doc - 1, &err);
     CHECK(d != NULL);
     CHECK(!strcmp(g_gauge, "-7 fuel 1 0 102030"));
-#if MUI_RT_IDS
     CHECK(d && !strcmp(mui_label_text(mui_rt_find(d, "g")), "half full"));
-#endif
     mui_rt_unload(d);
     mui_bundle_set_tags(NULL, 0);
     mui_deinit();
 }
 
-#if MUI_RT_STYLE_ATTRS && MUI_CFG_OBJ_STYLE && MUI_CFG_BORDER
+#if MUI_USE_STYLES
 static void test_classes(void)
 {
     mui_rt_error_t err;
@@ -380,7 +378,7 @@ static void test_classes(void)
 #endif
 
 /* A number that doesn't fit the widget's type is clamped to the range of the schema table, and it doesn't wrap */
-#if MUI_CFG_OBJ_STYLE && MUI_USE_PANEL && MUI_USE_SLIDER && MUI_USE_PROGRESS && MUI_USE_FLEX
+#if MUI_USE_STYLES && MUI_USE_PANEL && MUI_USE_SLIDER && MUI_USE_PROGRESS && MUI_USE_FLEX
 static void test_ranges(void)
 {
     mui_rt_error_t err;
@@ -417,7 +415,7 @@ static void test_ranges(void)
 #endif
 
 /* A style belongs to the element that has it and to every descendant that has none, as in mui_obj_style() */
-#if MUI_CFG_OBJ_STYLE && MUI_USE_PANEL && MUI_USE_BUTTON && MUI_USE_LABEL
+#if MUI_USE_STYLES && MUI_USE_PANEL && MUI_USE_BUTTON && MUI_USE_LABEL
 static void test_style_inherits(void)
 {
     mui_rt_error_t err;
@@ -449,7 +447,7 @@ static void test_style_inherits(void)
 #endif
 
 /* `bg="none"` makes a panel draw no box; it still has its children, and a color brings the box back */
-#if MUI_CFG_PANEL_NONE && MUI_USE_PANEL && MUI_USE_BUTTON
+#if MUI_USE_PANEL && MUI_USE_BUTTON
 static void test_panel_none(void)
 {
     mui_rt_error_t err;
@@ -696,7 +694,7 @@ static void test_schema(void)
         if (!doc) { CHECK(0); continue; }
         o = mui_rt_find(doc, "t");
         CHECK(o);
-        if (!MUI_CFG_OPACITY && !strcmp(r->name, "opacity")) { mui_rt_unload(doc); continue; }
+        if (!MUI_USE_OPACITY && !strcmp(r->name, "opacity")) { mui_rt_unload(doc); continue; }
         if (o && r->access != MUI_RT_SCHEMA_WRITE_ONLY)
             CHECK(mui_rt_prop_get(o, r->name, &num, &str) != MUI_RT_PROP_NONE);
         if (o && r->access != MUI_RT_SCHEMA_READ_ONLY && r->type != MUI_RT_SCHEMA_TEXT)
@@ -720,15 +718,15 @@ int main(void)
 #if MUI_USE_FLEX && MUI_USE_GRID
     test_layout();
 #endif
-#if MUI_RT_STYLE_ATTRS && MUI_CFG_OBJ_STYLE && MUI_CFG_BORDER
+#if MUI_USE_STYLES
     test_classes();
 #endif
-#if MUI_CFG_OBJ_STYLE && MUI_USE_PANEL && MUI_USE_SLIDER && MUI_USE_PROGRESS && MUI_USE_FLEX
+#if MUI_USE_STYLES && MUI_USE_PANEL && MUI_USE_SLIDER && MUI_USE_PROGRESS && MUI_USE_FLEX
     test_ranges();
 #endif
-#if MUI_CFG_OBJ_STYLE && MUI_USE_PANEL && MUI_USE_BUTTON && MUI_USE_LABEL
+#if MUI_USE_STYLES && MUI_USE_PANEL && MUI_USE_BUTTON && MUI_USE_LABEL
     test_style_inherits();
-#if MUI_CFG_PANEL_NONE && MUI_USE_PANEL && MUI_USE_BUTTON
+#if MUI_USE_PANEL && MUI_USE_BUTTON
     test_panel_none();
 #endif
 #endif

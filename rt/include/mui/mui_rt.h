@@ -25,72 +25,27 @@ typedef struct mui_rt_doc mui_rt_doc_t;
 
 /* ------------------------------------------------------------------- config */
 
-/* Set a switch to 0 to leave a feature out of the runtime. */
-#ifndef MUI_RT_IDS
-#define MUI_RT_IDS 1                /* `id` attributes and `mui_rt_find()`. */
+/* The limits. The features are in `mui/mui_features.h`, like the library's. */
+#ifndef MUI_MAX_ITEMS
+#define MUI_MAX_ITEMS 32         /* The rows that `mui_rt_set_items()` gives one widget. A screen's rows have no limit. */
 #endif
-#ifndef MUI_RT_PROPS_EXTRA
-#define MUI_RT_PROPS_EXTRA 1        /* Scripts read a button's `text`, a progress `value`, and `opacity`. Writing them always works. */
+#ifndef MUI_MAX_BACK
+#define MUI_MAX_BACK 4          /* Pages that `mui_rt_back()` can return to. */
 #endif
-#ifndef MUI_RT_WATCH
-#define MUI_RT_WATCH 1              /* `mui_rt_watch()` and `mui_rt_changed()`, which script bindings use. Needs `MUI_RT_HANDLERS`. */
+#ifndef MUI_MAX_PAGE_NAME
+#define MUI_MAX_PAGE_NAME 24         /* The longest page name, with its NUL. */
 #endif
-#ifndef MUI_RT_HANDLERS
-#define MUI_RT_HANDLERS 1           /* `onclick`, `onchange` and `onsubmit`. */
+#ifndef MUI_MAX_TIMERS
+#define MUI_MAX_TIMERS 8          /* Timers that run at one time. */
 #endif
-#ifndef MUI_RT_STYLE_ATTRS
-#define MUI_RT_STYLE_ATTRS 1        /* `bg`, `color`, `radius`, `border`, `shadow`. Needs `MUI_CFG_OBJ_STYLE`. */
+#ifndef MUI_MAX_TIMER_NAME
+#define MUI_MAX_TIMER_NAME 24        /* The longest handler name, with its NUL. */
 #endif
-#ifndef MUI_RT_PERCENT
-#define MUI_RT_PERCENT 1            /* Sizes and positions such as `w="50%"`. */
+#ifndef MUI_MAX_DEPTH
+#define MUI_MAX_DEPTH 16         /* How deep a screen's elements nest. Each level takes 12 bytes of stack during a load. */
 #endif
-#ifndef MUI_RT_SCRIPTS
-#define MUI_RT_SCRIPTS 1            /* `<script>` elements and the script engine hook. */
-#endif
-#ifndef MUI_RT_THEME
-#define MUI_RT_THEME 1              /* `theme` on `<mui>`, which sets the style of the display. */
-#endif
-#ifndef MUI_RT_ITEMS_MAX
-#define MUI_RT_ITEMS_MAX 32         /* The rows that `mui_rt_set_items()` gives one widget. A screen's rows have no limit. */
-#endif
-#ifndef MUI_RT_TIMERS
-#define MUI_RT_TIMERS 1             /* Script timers. Needs `MUI_RT_SCRIPTS`. */
-#endif
-#ifndef MUI_RT_PAGES
-#define MUI_RT_PAGES 1              /* Named pages, `mui_rt_navigate()`, and `mui_rt_back()`. */
-#endif
-#ifndef MUI_RT_NAV_DEPTH
-#define MUI_RT_NAV_DEPTH 4          /* Pages that `mui_rt_back()` can return to. */
-#endif
-#ifndef MUI_RT_PAGE_NAME
-#define MUI_RT_PAGE_NAME 24         /* The longest page name, with its NUL. */
-#endif
-#ifndef MUI_RT_TIMER_MAX
-#define MUI_RT_TIMER_MAX 8          /* Timers that run at one time. */
-#endif
-#ifndef MUI_RT_TIMER_NAME
-#define MUI_RT_TIMER_NAME 24        /* The longest handler name, with its NUL. */
-#endif
-#ifndef MUI_RT_DEPTH_MAX
-#define MUI_RT_DEPTH_MAX 16         /* How deep a screen's elements nest. Each level takes 12 bytes of stack during a load. */
-#endif
-#ifndef MUI_RT_WINDOW
-#define MUI_RT_WINDOW 288           /* The bytes of an operation that a load reads at once from storage that isn't mapped, on the stack. 288 holds the strings of any operation. */
-#endif
-/* ------------------------------------------------------------ dependencies
- * A switch that needs another fails the build here, with the reason, and not
- * later with a missing symbol. */
-#if MUI_USE_COMBOBOX && !MUI_USE_LISTBOX
-#error "MUI_USE_COMBOBOX needs MUI_USE_LISTBOX"
-#endif
-#if MUI_RT_WATCH && !MUI_RT_HANDLERS
-#error "MUI_RT_WATCH needs MUI_RT_HANDLERS"
-#endif
-#if MUI_RT_STYLE_ATTRS && !MUI_CFG_OBJ_STYLE
-#error "MUI_RT_STYLE_ATTRS needs MUI_CFG_OBJ_STYLE: define MUI_RT_STYLE_ATTRS as 0 too"
-#endif
-#if MUI_RT_TIMERS && !MUI_RT_SCRIPTS
-#error "MUI_RT_TIMERS needs MUI_RT_SCRIPTS"
+#ifndef MUI_MAX_WINDOW
+#define MUI_MAX_WINDOW 288           /* The bytes of an operation that a load reads at once from storage that isn't mapped, on the stack. 288 holds the strings of any operation. */
 #endif
 
 /* ------------------------------------------------------------------ results */
@@ -131,7 +86,7 @@ enum {
  * for that tag. A tag reads them in that order. A read past the end returns 0,
  * or an empty string, so damaged data can't make a tag read outside them. In a
  * bundle in mapped memory, the reads come from the bundle itself. In storage that
- * isn't mapped, they come through a window of `MUI_RT_WINDOW` bytes, and the
+ * isn't mapped, they come through a window of `MUI_MAX_WINDOW` bytes, and the
  * numbers and bytes after it stream from the storage. */
 typedef struct mui_rt_args {
     const uint8_t *at, *end;        /* The bytes in memory now. */
@@ -148,7 +103,7 @@ int16_t mui_rt_i16(mui_rt_args_t *args);
 uint32_t mui_rt_u32(mui_rt_args_t *args);
 /* Reads a string. It is valid only during the call: copy it with
  * `mui_rt_keep()` if the widget keeps the pointer. The compiler puts every
- * string of an operation in its first `MUI_RT_WINDOW` bytes, so the strings of
+ * string of an operation in its first `MUI_MAX_WINDOW` bytes, so the strings of
  * one tag stay valid together, until the tag reads past them. */
 const char *mui_rt_str(mui_rt_args_t *args);
 /* Copies the next `len` bytes into `dst`, straight from the storage, with no
@@ -332,7 +287,6 @@ const void *mui_rt_resolve(char kind, const char *name);
 
 /* ------------------------------------------------------------------ handlers */
 
-#if MUI_RT_HANDLERS
 /* A handler runs when an element's event fires. `name` is the attribute's
  * value, for example "on_ok". */
 typedef void (*mui_rt_handler_t)(mui_obj_t *obj, mui_event_t event, const char *name, void *user);
@@ -346,9 +300,7 @@ typedef struct { const char *name; mui_event_cb_t cb; } mui_rt_handler_entry_t;
 /* Installs a simple dispatcher that looks the name up in a table, and calls the
  * matching callback with `obj`, the event, and a NULL `user`. */
 void mui_rt_set_handlers(const mui_rt_handler_entry_t *table, uint8_t count);
-#endif
 
-#if MUI_RT_WATCH
 /* ------------------------------------------------------------------- watching */
 
 /* Called with an element that has changed. An engine installs a function here
@@ -372,11 +324,10 @@ bool mui_rt_watch(mui_obj_t *obj);
  * changes a value in the script `store`: every binding then runs again, and a
  * binding whose element is gone is dropped. Call it from the main context. */
 void mui_rt_changed(mui_obj_t *obj);
-#endif
 
 /* ------------------------------------------------------------------- scripts */
 
-#if MUI_RT_SCRIPTS
+#if MUI_USE_SCRIPTS
 
 /* A script engine runs the scripts of the pages. The bundle holds them,
  * compiled, so a compiled screen has no script text: the engine starts a page's
@@ -399,10 +350,9 @@ typedef struct {
 void mui_rt_set_script_engine(const mui_rt_script_engine_t *engine, void *user);
 #endif
 
-
 /* ------------------------------------------------------- script services */
 
-#if MUI_RT_SCRIPTS
+#if MUI_USE_SCRIPTS
 
 /* Calls a function by name, with no arguments, in the script engine. Returns
  * false if there is no engine, or if the call fails. */
@@ -433,7 +383,7 @@ typedef struct {
 void mui_rt_set_natives(const mui_rt_native_t *const *natives, size_t count);
 /* Returns false if no native has this name. */
 bool mui_rt_call_native(const char *name, const char *arg, int32_t *result);
-#if MUI_RT_TIMERS
+#if MUI_USE_TIMERS
 /* Timers call a script function by name, because not every language has
  * closures. They run from `mui_rt_tick()`. Start one from a script, or from C.
  * `mui_rt_timer_start()` returns an id above 0, or 0 if every slot is busy or
@@ -450,7 +400,6 @@ void mui_rt_timers_run(uint32_t ms);         /* `mui_rt_tick()` calls this. */
 
 #endif
 
-#if MUI_RT_IDS
 /* -------------------------------------------------------------- templates */
 
 /* A template is a screen with one element. You design it once, compile it as a
@@ -483,7 +432,6 @@ mui_obj_t *mui_rt_copy_of(const mui_obj_t *obj);
 
 /* For `mui_rt_set_bundle()`. */
 void mui_rt_set_template_source(bool (*source)(const char *, mui_asset_t *, uint32_t *));
-#endif
 
 /* Returns true if `doc` is loaded and not yet unloaded. */
 bool mui_rt_doc_live(const mui_rt_doc_t *doc);
@@ -518,7 +466,6 @@ void mui_rt_use_text(mui_rt_text_t *text);
  * result in `*value`. The rows live until the next call or the unload. */
 bool mui_rt_take_items(mui_obj_t *obj, void (*set)(mui_obj_t *o, const char *const *items, uint16_t count));
 
-#if MUI_RT_HANDLERS
 /* Sets the function that runs for an event of an element, as `onclick`,
  * `onchange`, and `onsubmit` do for an element in a document. `ev` is
  * `MUI_EV_CLICKED`, `MUI_EV_CHANGED`, or `MUI_EV_SUBMIT`. The name is copied, and
@@ -526,14 +473,13 @@ bool mui_rt_take_items(mui_obj_t *obj, void (*set)(mui_obj_t *o, const char *con
  * bytes until the document unloads. NULL detaches, and takes none. Returns false
  * if `obj` isn't in a document. */
 bool mui_rt_on(mui_obj_t *obj, mui_event_t ev, const char *function);
-#endif
 
 /* Call this once per loop with the milliseconds since the previous call, next
  * to `mui_tick()`. It runs the script timers, and then it applies a pending page
  * change. */
 void mui_rt_tick(uint32_t ms);
 
-#if MUI_RT_PAGES
+#if MUI_USE_PAGES
 /* ------------------------------------------------------------------- pages */
 
 /* Returns the compiled screen of a page by name, and its size in `*len`, or
@@ -565,7 +511,6 @@ mui_rt_doc_t *mui_rt_page(void);
 
 /* ----------------------------------------------------------------- documents */
 
-
 /* Call the loaders from the main loop, and not from an event handler of an
  * element that the call unloads. */
 
@@ -573,9 +518,9 @@ mui_rt_doc_t *mui_rt_page(void);
  * `mui_bundle_compile_screen()` or `mui_screen`, from an asset in memory or in
  * external storage, into a new container under `parent`. In memory, it reads the
  * operations in place. In external storage, it reads one operation at a time
- * into a window of `MUI_RT_WINDOW` bytes. Either way it allocates nothing but the
- * screen, and takes about `MUI_RT_WINDOW` + 12 * `MUI_RT_DEPTH_MAX` + 64 bytes of
- * stack. A screen that nests deeper than `MUI_RT_DEPTH_MAX`, or needs a larger
+ * into a window of `MUI_MAX_WINDOW` bytes. Either way it allocates nothing but the
+ * screen, and takes about `MUI_MAX_WINDOW` + 12 * `MUI_MAX_DEPTH` + 64 bytes of
+ * stack. A screen that nests deeper than `MUI_MAX_DEPTH`, or needs a larger
  * window, fails with `MUI_RT_E_MEMORY`. Returns NULL on failure,
  * discards the partial document, and fills `error` if it isn't NULL. A screen of
  * another format, or damaged data, has the status `MUI_RT_E_READ`. Call it from
@@ -585,15 +530,12 @@ mui_rt_doc_t *mui_rt_load_screen(mui_obj_t *parent, const mui_asset_t *asset, ui
 /* The container that holds the document's widgets. */
 mui_obj_t *mui_rt_root(const mui_rt_doc_t *doc);
 
-#if MUI_RT_IDS
 /* Returns the element with this `id`, or NULL. */
 mui_obj_t *mui_rt_find(const mui_rt_doc_t *doc, const char *id);
 
 /* Calls `fn` for every element that has an `id`, in the opposite order from the
  * document. The `id` string lives as long as the document. */
 void mui_rt_each_id(const mui_rt_doc_t *doc, void (*fn)(const char *id, mui_obj_t *obj, void *user), void *user);
-#endif
-
 
 /* Widget properties by name, for script engines. The names are `x`, `y`, `w`,
  * `h`, `hidden`, `enabled`, `opacity`, `text`, `checked`, and `value`. Each
@@ -610,7 +552,7 @@ bool mui_rt_member(mui_obj_t *o, const char *name, bool write, int32_t *value);
 /* Writes a string, which the widget copies. Returns false if the widget lacks it. */
 bool mui_rt_prop_set_str(mui_obj_t *o, const char *name, const char *value);
 
-#if MUI_CFG_ANIM
+#if MUI_USE_ANIM
 /* Animates `x`, `y`, `w`, `h`, or `opacity` to a value over `ms` milliseconds.
  * `ease` is "linear", "in", "out", "inout", "overshoot", or "bounce", and NULL
  * means "out". Returns false for an unknown name or if the animator is full. */

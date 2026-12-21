@@ -28,7 +28,7 @@ mui_rt_prop_t mui_rt_prop_get(mui_obj_t *o, const char *n, int32_t *num, const c
     if (!strcmp(n, "y")) { *num = o->rect.y; return MUI_RT_PROP_NUM; }
     if (!strcmp(n, "w")) { *num = o->rect.w; return MUI_RT_PROP_NUM; }
     if (!strcmp(n, "h")) { *num = o->rect.h; return MUI_RT_PROP_NUM; }
-#if MUI_CFG_OPACITY && MUI_RT_PROPS_EXTRA
+#if MUI_USE_OPACITY
     if (!strcmp(n, "opacity")) { *num = mui_obj_opacity(o); return MUI_RT_PROP_NUM; }
 #endif
     if (!strcmp(n, "hidden")) { *num = (o->flags & MUI_F_HIDDEN) != 0; return MUI_RT_PROP_NUM; }
@@ -38,7 +38,7 @@ mui_rt_prop_t mui_rt_prop_get(mui_obj_t *o, const char *n, int32_t *num, const c
 #if MUI_USE_LABEL
         if (mui_is_label(o)) t = mui_label_text(o);
 #endif
-#if MUI_USE_BUTTON && MUI_RT_PROPS_EXTRA
+#if MUI_USE_BUTTON
         if (mui_is_button(o)) t = mui_button_text(o);
 #endif
         const mui_rt_text_t *more = t ? NULL : text_of(o);
@@ -59,7 +59,7 @@ bool mui_rt_prop_set_num(mui_obj_t *o, const char *n, int32_t v)
     else if (!strcmp(n, "h")) mui_obj_set_size(o, o->rect.w, (int16_t)v);
     else if (!strcmp(n, "hidden")) mui_obj_set_hidden(o, v != 0);
     else if (!strcmp(n, "enabled")) mui_obj_set_enabled(o, v != 0);
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
     else if (!strcmp(n, "opacity")) mui_obj_set_opacity(o, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v));
 #endif
     else {                              /* a member that a registered tag has, such as `value` */
@@ -84,7 +84,7 @@ bool mui_rt_prop_set_str(mui_obj_t *o, const char *n, const char *v)
     return false;
 }
 
-#if MUI_CFG_ANIM
+#if MUI_USE_ANIM
 bool mui_rt_prop_animate(mui_obj_t *o, const char *n, int32_t to, uint16_t ms, const char *ease)
 {
     mui_prop_t p;
@@ -100,7 +100,7 @@ bool mui_rt_prop_animate(mui_obj_t *o, const char *n, int32_t to, uint16_t ms, c
         else if (!strcmp(ease, "in")) e = MUI_EASE_IN;
         else if (!strcmp(ease, "out")) e = MUI_EASE_OUT;
         else if (!strcmp(ease, "inout")) e = MUI_EASE_IN_OUT;
-#if MUI_CFG_EASING_EXTRA
+#if MUI_USE_ANIM
         else if (!strcmp(ease, "overshoot")) e = MUI_EASE_OVERSHOOT;
         else if (!strcmp(ease, "bounce")) e = MUI_EASE_BOUNCE;
 #endif

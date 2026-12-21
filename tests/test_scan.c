@@ -36,7 +36,7 @@ static void scan_start(uint32_t work_size)
 static void variant(int n)
 {
     if (n == 1) { mui_label_set_text(scene_label, "Another text"); mui_obj_set_pos(scene_label, 30, 60); }
-#if MUI_CFG_IMG_SCALE
+#if MUI_USE_IMG_SCALE
     if (n == 2) {
         for (int i = 0; i < 7; i++) {
             mui_obj_t *o = mui_image_create(mui_screen(), &scene_images[i]);

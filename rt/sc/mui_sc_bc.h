@@ -28,20 +28,20 @@
 
 #define MUI_SC_VERSION 10
 #define MUI_SC_NEEDS_FLOAT 1u   /* header bytes 5 and 38: what the firmware must have, as these bits */
-#define MUI_SC_NEEDS_TIMERS 2u  /* `after`, `every`, `cancel`: `MUI_RT_TIMERS` */
-#define MUI_SC_NEEDS_ANIM 4u    /* `animate`: `MUI_CFG_ANIM` */
-#define MUI_SC_NEEDS_ASSETS 8u  /* `asset()` and the others: `MUI_SC_ASSETS` */
-#define MUI_SC_NEEDS_WATCH 16u  /* `bind`: `MUI_RT_WATCH` */
-#define MUI_SC_NEEDS_EASING 32u /* `"overshoot"` and `"bounce"`: `MUI_CFG_EASING_EXTRA` */
-#define MUI_SC_NEEDS_ARRAYS 64u     /* indexing arrays and copying structs: `MUI_SC_ARRAYS` */
-#define MUI_SC_NEEDS_STRINGS 128u   /* `print`, `format`, `strlen()` and the other text functions: `MUI_SC_STRINGS` */
-#define MUI_SC_NEEDS_TEMPLATES 256u /* `template()`, copies of a template, and their parts: `MUI_SC_TEMPLATES` */
-#define MUI_SC_NEEDS_ATTACH 512u    /* `e->on()` and `e->off()`: `MUI_SC_ATTACH` */
-#define MUI_SC_NEEDS_LISTS 1024u    /* `e->items()` and the chart points: `MUI_SC_LISTS` */
+#define MUI_SC_NEEDS_TIMERS 2u  /* `after`, `every`, `cancel`: `MUI_USE_TIMERS` */
+#define MUI_SC_NEEDS_ANIM 4u    /* `animate`: `MUI_USE_ANIM` */
+#define MUI_SC_NEEDS_ASSETS 8u  /* `asset()` and the others: `MUI_USE_ASSETS` */
+#define MUI_SC_NEEDS_WATCH 16u  /* `bind`: always there */
+#define MUI_SC_NEEDS_EASING 32u /* `"overshoot"` and `"bounce"`: `MUI_USE_ANIM` */
+#define MUI_SC_NEEDS_ARRAYS 64u     /* indexing arrays and copying structs: always there */
+#define MUI_SC_NEEDS_STRINGS 128u   /* `print`, `format`, `strlen()` and the other text functions: `MUI_USE_STRINGS` */
+#define MUI_SC_NEEDS_TEMPLATES 256u /* `template()`, copies of a template, and their parts: `MUI_USE_TEMPLATES` */
+#define MUI_SC_NEEDS_ATTACH 512u    /* `e->on()` and `e->off()`: always there */
+#define MUI_SC_NEEDS_LISTS 1024u    /* `e->items()` and the chart points: always there */
 #define MUI_SC_NEEDS_COUNT 11
-#define MUI_SC_NEEDS_NAMES { "MUI_SC_FLOAT", "MUI_RT_TIMERS", "MUI_CFG_ANIM", "MUI_SC_ASSETS", "MUI_RT_WATCH", \
-                             "MUI_CFG_EASING_EXTRA", "MUI_SC_ARRAYS", "MUI_SC_STRINGS", "MUI_SC_TEMPLATES", \
-                             "MUI_SC_ATTACH", "MUI_SC_LISTS" }
+#define MUI_SC_NEEDS_NAMES { "MUI_USE_FLOAT", "MUI_USE_TIMERS", "MUI_USE_ANIM", "MUI_USE_ASSETS", "?", \
+                             "MUI_USE_ANIM", "?", "MUI_USE_STRINGS", "MUI_USE_TEMPLATES", \
+                             "?", "?" }
 /* What an image needs: bits 0 to 7 are in byte 5, and bits 8 to 15 are in byte 38. */
 #define MUI_SC_NEEDS_OF(image) ((unsigned)((image)[5] | ((image)[38] << 8)))
 #define MUI_SC_HEADER 40
@@ -112,7 +112,7 @@ enum {
 /* For each `mui_sc_sys_t`: the result, then the arguments. `v`, `b`, `i`, and `e`
  * are as in a function signature. An argument `s` is a string, address and
  * length; `f` is a function name, as an offset in the names; `a` is the address
- * of the `MUI_SC_ID` bytes that keep the `id` that `find` found. */
+ * of the `MUI_MAX_SCRIPT_ID` bytes that keep the `id` that `find` found. */
 #define MUI_SC_SYS_ARGS { "iif", "iif", "bi", "bs", "b", "be", "be", "ief", "besiii", "eas", "eei", "ea", "v", "i", \
                           "beif", "bei", "ies", "besi", "bes", "beiii", "ieii", "be", "i" }
 

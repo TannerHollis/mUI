@@ -11,10 +11,10 @@ typedef struct {
     uint16_t cap, len, caret, blink;
     int16_t scroll, dragged;
     bool cursor;
-#if MUI_CFG_TEXT_SPACING
+#if MUI_USE_STYLES
     int8_t letter, line;
 #endif
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
     mui_kinetic_t kin;
 #endif
 } area_t;
@@ -28,7 +28,7 @@ typedef struct { const char *s; uint8_t state; } iter_t;     /* 0 running, 1 emp
 #define PAD_X 4
 #define PAD_Y 2
 
-#if MUI_CFG_TEXT_SPACING
+#if MUI_USE_STYLES
 static mui_text_spacing_t spacing_on(const area_t *a)
 {
     const mui_style_t *s = mui_obj_style(&a->o);
@@ -261,14 +261,14 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
     switch (in->type) {
     case MUI_IN_PRESS:
         a->dragged = 0;
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
         mui_kin_press(&a->kin);
 #endif
         break;
     case MUI_IN_DRAG:
         a->dragged = mui_clamp16(a->dragged + (in->dy < 0 ? -in->dy : in->dy), 0, 1000);
         set_scroll(a, a->scroll - in->dy);
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
         mui_kin_drag(&a->kin, in->dy);
 #endif
         break;
@@ -285,7 +285,7 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
             show_caret(a);
             mui_obj_invalidate(o);
         }
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
         else if (a->dragged >= 4) mui_kin_release(&a->kin);
 #endif
         break;
@@ -305,7 +305,7 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
 static void tick(mui_obj_t *o, uint32_t ms)
 {
     area_t *a = (area_t *)o;
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
     int d = mui_kin_step(&a->kin, ms);
     if (d) {
         int16_t before = a->scroll;
@@ -384,7 +384,7 @@ void mui_textarea_set_placeholder(mui_obj_t *o, const char *text)
     mui_obj_invalidate(o);
 }
 
-#if MUI_CFG_TEXT_SPACING
+#if MUI_USE_STYLES
 void mui_textarea_set_spacing(mui_obj_t *o, int8_t letter, int8_t line)
 {
     area_t *a = (area_t *)o;

@@ -9,7 +9,7 @@ typedef struct {
     uint16_t points;
     uint8_t series, type, grid, colored;    /* `colored`: bit i is set if series i has its own color */
     int16_t min, max;
-    mui_color_t color[MUI_CFG_CHART_SERIES_MAX];
+    mui_color_t color[MUI_MAX_CHART_SERIES];
 } chart_t;
 
 static int y_of(const chart_t *c, mui_rect_t r, int v)
@@ -61,7 +61,7 @@ mui_obj_t *mui_chart_create(mui_obj_t *parent, uint16_t points, uint8_t series)
     if (!o) return NULL;
     chart_t *c = (chart_t *)o;
     c->points = points < 2 ? 2 : points;
-    c->series = series < 1 ? 1 : series > MUI_CFG_CHART_SERIES_MAX ? MUI_CFG_CHART_SERIES_MAX : series;
+    c->series = series < 1 ? 1 : series > MUI_MAX_CHART_SERIES ? MUI_MAX_CHART_SERIES : series;
     c->max = 100;
     c->data = (int16_t *)mui_malloc((size_t)c->points * c->series * sizeof(int16_t));
     if (!c->data) { mui_obj_delete(o); return NULL; }

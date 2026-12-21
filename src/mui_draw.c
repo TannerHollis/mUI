@@ -2,7 +2,7 @@
 /* Shapes drawn into a canvas, built on the 2D operations */
 #include "mui_internal.h"
 
-#if MUI_CFG_AA && MUI_CFG_FORMAT != MUI_FMT_MONO1
+#if MUI_USE_AA && MUI_FORMAT != MUI_FMT_MONO1
 #define SOFT_EDGES 1
 #else
 #define SOFT_EDGES 0
@@ -167,7 +167,7 @@ void mui_draw_round(mui_canvas_t *c, mui_rect_t r, int16_t radius, mui_color_t c
     draw_shape(c, r, k, 0, color, color, 255);
 }
 
-#if MUI_CFG_BORDER
+#if MUI_USE_STYLES
 void mui_draw_border(mui_canvas_t *c, mui_rect_t r, mui_corners_t radii, uint8_t width, mui_color_t color)
 {
     if (!width) return;
@@ -175,14 +175,14 @@ void mui_draw_border(mui_canvas_t *c, mui_rect_t r, mui_corners_t radii, uint8_t
 }
 #endif
 
-#if MUI_CFG_GRADIENT
+#if MUI_USE_STYLES
 void mui_draw_gradient(mui_canvas_t *c, mui_rect_t r, mui_corners_t radii, mui_color_t top, mui_color_t bottom)
 {
     draw_shape(c, r, radii, 0, top, bottom, 255);
 }
 #endif
 
-#if MUI_CFG_SHADOW
+#if MUI_USE_SHADOW
 /* The alpha of a shadow at distance d outside its body, in 1/16 pixels. It
  * fades with the square of the distance, to 0 at `span`. `inv` is 2^24 / span. */
 static uint32_t shade(int d, int span, uint32_t inv, uint32_t alpha)
@@ -273,11 +273,11 @@ void mui_draw_box(mui_canvas_t *c, mui_rect_t r, const mui_style_t *s, mui_color
     uint8_t rad = s->radius, m = s->corners ? s->corners : 15;
     mui_corners_t k = { (uint8_t)(m & MUI_CORNER_TL ? rad : 0), (uint8_t)(m & MUI_CORNER_TR ? rad : 0),
                         (uint8_t)(m & MUI_CORNER_BR ? rad : 0), (uint8_t)(m & MUI_CORNER_BL ? rad : 0) };
-#if MUI_CFG_SHADOW
+#if MUI_USE_SHADOW
     if (s->shadow) {
         /* the box is drawn over the shadow, so an opaque box hides its inside */
         bool opaque = true;
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
         uint8_t now = mui_set_draw_alpha(255);
         mui_set_draw_alpha(now);
         opaque = now == 255;
@@ -289,12 +289,12 @@ void mui_draw_box(mui_canvas_t *c, mui_rect_t r, const mui_style_t *s, mui_color
                     opaque ? &r : NULL, clamp_radius(kr, r.w, r.h));
     }
 #endif
-#if MUI_CFG_GRADIENT
+#if MUI_USE_STYLES
     if (s->gradient) draw_shape(c, r, k, 0, fill, s->gradient_to, 255);
     else
 #endif
         draw_shape(c, r, k, 0, fill, fill, 255);
-#if MUI_CFG_BORDER
+#if MUI_USE_STYLES
     if (s->border) draw_shape(c, r, k, s->border, s->border_color, s->border_color, 255);
 #endif
 }

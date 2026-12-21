@@ -31,7 +31,7 @@ static void tracks(const int16_t *size, int n, int total, int gap, int16_t *star
 static void layout(mui_obj_t *o)
 {
     grid_t *g = (grid_t *)o;
-    int16_t x[MUI_CFG_GRID_MAX + 1], y[MUI_CFG_GRID_MAX + 1];
+    int16_t x[MUI_MAX_GRID + 1], y[MUI_MAX_GRID + 1];
     tracks(g->cols, g->ncols, o->rect.w, g->gap, x);
     tracks(g->rows, g->nrows, o->rect.h, g->gap, y);
     for (mui_obj_t *c = o->child; c; c = c->next) {
@@ -62,7 +62,7 @@ bool mui_is_grid(const mui_obj_t *o) { return mui_obj_is(o, &cls); }
 
 mui_obj_t *mui_grid_create(mui_obj_t *parent, const int16_t *rows, uint8_t nrows, const int16_t *cols, uint8_t ncols)
 {
-    if (!parent || !rows || !cols || !nrows || !ncols || nrows > MUI_CFG_GRID_MAX || ncols > MUI_CFG_GRID_MAX)
+    if (!parent || !rows || !cols || !nrows || !ncols || nrows > MUI_MAX_GRID || ncols > MUI_MAX_GRID)
         return NULL;
     mui_obj_t *o = mui_obj_new(parent, &cls, sizeof(grid_t));
     if (!o) return NULL;

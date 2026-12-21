@@ -8,13 +8,12 @@ typedef struct { mui_obj_t o; const mui_font_t *font; char *text; } button_t;
 static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
 {
     const mui_style_t *s = mui_obj_style(o);
-#if MUI_CFG_STATE_ANIM
+#if MUI_USE_ANIM
     mui_color_t fill = mui_widget_color(o, s->accent);
 #else
     mui_color_t fill = mui_widget_color(o, (o->flags & MUI_F_PRESSED) ? s->control : s->accent);
 #endif
     mui_draw_box(c, r, s, fill);
-#if MUI_CFG_BUTTON_DEPTH
     /* A light line on the top edge and a dark line on the bottom edge give the
      * button depth. The lines stay inside the rounded corners. A pressed button
      * loses the light line, and its text moves down by one pixel. */
@@ -26,7 +25,6 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
         mui_draw_fill(c, line, mui_color_mix(fill, MUI_RGB(0, 0, 0), 64));
     }
     if (down) r.y++;
-#endif
     mui_draw_text_in(c, r, ((button_t *)o)->font, ((button_t *)o)->text, s->surface, 1);
 }
 static bool input(mui_obj_t *o, const mui_input_t *in)

@@ -5,8 +5,8 @@
 
 typedef struct {
     mui_obj_t o;
-    char *name[MUI_CFG_TABS_MAX];
-    mui_obj_t *page[MUI_CFG_TABS_MAX];
+    char *name[MUI_MAX_TABS];
+    mui_obj_t *page[MUI_MAX_TABS];
     uint8_t count, selected;
 } tabs_t;
 
@@ -97,7 +97,7 @@ mui_obj_t *mui_tabview_create(mui_obj_t *parent)
 mui_obj_t *mui_tabview_add(mui_obj_t *o, const char *name)
 {
     tabs_t *t = (tabs_t *)o;
-    if (!mui_is_tabview(o) || t->count >= MUI_CFG_TABS_MAX) return NULL;
+    if (!mui_is_tabview(o) || t->count >= MUI_MAX_TABS) return NULL;
     char *copy = mui_strdup(name ? name : "");
     mui_obj_t *page = copy ? mui_panel_create(o) : NULL;
     if (!page) { mui_free(copy); return NULL; }

@@ -8,7 +8,6 @@
 #include <mui/mui_bundle.h>
 #include "load_text.h"
 
-
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
 
@@ -60,7 +59,6 @@ int main(void)
         mui_asset_t compiled = MUI_ASSET_MEM(screen);
         other();
         expect(&want, mui_rt_load_screen(mui_screen(), &compiled, size, &err), "compiled", name);
-
 
         const mui_bundle_item_t items[] = { { "home", MUI_BUNDLE_SCREEN, MUI_SECTION_SCREENS, screen, size, 1 } };
         mui_bundle_image_t img;
@@ -169,7 +167,7 @@ int main(void)
     free(built);
 #endif
 
-#if MUI_CFG_TOUCH_THROUGH
+#if MUI_USE_TOUCH_EXTRAS
     /* `touch` reaches the object from a compiled screen */
     static const char touching[] = "<mui><label id=\"a\" touch=\"block\"/><label id=\"b\" touch=\"pass\"/>"
         "<label id=\"c\" touch=\"auto\"/></mui>";

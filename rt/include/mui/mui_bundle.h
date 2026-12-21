@@ -73,7 +73,7 @@ uint32_t mui_bundle_crc(uint32_t crc, const void *data, uint32_t len);
  * screen has none. It reads from storage, so call it from the main loop. */
 uint8_t mui_bundle_screen(const mui_bundle_t *bundle, const char *name);
 
-#if MUI_RT_PAGES
+#if MUI_USE_PAGES
 /* Makes `mui_rt_navigate()` load screens from the bundle. A name that isn't in
  * it still goes to the function of `mui_rt_set_pages()`. `bundle` must stay
  * valid. NULL removes it. Returns false if `mui_bundle_check()` fails. Call it
@@ -129,13 +129,13 @@ typedef struct {
  * element that needs what is missing, with its line. */
 typedef struct {
     /* The switches that the firmware turns off, separated by spaces, such as
-     * "MUI_USE_CHART MUI_CFG_SHADOW": the `off` of a `mui_rt_target_preset_t`,
+     * "MUI_USE_CHART MUI_USE_SHADOW": the `off` of a `mui_rt_target_preset_t`,
      * or your own list. The compiler adds each switch that needs one that is
      * off. NULL or "" for none. */
     const char *off;
     /* The limits that differ from their defaults. The compiler checks
-     * `MUI_CFG_TABS_MAX`, `MUI_CFG_CHART_SERIES_MAX`, `MUI_CFG_GRID_MAX`,
-     * `MUI_RT_DEPTH_MAX`, `MUI_RT_WINDOW`, and `MUI_SC_ID`, at their defaults if
+     * `MUI_MAX_TABS`, `MUI_MAX_CHART_SERIES`, `MUI_MAX_GRID`,
+     * `MUI_MAX_DEPTH`, `MUI_MAX_WINDOW`, and `MUI_MAX_SCRIPT_ID`, at their defaults if
      * you leave them out. It takes the other limits of the table, and ignores
      * them: a screen can't break them. */
     const mui_bundle_limit_t *limits;
@@ -148,8 +148,8 @@ typedef struct {
  * then checks nothing. The strings needn't stay valid. Call it from the thread
  * that compiles. The errors that a profile adds are, with the line:
  *   "line 12: <chart>: the firmware is built with `MUI_USE_CHART=0`"
- *   "line 12: <panel>: the firmware is built with `MUI_CFG_SHADOW=0`"
- *   "line 12: <tabview> has 7 tabs: the firmware allows 6 (MUI_CFG_TABS_MAX)" */
+ *   "line 12: <panel>: the firmware is built with `MUI_USE_SHADOW=0`"
+ *   "line 12: <tabview> has 7 tabs: the firmware allows 6 (MUI_MAX_TABS)" */
 bool mui_bundle_set_profile(const mui_bundle_profile_t *profile, char error[96]);
 
 /* The `MUI_RT_SCRIPT_*` bits that the profile leaves out, to give the script

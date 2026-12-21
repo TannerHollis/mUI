@@ -53,6 +53,10 @@ static void table_needs(void)
         const uint32_t m = 1u << bit;
         const char *name = mui_rt_need_name(bit);
         unsigned rows = 0;
+        if (!strcmp(name, "?")) {           /* always there: no switch may claim it */
+            for (unsigned i = 0; i < ns; i++) CHECK(!(s[i].need & m));
+            continue;
+        }
         for (unsigned i = 0; i < ns; i++)
             if (s[i].need & m) { rows++; CHECK(!strcmp(s[i].macro, name) || (printf("bit %u: %s\n", bit, s[i].macro), 0)); }
         if (!rows)                      /* a tag's children, such as `grow` in a `row` */
@@ -70,17 +74,17 @@ static void table_limits(void)
 {
 #define V(m) { #m, m }
     static const struct { const char *macro; long value; } now[] = {
-        V(MUI_CFG_TABS_MAX), V(MUI_CFG_CHART_SERIES_MAX), V(MUI_CFG_GRID_MAX), V(MUI_CFG_ANIM_MAX), V(MUI_CFG_DIRTY_MAX),
-        V(MUI_CFG_FONT_RANGES_MAX), V(MUI_CFG_SCAN_RLE), V(MUI_CFG_FONT_CACHE_FONTS), V(MUI_RT_DEPTH_MAX), V(MUI_RT_WINDOW), V(MUI_RT_ITEMS_MAX),
-        V(MUI_RT_NAV_DEPTH), V(MUI_RT_PAGE_NAME), V(MUI_RT_MEM_SCREEN_SIZE), V(MUI_RT_MEM_IMAGE_SIZE),
-        V(MUI_RT_MEM_DISPLAY_SIZE), V(MUI_RT_MEM_STORAGE_SIZE), V(MUI_RT_MEM_SCRIPT_SIZE), V(MUI_RT_TIMER_MAX), V(MUI_RT_TIMER_NAME), V(MUI_SC_DEPTH), V(MUI_SC_STACK),
-        V(MUI_SC_TEXT), V(MUI_SC_ID), V(MUI_XML_BUF_MAX), V(MUI_XML_ATTR_MAX), V(MUI_XML_DEPTH_MAX),
+        V(MUI_MAX_TABS), V(MUI_MAX_CHART_SERIES), V(MUI_MAX_GRID), V(MUI_MAX_ANIMS), V(MUI_MAX_DIRTY),
+        V(MUI_MAX_FONT_RANGES), V(MUI_MAX_RLE_STOPS), V(MUI_MAX_CACHED_FONTS), V(MUI_MAX_DEPTH), V(MUI_MAX_WINDOW), V(MUI_MAX_ITEMS),
+        V(MUI_MAX_BACK), V(MUI_MAX_PAGE_NAME), V(MUI_RT_MEM_SCREEN_SIZE), V(MUI_RT_MEM_IMAGE_SIZE),
+        V(MUI_RT_MEM_DISPLAY_SIZE), V(MUI_RT_MEM_STORAGE_SIZE), V(MUI_RT_MEM_SCRIPT_SIZE), V(MUI_MAX_TIMERS), V(MUI_MAX_TIMER_NAME), V(MUI_MAX_CALL_DEPTH), V(MUI_MAX_VALUES),
+        V(MUI_MAX_SCRIPT_TEXT), V(MUI_MAX_SCRIPT_ID), V(MUI_XML_BUF_MAX), V(MUI_XML_ATTR_MAX), V(MUI_XML_DEPTH_MAX),
     };
 #undef V
     /* numbers in the headers that aren't limits: times, distances, and constants of a format */
-    static const char *const skip[] = { "MUI_CFG_STATE_ANIM_MS", "MUI_CFG_KINETIC_DECAY_MS", "MUI_CFG_BOUNCE_MS",
-        "MUI_CFG_LONG_PRESS_MS", "MUI_CFG_TOUCH_SLOP", "MUI_CFG_SWIPE_MIN", "MUI_CFG_SWIPE_SPEED",
-        "MUI_XML_TEXT_MAX", "MUI_CFG_FORMAT" };
+    static const char *const skip[] = { "MUI_FADE_MS", "MUI_FLICK_MS", "MUI_BOUNCE_MS",
+        "MUI_LONG_PRESS_MS", "MUI_TOUCH_SLOP", "MUI_SWIPE_MIN", "MUI_SWIPE_SPEED",
+        "MUI_XML_TEXT_MAX", "MUI_FORMAT" };
     unsigned n;
     const mui_rt_target_limit_t *l = mui_rt_target_limits(&n);
     for (unsigned i = 0; i < n; i++) {
@@ -124,6 +128,16 @@ static bool has_word(const char *off, const char *macro)
     const size_t n = strlen(macro);
     for (const char *p = strstr(off, macro); p; p = strstr(p + 1, macro))
         if ((p == off || p[-1] == ' ') && (p[n] == ' ' || !p[n])) return true;
+    return false;
+}
+
+/* Whether one of the switches in `needs` is in the list `off` */
+static bool needs_off(const char *off, const char *needs)
+{
+    char word[48];
+    int used;
+    for (; sscanf(needs, "%47s%n", word, &used) == 1; needs += used)
+        if (has_word(off, word)) return true;
     return false;
 }
 
@@ -176,9 +190,9 @@ static void table_presets(void)
             while (*w == ' ') w++;
         }
         for (unsigned k = 0; k < nt; k++)
-            if (t[k].requires[0] && has_word(p[i].off, t[k].requires)) CHECK(has_word(p[i].off, t[k].macro));
+            if (needs_off(p[i].off, t[k].requires)) CHECK(has_word(p[i].off, t[k].macro));
         for (unsigned k = 0; k < ns; k++) {
-            if (s[k].requires[0] && has_word(p[i].off, s[k].requires))
+            if (needs_off(p[i].off, s[k].requires))
                 CHECK(has_word(p[i].off, s[k].macro) || (printf("%s lacks %s\n", p[i].name, s[k].macro), 0));
             if (p[i].engine && s[k].engine) CHECK(!has_word(p[i].off, s[k].macro));
         }
@@ -195,26 +209,25 @@ static void profile_rules(void)
         { "MUI_USE_LISTBOX", NULL, 0, "<mui><combobox/></mui>", "line 1: <combobox>: the firmware is built with `MUI_USE_COMBOBOX=0`" },
         { "MUI_USE_TABVIEW", NULL, 0, "<mui><tabview><tab/></tabview></mui>", "line 1: <tabview>: the firmware is built with `MUI_USE_TABVIEW=0`" },
         /* an attribute that a switch controls, also by the switch that it needs */
-        { "MUI_CFG_SHADOW", NULL, 0, "<mui><panel shadow=\"4\"/></mui>", "line 1: <panel>: the firmware is built with `MUI_CFG_SHADOW=0`" },
-        { "MUI_CFG_OBJ_STYLE", NULL, 0, "<mui><panel bg=\"#fff\"/></mui>", "line 1: <panel>: the firmware is built with `MUI_RT_STYLE_ATTRS=0`" },
-        { "MUI_RT_PAGES", NULL, 0, "<mui><button goto=\"b\"/></mui>", "line 1: <button>: the firmware is built with `MUI_RT_PAGES=0`" },
-        { "MUI_RT_PERCENT", NULL, 0, "<mui><panel w=\"50%\"/></mui>", "line 1: <panel>: the firmware is built with `MUI_RT_PERCENT=0`" },
+        { "MUI_USE_SHADOW", NULL, 0, "<mui><panel shadow=\"4\"/></mui>", "line 1: <panel>: the firmware is built with `MUI_USE_SHADOW=0`" },
+        { "MUI_USE_STYLES", NULL, 0, "<mui><panel bg=\"#fff\"/></mui>", "line 1: <panel>: the firmware is built with `MUI_USE_STYLES=0`" },
+        { "MUI_USE_PAGES", NULL, 0, "<mui><button goto=\"b\"/></mui>", "line 1: <button>: the firmware is built with `MUI_USE_PAGES=0`" },
         /* the attribute of a container's child, by the container's tag */
         { "MUI_USE_FLEX", NULL, 0, "<mui><panel grow=\"1\"/></mui>", "line 1: <panel>: the firmware is built with `MUI_USE_FLEX=0`" },
         /* a script */
-        { "MUI_RT_SCRIPTS", NULL, 0, "<mui><label/>\n<script type=\"muis\"></script></mui>", "line 2: <script>: the firmware is built with `MUI_RT_SCRIPTS=0`" },
+        { "MUI_USE_SCRIPTS", NULL, 0, "<mui><label/>\n<script type=\"muis\"></script></mui>", "line 2: <script>: the firmware is built with `MUI_USE_SCRIPTS=0`" },
         /* each limit that a screen can break */
-        { "", "MUI_CFG_TABS_MAX", 2, "<mui><tabview><tab/><tab/>\n<tab/></tabview></mui>", "line 2: <tabview> has 3 tabs: the firmware allows 2 (MUI_CFG_TABS_MAX)" },
-        { "", "MUI_CFG_CHART_SERIES_MAX", 1, "<mui><chart values=\"1,2|3,4\"/></mui>", "line 1: <chart> has 2 series: the firmware allows 1 (MUI_CFG_CHART_SERIES_MAX)" },
-        { "", "MUI_CFG_GRID_MAX", 2, "<mui><grid rows=\"1fr,1fr,1fr\"/></mui>", "line 1: <grid> has 3 tracks: the firmware allows 2 (MUI_CFG_GRID_MAX)" },
-        { "", "MUI_RT_DEPTH_MAX", 2, "<mui><panel>\n<panel/></panel></mui>", "line 2: <panel> has 3 levels: the firmware allows 2 (MUI_RT_DEPTH_MAX)" },
-        { "", "MUI_RT_WINDOW", 40, "<mui><label text=\"0123456789012345678901234567890123456789\"/></mui>",
-          "line 1: <label> has 42 bytes of strings: the firmware allows 40 (MUI_RT_WINDOW)" },
-        { "", "MUI_RT_WINDOW", 40, "<mui><label>0123456789012345678901234567890123456789</label></mui>",
-          "line 1: <label> has 41 bytes of strings: the firmware allows 40 (MUI_RT_WINDOW)" },
-        { "", "MUI_SC_ID", 8, "<mui><label id=\"abcdefghij\"/></mui>", "line 1: <label> has 11 bytes of id: the firmware allows 8 (MUI_SC_ID)" },
+        { "", "MUI_MAX_TABS", 2, "<mui><tabview><tab/><tab/>\n<tab/></tabview></mui>", "line 2: <tabview> has 3 tabs: the firmware allows 2 (MUI_MAX_TABS)" },
+        { "", "MUI_MAX_CHART_SERIES", 1, "<mui><chart values=\"1,2|3,4\"/></mui>", "line 1: <chart> has 2 series: the firmware allows 1 (MUI_MAX_CHART_SERIES)" },
+        { "", "MUI_MAX_GRID", 2, "<mui><grid rows=\"1fr,1fr,1fr\"/></mui>", "line 1: <grid> has 3 tracks: the firmware allows 2 (MUI_MAX_GRID)" },
+        { "", "MUI_MAX_DEPTH", 2, "<mui><panel>\n<panel/></panel></mui>", "line 2: <panel> has 3 levels: the firmware allows 2 (MUI_MAX_DEPTH)" },
+        { "", "MUI_MAX_WINDOW", 40, "<mui><label text=\"0123456789012345678901234567890123456789\"/></mui>",
+          "line 1: <label> has 42 bytes of strings: the firmware allows 40 (MUI_MAX_WINDOW)" },
+        { "", "MUI_MAX_WINDOW", 40, "<mui><label>0123456789012345678901234567890123456789</label></mui>",
+          "line 1: <label> has 41 bytes of strings: the firmware allows 40 (MUI_MAX_WINDOW)" },
+        { "", "MUI_MAX_SCRIPT_ID", 8, "<mui><label id=\"abcdefghij\"/></mui>", "line 1: <label> has 11 bytes of id: the firmware allows 8 (MUI_MAX_SCRIPT_ID)" },
         /* within the limits, and what is on, compiles */
-        { "MUI_USE_CHART MUI_CFG_SHADOW", "MUI_CFG_TABS_MAX", 2, "<mui><tabview><tab/><tab/></tabview><panel bg=\"#fff\"/></mui>", NULL },
+        { "MUI_USE_CHART MUI_USE_SHADOW", "MUI_MAX_TABS", 2, "<mui><tabview><tab/><tab/></tabview><panel bg=\"#fff\"/></mui>", NULL },
     };
     for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         mui_bundle_limit_t limit = { cases[i].limit, cases[i].value };
@@ -234,16 +247,17 @@ static void profile_rules(void)
     }
     /* the script bits, with the switches that need one that is off */
     {
-        const mui_bundle_profile_t profile = { "MUI_SC_STRINGS MUI_RT_SCRIPTS", NULL, 0 };
+        const mui_bundle_profile_t profile = { "MUI_USE_SCRIPTS", NULL, 0 };
         char error[96];
         CHECK(mui_bundle_set_profile(&profile, error));
-        CHECK(mui_bundle_profile_without() == (MUI_RT_SCRIPT_STRINGS | MUI_RT_SCRIPT_TIMERS));
+        CHECK(mui_bundle_profile_without() == (MUI_RT_SCRIPT_FLOAT | MUI_RT_SCRIPT_TIMERS | MUI_RT_SCRIPT_ASSETS |
+              MUI_RT_SCRIPT_STRINGS | MUI_RT_SCRIPT_TEMPLATES));
     }
     /* a name that isn't in the tables, and a limit below 1, are refused, and leave no profile */
     {
-        static const mui_bundle_limit_t zero = { "MUI_CFG_TABS_MAX", 0 }, odd = { "MUI_NO_SUCH", 4 };
+        static const mui_bundle_limit_t zero = { "MUI_MAX_TABS", 0 }, odd = { "MUI_NO_SUCH", 4 };
         const mui_bundle_profile_t bad[] = { { "MUI_USE_CHART MUI_NO_SUCH", NULL, 0 }, { "", &zero, 1 }, { "", &odd, 1 } };
-        static const char *const why[] = { "not a switch of the tables: MUI_NO_SUCH", "a limit below 1: MUI_CFG_TABS_MAX",
+        static const char *const why[] = { "not a switch of the tables: MUI_NO_SUCH", "a limit below 1: MUI_MAX_TABS",
                                            "not a limit of the tables: MUI_NO_SUCH" };
         for (unsigned i = 0; i < 3; i++) {
             char error[96];

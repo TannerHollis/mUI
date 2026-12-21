@@ -8,7 +8,7 @@
 #define IMG_HEADER 28u
 #define FONT_FIXED 28u      /* the prefix and the fixed part of a font header */
 #define FONT_RANGE 8u       /* first32 count16 base16 */
-#define FONT_HDR_MAX (FONT_FIXED + FONT_RANGE * MUI_CFG_FONT_RANGES_MAX)
+#define FONT_HDR_MAX (FONT_FIXED + FONT_RANGE * MUI_MAX_FONT_RANGES)
 #define GLYPH_SIZE 12u      /* offset32 w h xoff yoff advance pad[3] */
 #define KERN_SIZE 6u        /* left16 right16 adjust8 pad8 */
 
@@ -36,13 +36,13 @@ static void apply(mui_canvas_t *c, const job_t *j, mui_rect_t r, const uint8_t *
     switch (j->kind) {
     case K_NATIVE: mui_2d_copy(&c->surf, r, data, pitch, src_x); break;
     case K_MASK: mui_2d_blend_mask(&c->surf, r, data, pitch, src_x, j->bpp, j->color); break;
-#if MUI_CFG_IMG_ARGB
+#if MUI_USE_IMG_FORMATS
     case K_ARGB: mui_2d_blend_argb(&c->surf, r, data, pitch, src_x); break;
 #endif
-#if MUI_CFG_IMG_PALETTE
+#if MUI_USE_IMG_FORMATS
     case K_INDEXED: mui_2d_blit_indexed(&c->surf, r, data, pitch, src_x, j->bpp, j->pal, j->tindex); break;
 #endif
-#if MUI_CFG_IMG_ALPHA
+#if MUI_USE_IMG_FORMATS
     case K_ALPHA: mui_2d_blend_native_a(&c->surf, r, data, pitch, src_x, j->px_stride); break;
 #endif
     default: break;
@@ -93,7 +93,6 @@ static void blit(mui_canvas_t *c, int x, int y, int w, int h, const mui_asset_t 
     }
 }
 
-#if MUI_IMG_WORK
 /* Images draw with the driver's work buffer if it gave one, and free in the
  * opposite order. Without one they use the allocator, except while video lines
  * are drawn, when the application's allocator may be busy. */
@@ -114,7 +113,7 @@ static void *img_alloc(uint32_t n)
 {
     uint8_t *p = NULL;
     if (!g_work_size) {
-#if MUI_CFG_SCAN
+#if MUI_USE_SCAN
         if (!mui_scan_drawing())
 #endif
             return mui_malloc_as(MUI_MEM_IMAGE, n);
@@ -131,12 +130,8 @@ static void img_free(void *p)
     if (!g_work_size) mui_free_as(MUI_MEM_IMAGE, p);
     else if (p) g_work_used = (uint32_t)((uint8_t *)p - g_work);
 }
-#else
-#define img_alloc(n) mui_malloc_as(MUI_MEM_IMAGE, (n))
-#define img_free(p) mui_free_as(MUI_MEM_IMAGE, (p))
-#endif
 
-#if MUI_CFG_IMG_SCALE
+#if MUI_USE_IMG_SCALE
 /* Copies `count` pixels starting at pixel `first` of src into dst, with each pixel
  * repeated n times. Packed pixels (fewer than 8 bits) are most significant bit first. */
 static void expand(uint8_t *dst, const uint8_t *src, int first, int count, int bpp, int n)
@@ -217,7 +212,7 @@ static void blit_scaled(mui_canvas_t *c, int x, int y, int w, int h, const mui_a
 }
 #endif
 
-#if MUI_CFG_IMG_RLE
+#if MUI_USE_IMG_RLE
 /* Reads run-length coded bytes from an asset, a few at a time */
 typedef struct {
     const mui_asset_t *a;
@@ -269,16 +264,14 @@ static void rle_read(rle_t *d, uint8_t *dst, uint32_t n)
     }
 }
 
-/* Scanout always keeps stops, and band drawing does with MUI_CFG_RLE_STOPS. In
- * a scanout build, only the scanout context uses them, so two contexts never share. */
-#define RLE_STOPS (MUI_CFG_SCAN || MUI_CFG_RLE_STOPS)
-#if MUI_CFG_SCAN
+/* In a scanout build, only the scanout context keeps stops, so two contexts never
+ * share them. */
+#if MUI_USE_SCAN
 #define RLE_STOPS_NOW() mui_scan_drawing()
 #else
 #define RLE_STOPS_NOW() true
 #endif
 
-#if RLE_STOPS
 /* Where the decoder stopped in the images that were drawn last. Without it, each
  * line or band would decode the image again from its top. */
 typedef struct {
@@ -288,7 +281,7 @@ typedef struct {
     int row;
     bool used;
 } rle_stop_t;
-static rle_stop_t g_rle[MUI_CFG_SCAN_RLE];
+static rle_stop_t g_rle[MUI_MAX_RLE_STOPS];
 static uint8_t g_rle_next;
 
 void mui_rle_forget(void) { memset(g_rle, 0, sizeof g_rle); }
@@ -299,7 +292,7 @@ static rle_stop_t *rle_resume(rle_t *d, uint32_t offset, int row)
 {
     const mui_asset_t *a = d->a;
     rle_stop_t *best = NULL;
-    for (int i = 0; i < MUI_CFG_SCAN_RLE; i++) {
+    for (int i = 0; i < MUI_MAX_RLE_STOPS; i++) {
         rle_stop_t *s = &g_rle[i];
         if (s->used && s->mem == a->mem && s->addr == a->addr && s->offset == offset && s->row <= row
             && (!best || s->row > best->row)) best = s;
@@ -310,7 +303,7 @@ static rle_stop_t *rle_resume(rle_t *d, uint32_t offset, int row)
         return best;
     }
     best = &g_rle[g_rle_next];
-    g_rle_next = (uint8_t)((g_rle_next + 1) % MUI_CFG_SCAN_RLE);
+    g_rle_next = (uint8_t)((g_rle_next + 1) % MUI_MAX_RLE_STOPS);
     best->used = true;
     best->mem = a->mem;
     best->addr = a->addr;
@@ -324,7 +317,6 @@ static void rle_keep(rle_stop_t *s, const rle_t *d, int row)
     s->d = *d;
     s->row = row;
 }
-#endif
 
 /* Draws a compressed image one row at a time. The decoded row needs a buffer. */
 static void blit_rle(mui_canvas_t *c, int x, int y, int w, int h, const mui_asset_t *a, uint32_t offset,
@@ -334,7 +326,7 @@ static void blit_rle(mui_canvas_t *c, int x, int y, int w, int h, const mui_asse
     if (!mui_rect_intersect(&vis, c->clip)) return;
     uint8_t *row = (uint8_t *)img_alloc(row_bytes);
     if (!row) return;
-#if MUI_CFG_IMG_SCALE
+#if MUI_USE_IMG_SCALE
     uint8_t *wide = n > 1 ? (uint8_t *)img_alloc(scaled_row_bytes(j, vis.w, n)) : NULL;
     if (n > 1 && !wide) { img_free(row); return; }
 #endif
@@ -345,19 +337,15 @@ static void blit_rle(mui_canvas_t *c, int x, int y, int w, int h, const mui_asse
     d.pos = offset;
     d.end = offset + size;
     int skip = (vis.y - y) / n;         /* rows above the clip */
-#if RLE_STOPS
     rle_stop_t *stop = RLE_STOPS_NOW() ? rle_resume(&d, offset, skip) : NULL;
     if (stop) skip -= stop->row;
-#endif
     rle_read(&d, NULL, (uint32_t)skip * row_bytes);
-#if MUI_CFG_IMG_SCALE
+#if MUI_USE_IMG_SCALE
     if (n > 1) {
         int sx_a = (vis.x - x) / n, count = (vis.x + vis.w - 1 - x) / n - sx_a + 1;
         for (int sy = (vis.y - y) / n; sy <= (vis.y + vis.h - 1 - y) / n; sy++) {
-#if RLE_STOPS
             /* the next line can need this row again */
             if (stop && sy == (vis.y + vis.h - 1 - y) / n) rle_keep(stop, &d, sy);
-#endif
             rle_read(&d, row, row_bytes);
             emit_scaled(c, j, wide, row, sx_a, count, n, x, y, sy, sx_a, vis);
         }
@@ -368,9 +356,7 @@ static void blit_rle(mui_canvas_t *c, int x, int y, int w, int h, const mui_asse
         rle_read(&d, row, row_bytes);
         apply(c, j, mui_rect(vis.x - c->ox, dy - c->oy, vis.w, 1), row, row_bytes, (int16_t)(vis.x - x));
     }
-#if RLE_STOPS
     if (stop && n == 1) rle_keep(stop, &d, vis.y + vis.h - y);
-#endif
     img_free(row);
 }
 #endif
@@ -405,28 +391,28 @@ static bool image_parse(const mui_image_t *img, img_t *m)
     bool native = m->type == MUI_IMG_NATIVE || m->type == MUI_IMG_NATIVE_A;
     if (native) {
         /* pixels must be in this build's format and byte order */
-        if (h[13] != MUI_CFG_FORMAT) return false;
-#if MUI_CFG_FORMAT == MUI_FMT_RGB565
-        if ((h[3] & 1u) != (uint8_t)MUI_CFG_RGB565_SWAP) return false;
+        if (h[13] != MUI_FORMAT) return false;
+#if MUI_FORMAT == MUI_FMT_RGB565
+        if ((h[3] & 1u) != (uint8_t)MUI_BYTE_SWAP) return false;
 #else
         if (h[3] & 1u) return false;
 #endif
     }
     if (m->flags & IMG_RLE) {
-#if !MUI_CFG_IMG_RLE
+#if !MUI_USE_IMG_RLE
         return false;
 #endif
     }
     switch (m->type) {
     case MUI_IMG_NATIVE: case MUI_IMG_A1: case MUI_IMG_A2: case MUI_IMG_A4: case MUI_IMG_A8:
         return true;
-#if MUI_CFG_IMG_ARGB
+#if MUI_USE_IMG_FORMATS
     case MUI_IMG_ARGB: return true;
 #endif
-#if MUI_CFG_IMG_ALPHA
+#if MUI_USE_IMG_FORMATS
     case MUI_IMG_NATIVE_A: return true;
 #endif
-#if MUI_CFG_IMG_PALETTE
+#if MUI_USE_IMG_FORMATS
     case MUI_IMG_P1: case MUI_IMG_P2: case MUI_IMG_P4: case MUI_IMG_P8:
         m->data_off += (uint32_t)m->pal_count * 4u;
         return true;
@@ -480,12 +466,12 @@ static void draw_image(mui_canvas_t *c, int x, int y, const mui_image_t *img, mu
             j.pal = pal_copy;
         }
     }
-#if MUI_CFG_IMG_RLE
+#if MUI_USE_IMG_RLE
     if (m.flags & IMG_RLE)
         blit_rle(c, x, y, m.w, m.h, &img->asset, m.data_off, m.payload, row, &j, n);
     else
 #endif
-#if MUI_CFG_IMG_SCALE
+#if MUI_USE_IMG_SCALE
         if (n > 1) blit_scaled(c, x, y, m.w, m.h, &img->asset, m.data_off, row, &j, n);
         else
 #endif
@@ -498,14 +484,14 @@ void mui_draw_image(mui_canvas_t *c, int16_t x, int16_t y, const mui_image_t *im
     draw_image(c, x, y, img, tint, 1);
 }
 
-#if MUI_CFG_IMG_SCALE
+#if MUI_USE_IMG_SCALE
 void mui_draw_image_scaled(mui_canvas_t *c, int16_t x, int16_t y, const mui_image_t *img, mui_color_t tint, uint8_t scale)
 {
     draw_image(c, x, y, img, tint, scale ? scale : 1);
 }
 #endif
 
-#if MUI_CFG_IMG_NINE
+#if MUI_USE_IMG_NINE
 /* Draws part of an image at x,y, inside `bound` */
 static void draw_part(mui_canvas_t *c, int x, int y, const mui_image_t *img, mui_rect_t src, mui_color_t tint, mui_rect_t bound)
 {
@@ -571,10 +557,10 @@ typedef struct {
     int16_t height;
     uint16_t total, kerns;
     uint32_t kern_off, table_off;
-    struct { uint32_t first; uint16_t count, base; } range[MUI_CFG_FONT_RANGES_MAX];
+    struct { uint32_t first; uint16_t count, base; } range[MUI_MAX_FONT_RANGES];
 } font_info_t;
 
-#if MUI_CFG_FONT_CACHE
+#if MUI_USE_FONT_CACHE
 /* The cache holds font headers in a small table, and glyphs in a pool. Each
  * glyph record is its descriptor followed by its bitmap. When the pool is full,
  * the cache clears it, which keeps the code small and needs no bookkeeping. */
@@ -586,7 +572,7 @@ typedef struct {
 
 #define REC_SIZE ((uint32_t)((sizeof(glyph_rec_t) + 3u) & ~3u))
 
-static struct { uint32_t addr; uint8_t h[FONT_HDR_MAX]; bool used; } g_hdr[MUI_CFG_FONT_CACHE_FONTS];
+static struct { uint32_t addr; uint8_t h[FONT_HDR_MAX]; bool used; } g_hdr[MUI_MAX_CACHED_FONTS];
 static uint8_t g_hdr_next;
 static uint8_t *g_pool;
 static uint32_t g_pool_size, g_pool_used;
@@ -654,9 +640,9 @@ void mui_font_cache_release(void) {}
 
 static void font_header(const mui_font_t *f, uint8_t *h)
 {
-#if MUI_CFG_FONT_CACHE
+#if MUI_USE_FONT_CACHE
     if (!f->asset.mem && g_pool) {
-        for (int n = 0; n < MUI_CFG_FONT_CACHE_FONTS; n++)
+        for (int n = 0; n < MUI_MAX_CACHED_FONTS; n++)
             if (g_hdr[n].used && g_hdr[n].addr == f->asset.addr) {
                 memcpy(h, g_hdr[n].h, FONT_HDR_MAX);
                 return;
@@ -666,7 +652,7 @@ static void font_header(const mui_font_t *f, uint8_t *h)
             g_hdr[g_hdr_next].addr = f->asset.addr;
             memcpy(g_hdr[g_hdr_next].h, h, FONT_HDR_MAX);
             g_hdr[g_hdr_next].used = true;
-            g_hdr_next = (uint8_t)((g_hdr_next + 1) % MUI_CFG_FONT_CACHE_FONTS);
+            g_hdr_next = (uint8_t)((g_hdr_next + 1) % MUI_MAX_CACHED_FONTS);
         }
         return;
     }
@@ -683,7 +669,7 @@ static bool font_info(const mui_font_t *f, font_info_t *i)
     i->bpp = h[12];
     i->flags = h[13];
     i->height = (int16_t)mui_rd16(h + 14);
-    i->nranges = h[18] < MUI_CFG_FONT_RANGES_MAX ? h[18] : MUI_CFG_FONT_RANGES_MAX;
+    i->nranges = h[18] < MUI_MAX_FONT_RANGES ? h[18] : MUI_MAX_FONT_RANGES;
     i->total = mui_rd16(h + 20);
     i->kerns = mui_rd16(h + 22);
     i->kern_off = mui_rd32(h + 24);
@@ -732,7 +718,7 @@ static bool glyph_read(const mui_font_t *f, const font_info_t *i, uint32_t cp, u
     if (n == NO_GLYPH || n >= i->total) return false;
     *bits = NULL;
     *index = n;
-#if MUI_CFG_FONT_CACHE
+#if MUI_USE_FONT_CACHE
     if (!f->asset.mem && g_pool) {
         const glyph_rec_t *r = cache_find(f->asset.addr, cp);
         if (!r) r = cache_add(f, i, cp, n);
@@ -749,7 +735,6 @@ static bool glyph_read(const mui_font_t *f, const font_info_t *i, uint32_t cp, u
  * this is a binary search. */
 static int kerning(const mui_font_t *f, const font_info_t *i, uint32_t left, uint32_t right)
 {
-#if MUI_CFG_FONT_KERNING
     if (!(i->flags & 1u) || !i->kerns || left == NO_GLYPH) return 0;
     uint32_t key = (left << 16) | right, lo = 0, hi = i->kerns;
     while (lo < hi) {
@@ -761,9 +746,6 @@ static int kerning(const mui_font_t *f, const font_info_t *i, uint32_t left, uin
         if (k < key) lo = mid + 1u;
         else hi = mid;
     }
-#else
-    (void)f; (void)i; (void)left; (void)right;
-#endif
     return 0;
 }
 
@@ -775,7 +757,7 @@ int16_t mui_font_height(const mui_font_t *font)
 
 /* ------------------------------------------------------------------ spacing */
 
-#if MUI_CFG_TEXT_SPACING
+#if MUI_USE_STYLES
 static mui_text_spacing_t g_spacing;
 #define LETTER ((int)g_spacing.letter)
 #define LINE_GAP ((int)g_spacing.line)

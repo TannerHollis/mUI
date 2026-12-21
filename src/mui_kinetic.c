@@ -4,7 +4,7 @@
  * second, kept with 8 fractional bits so that slow speeds still decay. */
 #include "mui_internal.h"
 
-#if MUI_CFG_KINETIC
+#if MUI_USE_FLICK
 
 #define MAX_SPEED 4000          /* pixels per second */
 #define MIN_FLING 60            /* slower flicks don't start a fling */
@@ -51,7 +51,7 @@ int mui_kin_step(mui_kinetic_t *k, uint32_t ms)
     k->rem += k->v * (int32_t)ms / 1000;                /* pixels * 256 */
     int px = k->rem / 256;
     k->rem -= px * 256;
-    k->v -= k->v * (int32_t)ms / MUI_CFG_KINETIC_DECAY_MS;
+    k->v -= k->v * (int32_t)ms / MUI_FLICK_MS;
     if (k->v < MIN_FLING * 128 / 2 && k->v > -MIN_FLING * 128 / 2) mui_kin_stop(k);
     return px;
 }
@@ -69,7 +69,7 @@ int16_t mui_kin_pull(mui_kinetic_t *k, int pos, int max, int page, int dy)
     mui_kin_drag(k, dy);
     if (k->flinging) mui_kin_stop(k);       /* the drag started on a child */
     if (max < 0) max = 0;
-#if MUI_CFG_BOUNCE
+#if MUI_USE_FLICK
     /* Past an end, the content follows at half the speed. Without a clock it
      * could never spring back, so it stops at the end. */
     if (max && mui_ticks() && (next < 0 || next > max)) {
@@ -92,7 +92,7 @@ int16_t mui_kin_tick(mui_kinetic_t *k, int pos, int max, int page, uint32_t ms, 
     int d = mui_kin_step(k, ms);
     if (held) return (int16_t)pos;
     if (max < 0) max = 0;
-#if MUI_CFG_BOUNCE
+#if MUI_USE_FLICK
     if (ms > 100) ms = 100;
     if (k->flinging && max) {
         int next = pos - d;
@@ -105,7 +105,7 @@ int16_t mui_kin_tick(mui_kinetic_t *k, int pos, int max, int page, uint32_t ms, 
     }
     int past = pos < 0 ? pos : pos > max ? pos - max : 0;
     if (past) {
-        int back = past * (int)ms / MUI_CFG_BOUNCE_MS;
+        int back = past * (int)ms / MUI_BOUNCE_MS;
         if (!back) back = past < 0 ? -1 : 1;
         if (back < 0 ? back < past : back > past) back = past;
         k->over = back != past;

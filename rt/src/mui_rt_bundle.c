@@ -116,7 +116,7 @@ uint8_t mui_bundle_screen(const mui_bundle_t *bundle, const char *name)
     return lookup(bundle, name, MUI_BUNDLE_SCREEN, e) >= 0 ? e[14] : 0;
 }
 
-#if MUI_RT_PAGES
+#if MUI_USE_PAGES
 
 static const mui_bundle_t *g_bundle;
 
@@ -130,12 +130,10 @@ static bool load_from_bundle(const char *name, mui_obj_t *parent, mui_rt_doc_t *
     return true;
 }
 
-#if MUI_RT_IDS
 static bool template_from_bundle(const char *name, mui_asset_t *asset, uint32_t *size)
 {
     return g_bundle && mui_bundle_find(g_bundle, name, MUI_BUNDLE_TEMPLATE, asset, size);
 }
-#endif
 
 /* In mui_rt_nav.c. A firmware that never sets a bundle links none of this file. */
 void mui_rt_nav_set_source(bool (*source)(const char *, mui_obj_t *, mui_rt_doc_t **, mui_rt_error_t *));
@@ -145,9 +143,7 @@ bool mui_rt_set_bundle(const mui_bundle_t *bundle)
     if (bundle && !mui_bundle_check(bundle)) return false;
     g_bundle = bundle;
     mui_rt_nav_set_source(bundle ? load_from_bundle : NULL);
-#if MUI_RT_IDS
     mui_rt_set_template_source(bundle ? template_from_bundle : NULL);
-#endif
     return true;
 }
 

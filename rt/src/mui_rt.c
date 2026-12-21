@@ -22,7 +22,7 @@ bool mui_rt_member(mui_obj_t *o, const char *name, bool write, int32_t *value)
     return false;
 }
 void mui_rt_set_resolver(mui_rt_resolve_t resolve, void *user) { g_resolve = resolve; g_resolve_user = user; }
-#if MUI_RT_SCRIPTS
+#if MUI_USE_SCRIPTS
 static const mui_rt_script_engine_t *g_engine;
 static void *g_engine_user;
 void mui_rt_reset_scripts(void)
@@ -61,7 +61,7 @@ static const mui_rt_tag_t *find_tag(uint8_t id)
 static bool refill(mui_rt_args_t *a)
 {
     if (!a->asset || a->pos >= a->stop) return false;
-    const uint32_t n = a->stop - a->pos < MUI_RT_WINDOW ? a->stop - a->pos : MUI_RT_WINDOW;
+    const uint32_t n = a->stop - a->pos < MUI_MAX_WINDOW ? a->stop - a->pos : MUI_MAX_WINDOW;
     mui_asset_read(a->asset, a->pos, a->window, n);
     a->window[n] = 0;
     a->pos += n;
@@ -188,7 +188,6 @@ bool mui_rt_own(mui_obj_t *obj)
 
 mui_obj_t *mui_rt_root(const mui_rt_doc_t *doc) { return doc ? doc->root : NULL; }
 
-#if MUI_RT_IDS
 mui_obj_t *mui_rt_find(const mui_rt_doc_t *doc, const char *id)
 {
     if (!doc || !id) return NULL;
@@ -196,7 +195,6 @@ mui_obj_t *mui_rt_find(const mui_rt_doc_t *doc, const char *id)
         if (!strcmp(e->id, id)) return mui_obj_valid(e->obj) ? e->obj : NULL;  /* a deleted element has no id */
     return NULL;
 }
-#endif
 
 static mui_rt_doc_t *g_live;
 
@@ -209,23 +207,19 @@ bool mui_rt_doc_live(const mui_rt_doc_t *doc)
 
 const char *mui_rt_id(const mui_obj_t *obj)
 {
-#if MUI_RT_IDS
     for (const mui_rt_doc_t *d = g_live; d; d = d->live_next)
         for (const id_blk_t *e = d->ids; e; e = e->next)
             if (e->obj == obj) return e->id;
-#endif
     (void)obj;
     return NULL;
 }
 
 mui_obj_t *mui_rt_find_any(const char *id)
 {
-#if MUI_RT_IDS
     for (mui_rt_doc_t *d = g_live; d; d = d->live_next) {
         mui_obj_t *o = mui_rt_find(d, id);
         if (o) return o;
     }
-#endif
     (void)id;
     return NULL;
 }
@@ -235,10 +229,10 @@ void mui_rt_unload(mui_rt_doc_t *doc)
     if (!doc) return;
     for (mui_rt_doc_t **p = &g_live; *p; p = &(*p)->live_next)
         if (*p == doc) { *p = doc->live_next; break; }
-#if MUI_RT_SCRIPTS && MUI_RT_TIMERS
+#if MUI_USE_SCRIPTS && MUI_USE_TIMERS
     if (!g_live) mui_rt_timer_cancel_all();       /* a timer must not outlive every document */
 #endif
-#if MUI_RT_SCRIPTS
+#if MUI_USE_SCRIPTS
     if (g_engine && g_engine->unload) g_engine->unload(g_engine_user, doc);
 #endif
     while (doc->owned) {                            /* a popup belongs to the page that opened it */
@@ -256,7 +250,6 @@ void mui_rt_unload(mui_rt_doc_t *doc)
 
 /* ------------------------------------------------------------------ handlers */
 
-#if MUI_RT_HANDLERS
 static mui_rt_handler_t g_dispatch;
 static void *g_dispatch_user;
 static const mui_rt_handler_entry_t *g_table;
@@ -282,10 +275,10 @@ static void run_handler(mui_obj_t *obj, mui_event_t ev, void *user)
 {
     const handler_blk_t *h = (const handler_blk_t *)user;
     if (ev >= 3 || !h->name[ev]) return;
-#if MUI_RT_PAGES
+#if MUI_USE_PAGES
     /* A name that starts with '@' is built in: `goto="page"` and `back` */
     if (h->name[ev][0] == '@') {
-#if MUI_CFG_CLICK_UP
+#if MUI_USE_TOUCH_EXTRAS
         mui_event_stop();               /* the innermost `goto` or `back` wins over a parent's */
 #endif
         if (!strncmp(h->name[ev], "@goto:", 6)) mui_rt_navigate(h->name[ev] + 6);
@@ -296,7 +289,6 @@ static void run_handler(mui_obj_t *obj, mui_event_t ev, void *user)
     if (g_dispatch) g_dispatch(obj, ev, h->name[ev], g_dispatch_user);
 }
 
-#if MUI_RT_WATCH
 static mui_rt_watch_t g_watch;
 
 /* Runs the element's handler, and then tells the watcher about a change */
@@ -308,9 +300,6 @@ static void trampoline(mui_obj_t *obj, mui_event_t ev, void *user)
 
 void mui_rt_set_watch(mui_rt_watch_t fn) { g_watch = fn; }
 void mui_rt_changed(mui_obj_t *obj) { if (g_watch) g_watch(obj); }
-#else
-#define trampoline run_handler
-#endif
 
 /* HANDLERS: the names for a click, a change, and a submit, of `len` bytes. An
  * empty name is no handler. The compiler writes `goto` and `back` as the names
@@ -331,7 +320,6 @@ static bool put_handlers(mui_rt_doc_t *doc, mui_obj_t *obj, mui_rt_args_t *a)
     mui_obj_set_callback(obj, trampoline, h);
     return true;
 }
-#endif
 
 /* ------------------------------------------------------------ the load state */
 
@@ -360,7 +348,6 @@ static size_t number_text(char *out, unsigned n)
     return len;
 }
 
-#if MUI_RT_IDS
 /* Names `obj`: `id` in a screen, `#<copy>.id` in a template's copy, and
  * `#<copy>` for a copy itself, which has an empty `id` */
 static bool add_id(mui_rt_doc_t *doc, mui_obj_t *obj, uint16_t copy, const char *id)
@@ -380,7 +367,6 @@ static bool add_id(mui_rt_doc_t *doc, mui_obj_t *obj, uint16_t copy, const char 
     doc->ids = e;
     return true;
 }
-#endif
 
 static bool set_error(struct mui_rt_load *L, mui_rt_status_t status, const char *tag)
 {
@@ -424,7 +410,7 @@ static uint32_t rd32(const uint8_t *p)
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-#if MUI_RT_STYLE_ATTRS && MUI_CFG_OBJ_STYLE
+#if MUI_USE_STYLES
 static bool put_style(mui_rt_doc_t *doc, mui_obj_t *obj, mui_rt_args_t *a)
 {
     style_blk_t *s = (style_blk_t *)doc_alloc(doc, sizeof *s);
@@ -438,11 +424,11 @@ static bool put_style(mui_rt_doc_t *doc, mui_obj_t *obj, mui_rt_args_t *a)
     if (m & S_TEXT) s->style.text = mui_rt_u32(a);
     if (m & S_SURFACE) s->style.surface = mui_rt_u32(a);
     if (m & S_RADIUS) s->style.radius = mui_rt_u8(a);
-#if MUI_CFG_BORDER
+#if MUI_USE_STYLES
     if (m & S_BORDER) s->style.border = mui_rt_u8(a);
     s->style.border_color = m & S_BCOLOR ? mui_rt_u32(a) : s->style.border ? s->style.text : 0;
 #endif
-#if MUI_CFG_SHADOW
+#if MUI_USE_SHADOW
     if (m & S_SHADOW) {
         s->style.shadow = mui_rt_u8(a);
         s->style.shadow_dy = 2;
@@ -465,11 +451,7 @@ static void put_rect(mui_obj_t *obj, mui_obj_t *parent, mui_rt_args_t *a, uint8_
     for (unsigned i = 0; i < 4; i++)
         if ((m >> i) & 1u) {
             int32_t n = mui_rt_i16(a);
-#if MUI_RT_PERCENT
             if ((m >> (i + 4)) & 1u) n = n * (i & 1u ? pr.h : pr.w) / 100;
-#else
-            (void)pr;
-#endif
             v[i] = (int16_t)n;
         }
     *fixed = (uint8_t)((m >> 2) & 3u);
@@ -487,7 +469,7 @@ static bool run_op(struct mui_rt_load *L, frame_t *stack, uint8_t op, mui_rt_arg
     if (op == OP_NEW) {
         const uint8_t id = mui_rt_u8(&a);
         const mui_rt_tag_t *tag = find_tag(id);
-        if (L->depth >= MUI_RT_DEPTH_MAX) return false;
+        if (L->depth >= MUI_MAX_DEPTH) return false;
         number_text(name, id);
         if (!tag) return set_error(L, MUI_RT_E_TAG, name);
         f[1].tag = tag;
@@ -521,10 +503,10 @@ static bool run_op(struct mui_rt_load *L, frame_t *stack, uint8_t op, mui_rt_arg
         if (flags & 2u) mui_obj_set_enabled(obj, false);
         break;
     }
-#if MUI_CFG_TOUCH_THROUGH
+#if MUI_USE_TOUCH_EXTRAS
     case OP_TOUCH: mui_obj_set_touch(obj, (mui_touch_t)mui_rt_u8(&a)); break;
 #endif
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
     case OP_OPACITY: mui_obj_set_opacity(obj, mui_rt_u8(&a)); break;
 #endif
     case OP_FONT:
@@ -533,12 +515,8 @@ static bool run_op(struct mui_rt_load *L, frame_t *stack, uint8_t op, mui_rt_arg
             if (font) mui_obj_set_font(obj, font);
         }
         break;
-#if MUI_RT_IDS
     case OP_ID: return add_id(L->doc, obj, L->copy, mui_rt_str(&a)) || set_error(L, MUI_RT_E_MEMORY, "id");
-#endif
-#if MUI_RT_HANDLERS
     case OP_HANDLERS: return put_handlers(L->doc, obj, &a) || set_error(L, MUI_RT_E_MEMORY, "handler");
-#endif
     case OP_PLACE:
         /* a child of a flex container or a grid: the container's tag places it */
         for (uint8_t i = 0; i < g_ntags; i++)
@@ -547,7 +525,7 @@ static bool run_op(struct mui_rt_load *L, frame_t *stack, uint8_t op, mui_rt_arg
                 g_tags[i]->place(obj, &place);
             }
         break;
-#if MUI_RT_STYLE_ATTRS && MUI_CFG_OBJ_STYLE
+#if MUI_USE_STYLES
     case OP_STYLE: return put_style(L->doc, obj, &a) || set_error(L, MUI_RT_E_MEMORY, "style");
 #endif
     case OP_TEXT:
@@ -573,10 +551,10 @@ static bool screen_read(struct mui_rt_load *L, const mui_asset_t *asset, uint32_
     /* fixed limits, on the stack: the open elements, and the window that holds
      * the strings of an operation; the head says what the screen needs */
     const uint16_t window = (uint16_t)(h[12] | (h[13] << 8));
-    if (h[14] > MUI_RT_DEPTH_MAX) return set_error(L, MUI_RT_E_MEMORY, "depth");
-    if (!asset->mem && window > MUI_RT_WINDOW) return set_error(L, MUI_RT_E_MEMORY, "window");
-    frame_t stack[MUI_RT_DEPTH_MAX + 1];
-    uint8_t data[MUI_RT_WINDOW + 1];
+    if (h[14] > MUI_MAX_DEPTH) return set_error(L, MUI_RT_E_MEMORY, "depth");
+    if (!asset->mem && window > MUI_MAX_WINDOW) return set_error(L, MUI_RT_E_MEMORY, "window");
+    frame_t stack[MUI_MAX_DEPTH + 1];
+    uint8_t data[MUI_MAX_WINDOW + 1];
     stack[0].obj = NULL;
     stack[0].tag = NULL;
     L->depth = 0;
@@ -701,7 +679,7 @@ bool mui_rt_take_items(mui_obj_t *obj, void (*set)(mui_obj_t *o, const char *con
     if (!doc || !text || !set) return false;
     size_t len = strlen(text), count = len ? 1 : 0;
     for (size_t i = 0; i < len; i++) count += text[i] == '|';
-    if (count > MUI_RT_ITEMS_MAX) count = MUI_RT_ITEMS_MAX;
+    if (count > MUI_MAX_ITEMS) count = MUI_MAX_ITEMS;
     items_blk_t *b = (items_blk_t *)mui_malloc(sizeof *b + count * sizeof(char *) + len + 1);
     if (!b) return false;
     const char **rows = (const char **)(b + 1);
@@ -726,7 +704,6 @@ bool mui_rt_take_items(mui_obj_t *obj, void (*set)(mui_obj_t *o, const char *con
     return true;
 }
 
-#if MUI_RT_IDS
 /* Forgets the ids of an element and of everything under it */
 static void purge_ids(mui_rt_doc_t *doc, const mui_obj_t *o)
 {
@@ -736,11 +713,9 @@ static void purge_ids(mui_rt_doc_t *doc, const mui_obj_t *o)
         else p = &(*p)->next;
     }
 }
-#endif
 
 /* ---------------------------------------------------------------- templates */
 
-#if MUI_RT_IDS
 static mui_obj_t *last_child(const mui_obj_t *o)
 {
     mui_obj_t *c = o->child;
@@ -780,7 +755,7 @@ static bool template_find(const char *name, mui_asset_t *asset, uint32_t *size)
 static mui_obj_t *current_screen(void)
 {
     mui_rt_doc_t *d = NULL;
-#if MUI_RT_PAGES
+#if MUI_USE_PAGES
     d = mui_rt_page();
 #endif
     if (!d) d = g_live;                 /* the newest document */
@@ -849,15 +824,12 @@ mui_obj_t *mui_rt_part(const mui_obj_t *copy, const char *name)
             }
     return NULL;
 }
-#endif
 
 bool mui_rt_remove_obj(mui_obj_t *o)
 {
     mui_rt_doc_t *doc = owner_of(o);
     if (!o || !doc || doc->root == o) return false;         /* a document's root goes with unload */
-#if MUI_RT_IDS
     purge_ids(doc, o);
-#endif
     mui_obj_delete(o);
     return true;
 }
@@ -867,15 +839,13 @@ bool mui_rt_remove(const char *id)
     return mui_rt_remove_obj((id && *id) ? mui_rt_find_any(id) : NULL);
 }
 
-#if MUI_RT_HANDLERS
-#if MUI_RT_WATCH
 bool mui_rt_watch(mui_obj_t *obj)
 {
     mui_rt_doc_t *doc = owner_of(obj);
     handler_blk_t *h;
     if (!doc) return false;
     if (obj->cb == trampoline) return true;                 /* it has handlers already */
-#if MUI_CFG_TOUCH_THROUGH
+#if MUI_USE_TOUCH_EXTRAS
     /* a callback would make it block touches, and the user can't change it: a write reports through
      * `mui_rt_changed()` */
     if (!obj->cb && obj->cls->through) return true;
@@ -887,7 +857,6 @@ bool mui_rt_watch(mui_obj_t *obj)
     mui_obj_set_callback(obj, trampoline, h);
     return true;
 }
-#endif
 
 bool mui_rt_on(mui_obj_t *obj, mui_event_t ev, const char *function)
 {
@@ -916,25 +885,22 @@ bool mui_rt_on(mui_obj_t *obj, mui_event_t ev, const char *function)
     mui_obj_set_callback(obj, trampoline, h);
     return true;
 }
-#endif
 
 void mui_rt_tick(uint32_t ms)
 {
-#if MUI_RT_SCRIPTS && MUI_RT_TIMERS
+#if MUI_USE_SCRIPTS && MUI_USE_TIMERS
     mui_rt_timers_run(ms);
 #endif
-#if MUI_RT_PAGES
+#if MUI_USE_PAGES
     mui_rt_poll();
 #endif
-#if MUI_RT_SCRIPTS
+#if MUI_USE_SCRIPTS
     if (g_engine && g_engine->tick) g_engine->tick(g_engine_user, ms);
 #endif
     (void)ms;
 }
 
-#if MUI_RT_IDS
 void mui_rt_each_id(const mui_rt_doc_t *doc, void (*fn)(const char *id, mui_obj_t *obj, void *user), void *user)
 {
     for (const id_blk_t *e = doc->ids; e; e = e->next) fn(e->id, e->obj, user);
 }
-#endif

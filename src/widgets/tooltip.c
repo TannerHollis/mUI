@@ -49,7 +49,7 @@ mui_obj_t *mui_tooltip_create(mui_obj_t *target, const char *text, uint16_t dela
     if (!o) return NULL;
     tip_t *t = (tip_t *)o;
     t->target = target;
-#if MUI_CFG_TOUCH_THROUGH
+#if MUI_USE_TOUCH_EXTRAS
     if (!(target->touch & ~MUI_TOUCH_EMPTY)) mui_obj_set_touch(target, MUI_TOUCH_BLOCK);    /* so that it sees the pointer */
 #endif
     t->text = text;

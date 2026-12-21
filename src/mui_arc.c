@@ -64,7 +64,7 @@ int mui_angle_of(int dx, int dy)
     return dy >= 0 ? 180 - d : 180 + d;
 }
 
-#if MUI_CFG_AA && MUI_CFG_FORMAT != MUI_FMT_MONO1
+#if MUI_USE_AA && MUI_FORMAT != MUI_FMT_MONO1
 
 static int cov16(int v) { return v < 0 ? 0 : v > 16 ? 16 : v; }
 

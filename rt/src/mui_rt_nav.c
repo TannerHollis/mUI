@@ -4,9 +4,9 @@
 
 #include "mui/mui_rt.h"
 
-#if MUI_RT_PAGES
+#if MUI_USE_PAGES
 
-#if MUI_RT_SCRIPTS
+#if MUI_USE_SCRIPTS
 #define NAV_LOG(text) mui_rt_log(text)
 #else
 #define NAV_LOG(text) ((void)(text))
@@ -18,11 +18,11 @@ static mui_rt_page_t g_pages;
 static void *g_pages_user;
 static mui_obj_t *g_parent;
 static mui_rt_doc_t *g_current;
-static char g_name[MUI_RT_PAGE_NAME];
-static char g_stack[MUI_RT_NAV_DEPTH][MUI_RT_PAGE_NAME];
+static char g_name[MUI_MAX_PAGE_NAME];
+static char g_stack[MUI_MAX_BACK][MUI_MAX_PAGE_NAME];
 static uint8_t g_depth;
 static nav_op_t g_op;
-static char g_target[MUI_RT_PAGE_NAME];
+static char g_target[MUI_MAX_PAGE_NAME];
 /* Another place to look before `g_pages`, such as a bundle. With no parent, it says whether it has the page. */
 static bool (*g_source)(const char *, mui_obj_t *, mui_rt_doc_t **, mui_rt_error_t *);
 
@@ -49,7 +49,7 @@ bool mui_rt_navigate(const char *name)
 {
     size_t n = name ? strlen(name) : 0;
     if (!g_pages && !g_source) return false;
-    if (!n || n >= MUI_RT_PAGE_NAME) return false;
+    if (!n || n >= MUI_MAX_PAGE_NAME) return false;
     memcpy(g_target, name, n + 1);
     g_op = NAV_GO;
     return true;
@@ -73,8 +73,8 @@ static mui_rt_doc_t *load_page(const char *name)
         NAV_LOG("no such page");
         return NULL;
     }
-#if MUI_RT_SCRIPTS
-#if MUI_RT_TIMERS
+#if MUI_USE_SCRIPTS
+#if MUI_USE_TIMERS
     mui_rt_timer_cancel_all();          /* timers belong to a page, and its scripts may start new ones */
 #endif
     mui_rt_reset_scripts();             /* so does the namespace: every page starts clean */
@@ -101,7 +101,7 @@ static bool show(const char *name)
         return false;
     }
     mui_rt_doc_t *old = mui_rt_page();
-    char old_name[MUI_RT_PAGE_NAME];
+    char old_name[MUI_MAX_PAGE_NAME];
     memcpy(old_name, g_name, sizeof old_name);
     if (old) mui_rt_unload(old);
     g_current = NULL;
@@ -125,21 +125,21 @@ void mui_rt_poll(void)
     nav_op_t op = g_op;
     g_op = NAV_NONE;
     if (op == NAV_GO) {
-        char previous[MUI_RT_PAGE_NAME];
+        char previous[MUI_MAX_PAGE_NAME];
         memcpy(previous, g_name, sizeof previous);
         bool had = mui_rt_page() != NULL;
         if (show(g_target) && had) {
-            if (g_depth == MUI_RT_NAV_DEPTH) {                  /* the oldest page is forgotten */
+            if (g_depth == MUI_MAX_BACK) {                  /* the oldest page is forgotten */
                 memmove(g_stack[0], g_stack[1], sizeof g_stack - sizeof g_stack[0]);
                 g_depth--;
             }
             memcpy(g_stack[g_depth++], previous, sizeof previous);
         }
     } else if (op == NAV_BACK && g_depth) {
-        char name[MUI_RT_PAGE_NAME];
+        char name[MUI_MAX_PAGE_NAME];
         memcpy(name, g_stack[g_depth - 1], sizeof name);
         if (show(name)) g_depth--;
     }
 }
 
-#endif /* MUI_RT_PAGES */
+#endif /* MUI_USE_PAGES */

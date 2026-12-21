@@ -5,7 +5,7 @@
  *
  * Add `rt/sc` to your include path, and build `rt/sc/mui_rt_sc.c` and
  * `rt/sc/mui_sc_vm.c`. `muis` is the only script language.
- * It needs `MUI_RT_SCRIPTS`, `MUI_RT_HANDLERS`, `MUI_RT_IDS`, and `MUI_RT_PAGES`. */
+ * It needs `MUI_USE_SCRIPTS`. */
 #ifndef MUI_RT_SC_H
 #define MUI_RT_SC_H
 

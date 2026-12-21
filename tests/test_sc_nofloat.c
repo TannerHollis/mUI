@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* A VM that is built with `MUI_SC_FLOAT=0`, and the compiler's `no_float`
+/* A VM that is built with `MUI_USE_FLOAT=0`, and the compiler's `no_float`
  * option that goes with it. */
 #include <stdio.h>
 #include <string.h>
@@ -44,7 +44,7 @@ int main(void)
 
     for (size_t i = 0; i < sizeof needs_float / sizeof needs_float[0]; i++) {
         CHECK(!compile(needs_float[i], true, &r));
-        CHECK(r.error_count && strstr(r.diags[0].message, "MUI_SC_FLOAT=0"));
+        CHECK(r.error_count && strstr(r.diags[0].message, "MUI_USE_FLOAT=0"));
         mui_sc_result_free(&r);
         CHECK(compile(needs_float[i], false, &r));
         CHECK(r.image && load(&r) == MUI_SC_E_FLOAT);      /* refused at load, not when it runs */
@@ -92,14 +92,15 @@ int main(void)
         CHECK(MUI_RT_SCRIPT_COUNT == MUI_SC_NEEDS_COUNT);
         for (unsigned i = 0; i < n; i++) {
             if (!s[i].script) continue;
-            int bit = 0;
-            while (!(s[i].script >> bit & 1u)) bit++;
-            CHECK(s[i].script == 1u << bit && !strcmp(names[bit], s[i].macro));
+            CHECK(!(s[i].script & all));                 /* one row for each bit */
+            for (unsigned bit = 0; bit < MUI_SC_NEEDS_COUNT; bit++)
+                if (s[i].script >> bit & 1u) CHECK(!strcmp(names[bit], s[i].macro));
             all |= s[i].script;
         }
-        CHECK(all == (1u << MUI_SC_NEEDS_COUNT) - 1u);   /* every feature has its row */
+        for (unsigned bit = 0; bit < MUI_SC_NEEDS_COUNT; bit++)     /* and a row for each switch that has one */
+            CHECK((all >> bit & 1u) == (strcmp(names[bit], "?") != 0));
         char want[120];
-        snprintf(want, sizeof want, MUI_RT_SCRIPT_ERROR, "MUI_SC_STRINGS");
+        snprintf(want, sizeof want, MUI_RT_SCRIPT_ERROR, "MUI_USE_STRINGS");
         {
             static const char text[] = "void f(void) { print(\"x\"); }";
             const mui_sc_source_t unit = { "test", text, sizeof text - 1, 1, 0, NULL };

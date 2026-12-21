@@ -149,10 +149,8 @@ static mui_obj_t *create_textarea(mui_obj_t *parent, mui_rt_args_t *a)
     mui_obj_t *o = mui_textarea_create(parent, (uint16_t)mui_rt_i16(a));
     const char *t = mui_rt_str(a);
     if (o && *t) mui_textarea_set(o, t);
-#if MUI_RT_PROPS_EXTRA
     static mui_rt_text_t text = { mui_is_textarea, mui_textarea_text, mui_textarea_set, NULL };
     if (o) mui_rt_use_text(&text);
-#endif
     return o;
 }
 const mui_rt_tag_t mui_rt_tag_textarea = { MUI_RT_TAG_TEXTAREA, create_textarea, NULL, NULL, NULL };
@@ -264,7 +262,7 @@ static mui_obj_t *create_chart(mui_obj_t *parent, mui_rt_args_t *a)
 {
     const uint16_t points = (uint16_t)mui_rt_i16(a);
     const uint8_t series = mui_rt_u8(a), type = mui_rt_u8(a);
-    mui_obj_t *o = mui_chart_create(parent, points, series < MUI_CFG_CHART_SERIES_MAX ? series : MUI_CFG_CHART_SERIES_MAX);
+    mui_obj_t *o = mui_chart_create(parent, points, series < MUI_MAX_CHART_SERIES ? series : MUI_MAX_CHART_SERIES);
     if (!o) return NULL;
     if (type) mui_chart_set_type(o, MUI_CHART_BAR);
     const int16_t min = mui_rt_i16(a);
@@ -273,9 +271,9 @@ static mui_obj_t *create_chart(mui_obj_t *parent, mui_rt_args_t *a)
     const uint8_t colors = mui_rt_u8(a);
     for (uint8_t i = 0; i < colors; i++) {
         const uint32_t c = mui_rt_u32(a);
-        if (c != 0xFFFFFFFFu && i < MUI_CFG_CHART_SERIES_MAX) mui_chart_set_color(o, i, c);
+        if (c != 0xFFFFFFFFu && i < MUI_MAX_CHART_SERIES) mui_chart_set_color(o, i, c);
     }
-    for (uint8_t i = 0; i < series && i < MUI_CFG_CHART_SERIES_MAX; i++) {
+    for (uint8_t i = 0; i < series && i < MUI_MAX_CHART_SERIES; i++) {
         const uint16_t count = (uint16_t)mui_rt_i16(a);
         for (uint16_t k = 0; k < count; k++) mui_chart_set(o, i, k, mui_rt_i16(a));
     }

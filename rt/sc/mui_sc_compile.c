@@ -119,7 +119,7 @@ typedef struct {
 
 /* ------------------------------------------------------------ errors and memory */
 
-#define NO_FLOAT "this firmware has no `float`: it is built with `MUI_SC_FLOAT=0`"
+#define NO_FLOAT "this firmware has no `float`: it is built with `MUI_USE_FLOAT=0`"
 
 static uint8_t screen_of(const comp_t *c, const tok_t *t)
 {
@@ -879,9 +879,9 @@ static val_t host_function(comp_t *c, const tok_t *name)
         r = value(T_VOID);
     } else {
         /* each `find` and `event_source` keeps its `id` in a place of its own */
-        if (c->globals > MAX_GLOBALS - MUI_SC_ID) fail(c, name, "the variables are too large");
+        if (c->globals > MAX_GLOBALS - MUI_MAX_SCRIPT_ID) fail(c, name, "the variables are too large");
         address(c, false, c->globals);
-        c->globals += MUI_SC_ID;
+        c->globals += MUI_MAX_SCRIPT_ID;
         if (tok_is(name, "find")) {
             string_arg(c, "`find`");
             sys(c, MUI_SC_SYS_FIND);
@@ -1271,15 +1271,15 @@ static val_t read_member(comp_t *c, const tok_t *at, uint8_t prop)
         u8(c, prop);
         return value(bool_member(prop) ? T_BOOL : T_INT);
     }
-    if (c->globals > MAX_GLOBALS - MUI_SC_TEXT) fail(c, at, "the variables are too large");
+    if (c->globals > MAX_GLOBALS - MUI_MAX_SCRIPT_TEXT) fail(c, at, "the variables are too large");
     uint32_t addr = c->globals;
-    c->globals += MUI_SC_TEXT;
+    c->globals += MUI_MAX_SCRIPT_TEXT;
     address(c, false, addr);
-    push(c, MUI_SC_TEXT);
+    push(c, MUI_MAX_SCRIPT_TEXT);
     op(c, OP_EGETS);
     address(c, false, addr);
-    push(c, MUI_SC_TEXT);
-    val_t v = { { T_CHAR, true, true, MUI_SC_TEXT, 0, 0, 0, 0 }, V_ARRAY, false, 0 };
+    push(c, MUI_MAX_SCRIPT_TEXT);
+    val_t v = { { T_CHAR, true, true, MUI_MAX_SCRIPT_TEXT, 0, 0, 0, 0 }, V_ARRAY, false, 0 };
     return v;
 }
 
@@ -1746,7 +1746,6 @@ static uint32_t hash(uint32_t h, const char *s, size_t n)
     while (n--) h = (h ^ (uint8_t)*s++) * 16777619u;
     return h;
 }
-
 
 static uint32_t take_frame(comp_t *c, const tok_t *at, uint32_t size)
 {

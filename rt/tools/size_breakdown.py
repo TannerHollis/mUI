@@ -16,8 +16,7 @@ The prefix may come from MUI_ARM_GCC_PREFIX. The tool builds `tests/arm_sc`
 import argparse, collections, concurrent.futures as cf, glob, os, re, subprocess, sys, tempfile
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-LEAN = ["MUI_SC_ASSETS", "MUI_RT_PROPS_EXTRA", "MUI_RT_WATCH", "MUI_RT_THEME", "MUI_CFG_PANEL_NONE",
-        "MUI_CFG_TOUCH_THROUGH", "MUI_CFG_CLICK_UP", "MUI_CFG_SLIDE_OFF"]
+LEAN = ["MUI_USE_ASSETS", "MUI_USE_STYLES", "MUI_USE_SHADOW", "MUI_USE_TOUCH_EXTRAS"]
 
 
 def sources(engine=True):
@@ -259,7 +258,7 @@ def main():
     work = tempfile.mkdtemp(prefix="mui_breakdown_")
     P = args.gcc_prefix
     lean = {k: 0 for k in LEAN}
-    nofloat = {"MUI_SC_FLOAT": 0}
+    nofloat = {"MUI_USE_FLOAT": 0}
     totals = {"full": {}, "lean": lean, "full, no float": nofloat, "lean, no float": {**lean, **nofloat}}
     md = []
     with cf.ThreadPoolExecutor(args.jobs) as ex:

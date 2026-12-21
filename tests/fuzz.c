@@ -117,9 +117,7 @@ static void step(void)
     case 3:
         if (pick(2)) {
             mui_obj_t *p = note(mui_panel_create(parent), K_PANEL);
-#if MUI_CFG_PANEL_NONE
             mui_panel_set_box(p, pick(2));
-#endif
             (void)p;
         } else note(mui_progress_create(parent), K_PROGRESS);
         break;
@@ -233,7 +231,7 @@ static void step(void)
         }
         break;
     case 43:
-#if MUI_CFG_MULTITOUCH
+#if MUI_USE_MULTITOUCH
         mui_input_pointer2((int16_t)pick(W), (int16_t)pick(H), pick(3) != 0);
 #endif
         break;
@@ -243,10 +241,10 @@ static void step(void)
         break;
     case 42:
         if (o) {
-#if MUI_CFG_IMG_SCALE
+#if MUI_USE_IMG_SCALE
             mui_image_set_scale(o, (uint8_t)pick(5));
 #endif
-#if MUI_CFG_IMG_NINE
+#if MUI_USE_IMG_NINE
             mui_image_set_nine(o, (mui_insets_t){ (uint8_t)pick(40), (uint8_t)pick(40), (uint8_t)pick(40), (uint8_t)pick(40) });
             if (pick(2)) mui_obj_set_size(o, (int16_t)pick(100), (int16_t)pick(100));
 #endif
@@ -271,7 +269,7 @@ static void step(void)
 #endif
         break;
     case 41:
-#if MUI_CFG_TEXT_SPACING
+#if MUI_USE_STYLES
         mui_style()->letter_spacing = (int8_t)(pick(9) - 3);
         mui_style()->line_spacing = (int8_t)(pick(9) - 3);
         if (o) { mui_label_set_spacing(o, (int8_t)(pick(5) - 2), (int8_t)(pick(5) - 2)); mui_textarea_set_spacing(o, (int8_t)(pick(5) - 2), 0); }
@@ -287,12 +285,8 @@ static void step(void)
         if (o) {
             mui_flex_set_gap(o, (uint8_t)pick(12)); mui_flex_set_padding(o, (uint8_t)pick(12));
             mui_flex_set_justify(o, (mui_flex_justify_t)pick(5)); mui_flex_set_align(o, (mui_flex_align_t)pick(4));
-#if MUI_CFG_FLEX_WRAP
             mui_flex_set_wrap(o, pick(2) != 0);
-#endif
-#if MUI_CFG_FLEX_AUTOSIZE
             mui_flex_set_autosize(o, pick(3) == 0);
-#endif
         }
 #endif
         break;
@@ -302,17 +296,17 @@ static void step(void)
 #endif
         break;
     case 32:
-#if MUI_CFG_ANIM
-        if (o) mui_obj_animate(o, (mui_prop_t)pick(5), range(-200, 300), (uint16_t)pick(300), (mui_ease_t)pick(MUI_CFG_EASING_EXTRA ? 6 : 4));
+#if MUI_USE_ANIM
+        if (o) mui_obj_animate(o, (mui_prop_t)pick(5), range(-200, 300), (uint16_t)pick(300), (mui_ease_t)pick(MUI_USE_ANIM ? 6 : 4));
 #endif
         break;
     case 33:
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
         if (o) mui_obj_set_opacity(o, (uint8_t)pick(256));
 #endif
         break;
     case 34:
-#if MUI_CFG_OBJ_STYLE
+#if MUI_USE_STYLES
         if (o) { static mui_style_t st; st = *mui_style(); st.radius = (uint8_t)pick(40); st.border = (uint8_t)pick(6); st.shadow = (uint8_t)pick(10); st.shadow_dx = (int8_t)range(-9, 9); st.gradient = pick(2) != 0; st.corners = (uint8_t)pick(16); mui_obj_set_style(o, pick(5) ? &st : NULL); }
 #endif
         break;

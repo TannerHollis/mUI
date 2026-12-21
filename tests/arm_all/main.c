@@ -164,10 +164,20 @@ int main(void)
     memset(&config, 0, sizeof config);
     mui_rt_sc_start(&bundle, &config);
 #endif
-#if MUI_RT_PAGES
+#if MUI_USE_PAGES
     mui_rt_navigate("home");
 #endif
     for (;;) {
+        /* A touch panel, a wheel, and keys, so that the code that handles them is linked */
+        static volatile int16_t x, y;
+        static volatile bool down;
+        mui_input_pointer(x, y, down);
+#if MUI_USE_MULTITOUCH
+        mui_input_pointer2(x, y, down);
+#endif
+        mui_input_wheel(x, y, 0);
+        mui_input_key((uint32_t)x);
+        mui_tick(1);
         mui_rt_tick(1);
         mui_refresh();
     }

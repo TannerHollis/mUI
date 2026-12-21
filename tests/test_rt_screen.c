@@ -76,7 +76,7 @@ static void two_ways(void)
     bin[13] = 0x7F;
     CHECK(load_hash(bin, size, true, &e) == 0 && e.status == MUI_RT_E_MEMORY && !strcmp(e.tag, "window"));
     CHECK(load_hash(bin, size, false, &e) == in_place);
-    bin[14] = MUI_RT_DEPTH_MAX + 1;     /* deeper than the firmware's frames */
+    bin[14] = MUI_MAX_DEPTH + 1;     /* deeper than the firmware's frames */
     CHECK(load_hash(bin, size, false, &e) == 0 && e.status == MUI_RT_E_MEMORY && !strcmp(e.tag, "depth"));
     free(bin);
     /* strings past 288 bytes in one element are refused when the screen compiles */

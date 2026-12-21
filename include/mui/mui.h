@@ -19,7 +19,7 @@
  *   mui_display_flush_done(), mui_display_flush_failed(),
  *   mui_storage_read_done(),  mui_storage_read_failed()
  *
- * With `MUI_CFG_SCAN`, a second context can draw. `mui_scan_t` has its rules.
+ * With `MUI_USE_SCAN`, a second context can draw. `mui_scan_t` has its rules.
  */
 #ifndef MUI_H
 #define MUI_H
@@ -42,20 +42,20 @@ typedef uint32_t mui_color_t;
 
 typedef struct { int16_t x, y, w, h; } mui_rect_t;
 
-#if MUI_CFG_FORMAT == MUI_FMT_MONO1
+#if MUI_FORMAT == MUI_FMT_MONO1
 #define MUI_BPP 1
-#elif MUI_CFG_FORMAT == MUI_FMT_GRAY4
+#elif MUI_FORMAT == MUI_FMT_GRAY4
 #define MUI_BPP 4
-#elif MUI_CFG_FORMAT == MUI_FMT_GRAY8
+#elif MUI_FORMAT == MUI_FMT_GRAY8
 #define MUI_BPP 8
-#elif MUI_CFG_FORMAT == MUI_FMT_RGB565
+#elif MUI_FORMAT == MUI_FMT_RGB565
 #define MUI_BPP 16
-#elif MUI_CFG_FORMAT == MUI_FMT_RGB888
+#elif MUI_FORMAT == MUI_FMT_RGB888
 #define MUI_BPP 24
-#elif MUI_CFG_FORMAT == MUI_FMT_ARGB8888
+#elif MUI_FORMAT == MUI_FMT_ARGB8888
 #define MUI_BPP 32
 #else
-#error "Unknown MUI_CFG_FORMAT"
+#error "Unknown MUI_FORMAT"
 #endif
 
 /* Number of bytes in one row of `w` pixels. */
@@ -74,7 +74,7 @@ typedef enum {
      * MUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED, or build with
      * MUI_CFG_STDLIB_ALLOC=1. */
     MUI_ERR_NO_HEAP
-#if MUI_CFG_SCAN
+#if MUI_USE_SCAN
     , MUI_ERR_NOT_LOCKED        /* An object changed without `mui_scan_lock()`. */
 #endif
 } mui_error_t;
@@ -351,17 +351,17 @@ typedef struct { uint8_t tl, tr, br, bl; } mui_corners_t;
 /* Fills a rectangle with a separate radius for each corner. */
 void mui_draw_corners(mui_canvas_t *c, mui_rect_t r, mui_corners_t radii, mui_color_t color);
 
-#if MUI_CFG_BORDER
+#if MUI_USE_STYLES
 /* Draws the inside edge of a rounded rectangle, `width` pixels wide. */
 void mui_draw_border(mui_canvas_t *c, mui_rect_t r, mui_corners_t radii, uint8_t width, mui_color_t color);
 #endif
 
-#if MUI_CFG_GRADIENT
+#if MUI_USE_STYLES
 /* Fills a rounded rectangle with a vertical gradient from `top` to `bottom`. */
 void mui_draw_gradient(mui_canvas_t *c, mui_rect_t r, mui_corners_t radii, mui_color_t top, mui_color_t bottom);
 #endif
 
-#if MUI_CFG_SHADOW
+#if MUI_USE_SHADOW
 /* Draws a soft shadow for a rounded rectangle of the given radius. The shadow
  * is offset by (dx, dy) and spreads `blur` pixels beyond that. `alpha` is its
  * strongest value. Draw it before the shape that casts it. Objects clip their
@@ -370,7 +370,7 @@ void mui_draw_shadow(mui_canvas_t *c, mui_rect_t r, uint8_t radius, uint8_t blur
                      mui_color_t color, uint8_t alpha);
 #endif
 
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
 /* Sets the alpha that every later drawing operation uses, from 0 (invisible)
  * to 255 (opaque), and returns the previous value. Restore the old value when
  * you are done. Objects with `mui_obj_set_opacity()` do this for you. */
@@ -384,21 +384,21 @@ void mui_draw_arrow(mui_canvas_t *c, mui_rect_t r, int dir, mui_color_t color);
 #if MUI_USE_ARC || MUI_USE_SPINNER
 /* Draws a ring segment inside `r`, which should be square. It runs `sweep`
  * degrees clockwise from `start`, and it is `width` pixels thick. Angles are in
- * degrees, with 0 at the right. `MUI_CFG_AA` smooths the edges. */
+ * degrees, with 0 at the right. `MUI_USE_AA` smooths the edges. */
 void mui_draw_arc(mui_canvas_t *c, mui_rect_t r, int16_t start, int16_t sweep, uint8_t width, mui_color_t color);
 #endif
 /* Draws an image with its top-left corner at (x, y). `tint` is the color of a
  * mask image, and other image types ignore it. */
 void mui_draw_image(mui_canvas_t *c, int16_t x, int16_t y, const mui_image_t *img, mui_color_t tint);
 
-#if MUI_CFG_IMG_SCALE
+#if MUI_USE_IMG_SCALE
 /* Draws an image with every pixel repeated `scale` times in each direction.
  * A scale of 0 or 1 draws it at its own size. Each source row of an image in
  * external storage must fit in the stream buffer. */
 void mui_draw_image_scaled(mui_canvas_t *c, int16_t x, int16_t y, const mui_image_t *img, mui_color_t tint, uint8_t scale);
 #endif
 
-#if MUI_CFG_IMG_NINE
+#if MUI_USE_IMG_NINE
 /* The sizes of the four fixed borders of a nine-slice image, in pixels. */
 typedef struct { uint8_t left, top, right, bottom; } mui_insets_t;
 
@@ -421,7 +421,7 @@ int16_t mui_draw_text(mui_canvas_t *c, int16_t x, int16_t y, const mui_font_t *f
 /* Returns the width of UTF-8 text in pixels. */
 int16_t mui_text_width(const mui_font_t *font, const char *text);
 
-#if MUI_CFG_TEXT_SPACING
+#if MUI_USE_STYLES
 /* Extra pixels after every character, and between lines. Both can be negative.
  * The text functions use the values that are set when you call them, so a
  * widget's `draw` function sets them before it measures or draws text, and
@@ -474,7 +474,7 @@ int16_t mui_font_height(const mui_font_t *font);
 /* Reads the size of an image. Returns false if the image is invalid. */
 bool mui_image_size(const mui_image_t *img, int16_t *w, int16_t *h);
 
-#if MUI_CFG_FONT_CACHE
+#if MUI_USE_FONT_CACHE
 /* Gives the font cache a RAM buffer. Call this after `mui_init()`, because
  * `mui_deinit()` releases the cache. The cache stores the descriptor and bitmap
  * of every glyph that the library draws from an external font. When the buffer
@@ -498,17 +498,17 @@ typedef struct {
     const mui_font_t *font;     /* The default font. */
     /* Shape options. Zero means off, so the presets need no change. */
     uint8_t corners;            /* Rounded corners: a mask of `MUI_CORNER_*`. 0 means all four. */
-    uint8_t border;             /* The border width in pixels. Needs `MUI_CFG_BORDER`. */
+    uint8_t border;             /* The border width in pixels. Needs `MUI_USE_STYLES`. */
     mui_color_t border_color;
     uint8_t padding;            /* The space inside the object, in pixels. */
-    bool gradient;              /* Fills from the object color to `gradient_to`. Needs `MUI_CFG_GRADIENT`. */
+    bool gradient;              /* Fills from the object color to `gradient_to`. Needs `MUI_USE_STYLES`. */
     mui_color_t gradient_to;
-    uint8_t shadow;             /* The blur radius in pixels. Needs `MUI_CFG_SHADOW`. */
+    uint8_t shadow;             /* The blur radius in pixels. Needs `MUI_USE_SHADOW`. */
     int8_t shadow_dx, shadow_dy;
     uint8_t shadow_alpha;
     mui_color_t shadow_color;
-#if MUI_CFG_TEXT_SPACING
-    int8_t letter_spacing, line_spacing;    /* Extra pixels for text. Needs `MUI_CFG_TEXT_SPACING`. */
+#if MUI_USE_STYLES
+    int8_t letter_spacing, line_spacing;    /* Extra pixels for text. Needs `MUI_USE_STYLES`. */
 #endif
 } mui_style_t;
 
@@ -542,7 +542,7 @@ void mui_style_mono(void);
 void mui_style_mui_light(void);
 void mui_style_mui_dark(void);
 
-#if MUI_CFG_SCAN
+#if MUI_USE_SCAN
 /* --------------------------------------------------------------- video output */
 
 /* For a display that has no memory and can't wait, such as VGA, DVI, or a bare
@@ -602,7 +602,7 @@ typedef enum {
     MUI_EV_CLICKED,
     MUI_EV_CHANGED,             /* A value, check state, or selection changed. */
     MUI_EV_SUBMIT,              /* The user pressed Enter in a text field. */
-    MUI_EV_LONG_PRESS,          /* A press stayed in place. See `MUI_CFG_LONG_PRESS`. */
+    MUI_EV_LONG_PRESS,          /* A press stayed in place. See `MUI_USE_GESTURES`. */
     MUI_EV_SWIPE,               /* A quick drag ended. Read it with `mui_gesture()`. */
     MUI_EV_PINCH,               /* Two fingers moved. Read it with `mui_pinch()`. */
     MUI_EV_PINCH_END            /* One of the two fingers lifted. */
@@ -634,7 +634,7 @@ typedef struct {
     void (*tick)(mui_obj_t *o, uint32_t ms);
     void (*destroy)(mui_obj_t *o);
     uint8_t focus;              /* One of MUI_FOCUS_*. */
-    bool through;               /* Only shows something. See `MUI_CFG_TOUCH_THROUGH`. */
+    bool through;               /* Only shows something. See `MUI_USE_TOUCH_EXTRAS`. */
     bool closed;                /* Clicks on its children stay inside. */
     void (*forget)(mui_obj_t *o, const mui_obj_t *dead); /* Drops references to `dead`. */
     /* Optional. The offset of a `const mui_font_t *` member in your widget
@@ -660,16 +660,16 @@ struct mui_obj {
     mui_rect_t rect;            /* Relative to the parent. */
     uint8_t flags;
     uint8_t row, col, row_span, col_span, align;        /* Grid placement. */
-#if MUI_CFG_TOUCH_THROUGH
+#if MUI_USE_TOUCH_EXTRAS
     uint8_t touch;              /* A `mui_touch_t`, and `MUI_TOUCH_EMPTY`. */
 #endif
-#if MUI_CFG_OBJ_STYLE
+#if MUI_USE_STYLES
     const mui_style_t *style;
 #endif
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
     uint8_t fade;               /* 255 minus the opacity, so that 0 is opaque. */
 #endif
-#if MUI_CFG_STATE_ANIM
+#if MUI_USE_ANIM
     uint8_t blend;              /* 0 to 255: how far the hover color has faded in. */
 #endif
 };
@@ -718,13 +718,13 @@ void mui_draw_box(mui_canvas_t *c, mui_rect_t r, const mui_style_t *style, mui_c
  * parent set, or the global style. */
 const mui_style_t *mui_obj_style(const mui_obj_t *o);
 
-#if MUI_CFG_OBJ_STYLE
+#if MUI_USE_STYLES
 /* Gives an object, and the objects inside it, a style. The object keeps the
  * pointer, so the style must stay valid. NULL goes back to the parent's style. */
 void mui_obj_set_style(mui_obj_t *o, const mui_style_t *style);
 #endif
 
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
 /* Sets how opaque an object and its children are, from 0 to 255. The default
  * is 255. */
 void mui_obj_set_opacity(mui_obj_t *o, uint8_t opacity);
@@ -746,7 +746,7 @@ void mui_obj_set_enabled(mui_obj_t *o, bool enabled);
 /* Sets the function that receives the object's events. The library passes
  * `user` back to it. NULL removes the callback. */
 void mui_obj_set_callback(mui_obj_t *o, mui_event_cb_t cb, void *user);
-#if MUI_CFG_TOUCH_THROUGH
+#if MUI_USE_TOUCH_EXTRAS
 typedef enum {
     MUI_TOUCH_AUTO,             /* The default: decided by the kind of object. */
     MUI_TOUCH_BLOCK,            /* The object keeps a touch from what is under it. */
@@ -775,11 +775,11 @@ void mui_invalidate_all(void);
 void mui_request_layout(void);
 
 /* Calls the callback of `o`. Widgets call this when something happens. With
- * `MUI_CFG_CLICK_UP`, `MUI_EV_CLICKED` then goes to each parent that has a
+ * `MUI_USE_TOUCH_EXTRAS`, `MUI_EV_CLICKED` then goes to each parent that has a
  * callback. It stops at a dialog, which reports only its own choice. */
 void mui_emit(mui_obj_t *o, mui_event_t ev);
 
-#if MUI_CFG_CLICK_UP
+#if MUI_USE_TOUCH_EXTRAS
 /* Returns the object where the current event started, such as the button inside
  * the panel whose callback is running. Call it from an event callback. Returns
  * NULL outside a callback, and after a callback deleted that object. */
@@ -820,7 +820,7 @@ void mui_input_pointer(int16_t x, int16_t y, bool pressed);
  * list by a row and a scroll view by 20 pixels. */
 void mui_input_wheel(int16_t x, int16_t y, int16_t delta);
 
-#if MUI_CFG_MULTITOUCH
+#if MUI_USE_MULTITOUCH
 /* Reports a second touch point, with the same rules as `mui_input_pointer()`.
  * It has an effect only while the first point is pressed. When the second
  * finger goes down, the press of the first one is cancelled, so it doesn't
@@ -841,7 +841,7 @@ typedef struct {
 const mui_pinch_t *mui_pinch(void);
 #endif
 
-#if MUI_CFG_SWIPE
+#if MUI_USE_GESTURES
 typedef enum { MUI_SWIPE_LEFT, MUI_SWIPE_RIGHT, MUI_SWIPE_UP, MUI_SWIPE_DOWN } mui_swipe_dir_t;
 
 typedef struct {
@@ -866,14 +866,14 @@ void mui_tick(uint32_t ms);
 
 /* ------------------------------------------------------------------ animation */
 
-#if MUI_CFG_ANIM
+#if MUI_USE_ANIM
 
 typedef enum {
     MUI_EASE_LINEAR,
     MUI_EASE_IN,                /* Starts slowly. */
     MUI_EASE_OUT,               /* Ends slowly. */
     MUI_EASE_IN_OUT
-#if MUI_CFG_EASING_EXTRA
+#if MUI_USE_ANIM
     , MUI_EASE_OVERSHOOT        /* Goes past the end, and then settles back. */
     , MUI_EASE_BOUNCE           /* Bounces at the end. */
 #endif
@@ -901,7 +901,7 @@ typedef struct {
 } mui_anim_t;
 
 /* Starts an animation. It replaces a running animation that has the same
- * `target` and `set`. Returns false if all `MUI_CFG_ANIM_MAX` slots are busy.
+ * `target` and `set`. Returns false if all `MUI_MAX_ANIMS` slots are busy.
  * The animator runs from `mui_tick()`. Call this from the main context. */
 bool mui_anim_start(const mui_anim_t *anim);
 
@@ -915,12 +915,11 @@ bool mui_anim_running(const void *target);
 typedef enum { MUI_PROP_X, MUI_PROP_Y, MUI_PROP_WIDTH, MUI_PROP_HEIGHT, MUI_PROP_OPACITY } mui_prop_t;
 
 /* Animates one property of an object from its current value to `to`.
- * `MUI_PROP_OPACITY` needs `MUI_CFG_OPACITY`. Returns false if the property
+ * `MUI_PROP_OPACITY` needs `MUI_USE_OPACITY`. Returns false if the property
  * isn't available or the animator is full. */
 bool mui_obj_animate(mui_obj_t *o, mui_prop_t prop, int32_t to, uint16_t duration_ms, mui_ease_t ease);
 
 #endif
-
 
 /* --------------------------------------------------------------------- widgets */
 
@@ -956,7 +955,7 @@ void mui_label_set_color(mui_obj_t *o, mui_color_t color);
  * `MUI_WRAP_WORDS` the label also sets its own height to fit the text at its
  * current width, and again whenever you change the text. */
 void mui_label_set_wrap(mui_obj_t *o, mui_wrap_t wrap);
-#if MUI_CFG_TEXT_SPACING
+#if MUI_USE_STYLES
 /* Adds pixels after every character and between lines, on top of the style's
  * spacing. Both can be negative. */
 void mui_label_set_spacing(mui_obj_t *o, int8_t letter, int8_t line);
@@ -986,11 +985,11 @@ mui_obj_t *mui_image_create(mui_obj_t *parent, const mui_image_t *img);
 void mui_image_set_source(mui_obj_t *o, const mui_image_t *img);
 /* Sets the color of mask images. */
 void mui_image_set_tint(mui_obj_t *o, mui_color_t tint);
-#if MUI_CFG_IMG_SCALE
+#if MUI_USE_IMG_SCALE
 /* Shows the image at a whole-number scale and resizes the object to match. */
 void mui_image_set_scale(mui_obj_t *o, uint8_t scale);
 #endif
-#if MUI_CFG_IMG_NINE
+#if MUI_USE_IMG_NINE
 /* Draws the image as a nine-slice that fills the object, so you can resize the
  * object freely. Set all four insets to 0 to turn this off. */
 void mui_image_set_nine(mui_obj_t *o, mui_insets_t insets);
@@ -1003,7 +1002,6 @@ bool mui_is_panel(const mui_obj_t *o);
 mui_obj_t *mui_panel_create(mui_obj_t *parent);
 /* Sets the fill color. The default is the style's surface color. */
 void mui_panel_set_color(mui_obj_t *o, mui_color_t color);
-#if MUI_CFG_PANEL_NONE
 /* Turns the panel's box on or off. With the box off, the panel draws no fill,
  * border, or shadow, so what is behind it shows through. It still clips and
  * lays out its children, passes its style and opacity to them, and takes
@@ -1011,7 +1009,6 @@ void mui_panel_set_color(mui_obj_t *o, mui_color_t color);
 void mui_panel_set_box(mui_obj_t *o, bool on);
 /* Returns true if the panel draws its box. Returns false if `o` isn't a panel. */
 bool mui_panel_box(const mui_obj_t *o);
-#endif
 #endif
 
 #if MUI_USE_SEPARATOR
@@ -1106,7 +1103,7 @@ void mui_textarea_set_caret(mui_obj_t *o, uint16_t offset);
 uint16_t mui_textarea_caret(const mui_obj_t *o);
 /* Text that shows while the text area is empty. The string isn't copied. */
 void mui_textarea_set_placeholder(mui_obj_t *o, const char *text);
-#if MUI_CFG_TEXT_SPACING
+#if MUI_USE_STYLES
 /* Adds pixels after every character and between lines, on top of the style's
  * spacing. Both can be negative. */
 void mui_textarea_set_spacing(mui_obj_t *o, int8_t letter, int8_t line);
@@ -1215,16 +1212,12 @@ void mui_flex_set_justify(mui_obj_t *o, mui_flex_justify_t justify);
 /* Sets how the children sit across the main axis. */
 void mui_flex_set_align(mui_obj_t *o, mui_flex_align_t align);
 
-#if MUI_CFG_FLEX_WRAP
 /* Starts a new line when the next child doesn't fit. */
 void mui_flex_set_wrap(mui_obj_t *o, bool wrap);
-#endif
 
-#if MUI_CFG_FLEX_AUTOSIZE
 /* Sizes the container to fit its children. Growing has no effect then. It
  * turns off the container's fill-the-parent behavior. */
 void mui_flex_set_autosize(mui_obj_t *o, bool autosize);
-#endif
 
 /* Sets how a child of a flex container behaves.
  *   grow:   0 keeps the child's size. Children with a grow value share the
@@ -1279,7 +1272,7 @@ int16_t mui_roller_selected(const mui_obj_t *o);
 #if MUI_USE_CHART
 typedef enum { MUI_CHART_LINE, MUI_CHART_BAR } mui_chart_type_t;
 
-/* A chart of up to `MUI_CFG_CHART_SERIES_MAX` data series, with `points` values
+/* A chart of up to `MUI_MAX_CHART_SERIES` data series, with `points` values
  * each. It needs 2 bytes of RAM for each point in each series. */
 bool mui_is_chart(const mui_obj_t *o);
 mui_obj_t *mui_chart_create(mui_obj_t *parent, uint16_t points, uint8_t series);
@@ -1320,7 +1313,7 @@ bool mui_is_tabview(const mui_obj_t *o);
 /* Creates a tab view with no tabs. */
 mui_obj_t *mui_tabview_create(mui_obj_t *parent);
 /* Adds a tab and returns its page. Returns NULL, and adds nothing, when there
- * are `MUI_CFG_TABS_MAX` tabs or memory runs out. */
+ * are `MUI_MAX_TABS` tabs or memory runs out. */
 mui_obj_t *mui_tabview_add(mui_obj_t *o, const char *name);
 /* Shows the page of a tab. It doesn't send an event. */
 void mui_tabview_select(mui_obj_t *o, uint8_t index);

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Scripts that use timers, animation, or bindings are refused when the firmware
  * leaves them out, with the name of the switch in the log. The test builds twice:
- * with every feature, and with those five off. */
+ * with every feature, and with some of them off. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,12 +23,12 @@ static char last_log[96];
 static void keep_log(const char *text) { snprintf(last_log, sizeof last_log, "%s", text); }
 
 static const struct { const char *snippet; bool have; const char *name; } cases[] = {
-    { "timers", MUI_RT_TIMERS, "MUI_RT_TIMERS" },
-    { "animate-pages", MUI_CFG_ANIM, "MUI_CFG_ANIM" },
-    { "slider-bind", MUI_RT_WATCH, "MUI_RT_WATCH" },
-    { "arrays-loops", MUI_SC_ARRAYS, "MUI_SC_ARRAYS" },
-    { "attach", MUI_SC_ATTACH && MUI_SC_STRINGS, "MUI_SC_" },     /* the first missing one is named */
-    { "lists", MUI_SC_LISTS && MUI_SC_STRINGS, "MUI_SC_" },
+    { "timers", MUI_USE_TIMERS, "MUI_USE_TIMERS" },
+    { "animate-pages", MUI_USE_ANIM, "MUI_USE_ANIM" },
+    { "slider-bind", MUI_USE_STRINGS, "MUI_USE_STRINGS" },
+    { "arrays-loops", MUI_USE_STRINGS, "MUI_USE_STRINGS" },
+    { "attach", MUI_USE_STRINGS, "MUI_USE_STRINGS" },
+    { "lists", MUI_USE_STRINGS, "MUI_USE_STRINGS" },
     { "label-button", true, "" },
 };
 

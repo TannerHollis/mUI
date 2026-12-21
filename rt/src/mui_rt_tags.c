@@ -19,7 +19,7 @@ static void fit(mui_obj_t *o, uint8_t fixed, int extra_w, int extra_h, const cha
 }
 #endif
 
-#if MUI_RT_THEME
+#if MUI_USE_STYLES
 /* By number, as the compiler writes `theme`: light, dark, mono, mui-light, mui-dark */
 static void (*const k_themes[])(void) = { mui_style_light, mui_style_dark, mui_style_mono, mui_style_mui_light, mui_style_mui_dark };
 #endif
@@ -28,7 +28,7 @@ static void (*const k_themes[])(void) = { mui_style_light, mui_style_dark, mui_s
  * theme's number, or 255 for none. */
 static mui_obj_t *create_mui(mui_obj_t *parent, mui_rt_args_t *a)
 {
-#if MUI_RT_THEME
+#if MUI_USE_STYLES
     const uint8_t theme = mui_rt_u8(a);
     if (theme < sizeof k_themes / sizeof k_themes[0]) k_themes[theme]();
 #else
@@ -48,11 +48,7 @@ const mui_rt_tag_t mui_rt_tag_mui = { MUI_RT_TAG_MUI, create_mui, NULL, NULL, NU
 static mui_obj_t *create_panel(mui_obj_t *parent, mui_rt_args_t *a)
 {
     mui_obj_t *o = mui_panel_create(parent);
-#if MUI_CFG_PANEL_NONE
     if (o && mui_rt_u8(a)) mui_panel_set_box(o, false);
-#else
-    (void)a;
-#endif
     return o;
 }
 const mui_rt_tag_t mui_rt_tag_panel = { MUI_RT_TAG_PANEL, create_panel, NULL, NULL, NULL };
@@ -159,11 +155,7 @@ static bool member_progress(mui_obj_t *o, const char *name, bool write, int32_t 
 {
     if (!mui_is_progress(o) || strcmp(name, "value")) return false;
     if (write) mui_progress_set(o, (int16_t)*v);
-#if MUI_RT_PROPS_EXTRA
     else *v = mui_progress_value(o);
-#else
-    else return false;
-#endif
     return true;
 }
 const mui_rt_tag_t mui_rt_tag_progress = { MUI_RT_TAG_PROGRESS, create_progress, NULL, member_progress, NULL };
@@ -217,16 +209,8 @@ static mui_obj_t *create_flex(mui_obj_t *parent, mui_rt_args_t *a, mui_flex_dir_
     mui_flex_set_justify(o, (mui_flex_justify_t)mui_rt_u8(a));
     mui_flex_set_align(o, (mui_flex_align_t)mui_rt_u8(a));
     const uint8_t wrap = mui_rt_u8(a), autosize = mui_rt_u8(a);
-#if MUI_CFG_FLEX_WRAP
     mui_flex_set_wrap(o, wrap != 0);
-#else
-    (void)wrap;
-#endif
-#if MUI_CFG_FLEX_AUTOSIZE
     mui_flex_set_autosize(o, autosize == 2 ? mui_is_flex(parent) : autosize != 0);
-#else
-    (void)autosize;
-#endif
     return o;
 }
 static mui_obj_t *create_row(mui_obj_t *parent, mui_rt_args_t *a) { return create_flex(parent, a, MUI_FLEX_ROW); }

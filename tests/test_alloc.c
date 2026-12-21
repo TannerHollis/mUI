@@ -153,16 +153,14 @@ static void scenario(void)
     for (int i = 0; i < IMAGES; i++) {
         MAKE(o, mui_image_create(scr, &images[i]));
         mui_image_set_tint(o, MUI_RGB(10, 200, 90));
-#if MUI_CFG_IMG_SCALE
+#if MUI_USE_IMG_SCALE
         if (i & 1) mui_image_set_scale(o, 2);
 #endif
     }
     MAKE(o, mui_panel_create(scr));
     mui_panel_set_color(o, MUI_RGB(40, 40, 90));
-#if MUI_CFG_PANEL_NONE
     mui_panel_set_box(o, false);
     mui_panel_set_box(o, true);
-#endif
     MAKE(child, mui_label_create(o, "in a panel"));
     MAKE(o, mui_separator_create(scr));
     MAKE(o, mui_progress_create(scr));
@@ -251,10 +249,10 @@ static void scenario(void)
         }
     mui_input_wheel(80, 60, 2);
     mui_input_encoder(1, true);
-#if MUI_CFG_ANIM
+#if MUI_USE_ANIM
     mui_obj_animate(button, MUI_PROP_X, 50, 100, MUI_EASE_LINEAR);
 #endif
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
     mui_obj_set_opacity(label, 120);
 #endif
     draw();

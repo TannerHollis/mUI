@@ -7,7 +7,7 @@
 #include "mui/mui_rt_sc.h"
 #include "mui/mui_rt_assets.h"
 
-#if MUI_RT_SCRIPTS && MUI_RT_HANDLERS && MUI_RT_IDS && MUI_RT_PAGES
+#if MUI_USE_SCRIPTS && MUI_USE_PAGES
 
 /* In mui_rt_nav.c */
 void mui_rt_nav_set_shown(void (*shown)(const char *name));
@@ -71,7 +71,6 @@ static bool run(const char *name, const mui_obj_t *obj)
     return status == MUI_SC_OK;
 }
 
-
 static void dispatch(mui_obj_t *obj, mui_event_t event, const char *name, void *user)
 {
     (void)event;
@@ -93,9 +92,7 @@ static bool get(const char *id, const char *property, int32_t *number, const cha
 {
     (void)user;
     mui_obj_t *o = element(id);
-#if MUI_RT_WATCH
     if (o && g_binding) mui_rt_watch(o);        /* a change of it runs the bindings again */
-#endif
     mui_rt_prop_t type = o ? mui_rt_prop_get(o, property, number, text) : MUI_RT_PROP_NONE;
     return type == (strcmp(property, "text") ? MUI_RT_PROP_NUM : MUI_RT_PROP_STR);
 }
@@ -115,7 +112,7 @@ static bool set(const char *id, const char *property, int32_t number, const char
 }
 
 /* The number in a copy's `id`, "#12", or 0 */
-#if MUI_SC_TEMPLATES
+#if MUI_USE_TEMPLATES
 static int32_t copy_number(const mui_obj_t *copy)
 {
     const char *id = copy ? mui_rt_id(copy) : NULL;
@@ -126,15 +123,13 @@ static int32_t copy_number(const mui_obj_t *copy)
 }
 #endif
 
-#if MUI_RT_HANDLERS && MUI_SC_ATTACH
 static const mui_event_t handler_events[] = { MUI_EV_CLICKED, MUI_EV_CHANGED, MUI_EV_SUBMIT };
-#endif
 
 static bool sys(unsigned what, const int32_t *numbers, const char *const *texts, int32_t *result, void *user)
 {
     (void)user;
     switch (what) {
-#if MUI_RT_TIMERS
+#if MUI_USE_TIMERS
     case MUI_SC_SYS_AFTER:
     case MUI_SC_SYS_EVERY:
         if (numbers[0] >= 0) *result = mui_rt_timer_start((uint32_t)numbers[0], what == MUI_SC_SYS_EVERY, texts[0]);
@@ -153,17 +148,17 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
         *result = element(texts[0]) != NULL;
         return true;
     case MUI_SC_SYS_SOURCE: {
-#if MUI_CFG_CLICK_UP
+#if MUI_USE_TOUCH_EXTRAS
         const mui_obj_t *from = mui_event_source();
         const char *id = from ? mui_rt_id(from) : NULL;
-        if (id && strlen(id) < MUI_SC_ID) {
+        if (id && strlen(id) < MUI_MAX_SCRIPT_ID) {
             strcpy((char *)texts[0], id);
             *result = 1;
         }
 #endif
         return true;
     }
-#if MUI_SC_TEMPLATES
+#if MUI_USE_TEMPLATES
     case MUI_SC_SYS_ADD: {                  /* no parent: the current screen */
         mui_obj_t *into = NULL;
         if (*texts[0] && !(into = element(texts[0]))) return false;
@@ -178,7 +173,7 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
         *result = (int32_t)g_millis;
         return true;
     case MUI_SC_SYS_STOP:
-#if MUI_CFG_CLICK_UP
+#if MUI_USE_TOUCH_EXTRAS
         mui_event_stop();
 #endif
         return true;
@@ -188,20 +183,16 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
     mui_obj_t *o = element(texts[0]);
     if (!o) return false;
     switch (what) {
-#if MUI_RT_HANDLERS && MUI_SC_ATTACH
     case MUI_SC_SYS_ON:
         *result = mui_rt_on(o, handler_events[numbers[0] % 3], texts[1]);
         return true;
     case MUI_SC_SYS_OFF:
         *result = mui_rt_on(o, handler_events[numbers[0] % 3], NULL);
         return true;
-#endif
     case MUI_SC_SYS_GET: {
         int32_t n = 0;
         const char *text = NULL;
-#if MUI_RT_WATCH
         if (g_binding) mui_rt_watch(o);
-#endif
         *result = mui_rt_prop_get(o, texts[1], &n, &text) == MUI_RT_PROP_NUM ? n : 0;
         return true;
     }
@@ -209,7 +200,6 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
         *result = mui_rt_prop_set_num(o, texts[1], numbers[0]);
         if (*result) g_dirty = true;
         return true;
-#if MUI_SC_LISTS
     case MUI_SC_SYS_ITEMS:
         *result = mui_rt_set_items(o, texts[1]);
         g_dirty = true;
@@ -226,7 +216,6 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
         *result = write ? 1 : value;
         return true;
     }
-#endif
     case MUI_SC_SYS_FOCUS:
         mui_focus(o);
         *result = 1;
@@ -241,7 +230,7 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
         }
         *result = 1;
         return true;
-#if MUI_CFG_ANIM
+#if MUI_USE_ANIM
     case MUI_SC_SYS_ANIMATE:
         if (numbers[1] < 0 || numbers[1] > 65535) return false;
         static const char *const eases[] = MUI_SC_EASE_NAMES;
@@ -284,7 +273,7 @@ static const void *screen_code(unsigned screen, uint32_t size, void *user)
     return g_code;
 }
 
-#if MUI_SC_ASSETS
+#if MUI_USE_ASSETS
 static int32_t asset_find(const char *name, void *user)
 {
     (void)user;
@@ -339,13 +328,11 @@ static void engine_tick(void *user, uint32_t ms)
     g_runs = g_vm.runs;
 }
 
-#if MUI_RT_WATCH
 static void touch(mui_obj_t *o)
 {
     (void)o;
     g_dirty = true;
 }
-#endif
 
 static const mui_rt_script_engine_t k_engine = { engine_unload, engine_call, engine_reset, engine_tick };
 
@@ -388,7 +375,7 @@ mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_conf
     hooks.set = set;
     hooks.sys = sys;
     hooks.screen = screen_code;
-#if MUI_SC_ASSETS
+#if MUI_USE_ASSETS
     hooks.asset_find = asset_find;
     hooks.asset_size = asset_size;
     hooks.asset_read = asset_read;
@@ -435,34 +422,26 @@ mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_conf
     if (status != MUI_SC_OK) return status;
     {   /* what the scripts use must be in this firmware: say which switch is off */
         unsigned have = 0;
-#if MUI_SC_ARRAYS
         have |= MUI_SC_NEEDS_ARRAYS;
-#endif
-#if MUI_SC_STRINGS
+#if MUI_USE_STRINGS
         have |= MUI_SC_NEEDS_STRINGS;
 #endif
-#if MUI_SC_TEMPLATES
+#if MUI_USE_TEMPLATES
         have |= MUI_SC_NEEDS_TEMPLATES;
 #endif
-#if MUI_SC_ATTACH && MUI_RT_HANDLERS
         have |= MUI_SC_NEEDS_ATTACH;
-#endif
-#if MUI_SC_LISTS
         have |= MUI_SC_NEEDS_LISTS;
-#endif
-#if MUI_RT_TIMERS
+#if MUI_USE_TIMERS
         have |= MUI_SC_NEEDS_TIMERS;
 #endif
-#if MUI_CFG_ANIM
+#if MUI_USE_ANIM
         have |= MUI_SC_NEEDS_ANIM;
 #endif
-#if MUI_SC_ASSETS
+#if MUI_USE_ASSETS
         have |= MUI_SC_NEEDS_ASSETS;
 #endif
-#if MUI_RT_WATCH
         have |= MUI_SC_NEEDS_WATCH;
-#endif
-#if MUI_CFG_EASING_EXTRA
+#if MUI_USE_ANIM
         have |= MUI_SC_NEEDS_EASING;
 #endif
         static const char *const names[] = MUI_SC_NEEDS_NAMES;
@@ -480,9 +459,7 @@ mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_conf
     mui_rt_set_script_engine(&k_engine, NULL);
     mui_rt_set_dispatch(dispatch, NULL);
     mui_rt_nav_set_shown(shown);
-#if MUI_RT_WATCH
     mui_rt_set_watch(touch);
-#endif
     g_dirty = true;
     return MUI_SC_OK;
 }
@@ -494,14 +471,12 @@ void mui_rt_sc_stop(void)
     g_on = false;
     mui_rt_set_script_engine(NULL, NULL);
     mui_rt_set_dispatch(NULL, NULL);
-#if MUI_RT_WATCH
     mui_rt_set_watch(NULL);
-#endif
     mui_rt_nav_set_shown(NULL);
 }
 
 mui_sc_vm_t *mui_rt_sc_vm(void) { return g_on ? &g_vm : NULL; }
 
 #else
-#error "the muis engine needs MUI_RT_SCRIPTS, MUI_RT_HANDLERS, MUI_RT_IDS, and MUI_RT_PAGES"
+#error "the muis engine needs MUI_USE_SCRIPTS"
 #endif

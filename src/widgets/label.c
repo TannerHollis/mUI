@@ -11,14 +11,14 @@ typedef struct {
     mui_color_t color;
     bool has_color;
     uint8_t align, wrap;
-#if MUI_CFG_TEXT_SPACING
+#if MUI_USE_STYLES
     int8_t letter, line;
 #endif
 } label_t;
 
 /* The text functions use the spacing that is set when they run. These put a
  * label's spacing in place for a measurement or a draw, and take it out. */
-#if MUI_CFG_TEXT_SPACING
+#if MUI_USE_STYLES
 static mui_text_spacing_t spacing_on(const label_t *l)
 {
     const mui_style_t *s = mui_obj_style(&l->o);
@@ -130,7 +130,7 @@ void mui_label_set_wrap(mui_obj_t *o, mui_wrap_t wrap)
     fit_height(l);
     mui_obj_invalidate(o);
 }
-#if MUI_CFG_TEXT_SPACING
+#if MUI_USE_STYLES
 void mui_label_set_spacing(mui_obj_t *o, int8_t letter, int8_t line)
 {
     label_t *l = (label_t *)o;

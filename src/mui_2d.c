@@ -5,7 +5,7 @@
 static mui_gfx_ops_t g_ops;
 static bool g_busy;     /* a hook may still be writing */
 
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
 static uint8_t g_alpha = 255;
 uint8_t mui_set_draw_alpha(uint8_t alpha)
 {
@@ -35,7 +35,7 @@ void mui_2d_sync(void)
 
 /* ------------------------------------------------------------ pixel access */
 
-#if MUI_CFG_FORMAT == MUI_FMT_MONO1 || MUI_CFG_FORMAT == MUI_FMT_GRAY4 || MUI_CFG_FORMAT == MUI_FMT_GRAY8
+#if MUI_FORMAT == MUI_FMT_MONO1 || MUI_FORMAT == MUI_FMT_GRAY4 || MUI_FORMAT == MUI_FMT_GRAY8
 static uint8_t luma(mui_color_t c)
 {
     return (uint8_t)((((c >> 16) & 255u) * 77u + ((c >> 8) & 255u) * 150u + (c & 255u) * 29u) >> 8);
@@ -44,21 +44,21 @@ static uint8_t luma(mui_color_t c)
 
 static inline void px_write(uint8_t *row, int x, mui_color_t c)
 {
-#if MUI_CFG_FORMAT == MUI_FMT_MONO1
+#if MUI_FORMAT == MUI_FMT_MONO1
     uint8_t mask = (uint8_t)(0x80u >> (x & 7));
     if (luma(c) >= 128) row[x >> 3] |= mask;
     else row[x >> 3] &= (uint8_t)~mask;
-#elif MUI_CFG_FORMAT == MUI_FMT_GRAY4
+#elif MUI_FORMAT == MUI_FMT_GRAY4
     uint8_t v = (uint8_t)(luma(c) >> 4);
     if (x & 1) row[x >> 1] = (uint8_t)((row[x >> 1] & 0xF0u) | v);
     else row[x >> 1] = (uint8_t)((row[x >> 1] & 0x0Fu) | (v << 4));
-#elif MUI_CFG_FORMAT == MUI_FMT_GRAY8
+#elif MUI_FORMAT == MUI_FMT_GRAY8
     row[x] = luma(c);
-#elif MUI_CFG_FORMAT == MUI_FMT_RGB565
+#elif MUI_FORMAT == MUI_FMT_RGB565
     uint16_t v = (uint16_t)(((c >> 8) & 0xF800u) | ((c >> 5) & 0x07E0u) | ((c >> 3) & 0x001Fu));
-    row[x * 2 + MUI_CFG_RGB565_SWAP] = (uint8_t)v;
-    row[x * 2 + 1 - MUI_CFG_RGB565_SWAP] = (uint8_t)(v >> 8);
-#elif MUI_CFG_FORMAT == MUI_FMT_RGB888
+    row[x * 2 + MUI_BYTE_SWAP] = (uint8_t)v;
+    row[x * 2 + 1 - MUI_BYTE_SWAP] = (uint8_t)(v >> 8);
+#elif MUI_FORMAT == MUI_FMT_RGB888
     row[x * 3] = (uint8_t)(c >> 16);
     row[x * 3 + 1] = (uint8_t)(c >> 8);
     row[x * 3 + 2] = (uint8_t)c;
@@ -72,18 +72,18 @@ static inline void px_write(uint8_t *row, int x, mui_color_t c)
 
 static inline mui_color_t px_read(const uint8_t *row, int x)
 {
-#if MUI_CFG_FORMAT == MUI_FMT_MONO1
+#if MUI_FORMAT == MUI_FMT_MONO1
     return (row[x >> 3] & (0x80u >> (x & 7))) ? 0xFFFFFFu : 0u;
-#elif MUI_CFG_FORMAT == MUI_FMT_GRAY4
+#elif MUI_FORMAT == MUI_FMT_GRAY4
     uint32_t v = (x & 1) ? (row[x >> 1] & 0x0Fu) : (uint32_t)(row[x >> 1] >> 4);
     return v * 0x111111u;
-#elif MUI_CFG_FORMAT == MUI_FMT_GRAY8
+#elif MUI_FORMAT == MUI_FMT_GRAY8
     return row[x] * 0x010101u;
-#elif MUI_CFG_FORMAT == MUI_FMT_RGB565
-    uint32_t v = (uint32_t)row[x * 2 + MUI_CFG_RGB565_SWAP] | ((uint32_t)row[x * 2 + 1 - MUI_CFG_RGB565_SWAP] << 8);
+#elif MUI_FORMAT == MUI_FMT_RGB565
+    uint32_t v = (uint32_t)row[x * 2 + MUI_BYTE_SWAP] | ((uint32_t)row[x * 2 + 1 - MUI_BYTE_SWAP] << 8);
     uint32_t r = v >> 11, g = (v >> 5) & 63u, b = v & 31u;
     return MUI_RGB((r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2));
-#elif MUI_CFG_FORMAT == MUI_FMT_RGB888
+#elif MUI_FORMAT == MUI_FMT_RGB888
     return MUI_RGB(row[x * 3], row[x * 3 + 1], row[x * 3 + 2]);
 #else
     return MUI_RGB(row[x * 4 + 2], row[x * 4 + 1], row[x * 4]);
@@ -99,20 +99,20 @@ static inline uint32_t mix8(uint32_t s, uint32_t d, uint32_t a)
 static inline void px_blend(uint8_t *row, int x, mui_color_t c, uint32_t a)
 {
     if (a == 0) return;
-#if MUI_CFG_FORMAT == MUI_FMT_RGB565
+#if MUI_FORMAT == MUI_FMT_RGB565
     /* Mixes in 5-6-5 form, red and blue in one multiply: a pixel needs no
      * conversion to 8-bit channels and back. */
     if (a < 255) {
         uint8_t *p = row + x * 2;
-        uint32_t b = (uint32_t)p[MUI_CFG_RGB565_SWAP] | ((uint32_t)p[1 - MUI_CFG_RGB565_SWAP] << 8);
+        uint32_t b = (uint32_t)p[MUI_BYTE_SWAP] | ((uint32_t)p[1 - MUI_BYTE_SWAP] << 8);
         uint32_t f = ((c >> 8) & 0xF800u) | ((c >> 5) & 0x07E0u) | ((c >> 3) & 0x001Fu);
         uint32_t a5 = (a + 4u) >> 3;
         f = (f | f << 16) & 0x07E0F81Fu;
         b = (b | b << 16) & 0x07E0F81Fu;
         b = ((f * a5 + b * (32u - a5)) >> 5) & 0x07E0F81Fu;
         b |= b >> 16;
-        p[MUI_CFG_RGB565_SWAP] = (uint8_t)b;
-        p[1 - MUI_CFG_RGB565_SWAP] = (uint8_t)(b >> 8);
+        p[MUI_BYTE_SWAP] = (uint8_t)b;
+        p[1 - MUI_BYTE_SWAP] = (uint8_t)(b >> 8);
         return;
     }
 #endif
@@ -244,7 +244,7 @@ void mui_2d_copy(const mui_surface_t *dst, mui_rect_t r, const uint8_t *src, uin
     src_x = (int16_t)(src_x + sx);
     if (g_ops.copy && !TRANSLUCENT && hook_worth(&r) && g_ops.copy(g_ops.ctx, dst, &r, src, src_stride, src_x)) { g_busy = true; return; }
     mui_2d_sync();
-#if MUI_CFG_OPACITY
+#if MUI_USE_OPACITY
     if (TRANSLUCENT) {
         for (int y = 0; y < r.h; y++) {
             const uint8_t *s = src + (uint32_t)y * src_stride;
