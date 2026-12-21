@@ -531,22 +531,16 @@ void mui_draw_image_nine(mui_canvas_t *c, mui_rect_t r, const mui_image_t *img, 
     int l = in.left, t = in.top, rt = in.right, b = in.bottom;
     int cw = w - l - rt, ch = h - t - b;
     if (cw < 0 || ch < 0) return;
-    int mw = r.w - l - rt, mh = r.h - t - b;       /* the middle of the destination */
-    int xr = r.x + r.w - rt, yb = r.y + r.h - b;
-    mui_rect_t whole = mui_rect(r.x, r.y, r.w, r.h);
-    draw_part(c, r.x, r.y, img, mui_rect(0, 0, l, t), tint, whole);
-    draw_part(c, xr, r.y, img, mui_rect(w - rt, 0, rt, t), tint, whole);
-    draw_part(c, r.x, yb, img, mui_rect(0, h - b, l, b), tint, whole);
-    draw_part(c, xr, yb, img, mui_rect(w - rt, h - b, rt, b), tint, whole);
-    if (mw > 0) {
-        tile(c, mui_rect(r.x + l, r.y, mw, t), img, mui_rect(l, 0, cw, t), tint);
-        tile(c, mui_rect(r.x + l, yb, mw, b), img, mui_rect(l, h - b, cw, b), tint);
-    }
-    if (mh > 0) {
-        tile(c, mui_rect(r.x, r.y + t, l, mh), img, mui_rect(0, t, l, ch), tint);
-        tile(c, mui_rect(xr, r.y + t, rt, mh), img, mui_rect(w - rt, t, rt, ch), tint);
-    }
-    if (mw > 0 && mh > 0) tile(c, mui_rect(r.x + l, r.y + t, mw, mh), img, mui_rect(l, t, cw, ch), tint);
+    /* three columns and three rows: the corners show once, and the other parts repeat */
+    const int sx[4] = { 0, l, w - rt, w }, sy[4] = { 0, t, h - b, h };
+    const int dx[4] = { 0, l, r.w - rt, r.w }, dy[4] = { 0, t, r.h - b, r.h };
+    for (int row = 0; row < 3; row++)
+        for (int col = 0; col < 3; col++) {
+            const mui_rect_t src = mui_rect(sx[col], sy[row], sx[col + 1] - sx[col], sy[row + 1] - sy[row]);
+            const int x = r.x + dx[col], y = r.y + dy[row];
+            if (col != 1 && row != 1) draw_part(c, x, y, img, src, tint, r);
+            else tile(c, mui_rect(x, y, dx[col + 1] - dx[col], dy[row + 1] - dy[row]), img, src, tint);
+        }
 }
 #endif
 
