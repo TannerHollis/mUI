@@ -114,23 +114,39 @@ static void screen_draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
 
 mui_style_t *mui_style(void) { return &g_style; }
 
-static void apply_style(const mui_style_t *preset)
+/* What the presets set, which are the first members of `mui_style_t`. The other members become 0,
+ * so the presets don't store them. */
+typedef struct {
+    mui_color_t background, surface, control, accent, accent_hover, text, disabled;
+    uint8_t radius;
+    bool outline;
+} preset_t;
+
+/* Compiles only if both structures have these members in the same places */
+#define SAME_PLACE(member) (offsetof(preset_t, member) == offsetof(mui_style_t, member))
+typedef char preset_matches_style[SAME_PLACE(background) && SAME_PLACE(surface) && SAME_PLACE(control) &&
+                                  SAME_PLACE(accent) && SAME_PLACE(accent_hover) && SAME_PLACE(text) &&
+                                  SAME_PLACE(disabled) && SAME_PLACE(radius) && SAME_PLACE(outline) &&
+                                  offsetof(mui_style_t, font) >= sizeof(preset_t) ? 1 : -1];
+
+static void apply_style(const preset_t *preset)
 {
     const mui_font_t *font = g_style.font;
-    g_style = *preset;
+    memset(&g_style, 0, sizeof g_style);
+    memcpy(&g_style, preset, sizeof *preset);
     g_style.font = font;
     mui_invalidate_all();
 }
 
-void mui_style_light(void) { static const mui_style_t s = STYLE_LIGHT; apply_style(&s); }
-void mui_style_dark(void) { static const mui_style_t s = STYLE_DARK; apply_style(&s); }
-void mui_style_mono(void) { static const mui_style_t s = STYLE_MONO; apply_style(&s); }
+void mui_style_light(void) { static const preset_t s = STYLE_LIGHT; apply_style(&s); }
+void mui_style_dark(void) { static const preset_t s = STYLE_DARK; apply_style(&s); }
+void mui_style_mono(void) { static const preset_t s = STYLE_MONO; apply_style(&s); }
 #if MUI_FORMAT == MUI_FMT_MONO1     /* two colors: black on white, and white on black */
 void mui_style_mui_light(void) { mui_style_mono(); }
-void mui_style_mui_dark(void) { static const mui_style_t s = STYLE_MONO_DARK; apply_style(&s); }
+void mui_style_mui_dark(void) { static const preset_t s = STYLE_MONO_DARK; apply_style(&s); }
 #else
-void mui_style_mui_light(void) { static const mui_style_t s = STYLE_MUI_LIGHT; apply_style(&s); }
-void mui_style_mui_dark(void) { static const mui_style_t s = STYLE_MUI_DARK; apply_style(&s); }
+void mui_style_mui_light(void) { static const preset_t s = STYLE_MUI_LIGHT; apply_style(&s); }
+void mui_style_mui_dark(void) { static const preset_t s = STYLE_MUI_DARK; apply_style(&s); }
 #endif
 mui_obj_t *mui_screen(void) { return &g_screen; }
 mui_obj_t *mui_focused(void) { return g_ui.focus; }

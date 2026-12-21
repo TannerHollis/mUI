@@ -43,7 +43,9 @@ int32_t mui_ease(mui_ease_t ease, int32_t from, int32_t to, uint32_t t, uint32_t
     if (d == 0 || t >= d) return to;
     for (; d >> 22; d >>= 1) t >>= 1;       /* so that 32 bits hold the product: no 64-bit division */
     int32_t p = (int32_t)(t * 1024u / d);
-    return from + (int32_t)(((int64_t)(to - from) * curve(ease, p)) >> 10);
+    /* `by * c / 1024`, with the upper and the lower bits of `by` apart, so that no product needs 64 bits */
+    const int32_t by = to - from, c = curve(ease, p);
+    return (int32_t)((uint32_t)from + (uint32_t)(by >> 10) * (uint32_t)c + (uint32_t)(((by & 1023) * c) >> 10));
 }
 
 /* --------------------------------------------------------------------- pool */
