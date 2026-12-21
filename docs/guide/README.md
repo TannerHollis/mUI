@@ -1,7 +1,7 @@
 # The mUI guide
 
 This folder holds the guide to how mUI works, from the core library to mUI Studio. Start with [About this guide](01-about-this-guide.md), which has
-reading paths, or pick a chapter. [mUI-Guide.pdf](mUI-Guide.pdf) has the same text in one file, with a cover, bookmarks, and page numbers.
+reading paths, or pick a chapter. [mUI-Guide.pdf](mUI-Guide.pdf) has the same text in one file, with a cover, bookmarks, and page numbers. The same files also make a website with a search.
 
 | Part | Chapters |
 | --- | --- |
@@ -23,9 +23,10 @@ The following table lists what the folder holds.
 | `images/` | Pictures that the library drew |
 | `examples/` | Programs that the text explains. The build compiles and runs them as tests. |
 | `mUI-Guide.pdf` | The guide as one file |
-| `build.py` | The script that makes the PDF |
+| `build.py` | The script that makes the PDF and the website |
 | `order.txt` | The parts and chapters, in reading order |
 | `style.css`, `cover.html` | The look of the PDF |
+| `web/` | The website: `make.py` writes the pages, `site.css` has the look, and `site.js` has the menu, the theme, and the search |
 
 The test `doc_links` checks every link in these pages.
 
@@ -44,6 +45,25 @@ On Windows, use `py` in place of `python3`. If you have several versions of Pyth
 Windows. On Linux, only the HTML was tested, with `--html`, which needs no browser. The script writes `mUI-Guide.pdf`, and
 `mUI-Guide.html`, which Git ignores. It stops with an error if a link goes nowhere, a picture is missing, or a bookmark is wrong.
 
+## Build the website
+
+The website needs only Python 3.9 or later. From the top of the repository, run the following command:
+
+```sh
+python3 docs/guide/build.py --web
+```
+
+Then open `out/site/index.html` in a browser. It works from the disk, without a server. The script stops with an error if a link goes nowhere, an id is
+there twice, or a figure uses a color that has no dark form in `web/site.css`.
+
+Git ignores the pages. After each merge into the default branch, the workflow `.github/workflows/guide.yml` builds them and publishes them on GitHub
+Pages. The website offers the PDF from the repository, so commit that yourself.
+
+The address of a page is the name of its file without the number: `12-porting.md` becomes `porting.html`. If you rename a file or a heading, links to it
+from other places stop working. The search finds every heading and every row of a table.
+
+## Write a chapter
+
 The script reads the Markdown that the chapters use, with these rules:
 
 - The first line is `# Title`. The script numbers the `##` and `###` headings.
@@ -51,7 +71,7 @@ The script reads the Markdown that the chapters use, with these rules:
 - A notice is a quote that starts with one of `**Note:**`, `**Tip:**`, `**Important:**`, `**Try it:**`, `**Key idea:**`, `**Limitation:**`, or
   `**In this chapter:**`.
 - A code block names one of the languages `c`, `cpp`, `screen`, `xml`, `sh`, `powershell`, or `text`. Use `sh` for commands that are the same on every system.
-- A link to a file outside this folder becomes text in the PDF, and the script adds the file's path.
+- A link to a file outside this folder becomes text in the PDF, and the script adds the file's path. On the website, it leads to the file on GitHub.
 - A figure is on a line of its own, in the following form:
 
   ```text

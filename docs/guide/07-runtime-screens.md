@@ -467,7 +467,7 @@ from it. Timers, pages, animations, styles, and the script engine have fixed tab
 
 - **While it loads.** The loader allocates nothing. From memory that the processor maps, it reads
   the operations in place. From external storage, it reads each one through a window of
-  `MUI_RT_WINDOW` bytes, 288, on the stack. A load takes about `MUI_RT_WINDOW` + 12 &times;
+  `MUI_RT_WINDOW` bytes, 288, on the stack. A load takes about `MUI_RT_WINDOW` + 12 ×
   `MUI_RT_DEPTH_MAX` + 64 bytes of stack, about 550 bytes, and frees it when it ends.
 - **While it is loaded.** Besides the widgets, the screen keeps a small record, one block for
   each `id`, one for each element that has a handler, one for each element that has a style, and

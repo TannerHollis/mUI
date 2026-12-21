@@ -1,12 +1,13 @@
-"""Build the mUI guide: the Markdown files in this folder become one HTML file and one PDF.
+"""Build the mUI guide: the Markdown files in this folder become a PDF and a website.
 
-    python3 docs/guide/build.py           # writes mUI-Guide.html and mUI-Guide.pdf
-    python3 docs/guide/build.py --html    # only the HTML
+    python3 docs/guide/build.py           # writes mUI-Guide.html, mUI-Guide.pdf, and the website
+    python3 docs/guide/build.py --html    # only mUI-Guide.html
+    python3 docs/guide/build.py --web     # only the website, in out/site
 
 On Windows, use py in place of python3.
 
 Needs Microsoft Edge or Google Chrome to print the PDF, and the pypdfium2 package to
-find the page numbers of the contents. README.md describes the Markdown that it reads.
+find the page numbers of the contents. The website needs only Python. README.md describes the Markdown that it reads.
 """
 
 from __future__ import annotations
@@ -21,9 +22,13 @@ import sys
 import tempfile
 from pathlib import Path
 
+from web import make
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 NAME = "mUI-Guide"
+SITE = ROOT / "out" / "site"
+REPOSITORY = "https://github.com/TannerHollis/mUI/blob/HEAD/"
 problems: list[str] = []
 
 
@@ -85,7 +90,8 @@ def slug(text: str) -> str:
 
 
 class Chapter:
-    def __init__(self, path: Path, label: str, part: str) -> None:
+    def __init__(self, path: Path, label: str, part: str, web: bool = False) -> None:
+        self.web = web
         self.path, self.label, self.part, self.key = path, label, part, path.stem
         self.headings: list[tuple[int, str, str, str]] = []  # level, number, HTML, anchor
         self.count = dict.fromkeys(range(1, 7), 0)
@@ -125,12 +131,15 @@ class Chapter:
             to = f"{path.stem}--{anchor}" if anchor else path.stem
             self.links.append((to, link))
             return keep(f'<a href="#{to}">') + text + keep("</a>")
-        # The PDF travels without the repository, so a link to another file can't work there.
-        # Name the file instead, the first time that a chapter mentions it.
         if not path.exists():
             problem(self.path.name, f"the link {link} goes nowhere")
             return text
         name = path.relative_to(ROOT).as_posix()
+        if self.web:
+            to = REPOSITORY + name + (f"#{anchor}" if anchor else "")
+            return keep(f'<a href="{html.escape(to)}">') + text + keep("</a>")
+        # The PDF travels without the repository, so a link to another file can't work there.
+        # Name the file instead, the first time that a chapter mentions it.
         if name in self.outside or name in re.sub("\x00", "", text):
             return text
         self.outside.add(name)
@@ -314,7 +323,7 @@ class Chapter:
 
 # --- The whole guide ----------------------------------------------------------------
 
-def read_chapters() -> list[Chapter]:
+def read_chapters(web: bool = False) -> list[Chapter]:
     """The chapters, in the order of order.txt. The file name starts with the label."""
     chapters, part = [], ""
     for line in (HERE / "order.txt").read_text(encoding="utf-8").split("\n"):
@@ -322,21 +331,20 @@ def read_chapters() -> list[Chapter]:
             part = line[2:].strip()
         elif line.strip():
             label = line.partition("-")[0].lstrip("0")
-            chapters.append(Chapter(HERE / line.strip(), label, part))
+            chapters.append(Chapter(HERE / line.strip(), label, part, web))
     listed = {c.path.name for c in chapters} | {"README.md"}
     for path in HERE.glob("*.md"):
         if path.name not in listed:
             problem("order.txt", f"{path.name} is missing")
-    return chapters
-
-
-def assemble(chapters: list[Chapter], pages: dict[str, int]) -> str:
     known = {c.key for c in chapters} | {a for c in chapters for *_, a in c.headings}
     for c in chapters:
         for to, link in c.links:
             if to not in known:
                 problem(c.path.name, f"the link {link} goes nowhere")
+    return chapters
 
+
+def assemble(chapters: list[Chapter], pages: dict[str, int]) -> str:
     def page(anchor: str) -> str:
         return f'<span class="dots"></span><span class="page">{pages.get(anchor, "")}</span>'
 
@@ -434,11 +442,21 @@ def page_numbers(pdf: Path, anchors: list[str], titles: list[str]) -> tuple[dict
 
 
 def main() -> None:
-    chapters = read_chapters()
     page, pdf = HERE / f"{NAME}.html", HERE / f"{NAME}.pdf"
+    if "--web" not in sys.argv[1:]:
+        make_pdf(page, pdf, "--html" in sys.argv[1:])
+    if "--html" not in sys.argv[1:]:
+        make.write(read_chapters(web=True), SITE, pdf, problem)
+    if problems:
+        raise SystemExit("\n".join(dict.fromkeys(problems)))
+    print("no problems")
+
+
+def make_pdf(page: Path, pdf: Path, only_html: bool) -> None:
+    chapters = read_chapters()
     text = assemble(chapters, {})
     page.write_text(text, encoding="utf-8")
-    if "--html" not in sys.argv[1:]:
+    if not only_html:
         found_headings = re.findall(r'<(h[1-6]) id="([^"]+)">(.*?)</\1>', text, re.S)
         anchors, headings = [a for _, a, _ in found_headings], [t for *_, t in found_headings]
         pages: dict[str, int] = {}
@@ -453,9 +471,6 @@ def main() -> None:
         else:
             problem(pdf.name, "the page numbers of the contents did not settle")
         print(f"{pdf.name}: {count} pages, {pdf.stat().st_size / 1e6:.1f} MB, {len(anchors)} bookmarks")
-    if problems:
-        raise SystemExit("\n".join(dict.fromkeys(problems)))
-    print("no problems")
 
 
 if __name__ == "__main__":
