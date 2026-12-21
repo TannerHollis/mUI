@@ -180,7 +180,8 @@ set_tests_properties(features_contradiction PROPERTIES
 # The Cortex-M0 size check needs clang and llvm-size. It adds a ctest test.
 find_program(MUI_CLANG clang HINTS "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin")
 find_program(MUI_LLVM_SIZE llvm-size HINTS "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin")
-# The budgets hold for clang 22.1, because other versions make code of another size.
+# The budgets hold for clang 22.1, because other versions make code of another size. Without a
+# budget, the tests print the size, and CTest lists them as skipped.
 set(clang_budgets 0 0)
 if(MUI_CLANG)
     execute_process(COMMAND ${MUI_CLANG} --version OUTPUT_VARIABLE clang_version ERROR_QUIET)
@@ -195,6 +196,7 @@ if(MUI_CLANG AND MUI_LLVM_SIZE)
         -DCLANG=${MUI_CLANG} -DSIZE_TOOL=${MUI_LLVM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
         -DWORK=${CMAKE_CURRENT_BINARY_DIR}/m0 -DBUDGET=${MUI_M0_BUDGET}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/size_m0.cmake)
+    set_tests_properties(size_m0 PROPERTIES SKIP_REGULAR_EXPRESSION "\\(budget 0\\)")
     # The same library with every modern feature turned off, to keep the small build small.
     list(GET clang_budgets 1 budget)
     set(MUI_M0_LEAN_BUDGET ${budget} CACHE STRING "Largest allowed flash use, in bytes, for the lean Cortex-M0 build")
@@ -208,6 +210,7 @@ if(MUI_CLANG AND MUI_LLVM_SIZE)
         "-DDEFINES=${lean}" -DLABEL=" (lean)"
         -DWORK=${CMAKE_CURRENT_BINARY_DIR}/m0_lean -DBUDGET=${MUI_M0_LEAN_BUDGET}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/size_m0.cmake)
+    set_tests_properties(size_m0_lean PROPERTIES SKIP_REGULAR_EXPRESSION "\\(budget 0\\)")
 endif()
 
 # A mutation fuzzer for the parser, the screen compiler, and the runtime.
@@ -365,8 +368,8 @@ add_test(NAME arm_app COMMAND test_arm_app ${CMAKE_CURRENT_SOURCE_DIR}/arm_rt/ap
 
 # The size of a Cortex-M0+ firmware with the runtime and the script engine,
 # with arm-none-eabi-gcc. Set MUI_ARM_GCC if the compiler isn't on the PATH.
-# A budget of 0 only reports the size. The budgets hold for GCC 13.3, because other versions
-# make code of another size.
+# The budgets hold for GCC 13.3, because other versions make code of another size. Without a
+# budget, the two tests that can have one print the size, and CTest lists them as skipped.
 find_program(MUI_ARM_GCC arm-none-eabi-gcc)
 find_program(MUI_ARM_SIZE arm-none-eabi-size HINTS ${MUI_ARM_GCC}/..)
 set(arm_budgets 0 0 0 0)
@@ -417,6 +420,10 @@ if(MUI_ARM_GCC AND MUI_ARM_SIZE)
             -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/${name}_m0 -DFLASH_BUDGET=${flash_budget} -DRAM_BUDGET=${ram_budget}
             -DNAME=${name} "-DDEFS=${small};${defs}" -DLTO=${lto} -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+        if(name STREQUAL "muis" OR name STREQUAL "muis_lean")
+            set_tests_properties(size_${name}_m0 PROPERTIES SKIP_REGULAR_EXPRESSION
+                "flash \\(budget 0\\), [0-9]+ bytes of RAM \\(budget 0\\)")
+        endif()
     endforeach()
 
     # The switch matrix: every switch and tag of rt/tools/mui_rt_target_tables.c off alone, all off, and random sets,
