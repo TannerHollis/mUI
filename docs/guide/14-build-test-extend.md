@@ -123,13 +123,13 @@ The following table shows a whole linked firmware: the core, the runtime with la
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
-| Every feature on (`size_muis_m0`) | 42,864 bytes | 2,184 bytes |
-| Every feature on, with an allocator instead of buffers (`size_muis_heap_m0`) | 42,904 bytes | 2,188 bytes |
-| `ASSETS`, `STYLES`, and `TOUCH_EXTRAS` off (`size_muis_lean_m0`) | 39,188 bytes | 2,152 bytes |
-| `STRINGS`, `TEMPLATES`, and `ASSETS` off (`size_muis_groups_off_m0`) | 39,812 bytes | 2,160 bytes |
-| `FLOAT` off (`size_muis_nofloat_m0`) | 39,713 bytes | 2,184 bytes |
-| Every feature on, link-time optimization (`size_muis_lto_m0`) | 39,161 bytes | 2,113 bytes |
-| `FLOAT` off, link-time optimization (`size_muis_lto_nofloat_m0`) | 35,985 bytes | 2,113 bytes |
+| Every feature on (`size_muis_m0`) | 42,396 bytes | 2,184 bytes |
+| Every feature on, with an allocator instead of buffers (`size_muis_heap_m0`) | 42,436 bytes | 2,188 bytes |
+| `ASSETS`, `STYLES`, and `TOUCH_EXTRAS` off (`size_muis_lean_m0`) | 38,888 bytes | 2,152 bytes |
+| `STRINGS`, `TEMPLATES`, and `ASSETS` off (`size_muis_groups_off_m0`) | 39,344 bytes | 2,160 bytes |
+| `FLOAT` off (`size_muis_nofloat_m0`) | 39,245 bytes | 2,184 bytes |
+| Every feature on, link-time optimization (`size_muis_lto_m0`) | 38,553 bytes | 2,113 bytes |
+| `FLOAT` off, link-time optimization (`size_muis_lto_nofloat_m0`) | 35,401 bytes | 2,113 bytes |
 
 The RAM doesn't count the buffers that the firmware gives, such as the memory for the screen. For what each widget and feature saves, and for three complete
 firmwares to compare with, see [Choose your features](11-choose-your-features.md). For where the runtime's flash goes, file by file, see the

@@ -170,8 +170,8 @@ The following table shows the two ends of the range, for the whole core library 
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
-| Every feature on, except video output | 50,978 bytes | 1,197 bytes |
-| Simple widgets only, with the optional features off | 29,112 bytes | 736 bytes |
+| Every feature on, except video output | 49,716 bytes | 1,197 bytes |
+| Simple widgets only, with the optional features off | 28,948 bytes | 736 bytes |
 
 The numbers are for a Cortex-M0 in RGB565, compiled with clang and `-Os`. They don't include the memory that you give for the display and the
 objects. To measure again, see [Measure the size](14-build-test-extend.md#measure-the-size).

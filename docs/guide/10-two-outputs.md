@@ -79,7 +79,7 @@ You write the following functions:
 ### What C code costs
 
 The C export is the smallest output, because `config.h` turns off every widget and feature that no
-screen uses. The repository measures the core, not an exported project. The core takes 29,112 to 50,978 bytes of flash on a Cortex-M0, before the linker drops
+screen uses. The repository measures the core, not an exported project. The core takes 28,948 to 49,716 bytes of flash on a Cortex-M0, before the linker drops
 the widgets that a program doesn't use: see [Sizes](06-widgets-and-style.md#sizes).
 
 > **Limitation:** The repository has no size check for a whole exported project, so this guide
@@ -178,7 +178,7 @@ the generated `board_api.c`. You write the following:
 ### What a bundle costs
 
 A test firmware with the core, the runtime, labels and buttons, and the script VM links to
-42,864 bytes of flash and 2,184 bytes of RAM, besides its buffers.
+42,396 bytes of flash and 2,184 bytes of RAM, besides its buffers.
 [Measure the size](14-build-test-extend.md#measure-the-size) has more variants. A bundle adds these costs:
 
 - The table of the bundle takes no RAM. The loader of a compiled screen takes about 550 bytes of
@@ -307,7 +307,7 @@ Start from how the product changes after it ships, and then from how much flash 
 Without Studio's outputs, a firmware can still link the runtime and load compiled screens one by
 one with `mui_rt_load_screen()`, with no scripts.
 [Runtime screens](07-runtime-screens.md#compile-and-load-a-screen) shows how. The size checks
-measure a firmware with the core, the runtime, labels and buttons, and the script VM: 35,845 to 42,904 bytes
+measure a firmware with the core, the runtime, labels and buttons, and the script VM: 35,401 to 42,436 bytes
 of flash on a Cortex-M0+, from [Measure the size](14-build-test-extend.md#measure-the-size).
 
 You can change the output during development. Studio's tests run the same screens through the

@@ -46,20 +46,21 @@ The files in `src` make up the core.
 
 | File | Lines | What it does |
 | --- | ---: | --- |
-| `mui_obj.c` | 963 | The object tree, the styles, the drawing order, input, and focus |
-| `mui_image.c` | 981 | Baked images and fonts, text, and the font cache |
+| `mui_obj.c` | 978 | The object tree, the styles, the drawing order, input, and focus |
+| `mui_image.c` | 975 | Baked images and fonts, text, and the font cache |
 | `mui_2d.c` | 361 | The pixel formats, fills, copies, blends, and the accelerator hooks |
-| `mui_draw.c` | 325 | Shapes: rounded boxes, borders, gradients, shadows, and lines |
+| `mui_draw.c` | 314 | Shapes: rounded boxes, borders, gradients, shadows, and lines |
 | `mui_display.c` | 268 | Changed areas, bands, and the refresh |
-| `mui_arc.c` | 196 | Rings and arcs |
+| `mui_arc.c` | 184 | Rings and arcs |
 | `mui_asset.c` | 192 | Assets in memory, and reads from external storage |
-| `mui_anim.c` | 171 | The animator and its curves |
+| `mui_anim.c` | 173 | The animator and its curves |
 | `mui_mem.c` | 153 | `mui_begin()`, and the memory for the widgets |
+| `mui_widget.c` | 149 | Input, frames, and typed text that several widgets share |
 | `mui_kinetic.c` | 126 | Flick scrolling, and the bounce at the ends |
 | `mui_scan.c` | 108 | Lines on request, for video output |
-| `mui_sys.c` | 90 | Allocation, the clock, and errors |
+| `mui_sys.c` | 103 | Allocation, the clock, errors, and a square root |
 | `mui_internal.h` | | What these files share |
-| `widgets/*.c` | 2,942 | One file for each widget, named after it |
+| `widgets/*.c` | 2,797 | One file for each widget, named after it |
 
 ## The runtime
 
@@ -70,12 +71,12 @@ The following table lists the files of the runtime, in `rt`.
 | `src/mui_rt.c` | 965 | Builds widgets from a compiled screen, applies styles, and owns the memory of a screen |
 | `src/mui_rt_begin.c` | 67 | `mui_rt_begin()` |
 | `src/mui_rt_tags.c` | 343 | One object for each tag, except those in `mui_rt_widgets.c` |
-| `src/mui_rt_widgets.c` | 305 | The tags of the lists, the scroll view, and other larger widgets |
+| `src/mui_rt_widgets.c` | 300 | The tags of the lists, the scroll view, and other larger widgets |
 | `src/mui_rt_tag_list.c` | 88 | The tag of each widget in the build. A tool writes it. |
 | `src/mui_rt_nav.c` | 148 | Pages: named screens that replace each other |
 | `src/mui_rt_bundle.c` | 148 | Reads a bundle |
 | `src/mui_rt_assets.c` | 55 | Finds and reads data assets |
-| `src/mui_rt_props.c` | 111 | Reads and writes properties by name, for the script engines |
+| `src/mui_rt_props.c` | 120 | Reads and writes properties by name, for the script engines |
 | `src/mui_rt_script.c` | 114 | Timers, C functions for scripts, and the log |
 | `src/mui_rt_sc.c` | 517 | Connects the virtual machine to the runtime |
 | `src/mui_sc_vm.c` | 1,022 | The virtual machine that runs the bytecode on the device |

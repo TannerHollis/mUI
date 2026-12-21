@@ -85,58 +85,58 @@ that needs it. Your own saving can differ, because features share code.
 
 | Widget | Switch | Tags in a screen | Flash saved |
 | --- | --- | --- | ---: |
-| Text | `MUI_USE_LABEL` | `<label>` | 2,216 bytes |
-| A button | `MUI_USE_BUTTON` | `<button>` | 1,516 bytes |
-| An image | `MUI_USE_IMAGE` | `<image>` | 4,220 bytes |
-| A box that holds other widgets | `MUI_USE_PANEL` | `<panel>` | 1,360 bytes |
-| A line between widgets | `MUI_USE_SEPARATOR` | `<separator>` | 184 bytes |
-| A progress bar | `MUI_USE_PROGRESS` | `<progress>` | 424 bytes |
-| A slider | `MUI_USE_SLIDER` | `<slider>` | 732 bytes |
-| An on/off switch | `MUI_USE_TOGGLE` | `<toggle>` | 456 bytes |
-| A check box | `MUI_USE_CHECKBOX` | `<checkbox>` | 912 bytes |
-| A radio button | `MUI_USE_RADIO` | `<radio>` | 724 bytes |
-| One line of text that the user edits | `MUI_USE_TEXTFIELD` | `<textfield>` | 864 bytes |
-| Several lines of text that the user edits | `MUI_USE_TEXTAREA` | `<textarea>` | 2,736 bytes |
-| An on-screen keyboard | `MUI_USE_KEYBOARD` | `<keyboard>` | 1,216 bytes |
-| A list that scrolls | `MUI_USE_LISTBOX` | `<listbox>` | 2,216 bytes |
-| A list that drops down. Needs `LISTBOX`. | `MUI_USE_COMBOBOX` | `<combobox>` | 872 bytes |
-| A wheel of choices | `MUI_USE_ROLLER` | `<roller>` | 1,220 bytes |
+| Text | `MUI_USE_LABEL` | `<label>` | 2,208 bytes |
+| A button | `MUI_USE_BUTTON` | `<button>` | 1,492 bytes |
+| An image | `MUI_USE_IMAGE` | `<image>` | 3,812 bytes |
+| A box that holds other widgets | `MUI_USE_PANEL` | `<panel>` | 1,356 bytes |
+| A line between widgets | `MUI_USE_SEPARATOR` | `<separator>` | 172 bytes |
+| A progress bar | `MUI_USE_PROGRESS` | `<progress>` | 432 bytes |
+| A slider | `MUI_USE_SLIDER` | `<slider>` | 512 bytes |
+| An on/off switch | `MUI_USE_TOGGLE` | `<toggle>` | 440 bytes |
+| A check box | `MUI_USE_CHECKBOX` | `<checkbox>` | 740 bytes |
+| A radio button | `MUI_USE_RADIO` | `<radio>` | 556 bytes |
+| One line of text that the user edits | `MUI_USE_TEXTFIELD` | `<textfield>` | 672 bytes |
+| Several lines of text that the user edits | `MUI_USE_TEXTAREA` | `<textarea>` | 2,428 bytes |
+| An on-screen keyboard | `MUI_USE_KEYBOARD` | `<keyboard>` | 1,196 bytes |
+| A list that scrolls | `MUI_USE_LISTBOX` | `<listbox>` | 1,844 bytes |
+| A list that drops down. Needs `LISTBOX`. | `MUI_USE_COMBOBOX` | `<combobox>` | 696 bytes |
+| A wheel of choices | `MUI_USE_ROLLER` | `<roller>` | 1,032 bytes |
 | A view that scrolls its content | `MUI_USE_SCROLLVIEW` | `<scrollview>` | 940 bytes |
-| A scroll bar | `MUI_USE_SCROLLBAR` | `<scrollbar>` | 1,624 bytes |
-| Rows and columns of widgets | `MUI_USE_GRID` | `<grid>` | 1,060 bytes |
-| A row or a column that places its widgets | `MUI_USE_FLEX` | `<row>`, `<column>` | 1,396 bytes |
-| Pages with tabs. Needs `PANEL`. | `MUI_USE_TABVIEW` | `<tabview>`, `<tab>` | 1,092 bytes |
-| A message with buttons. Needs `LABEL` and `BUTTON`. | `MUI_USE_DIALOG` | `<dialog>` | 876 bytes |
+| A scroll bar | `MUI_USE_SCROLLBAR` | `<scrollbar>` | 1,548 bytes |
+| Rows and columns of widgets | `MUI_USE_GRID` | `<grid>` | 948 bytes |
+| A row or a column that places its widgets | `MUI_USE_FLEX` | `<row>`, `<column>` | 1,324 bytes |
+| Pages with tabs. Needs `PANEL`. | `MUI_USE_TABVIEW` | `<tabview>`, `<tab>` | 1,088 bytes |
+| A message with buttons. Needs `LABEL` and `BUTTON`. | `MUI_USE_DIALOG` | `<dialog>` | 868 bytes |
 | A hint next to a widget | `MUI_USE_TOOLTIP` | `<tooltip>` | 492 bytes |
-| A round gauge or dial | `MUI_USE_ARC` | `<arc>` | 1,224 bytes |
-| A turning busy mark | `MUI_USE_SPINNER` | `<spinner>` | 344 bytes |
-| A chart of lines or bars | `MUI_USE_CHART` | `<chart>` | 1,588 bytes |
+| A round gauge or dial | `MUI_USE_ARC` | `<arc>` | 984 bytes |
+| A turning busy mark | `MUI_USE_SPINNER` | `<spinner>` | 340 bytes |
+| A chart of lines or bars | `MUI_USE_CHART` | `<chart>` | 1,564 bytes |
 
 ### Looks, touch, images, and fonts
 
 | Feature | Switch | Flash saved |
 | --- | --- | ---: |
-| A style for each object, borders, gradients, text spacing, `class`, and themes | `MUI_USE_STYLES` | 2,728 bytes |
-| Soft shadows: `shadow`. Needs `STYLES`. | `MUI_USE_SHADOW` | 1,260 bytes |
-| Widgets that let what is behind them show: `opacity` | `MUI_USE_OPACITY` | 680 bytes |
-| Smooth edges on rounded shapes and arcs | `MUI_USE_AA` | 24 bytes |
-| Animations, `animate()` in scripts, and fades between a widget's states | `MUI_USE_ANIM` | 1,636 bytes |
-| Lists and views that keep moving after a flick, and bounce at their ends | `MUI_USE_FLICK` | 1,296 bytes |
-| Long press and swipe | `MUI_USE_GESTURES` | 300 bytes |
-| A second finger, and pinch | `MUI_USE_MULTITOUCH` | 484 bytes |
-| Touches that pass labels, clicks that reach the parents, and `touch="pass"` | `MUI_USE_TOUCH_EXTRAS` | 612 bytes |
+| A style for each object, borders, gradients, text spacing, `class`, and themes | `MUI_USE_STYLES` | 2,572 bytes |
+| Soft shadows: `shadow`. Needs `STYLES`. | `MUI_USE_SHADOW` | 1,248 bytes |
+| Widgets that let what is behind them show: `opacity` | `MUI_USE_OPACITY` | 632 bytes |
+| Smooth edges on rounded shapes and arcs | `MUI_USE_AA` | 28 bytes |
+| Animations, `animate()` in scripts, and fades between a widget's states | `MUI_USE_ANIM` | 1,388 bytes |
+| Lists and views that keep moving after a flick, and bounce at their ends | `MUI_USE_FLICK` | 1,292 bytes |
+| Long press and swipe | `MUI_USE_GESTURES` | 296 bytes |
+| A second finger, and pinch | `MUI_USE_MULTITOUCH` | 468 bytes |
+| Touches that pass labels, clicks that reach the parents, and `touch="pass"` | `MUI_USE_TOUCH_EXTRAS` | 608 bytes |
 | 32-bit, palette, and transparent images. Needs `IMAGE`. | `MUI_USE_IMG_FORMATS` | 848 bytes |
 | Run-length compressed images. Needs `IMAGE`. | `MUI_USE_IMG_RLE` | 908 bytes |
 | Scaled images. Needs `IMAGE`. | `MUI_USE_IMG_SCALE` | 1,188 bytes |
-| Nine-slice and tiled images. Needs `IMAGE`. | `MUI_USE_IMG_NINE` | 1,176 bytes |
-| A cache for fonts in external storage | `MUI_USE_FONT_CACHE` | 504 bytes |
+| Nine-slice and tiled images. Needs `IMAGE`. | `MUI_USE_IMG_NINE` | 768 bytes |
+| A cache for fonts in external storage | `MUI_USE_FONT_CACHE` | 508 bytes |
 
 ### Runtime
 
 | Feature | Switch | Flash saved |
 | --- | --- | ---: |
-| Screens from a bundle, `goto`, `back`, and `mui_rt_navigate()` | `MUI_USE_PAGES` | 20,243 bytes |
-| Scripts: `<script>`. Needs `PAGES`. | `MUI_USE_SCRIPTS` | 17,879 bytes |
+| Screens from a bundle, `goto`, `back`, and `mui_rt_navigate()` | `MUI_USE_PAGES` | 19,999 bytes |
+| Scripts: `<script>`. Needs `PAGES`. | `MUI_USE_SCRIPTS` | 17,635 bytes |
 | `after()`, `every()`, `cancel()`. Needs `SCRIPTS`. | `MUI_USE_TIMERS` | 344 bytes |
 
 ### Script features, which need `SCRIPTS`
@@ -161,9 +161,9 @@ The following table shows three complete firmwares with the runtime, built the s
 
 | Firmware | What is in it | Flash | Static RAM |
 | --- | --- | ---: | ---: |
-| Minimal | Panels, labels, buttons, rows, and columns. No scripts. | 23,213 bytes | 568 bytes |
-| Standard | Most widgets, and scripts | 53,229 bytes | 2,372 bytes |
-| Full | Everything except video output | 72,576 bytes | 2,388 bytes |
+| Minimal | Panels, labels, buttons, rows, and columns. No scripts. | 23,053 bytes | 568 bytes |
+| Standard | Most widgets, and scripts | 52,377 bytes | 2,372 bytes |
+| Full | Everything except video output | 70,440 bytes | 2,388 bytes |
 
 Without the runtime, a C program that uses the whole core library takes less: see [Measure the size](14-build-test-extend.md#measure-the-size). The static RAM leaves out the
 memory for your screens and the display, which [Memory](12-memory.md) covers.

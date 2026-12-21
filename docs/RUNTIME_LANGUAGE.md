@@ -91,14 +91,14 @@ buffers that the firmware gives the library: see [Memory](guide/12-memory.md). T
 
 | Build | Flash | RAM | Test |
 | --- | --- | --- | --- |
-| Full | 42,864 B | 2,184 B | `size_muis_m0` |
-| Lean | 39,188 B | 2,152 B | `size_muis_lean_m0` |
-| Full, no `float` | 39,713 B | 2,184 B | `size_muis_nofloat_m0` |
-| Lean, no `float` | 35,845 B | 2,152 B | `size_muis_lean_nofloat_m0` |
-| Full, groups and assets off | 39,812 B | 2,160 B | `size_muis_groups_off_m0` |
-| Full, groups and assets off, no `float` | 36,845 B | 2,160 B | `size_muis_groups_off_nofloat_m0` |
-| Full, LTO | 39,161 B | 2,113 B | `size_muis_lto_m0` |
-| Full, LTO, no `float` | 35,985 B | 2,113 B | `size_muis_lto_nofloat_m0` |
+| Full | 42,396 B | 2,184 B | `size_muis_m0` |
+| Lean | 38,888 B | 2,152 B | `size_muis_lean_m0` |
+| Full, no `float` | 39,245 B | 2,184 B | `size_muis_nofloat_m0` |
+| Lean, no `float` | 35,545 B | 2,152 B | `size_muis_lean_nofloat_m0` |
+| Full, groups and assets off | 39,344 B | 2,160 B | `size_muis_groups_off_m0` |
+| Full, groups and assets off, no `float` | 36,377 B | 2,160 B | `size_muis_groups_off_nofloat_m0` |
+| Full, LTO | 38,553 B | 2,113 B | `size_muis_lto_m0` |
+| Full, LTO, no `float` | 35,401 B | 2,113 B | `size_muis_lto_nofloat_m0` |
 
 ## The script functions
 

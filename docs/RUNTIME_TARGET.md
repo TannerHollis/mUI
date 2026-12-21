@@ -278,9 +278,9 @@ can apply it as it is.
 
 | Preset | For | Scripts | Flash | RAM |
 | --- | --- | --- | --- | --- |
-| Minimal | Screens of labels, buttons, panels, images, rows, and simple controls, handled in C. No scripts, pages, or animation. | No | 23,213 | 568 |
-| Standard | Most products: scripts with whole numbers, pages, and the common widgets. It leaves out `float`, shadows, nine-slice and scaled images, flick scrolling, and the arc, chart, keyboard, roller, scrollbar, spinner, textarea, and tooltip widgets. | Yes | 53,229 | 2,372 |
-| Full | Every widget and feature. | Yes | 72,576 | 2,388 |
+| Minimal | Screens of labels, buttons, panels, images, rows, and simple controls, handled in C. No scripts, pages, or animation. | No | 23,053 | 568 |
+| Standard | Most products: scripts with whole numbers, pages, and the common widgets. It leaves out `float`, shadows, nine-slice and scaled images, flick scrolling, and the arc, chart, keyboard, roller, scrollbar, spinner, textarea, and tooltip widgets. | Yes | 52,377 | 2,372 |
+| Full | Every widget and feature. | Yes | 70,440 | 2,388 |
 
 The sizes are bytes of `tests/arm_rt` for a Cortex-M0+ at `-Os`. RAM is static RAM. Add
 the memory that you give: see [Memory](guide/12-memory.md) and

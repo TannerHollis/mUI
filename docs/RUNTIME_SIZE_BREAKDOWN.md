@@ -29,10 +29,10 @@ screen. It leaves out the memory that you give, which
 
 | Build | Flash (B) | RAM (B) | Code and constants | Data | Bss |
 | --- | --- | --- | --- | --- | --- |
-| full | 42,860 | 2,184 | 42,736 | 124 | 2,060 |
-| lean | 39,184 | 2,152 | 39,072 | 112 | 2,040 |
-| full, no float | 39,709 | 2,184 | 39,585 | 124 | 2,060 |
-| lean, no float | 35,841 | 2,152 | 35,729 | 112 | 2,040 |
+| full | 42,392 | 2,184 | 42,268 | 124 | 2,060 |
+| lean | 38,884 | 2,152 | 38,772 | 112 | 2,040 |
+| full, no float | 39,241 | 2,184 | 39,117 | 124 | 2,060 |
+| lean, no float | 35,541 | 2,152 | 35,429 | 112 | 2,040 |
 
 "Lean" turns off `MUI_USE_ASSETS`, `MUI_USE_STYLES`, `MUI_USE_SHADOW`, and
 `MUI_USE_TOUCH_EXTRAS`. No script of this firmware uses `float`, so "no float" shows what
@@ -46,10 +46,10 @@ link-time optimization, see
 
 | Layer | Code | Constants | Data | Bss | Flash |
 | --- | --- | --- | --- | --- | --- |
-| core | 16,902 | 448 | 113 | 885 | 17,463 |
+| core | 16,928 | 288 | 113 | 885 | 17,329 |
 | muis | 11,088 | 357 | 0 | 492 | 11,445 |
-| runtime | 7,824 | 288 | 0 | 629 | 8,112 |
-| libraries | 4,026 | 136 | 0 | 32 | 4,162 |
+| runtime | 7,526 | 340 | 0 | 629 | 7,866 |
+| libraries | 3,934 | 136 | 0 | 32 | 4,070 |
 | strings | 0 | 1,086 | 0 | 0 | 1,086 |
 | firmware | 212 | 329 | 0 | 5 | 541 |
 
@@ -73,27 +73,27 @@ row names several switches, their `MUI_USE_` is left out.
 | File | Layer | Code | Constants | Data | Bss | Flash | Can you leave it out? |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | mui_sc_vm | muis | 8,638 | 218 | 0 | 0 | 8,856 | `MUI_USE_SCRIPTS`. `FLOAT`, `STRINGS`, `TEMPLATES`, and `ASSETS` remove parts of it |
-| mui_obj | core | 4,814 | 384 | 112 | 80 | 5,310 | No. `FLICK`, `GESTURES`, `MULTITOUCH`, and `TOUCH_EXTRAS` remove parts of it |
+| mui_obj | core | 4,836 | 224 | 112 | 80 | 5,172 | No. `FLICK`, `GESTURES`, `MULTITOUCH`, and `TOUCH_EXTRAS` remove parts of it |
 | mui_rt | runtime | 4,248 | 28 | 0 | 95 | 4,276 | No, it is the loader |
 | mui_image | core | 2,744 | 0 | 0 | 166 | 2,744 | Partly, with `IMAGE` and the `IMG_` switches. The code that draws text is here too |
 | mui_rt_sc | muis | 2,450 | 139 | 0 | 492 | 2,589 | `MUI_USE_SCRIPTS` |
-| mui_draw | core | 2,570 | 0 | 0 | 0 | 2,570 | No |
+| mui_draw | core | 2,518 | 0 | 0 | 0 | 2,518 | No |
 | mui_2d | core | 1,668 | 0 | 1 | 29 | 1,669 | No |
 | mui_display | core | 1,396 | 0 | 0 | 154 | 1,396 | No |
 | strings of all files, merged | strings | 0 | 1,086 | 0 | 0 | 1,086 | No, see [Text](#text) |
 | libgcc.a(addsf3.o) | libraries | 996 | 0 | 0 | 0 | 996 | `MUI_USE_FLOAT` |
-| mui_anim | core | 968 | 0 | 0 | 352 | 968 | `MUI_USE_ANIM` |
-| mui_rt_props | runtime | 892 | 0 | 0 | 4 | 892 | `MUI_USE_SCRIPTS` |
+| mui_anim | core | 964 | 0 | 0 | 352 | 964 | `MUI_USE_ANIM` |
 | mui_rt_bundle | runtime | 816 | 8 | 0 | 4 | 824 | `MUI_USE_PAGES` |
 | libgcc.a(mulsf3.o) | libraries | 692 | 0 | 0 | 0 | 692 | `MUI_USE_FLOAT` |
 | libgcc.a(divsf3.o) | libraries | 556 | 124 | 0 | 0 | 680 | `MUI_USE_FLOAT` |
 | mui_rt_nav | runtime | 676 | 0 | 0 | 172 | 676 | `MUI_USE_PAGES` |
 | mui_asset | core | 648 | 0 | 0 | 44 | 648 | No, it reads fonts and images |
+| mui_rt_props | runtime | 594 | 52 | 0 | 4 | 646 | `MUI_USE_SCRIPTS` |
 | mui_mem | core | 592 | 0 | 0 | 24 | 592 | No, it is the free list of the screen's buffer |
 | label | core | 534 | 32 | 0 | 0 | 566 | `MUI_USE_LABEL` |
 | main | firmware | 212 | 329 | 0 | 5 | 541 | It is the test itself, with its bundle of 329 B |
-| mui_sys | core | 502 | 0 | 0 | 36 | 502 | No |
-| button | core | 466 | 32 | 0 | 0 | 498 | `MUI_USE_BUTTON` |
+| mui_sys | core | 540 | 0 | 0 | 36 | 540 | No |
+| button | core | 448 | 32 | 0 | 0 | 480 | `MUI_USE_BUTTON` |
 | libgcc.a(_divsi3.o) | libraries | 468 | 0 | 0 | 0 | 468 | No |
 | mui_rt_script | runtime | 416 | 0 | 0 | 294 | 416 | Partly: `TIMERS` removes the timers, and `SCRIPTS` the engine hook |
 | mui_rt_tags | runtime | 296 | 80 | 0 | 0 | 376 | Partly: each tag goes with its widget |
@@ -111,10 +111,10 @@ row names several switches, their `MUI_USE_` is left out.
 | run.constprop.0 | 5,424 | code |
 | screen_read | 1,408 | code |
 | __aeabi_fadd | 994 | code |
-| mui_input_pointer | 840 | code |
+| mui_input_pointer | 852 | code |
 | mui_sc_init | 796 | code |
-| draw_shape.constprop.0 | 788 | code |
-| draw_shadow | 706 | code |
+| draw_shape.constprop.0 | 776 | code |
+| draw_shadow | 704 | code |
 | __aeabi_fmul | 692 | code |
 | sys | 628 | code |
 | mui_sc_event | 564 | code |
@@ -267,8 +267,8 @@ For each purpose, you give a buffer or your allocator: see
 
 | Memory | Flash (B) | Static RAM (B) | Test |
 | --- | --- | --- | --- |
-| Buffers | 42,864 | 2,184 | `size_muis_m0` |
-| An allocator, with one buffer of 8 KB as its heap | 42,904 | 2,188 | `size_muis_heap_m0` |
+| Buffers | 42,396 | 2,184 | `size_muis_m0` |
+| An allocator, with one buffer of 8 KB as its heap | 42,436 | 2,188 | `size_muis_heap_m0` |
 
 The 40 B are the test's own allocator, which is as small as one can be. A real heap adds
 its own code.
