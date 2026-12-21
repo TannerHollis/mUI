@@ -43,6 +43,8 @@ The following table lists the options that you can pass to CMake with `-D`.
 | `MUI_BUILD_SIM` | On | Builds the simulator and the runtime demo. |
 | `MUI_BUILD_TESTS` | On | Builds the tests. |
 | `MUI_BUILD_MATRIX` | Off | Builds the library once with each widget turned off. |
+| `MUI_COMPARE_SEEDS` | 4 | Sets how many random runs [the comparison with an older version](#compare-with-an-older-version) makes. |
+| `MUI_BASELINE` | Empty | Names the commit to compare with. If it's empty, the tests use the one in `tests/compare/baseline.txt`. |
 
 ## Build Studio
 
@@ -60,6 +62,8 @@ The following table describes the groups of tests.
 | --- | --- |
 | Behavior | Widgets, input, layout, and drivers, once for each of the six pixel formats |
 | Golden checksums | That a reference scene draws exactly the same pixels as before |
+| Text in bands | That text looks the same in every band height, and from every row and column |
+| Comparison | That random drawing calls and random screens look the same as with an older version |
 | Out of memory | A screen with every widget, with each allocation failing in turn |
 | Fuzzers | Random calls, and random damage to screens and scripts |
 | Runtime | The tags, the script VM, templates, compiled screens, and bundles |
@@ -75,6 +79,33 @@ Build the fuzzers with a sanitizer, such as `-fsanitize=address,undefined`, to f
 
 If you change how something looks, the golden test fails and prints the new checksum. First look at the result in the simulator. If it's what you want, copy the
 value into `tests/golden/<format>.txt` for each format, and say why in the commit.
+
+The comparison fails too. Commit your change, and then put the ID of that commit in `tests/compare/baseline.txt`, in a commit of its own.
+
+### Compare with an older version
+
+If you make the code smaller or faster, the picture must stay the same. The tests whose names start with `compare_` check that. CMake exports the
+library of an older commit, the *baseline*, from the Git history into the build folder. The tests then run the same random steps with both versions, and compare the
+pixels after each step. They cover the following:
+
+- The drawing functions, with every kind of image and font, from memory and from external storage
+- Screens with every widget, with input, animations, and band heights from 1 to 20 rows
+- The same screens while allocations fail, where the reported errors must match too
+
+If a picture differs, the test names the first step that differs, and prints the command that repeats the run.
+
+The normal run takes a few seconds, and finds common mistakes. Before you finish a change to the drawing code or to a widget, make a longer run, which also finds rare ones:
+
+```sh
+cmake -B build -DMUI_COMPARE_SEEDS=100
+cmake --build build
+ctest --test-dir build -R compare
+```
+
+To compare with another commit or tag, add `-DMUI_BASELINE=<commit>`. Both versions must have the functions that the test programs call.
+
+The comparison needs Git and the whole history. In a shallow clone or in a downloaded archive, CMake prints a warning, and the test list shows `compare_no_baseline` as disabled.
+The comparison doesn't cover accelerator hooks, video output, or the runtime.
 
 ## Measure the size
 

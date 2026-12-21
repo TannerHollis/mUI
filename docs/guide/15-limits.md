@@ -28,6 +28,7 @@ The following table lists the limits that matter most.
 The core leaves out the following:
 
 - **Text.** There is no shaping, no bidirectional text, and no hyphenation. A character is one glyph from a baked font, so a size that you didn't bake isn't available.
+  In a text area, a letter can reach outside its line by up to the height of a line. The bands can cut off what is beyond that.
 - **Images.** There is no rotation and no smooth scaling. An image grows only by whole numbers, or as a nine-slice frame. The library reads its own format, so a device can't open a PNG
   or JPEG file.
 - **Drawing.** Gradients are vertical. Shadows stay inside the parent of the object. Alpha and palette images are drawn in software, even with an accelerator.

@@ -120,6 +120,7 @@ The following table lists the remaining folders.
 | Path | What it holds |
 | --- | --- |
 | `tests/` | Tests, fuzzers, checksums of reference scenes, and size checks |
+| `tests/compare/` | The comparison of the drawing with an older version of the library |
 | `sim/main.cpp`, `sim/rt_demo.c` | The simulator and the runtime demo |
 | `examples/baremetal/` | A build for an Arm Cortex-M |
 | `examples/runtime/` | The pages of the runtime demo, and the snippets of the script examples |

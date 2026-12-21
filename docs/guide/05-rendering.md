@@ -33,6 +33,9 @@ following figure shows the path.
 For each band, the library walks the whole tree and draws every object that touches it, from back to front. It clips everything to the band. An object that
 doesn't touch the band costs a comparison and nothing more.
 
+The picture is the same for every band size and for every changed area. That includes letters that reach outside their line, such as the tail
+of a "g": the library checks each letter, and not the line, against the band.
+
 > **Key idea:** The library redraws an area completely, from the background up. It never reads pixels back from the display, so it doesn't matter
 > whether your display can be read.
 

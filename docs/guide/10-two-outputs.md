@@ -79,7 +79,7 @@ You write the following functions:
 ### What C code costs
 
 The C export is the smallest output, because `config.h` turns off every widget and feature that no
-screen uses. The repository measures the core, not an exported project. The core takes 29,994 to 53,074 bytes of flash on a Cortex-M0, before the linker drops
+screen uses. The repository measures the core, not an exported project. The core takes 29,976 to 53,066 bytes of flash on a Cortex-M0, before the linker drops
 the widgets that a program doesn't use: see [Sizes](06-widgets-and-style.md#sizes).
 
 > **Limitation:** The repository has no size check for a whole exported project, so this guide
