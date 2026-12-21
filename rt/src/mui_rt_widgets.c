@@ -7,6 +7,25 @@
 
 #include "mui/mui_rt.h"
 
+#if MUI_USE_LISTBOX || MUI_USE_ROLLER || MUI_USE_ARC || MUI_USE_SCROLLBAR
+/* A member that is a number, for a widget with a function to read it and one to write it */
+typedef struct {
+    bool (*is)(const mui_obj_t *o);
+    int16_t (*get)(const mui_obj_t *o);
+    void (*set)(mui_obj_t *o, int16_t v);
+    const char *name;
+    int16_t min;            /* a script's number outside of `min` to 32767 becomes the nearest of the two */
+} number_t;
+
+static bool member_number(const number_t *n, mui_obj_t *o, const char *name, bool write, int32_t *v)
+{
+    if (!n->is(o) || strcmp(name, n->name)) return false;
+    if (write) n->set(o, (int16_t)(*v < n->min ? n->min : *v > INT16_MAX ? INT16_MAX : *v));
+    else *v = n->get(o);
+    return true;
+}
+#endif
+
 #if MUI_USE_SCROLLVIEW
 /* The elements inside it are its content, which the user drags */
 static mui_obj_t *create_scrollview(mui_obj_t *parent, mui_rt_args_t *a)
@@ -41,81 +60,63 @@ static const char *const *keep_items(mui_rt_args_t *a, uint16_t *count)
 #endif
 
 #if MUI_USE_LISTBOX || MUI_USE_ROLLER
-/* -1 and up, so that a script's large number doesn't wrap around to a row */
-static int16_t row_index(int32_t v) { return (int16_t)(v < -1 ? -1 : v > 32767 ? 32767 : v); }
-#endif
+/* A widget with rows. `number` is its `selected`, from -1 up. */
+typedef struct {
+    number_t number;
+    mui_obj_t *(*create)(mui_obj_t *parent);
+    void (*set_items)(mui_obj_t *o, const char *const *items, uint16_t count);
+} rows_t;
 
-#if MUI_USE_LISTBOX
 /* `selected`, then the rows */
-static mui_obj_t *create_listbox(mui_obj_t *parent, mui_rt_args_t *a)
+static mui_obj_t *create_rows(const rows_t *w, mui_obj_t *parent, mui_rt_args_t *a)
 {
-    mui_obj_t *o = mui_listbox_create(parent);
+    mui_obj_t *o = w->create(parent);
     uint16_t n = 0;
     const int16_t selected = mui_rt_i16(a);
     const char *const *items = o ? keep_items(a, &n) : NULL;
     if (items) {
-        mui_listbox_set_items(o, items, n);
-        mui_listbox_select(o, selected);
+        w->set_items(o, items, n);
+        w->number.set(o, selected);
     }
     return o;
 }
+
+static bool member_rows(const rows_t *w, mui_obj_t *o, const char *name, bool write, int32_t *v)
+{
+    if (write && w->number.is(o) && !strcmp(name, "items")) { *v = mui_rt_take_items(o, w->set_items); return true; }
+    return member_number(&w->number, o, name, write, v);
+}
+#endif
+
+#if MUI_USE_LISTBOX
+static const rows_t k_listbox = { { mui_is_listbox, mui_listbox_selected, mui_listbox_select, "selected", -1 },
+                                  mui_listbox_create, mui_listbox_set_items };
+static mui_obj_t *create_listbox(mui_obj_t *parent, mui_rt_args_t *a) { return create_rows(&k_listbox, parent, a); }
 static bool member_listbox(mui_obj_t *o, const char *name, bool write, int32_t *v)
 {
-    if (mui_is_listbox(o) && write && !strcmp(name, "items")) { *v = mui_rt_take_items(o, mui_listbox_set_items); return true; }
-    if (!mui_is_listbox(o) || strcmp(name, "selected")) return false;
-    if (write) mui_listbox_select(o, row_index(*v));
-    else *v = mui_listbox_selected(o);
-    return true;
+    return member_rows(&k_listbox, o, name, write, v);
 }
 const mui_rt_tag_t mui_rt_tag_listbox = { MUI_RT_TAG_LISTBOX, create_listbox, NULL, member_listbox, NULL };
 #endif
 
 #if MUI_USE_COMBOBOX && MUI_USE_LISTBOX
-/* `selected`, then the rows */
-static mui_obj_t *create_combobox(mui_obj_t *parent, mui_rt_args_t *a)
-{
-    mui_obj_t *o = mui_combobox_create(parent);
-    uint16_t n = 0;
-    const int16_t selected = mui_rt_i16(a);
-    const char *const *items = o ? keep_items(a, &n) : NULL;
-    if (items) {
-        mui_combobox_set_items(o, items, n);
-        mui_combobox_select(o, selected);
-    }
-    return o;
-}
+static const rows_t k_combobox = { { mui_is_combobox, mui_combobox_selected, mui_combobox_select, "selected", -1 },
+                                   mui_combobox_create, mui_combobox_set_items };
+static mui_obj_t *create_combobox(mui_obj_t *parent, mui_rt_args_t *a) { return create_rows(&k_combobox, parent, a); }
 static bool member_combobox(mui_obj_t *o, const char *name, bool write, int32_t *v)
 {
-    if (mui_is_combobox(o) && write && !strcmp(name, "items")) { *v = mui_rt_take_items(o, mui_combobox_set_items); return true; }
-    if (!mui_is_combobox(o) || strcmp(name, "selected")) return false;
-    if (write) mui_combobox_select(o, row_index(*v));
-    else *v = mui_combobox_selected(o);
-    return true;
+    return member_rows(&k_combobox, o, name, write, v);
 }
 const mui_rt_tag_t mui_rt_tag_combobox = { MUI_RT_TAG_COMBOBOX, create_combobox, NULL, member_combobox, NULL };
 #endif
 
 #if MUI_USE_ROLLER
-/* `selected`, then the rows */
-static mui_obj_t *create_roller(mui_obj_t *parent, mui_rt_args_t *a)
-{
-    mui_obj_t *o = mui_roller_create(parent);
-    uint16_t n = 0;
-    const int16_t selected = mui_rt_i16(a);
-    const char *const *items = o ? keep_items(a, &n) : NULL;
-    if (items) {
-        mui_roller_set_items(o, items, n);
-        mui_roller_select(o, selected);
-    }
-    return o;
-}
+static const rows_t k_roller = { { mui_is_roller, mui_roller_selected, mui_roller_select, "selected", -1 },
+                                 mui_roller_create, mui_roller_set_items };
+static mui_obj_t *create_roller(mui_obj_t *parent, mui_rt_args_t *a) { return create_rows(&k_roller, parent, a); }
 static bool member_roller(mui_obj_t *o, const char *name, bool write, int32_t *v)
 {
-    if (mui_is_roller(o) && write && !strcmp(name, "items")) { *v = mui_rt_take_items(o, mui_roller_set_items); return true; }
-    if (!mui_is_roller(o) || strcmp(name, "selected")) return false;
-    if (write) mui_roller_select(o, row_index(*v));
-    else *v = mui_roller_selected(o);
-    return true;
+    return member_rows(&k_roller, o, name, write, v);
 }
 const mui_rt_tag_t mui_rt_tag_roller = { MUI_RT_TAG_ROLLER, create_roller, NULL, member_roller, NULL };
 #endif
@@ -170,12 +171,10 @@ static mui_obj_t *create_arc(mui_obj_t *parent, mui_rt_args_t *a)
     mui_arc_set_readonly(o, mui_rt_u8(a) != 0);
     return o;
 }
+static const number_t k_arc = { mui_is_arc, mui_arc_value, mui_arc_set, "value", INT16_MIN };
 static bool member_arc(mui_obj_t *o, const char *name, bool write, int32_t *v)
 {
-    if (!mui_is_arc(o) || strcmp(name, "value")) return false;
-    if (write) mui_arc_set(o, (int16_t)(*v < -32768 ? -32768 : *v > 32767 ? 32767 : *v));
-    else *v = mui_arc_value(o);
-    return true;
+    return member_number(&k_arc, o, name, write, v);
 }
 const mui_rt_tag_t mui_rt_tag_arc = { MUI_RT_TAG_ARC, create_arc, NULL, member_arc, NULL };
 #endif
@@ -205,8 +204,6 @@ static mui_obj_t *named(const mui_obj_t *parent, const char *id)
 #endif
 
 #if MUI_USE_SCROLLBAR
-static int16_t to_i16(int32_t v) { return (int16_t)(v < -32768 ? -32768 : v > 32767 ? 32767 : v); }
-
 /* `for` or "", `total`, `page`, and `value` */
 static mui_obj_t *create_scrollbar(mui_obj_t *parent, mui_rt_args_t *a)
 {
@@ -230,12 +227,10 @@ static mui_obj_t *create_scrollbar(mui_obj_t *parent, mui_rt_args_t *a)
 #endif
     return o;
 }
+static const number_t k_scrollbar = { mui_is_scrollbar, mui_scrollbar_value, mui_scrollbar_set, "value", INT16_MIN };
 static bool member_scrollbar(mui_obj_t *o, const char *name, bool write, int32_t *v)
 {
-    if (!mui_is_scrollbar(o) || strcmp(name, "value")) return false;
-    if (write) mui_scrollbar_set(o, to_i16(*v));
-    else *v = mui_scrollbar_value(o);
-    return true;
+    return member_number(&k_scrollbar, o, name, write, v);
 }
 const mui_rt_tag_t mui_rt_tag_scrollbar = { MUI_RT_TAG_SCROLLBAR, create_scrollbar, NULL, member_scrollbar, NULL };
 #endif
