@@ -77,21 +77,54 @@ static char *number_text(char *out, uint32_t v)
 static float as_float(int32_t v) { float f; memcpy(&f, &v, 4); return f; }
 static int32_t as_int(float f) { int32_t v; memcpy(&v, &f, 4); return v; }
 
-#if MUI_USE_STRINGS
-/* Up to 3 decimals, without trailing zeros. `printf()` often leaves floats out on a small part. */
-static void float_text(char *out, float x)
+/* On a part without a floating-point unit, each float operation links its own routine from the
+ * compiler's library. Comparisons, subtraction, and conversions to unsigned work on the bits
+ * instead, so that addition, multiplication, and division are the only large routines. */
+#define F_INF    0x7F800000u            /* infinity without its sign; a larger number is NaN */
+#define F_2_31   0x4F000000u            /* 2^31 */
+#define F_BIG    0x4F7FFFFF             /* 4294967040, the largest float below 2^32 */
+#define NEGATE(v) ((int32_t)((uint32_t)(v) ^ 0x80000000u))
+
+/* Returns 0 if `a` is less than `b`, 1 if they are equal, 2 if it is more, and 3 if one is NaN.
+ * Without their signs, floats sort like integers. */
+static unsigned float_order(int32_t a, int32_t b)
 {
-    if (x != x) { strcpy(out, "nan"); return; }
-    if (x < 0) { *out++ = '-'; x = -x; }
-    if (!(x < 4294967040.0f)) { strcpy(out, "big"); return; }
-    uint32_t whole = (uint32_t)x, part = (uint32_t)((x - (float)whole) * 1000.0f + 0.5f);
-    if (part >= 1000u) { part -= 1000u; whole++; }
+    if (((uint32_t)a & INT32_MAX) > F_INF || ((uint32_t)b & INT32_MAX) > F_INF) return 3;
+    if (a < 0) a = (int32_t)(0x80000000u - (uint32_t)a);        /* a larger size is a smaller number, and -0 is 0 */
+    if (b < 0) b = (int32_t)(0x80000000u - (uint32_t)b);
+    return a < b ? 0u : a > b ? 2u : 1u;
+}
+
+/* For OP_FEQ, OP_FNE, OP_FLT, OP_FLE, OP_FGT, and OP_FGE: bit n is the result for order n */
+static const uint8_t k_float_compare[] = { 2, 13, 1, 3, 4, 6 };
+
+#if MUI_USE_STRINGS
+/* Writes a float with `n` decimals. `trim` leaves out the zeros at the end.
+ * `printf()` often leaves floats out on a small part. */
+static void float_text(char *out, int32_t bits, unsigned n, bool trim)
+{
+    uint32_t scale = 1;
+    for (unsigned i = 0; i < n; i++) scale *= 10u;
+    if (((uint32_t)bits & INT32_MAX) > F_INF) { strcpy(out, "nan"); return; }
+    if (bits < 0) {
+        bits = NEGATE(bits);
+        if (bits) *out++ = '-';                 /* -0 has no sign */
+    }
+    if (bits >= F_BIG) { strcpy(out, "big"); return; }
+    /* The number is a 24-bit mantissa, and the lowest `below` bits of it are the fraction */
+    const uint32_t mantissa = ((uint32_t)bits & 0x7FFFFFu) | 0x800000u;
+    const int below = 150 - (bits >> 23);
+    uint32_t whole = below <= 0 ? mantissa << -below : below < 24 ? mantissa >> below : 0u;
+    float rest = below <= 0 ? 0.0f : as_float(bits);
+    if (below > 0 && below < 24) rest += as_float(NEGATE(bits >> below << below));
+    uint32_t part = (uint32_t)(int32_t)(rest * (float)(int32_t)scale + 0.5f);
+    if (part >= scale) { part -= scale; whole++; }
     out = number_text(out, whole);
-    if (!part) return;
+    if (trim ? !part : !n) return;
     *out++ = '.';
-    for (uint32_t unit = 100; part; unit /= 10u) {
-        *out++ = (char)('0' + part / unit);
-        part %= unit;
+    for (scale /= 10u; trim ? part : scale; scale /= 10u) {
+        *out++ = (char)('0' + part / scale);
+        part %= scale;
     }
     *out = 0;
 }
@@ -104,24 +137,8 @@ static void format_number(char *out, unsigned kind, unsigned n, int32_t v)
 {
     char *p = out;
 #if MUI_USE_FLOAT
-    if (kind == FMT_FLOAT) { float_text(out, as_float(v)); return; }
-    if (kind == FMT_FIXED) {
-        float x = as_float(v);
-        if (n > 6) n = 6;
-        uint32_t scale = 1;
-        for (unsigned i = 0; i < n; i++) scale *= 10u;
-        if (x != x) { strcpy(out, "nan"); return; }
-        if (x < 0) { *p++ = '-'; x = -x; }
-        if (!(x < 4294967040.0f)) { strcpy(p, "big"); return; }
-        uint32_t whole = (uint32_t)x, part = (uint32_t)((x - (float)whole) * (float)scale + 0.5f);
-        if (part >= scale) { part -= scale; whole++; }
-        p = number_text(p, whole);
-        if (!n) return;
-        *p++ = '.';
-        for (scale /= 10u; scale; scale /= 10u) *p++ = (char)('0' + part / scale % 10u);
-        *p = 0;
-        return;
-    }
+    if (kind == FMT_FLOAT) { float_text(out, v, 3, true); return; }
+    if (kind == FMT_FIXED) { float_text(out, v, n > 6 ? 6 : n, false); return; }
 #endif
     if (kind == FMT_CHAR) { p[0] = (char)v; p[1] = 0; return; }
     char digits[12];
@@ -353,8 +370,8 @@ enter:
         case OP_I2F1:   NEED(2); s[sp - 2] = as_int((float)s[sp - 2]); break;
         case OP_F2I: {
             NEED(1);
-            float x = as_float(s[sp - 1]);      /* out of range stops at the limit; NaN is 0 */
-            s[sp - 1] = x >= 2147483648.0f ? INT32_MAX : x <= -2147483648.0f ? INT32_MIN : x == x ? (int32_t)x : 0;
+            const uint32_t size = (uint32_t)s[sp - 1] & INT32_MAX;      /* out of range stops at the limit; NaN is 0 */
+            s[sp - 1] = size > F_INF ? 0 : size < F_2_31 ? (int32_t)as_float(s[sp - 1]) : s[sp - 1] < 0 ? INT32_MIN : INT32_MAX;
             break;
         }
         case OP_FADD: case OP_FSUB: case OP_FMUL: case OP_FDIV:
@@ -364,15 +381,13 @@ enter:
             int32_t r;
             switch (op) {
             case OP_FADD: r = as_int(x + y); break;
-            case OP_FSUB: r = as_int(x - y); break;
+            case OP_FSUB:       /* a + -b, but a NaN keeps its sign, as in a real subtraction */
+                if (((uint32_t)s[sp - 1] & INT32_MAX) <= F_INF) y = as_float(NEGATE(s[sp - 1]));
+                r = as_int(x + y);
+                break;
             case OP_FMUL: r = as_int(x * y); break;
             case OP_FDIV: r = as_int(x / y); break;
-            case OP_FEQ:  r = x == y; break;
-            case OP_FNE:  r = x != y; break;
-            case OP_FLT:  r = x < y; break;
-            case OP_FLE:  r = x <= y; break;
-            case OP_FGT:  r = x > y; break;
-            default:      r = x >= y; break;
+            default: r = k_float_compare[op - OP_FEQ] >> float_order(s[sp - 2], s[sp - 1]) & 1; break;
             }
             s[sp - 2] = r;
             sp--;
@@ -421,7 +436,7 @@ enter:
             if (!vm->hooks.print) break;
             char text[24];
 #if MUI_USE_FLOAT
-            if (op == OP_PRINTF) { float_text(text, as_float(s[sp])); vm->hooks.print(text, vm->hooks.user); break; }
+            if (op == OP_PRINTF) { float_text(text, s[sp], 3, true); vm->hooks.print(text, vm->hooks.user); break; }
 #endif
             if (s[sp] < 0) { text[0] = '-'; number_text(text + 1, 0u - (uint32_t)s[sp]); }
             else number_text(text, (uint32_t)s[sp]);

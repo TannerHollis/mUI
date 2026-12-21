@@ -191,6 +191,30 @@ static void test_programs(void)
          "99 0 1 ");
     RUNS("void main() { float x = 3e9; print((int)x); int big = 2147483647; big++; print(big); int m = big / -1; print(m); }",
          "2147483647 -2147483648 -2147483648 ");
+    /* the floats that comparisons and conversions on bits can get wrong */
+    static const char c[] = "void c(float a, float b) { print(a == b); print(a != b); print(a < b); print(a <= b); print(a > b); print(a >= b); }\n";
+    char s[600];
+#define COMPARES(a, b, expected) do { \
+        snprintf(s, sizeof s, "%svoid main() { float z = 0; float inf = 1 / z; float nan = z / z; float tiny = 1e-38 / 1000; " \
+                 "z = z + tiny - tiny; inf = inf; nan = nan; c(%s, %s); }", c, a, b); \
+        RUNS(s, expected); } while (0)
+    COMPARES("nan", "nan", "0 1 0 0 0 0 ");
+    COMPARES("nan", "1.0", "0 1 0 0 0 0 ");
+    COMPARES("-inf", "nan", "0 1 0 0 0 0 ");
+    COMPARES("z", "-z", "1 0 0 1 0 1 ");
+    COMPARES("inf", "inf", "1 0 0 1 0 1 ");
+    COMPARES("-inf", "inf", "0 1 1 1 0 0 ");
+    COMPARES("inf", "3e38", "0 1 0 0 1 1 ");
+    COMPARES("tiny", "z", "0 1 0 0 1 1 ");
+    COMPARES("-tiny", "-z", "0 1 1 1 0 0 ");
+    COMPARES("-tiny", "tiny", "0 1 1 1 0 0 ");
+    COMPARES("-2.5", "-1.5", "0 1 1 1 0 0 ");
+    RUNS("void main() { float z = 0; float inf = 1 / z; float nan = z / z; print((int)nan); print((int)inf); print((int)-inf); print((int)-2.9);\n"
+         " print(nan); print(inf); print(-inf); print(-z); print(inf - inf); print(1 - nan); print(5 - inf); print(-0.0004); }",
+         "0 2147483647 -2147483648 -2 nan big -big 0 nan nan -big -0 ");
+    RUNS("void main() { char s[60]; format(s, \"%.0f %.1f %.6f %f\", 2.5, 0.96, 0.1, 9.9996); print(s);\n"
+         " format(s, \"%f %.2f %f\", 4294967040.0, 4294966784.0, 16777217.5); print(s); }",
+         "3 1.0 0.100000 10 big 4294966784.00 16777218 ");
 }
 
 static void test_traps(void)
