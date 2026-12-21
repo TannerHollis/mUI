@@ -28,6 +28,14 @@ static void tracks(const int16_t *size, int n, int total, int gap, int16_t *star
     }
 }
 
+/* For each alignment, how many halves of the spare space go to the left of the child, and above it */
+#define ALIGN(x, y) ((y) << 2 | (x))
+static const uint8_t halves[] = {
+    [MUI_ALIGN_CENTER] = ALIGN(1, 1), [MUI_ALIGN_LEFT] = ALIGN(0, 1), [MUI_ALIGN_RIGHT] = ALIGN(2, 1),
+    [MUI_ALIGN_TOP] = ALIGN(1, 0), [MUI_ALIGN_BOTTOM] = ALIGN(1, 2), [MUI_ALIGN_TOP_LEFT] = ALIGN(0, 0),
+    [MUI_ALIGN_TOP_RIGHT] = ALIGN(2, 0), [MUI_ALIGN_BOTTOM_LEFT] = ALIGN(0, 2), [MUI_ALIGN_BOTTOM_RIGHT] = ALIGN(2, 2),
+};
+
 static void layout(mui_obj_t *o)
 {
     grid_t *g = (grid_t *)o;
@@ -42,13 +50,10 @@ static void layout(mui_obj_t *o)
         if (re > g->nrows) re = g->nrows;
         int cx = x[col], cy = y[row], cw = x[ce] - g->gap - cx, ch = y[re] - g->gap - cy;
         if (c->align != MUI_ALIGN_FILL) {
-            int w = c->rect.w, h = c->rect.h, a = c->align;
-            bool left = a == MUI_ALIGN_LEFT || a == MUI_ALIGN_TOP_LEFT || a == MUI_ALIGN_BOTTOM_LEFT;
-            bool right = a == MUI_ALIGN_RIGHT || a == MUI_ALIGN_TOP_RIGHT || a == MUI_ALIGN_BOTTOM_RIGHT;
-            bool top = a == MUI_ALIGN_TOP || a == MUI_ALIGN_TOP_LEFT || a == MUI_ALIGN_TOP_RIGHT;
-            bool bottom = a == MUI_ALIGN_BOTTOM || a == MUI_ALIGN_BOTTOM_LEFT || a == MUI_ALIGN_BOTTOM_RIGHT;
-            cx += left ? 0 : right ? cw - w : (cw - w) / 2;
-            cy += top ? 0 : bottom ? ch - h : (ch - h) / 2;
+            const int w = c->rect.w, h = c->rect.h;
+            const int a = c->align <= MUI_ALIGN_BOTTOM_RIGHT ? halves[c->align] : ALIGN(1, 1);
+            cx += (cw - w) * (a & 3) / 2;
+            cy += (ch - h) * (a >> 2) / 2;
             cw = w;
             ch = h;
         }

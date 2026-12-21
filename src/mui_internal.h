@@ -207,6 +207,17 @@ int16_t mui_add_drag(int16_t dragged, int dy);                  /* how far a fin
 int mui_utf8_put(char *to, uint32_t key);                       /* writes what a key types: 0 to 4 bytes */
 uint16_t mui_text_fit(char *to, const char *text, uint16_t cap);        /* cuts at a whole character. Returns the length */
 void mui_blink(mui_obj_t *o, uint16_t *ms, bool *cursor, uint32_t passed);
+/* A widget that holds a value in a range starts with these members: the slider and the arc. */
+typedef struct { mui_obj_t o; int16_t min, max, value; } mui_ranged_t;
+void mui_ranged_set(mui_obj_t *o, int16_t value);
+int mui_ranged_part(const mui_obj_t *o, int size);                      /* the value's share of `size` */
+/* The input, which is an event if the value changes. A press or a drag sets the value to the share that `part` is of `size`. */
+bool mui_ranged_input(mui_obj_t *o, const mui_input_t *in, int32_t part, int32_t size);
+/* A widget with a mark to the left of its text starts with these: the check box and the radio button. */
+typedef struct { mui_obj_t o; const mui_font_t *font; const char *text; } mui_marked_t;
+mui_obj_t *mui_marked_new(mui_obj_t *parent, const mui_class_t *cls, size_t size, const char *text);
+mui_rect_t mui_marked_box(const mui_obj_t *o, mui_rect_t r);            /* where the mark goes in `r` */
+void mui_marked_text(const mui_obj_t *o, mui_canvas_t *c, mui_rect_t r, int size);     /* `size`: of the mark */
 
 #if MUI_USE_ARC || MUI_USE_SPINNER
 /* Integer sine and cosine, in 1/4096, for angles in degrees. `mui_angle_of()`

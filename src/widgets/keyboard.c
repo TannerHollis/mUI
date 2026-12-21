@@ -10,6 +10,8 @@
 #define K_BACK  '\002'
 #define K_MODE  '\003'
 #define K_ENTER '\004'
+/* special() and the labels in label() need these codes to be 1 to 4, in this order */
+typedef char special_keys_in_order[K_SHIFT == 1 && K_BACK == 2 && K_MODE == 3 && K_ENTER == 4 ? 1 : -1];
 #define ROWS 4
 #define ROW_UNITS 20
 
@@ -22,9 +24,13 @@ typedef struct {
     int8_t down_row, down_col;      /* the key that is pressed, or -1 */
 } kb_t;
 
+static bool special(char ch) { return ch >= K_SHIFT && ch <= K_ENTER; }
+/* What a key types */
+static char typed(const kb_t *k, char ch) { return (char)(k->shift && ch >= 'a' && ch <= 'z' ? ch - 32 : ch); }
+
 static int weight(char ch)
 {
-    return ch == ' ' ? 10 : ch >= K_SHIFT && ch <= K_ENTER ? 3 : 2;
+    return ch == ' ' ? 10 : special(ch) ? 3 : 2;
 }
 
 static const char *row_of(const kb_t *k, int row) { return (k->symbols ? symbols : letters)[row]; }
@@ -55,22 +61,14 @@ static bool key_at(const kb_t *k, int x, int y, int *row, int *col)
     return false;
 }
 
-static void label(const kb_t *k, char ch, char *buf)
+/* The text on a key. `buf` holds that of a key that types. */
+static const char *label(const kb_t *k, char ch, char *buf)
 {
-    const char *text = NULL;
-    switch (ch) {
-    case K_SHIFT: text = "Aa"; break;
-    case K_BACK: text = "Del"; break;
-    case K_MODE: text = k->symbols ? "abc" : "123"; break;
-    case K_ENTER: text = "OK"; break;
-    default: break;
-    }
-    if (text) {
-        while ((*buf++ = *text++) != 0) {}
-        return;
-    }
-    buf[0] = (char)(k->shift && ch >= 'a' && ch <= 'z' ? ch - 32 : ch);
+    static const char *const text[] = { "Aa", "Del", "123", "OK", "abc" };
+    if (special(ch)) return text[ch == K_MODE && k->symbols ? 4 : ch - K_SHIFT];
+    buf[0] = typed(k, ch);
     buf[1] = 0;
+    return buf;
 }
 
 static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
@@ -82,17 +80,13 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
         const char *keys = row_of(k, row);
         for (int i = 0; keys[i]; i++) {
             mui_rect_t kr = key_rect(k, row, i);
-            kr.x = (int16_t)(kr.x + r.x + 1);
-            kr.y = (int16_t)(kr.y + r.y + 1);
-            kr.w = (int16_t)(kr.w - 2);
-            kr.h = (int16_t)(kr.h - 2);
-            bool down = row == k->down_row && i == k->down_col, special = keys[i] >= K_SHIFT && keys[i] <= K_ENTER;
+            kr = mui_inside(mui_rect(kr.x + r.x, kr.y + r.y, kr.w, kr.h));
+            bool down = row == k->down_row && i == k->down_col, other = special(keys[i]);
             bool lit = down || (keys[i] == K_SHIFT && k->shift);
-            char text[4];
-            label(k, keys[i], text);
-            mui_draw_fill(c, kr, lit ? s->accent : special ? s->control : s->surface);
+            char text[2];
+            mui_draw_fill(c, kr, lit ? s->accent : other ? s->control : s->surface);
             mui_draw_frame(c, kr, s->control);
-            mui_draw_text_in(c, kr, NULL, text, lit ? s->surface : special ? s->surface : s->text, MUI_TEXT_CENTER);
+            mui_draw_text_in(c, kr, NULL, label(k, keys[i], text), lit || other ? s->surface : s->text, MUI_TEXT_CENTER);
         }
     }
 }
@@ -105,7 +99,7 @@ static void press_key(kb_t *k, char ch)
     case K_BACK: mui_input_key(MUI_KEY_BACKSPACE); break;
     case K_ENTER: mui_input_key(MUI_KEY_ENTER); break;
     default:
-        mui_input_key((uint32_t)(uint8_t)(k->shift && ch >= 'a' && ch <= 'z' ? ch - 32 : ch));
+        mui_input_key((uint8_t)typed(k, ch));
         k->shift = false;                       /* one capital at a time */
         break;
     }

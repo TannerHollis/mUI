@@ -77,3 +77,73 @@ void mui_blink(mui_obj_t *o, uint16_t *ms, bool *cursor, uint32_t passed)
     }
 }
 #endif
+
+/* ------------------------------------------------------------- a value in a range */
+
+#if MUI_USE_SLIDER || MUI_USE_ARC
+void mui_ranged_set(mui_obj_t *o, int16_t value)
+{
+    mui_ranged_t *r = (mui_ranged_t *)o;
+    r->value = mui_clamp16(value, r->min, r->max);
+    mui_obj_invalidate(o);
+}
+
+int mui_ranged_part(const mui_obj_t *o, int size)
+{
+    const mui_ranged_t *r = (const mui_ranged_t *)o;
+    const int span = r->max - r->min;
+    return span ? (int)((int32_t)size * (r->value - r->min) / span) : 0;
+}
+
+bool mui_ranged_input(mui_obj_t *o, const mui_input_t *in, int32_t part, int32_t size)
+{
+    mui_ranged_t *r = (mui_ranged_t *)o;
+    const int32_t span = r->max - r->min;
+    int32_t value = r->value;
+    if (in->type == MUI_IN_PRESS || in->type == MUI_IN_DRAG) {
+        if (size <= 0) return true;
+        value = r->min + (part * span + size / 2) / size;
+    } else if (in->type == MUI_IN_KEY) {
+        const int32_t step = span >= 20 ? span / 20 : 1;
+        if (in->key == MUI_KEY_LEFT || in->key == MUI_KEY_DOWN) value -= step;
+        else if (in->key == MUI_KEY_RIGHT || in->key == MUI_KEY_UP) value += step;
+        else return false;
+    } else {
+        return in->type == MUI_IN_RELEASE;
+    }
+    value = mui_clamp16((int)value, r->min, r->max);
+    if (value != r->value) {
+        r->value = (int16_t)value;
+        mui_obj_invalidate(o);
+        mui_emit(o, MUI_EV_CHANGED);
+    }
+    return true;
+}
+#endif
+
+/* ------------------------------------------------------- a mark to the left of a text */
+
+#if MUI_USE_CHECKBOX || MUI_USE_RADIO
+mui_obj_t *mui_marked_new(mui_obj_t *parent, const mui_class_t *cls, size_t size, const char *text)
+{
+    const mui_font_t *font = mui_style()->font;
+    mui_obj_t *o = mui_obj_new(parent, cls, size);
+    if (!o) return NULL;
+    ((mui_marked_t *)o)->text = text;
+    mui_obj_set_size(o, (int16_t)(mui_font_height(font) + mui_text_width(font, text) + 12), mui_row_height());
+    return o;
+}
+
+mui_rect_t mui_marked_box(const mui_obj_t *o, mui_rect_t r)
+{
+    const int size = mui_font_height(mui_obj_style(o)->font);
+    return mui_rect(r.x + 2, r.y + (r.h - size) / 2, size, size);
+}
+
+void mui_marked_text(const mui_obj_t *o, mui_canvas_t *c, mui_rect_t r, int size)
+{
+    const mui_marked_t *m = (const mui_marked_t *)o;
+    const int left = size + 8;
+    mui_draw_text_in(c, mui_rect(r.x + left, r.y, r.w - left, r.h), m->font, m->text, mui_obj_style(o)->text, 0);
+}
+#endif

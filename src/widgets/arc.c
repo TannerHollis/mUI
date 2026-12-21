@@ -4,8 +4,8 @@
 #if MUI_USE_ARC
 
 typedef struct {
-    mui_obj_t o;
-    int16_t min, max, value, start, sweep;
+    mui_ranged_t r;
+    int16_t start, sweep;
     uint8_t width;
     bool readonly;
 } arc_t;
@@ -16,8 +16,7 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
 {
     arc_t *a = (arc_t *)o;
     const mui_style_t *s = mui_obj_style(o);
-    int span = a->max - a->min, rad = radius_of(o);
-    int fill = span > 0 ? (int)((int32_t)a->sweep * (a->value - a->min) / span) : 0;
+    const int rad = radius_of(o), fill = mui_ranged_part(o, a->sweep);
     mui_color_t accent = mui_widget_color(o, s->accent);
     mui_draw_arc(c, r, a->start, a->sweep, a->width, s->control);
     mui_draw_arc(c, r, a->start, (int16_t)fill, a->width, accent);
@@ -29,36 +28,18 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
     }
 }
 
-static void change(mui_obj_t *o, int v)
-{
-    arc_t *a = (arc_t *)o;
-    int16_t value = mui_clamp16(v, a->min, a->max);
-    if (value == a->value) return;
-    a->value = value;
-    mui_obj_invalidate(o);
-    mui_emit(o, MUI_EV_CHANGED);
-}
-
 static bool input(mui_obj_t *o, const mui_input_t *in)
 {
-    arc_t *a = (arc_t *)o;
+    const arc_t *a = (const arc_t *)o;
+    int rel = 0;
     if (a->readonly) return false;
     if (in->type == MUI_IN_PRESS || in->type == MUI_IN_DRAG) {
         mui_rect_t r = mui_obj_screen_rect(o);
         int angle = mui_angle_of(in->x - (r.x + r.w / 2), in->y - (r.y + r.h / 2));
-        int rel = (angle - a->start % 360 + 720) % 360;
+        rel = (angle - a->start % 360 + 720) % 360;
         if (rel > a->sweep) rel = rel > a->sweep + (360 - a->sweep) / 2 ? 0 : a->sweep;   /* the gap: nearest end */
-        if (a->sweep > 0) change(o, a->min + ((int32_t)rel * (a->max - a->min) + a->sweep / 2) / a->sweep);
-        return true;
     }
-    if (in->type == MUI_IN_KEY) {
-        int step = (a->max - a->min) / 20;
-        if (!step) step = 1;
-        if (in->key == MUI_KEY_LEFT || in->key == MUI_KEY_DOWN) { change(o, a->value - step); return true; }
-        if (in->key == MUI_KEY_RIGHT || in->key == MUI_KEY_UP) { change(o, a->value + step); return true; }
-        return false;
-    }
-    return in->type == MUI_IN_RELEASE;
+    return mui_ranged_input(o, in, rel, a->sweep);
 }
 static const mui_class_t cls = { .draw = draw, .input = input, .focus = MUI_FOCUS_ADJUST };
 
@@ -69,9 +50,8 @@ mui_obj_t *mui_arc_create(mui_obj_t *parent, int16_t min, int16_t max)
     mui_obj_t *o = mui_obj_new(parent, &cls, sizeof(arc_t));
     if (!o) return NULL;
     arc_t *a = (arc_t *)o;
-    a->min = min;
-    a->max = max > min ? max : min;
-    a->value = min;
+    a->r.min = a->r.value = min;
+    a->r.max = max > min ? max : min;
     a->start = 135;
     a->sweep = 270;
     a->width = 8;
@@ -80,12 +60,9 @@ mui_obj_t *mui_arc_create(mui_obj_t *parent, int16_t min, int16_t max)
 }
 void mui_arc_set(mui_obj_t *o, int16_t value)
 {
-    arc_t *a = (arc_t *)o;
-    if (!mui_is_arc(o)) return;
-    a->value = mui_clamp16(value, a->min, a->max);
-    mui_obj_invalidate(o);
+    if (mui_is_arc(o)) mui_ranged_set(o, value);
 }
-int16_t mui_arc_value(const mui_obj_t *o) { return mui_is_arc(o) ? ((const arc_t *)o)->value : 0; }
+int16_t mui_arc_value(const mui_obj_t *o) { return mui_is_arc(o) ? ((const mui_ranged_t *)o)->value : 0; }
 void mui_arc_set_angles(mui_obj_t *o, int16_t start, int16_t sweep)
 {
     arc_t *a = (arc_t *)o;

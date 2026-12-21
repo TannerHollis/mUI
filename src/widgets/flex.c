@@ -23,9 +23,10 @@ static mui_obj_t *next_item(mui_obj_t *c)
     return c;
 }
 
-static int main_of(bool col, const mui_obj_t *c) { return col ? c->rect.h : c->rect.w; }
-static int cross_of(bool col, const mui_obj_t *c) { return col ? c->rect.w : c->rect.h; }
-static int margin_of(const mui_obj_t *c) { return c->col; }
+/* An item's width, or its height */
+static int size_of(const mui_obj_t *c, bool height) { return height ? c->rect.h : c->rect.w; }
+/* The same with its margins */
+static int room_of(const mui_obj_t *c, bool height) { return size_of(c, height) + 2 * c->col; }
 
 static void place(mui_obj_t *c, bool col, int main_pos, int cross_pos, int main_size, int cross_size)
 {
@@ -48,15 +49,16 @@ static void layout(mui_obj_t *o)
     if (f->autosize) {
         int main = 0, cross = 0, n = 0;
         for (mui_obj_t *c = next_item(o->child); c; c = next_item(c->next), n++) {
-            main += main_of(col, c) + 2 * margin_of(c);
-            if (cross_of(col, c) + 2 * margin_of(c) > cross) cross = cross_of(col, c) + 2 * margin_of(c);
+            const int across = room_of(c, !col);
+            main += room_of(c, col);
+            if (across > cross) cross = across;
         }
         main += n > 1 ? gap * (n - 1) : 0;
         mui_obj_set_size(o, (int16_t)((col ? cross : main) + 2 * pad), (int16_t)((col ? main : cross) + 2 * pad));
     }
 
-    int inner_main = (col ? o->rect.h : o->rect.w) - 2 * pad;
-    int inner_cross = (col ? o->rect.w : o->rect.h) - 2 * pad;
+    int inner_main = size_of(o, col) - 2 * pad;
+    int inner_cross = size_of(o, !col) - 2 * pad;
     int line_start = pad;               /* where the next line begins across the main axis */
     mui_obj_t *c = next_item(o->child);
 
@@ -65,16 +67,14 @@ static void layout(mui_obj_t *o)
         int n = 0, used = 0, grow_sum = 0, line_cross = 0;
         mui_obj_t *end = c;
         for (; end; end = next_item(end->next)) {
-            int need = main_of(col, end) + 2 * margin_of(end);
+            const int need = room_of(end, col), across = room_of(end, !col);
             if (f->wrap && n > 0 && used + gap + need > inner_main) break;
             used += (n ? gap : 0) + need;
             grow_sum += end->row;
-            if (cross_of(col, end) + 2 * margin_of(end) > line_cross) line_cross = cross_of(col, end) + 2 * margin_of(end);
+            if (across > line_cross) line_cross = across;
             n++;
         }
-        int single = 1;
-        single = !f->wrap;
-        if (single) line_cross = inner_cross;
+        if (!f->wrap) line_cross = inner_cross;
 
         int spare = inner_main - used;
         bool grows = spare > 0 && grow_sum > 0;
@@ -84,7 +84,7 @@ static void layout(mui_obj_t *o)
             else if (f->justify == MUI_FLEX_END) start_shift = spare;
         }
         for (mui_obj_t *it = c; it != end; it = next_item(it->next), i++) {
-            int m = margin_of(it), size = main_of(col, it), shift = start_shift;
+            int m = it->col, size = size_of(it, col), shift = start_shift;
             if (grows) {
                 int before = spare * grow_done / grow_sum;
                 grow_done += it->row;
@@ -94,7 +94,7 @@ static void layout(mui_obj_t *o)
             } else if (spare > 0 && f->justify == MUI_FLEX_SPACE_AROUND) {
                 shift = spare * (2 * i + 1) / (2 * n);
             }
-            int csize = cross_of(col, it), cpos = m;
+            int csize = size_of(it, !col), cpos = m;
             int a = it->align ? it->align - 1 : f->align;
             if (a == MUI_FLEX_ALIGN_STRETCH) csize = line_cross - 2 * m;
             else if (a == MUI_FLEX_ALIGN_CENTER) cpos = (line_cross - csize) / 2;
@@ -123,32 +123,20 @@ mui_obj_t *mui_flex_create(mui_obj_t *parent, mui_flex_dir_t dir)
     return o;
 }
 
-#define SETTER(name, field, type) \
-    void name(mui_obj_t *o, type v) \
-    { \
-        if (!mui_is_flex(o)) return; \
-        ((flex_t *)o)->field = (uint8_t)v; \
-        mui_request_layout(); \
-    }
-
-SETTER(mui_flex_set_gap, gap, uint8_t)
-SETTER(mui_flex_set_padding, pad, uint8_t)
-SETTER(mui_flex_set_justify, justify, mui_flex_justify_t)
-SETTER(mui_flex_set_align, align, mui_flex_align_t)
-
-void mui_flex_set_wrap(mui_obj_t *o, bool wrap)
+/* Every setting is one byte */
+static void set(mui_obj_t *o, size_t at, uint8_t v)
 {
     if (!mui_is_flex(o)) return;
-    ((flex_t *)o)->wrap = wrap;
+    ((uint8_t *)o)[at] = v;
     mui_request_layout();
 }
 
-void mui_flex_set_autosize(mui_obj_t *o, bool autosize)
-{
-    if (!mui_is_flex(o)) return;
-    ((flex_t *)o)->autosize = autosize;
-    mui_request_layout();
-}
+void mui_flex_set_gap(mui_obj_t *o, uint8_t v) { set(o, offsetof(flex_t, gap), v); }
+void mui_flex_set_padding(mui_obj_t *o, uint8_t v) { set(o, offsetof(flex_t, pad), v); }
+void mui_flex_set_justify(mui_obj_t *o, mui_flex_justify_t v) { set(o, offsetof(flex_t, justify), (uint8_t)v); }
+void mui_flex_set_align(mui_obj_t *o, mui_flex_align_t v) { set(o, offsetof(flex_t, align), (uint8_t)v); }
+void mui_flex_set_wrap(mui_obj_t *o, bool wrap) { set(o, offsetof(flex_t, wrap), wrap); }
+void mui_flex_set_autosize(mui_obj_t *o, bool autosize) { set(o, offsetof(flex_t, autosize), autosize); }
 
 void mui_flex_item(mui_obj_t *child, uint8_t grow, uint8_t margin, uint8_t align)
 {
