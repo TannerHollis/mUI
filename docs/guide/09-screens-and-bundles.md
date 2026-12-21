@@ -72,7 +72,7 @@ Keep the following properties in mind:
 
 The screen is `mUI-Studio/tests/muis/main.screen`: three buttons, a label, a slider, and a script of 8
 lines. Its markup has 662 bytes, and its compiled screen has 233 bytes, measured with the
-`mui_screen` tool at commit `02596e9`. The script isn't in the 233 bytes: it goes into the bundle
+`mui_screen` tool. The script isn't in the 233 bytes: it goes into the bundle
 as compiled code.
 
 You can check a small screen by hand. The following screen has 84 bytes of markup:
@@ -184,7 +184,7 @@ if (mui_bundle_open(&ui, &file) && mui_rt_set_bundle(&ui)) mui_rt_navigate("home
 `mui_bundle_t` descriptor, and checks the CRC of the table. `mui_rt_set_bundle()` checks the CRC
 again and makes `mui_rt_navigate()` load screens from the bundle. Pass `NULL` to remove the bundle.
 
-For external storage, call `mui_storage_init()` with your driver first. The bundle functions read
+For external storage, call `mui_rt_storage_init()` with your driver first. The bundle functions read
 through that driver and wait for each read, so call them from the main loop.
 [Port mUI to your board](11-porting.md) describes the driver.
 
@@ -373,8 +373,9 @@ started at 0 on that screen, and `presses` kept its value from the other screen.
 
 ## Script memory
 
-The VM allocates nothing. You give it one block of memory when you start the engine. The
-following snippet, adapted from the same test, starts the scripts of a bundle.
+The scripts run in one block of memory. Give your own when you start the engine, or leave
+`memory` at `NULL` to use the block that `MUI_RT_MEM_SCRIPT` chooses, which
+[Memory](04-core.md#memory) describes. The VM allocates nothing after that. The following snippet, adapted from the same test, starts the scripts of a bundle.
 
 ```c
 static uint32_t memory[512];                /* 2,048 bytes, aligned to 4 */

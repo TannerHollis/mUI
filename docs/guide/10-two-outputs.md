@@ -189,15 +189,12 @@ the generated `board_api.c`. You write the following:
 
 ### What a bundle costs
 
-> **Limitation:** The repository has no size check for a firmware with the bundle reader and the
-> script VM, so this guide can't give a measured total. The following numbers are parts.
+A test firmware with the core, the runtime, two tags, the bundle reader, and the script VM links to
+42,500 bytes of flash and 2,268 bytes of RAM, besides its memory blocks.
+[Measure the size](12-build-test-extend.md#measure-the-size) has more variants. A bundle adds these costs:
 
-- [A typed script language and a screen bundle](../SCRIPT_LANGUAGE_DESIGN.md) reports the VM,
-  linked alone for a Cortex-M0+ with GCC 13 and `-Os`, at about 11.7 KB of flash with `float`
-  and about 6.7 KB with `MUI_SC_FLOAT=0`. That measurement doesn't include the code that joins the
-  VM to the elements.
-- The table of the bundle takes no RAM. The loader of a compiled screen uses a buffer of 385 bytes
-  on the stack while it loads, with the default limits.
+- The table of the bundle takes no RAM. The loader of a compiled screen takes about 550 bytes of
+  stack while it loads, with the default limits.
 - Script memory is one block that you size. The test firmware for the fixture in
   `mUI-Studio/tests/muis` gives 2,048 bytes for three screens.
 - In flash or storage, a compiled screen is about the size of its markup. In the same fixture,
@@ -325,8 +322,8 @@ Start from how the product changes after it ships, and then from how much flash 
 Without Studio's outputs, a firmware can still link the runtime and load compiled screens one by
 one with `mui_rt_load_screen()`, with no scripts.
 [Runtime screens](07-runtime-screens.md#compile-and-load-a-screen) shows how. The size checks
-measure a firmware with the core, the runtime, two tags, and the script VM: 31,477 to 42,276 bytes
-of flash on a Cortex-M0+ at commit `6295bd8`, from [Measure the size](12-build-test-extend.md#measure-the-size).
+measure a firmware with the core, the runtime, two tags, and the script VM: 31,605 to 42,500 bytes
+of flash on a Cortex-M0+, from [Measure the size](12-build-test-extend.md#measure-the-size).
 
 You can change the output during development. Studio's tests run the same screens through the
 runtime and through the exported C code, with the same steps, and compare what they report.

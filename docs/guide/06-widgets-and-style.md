@@ -188,10 +188,10 @@ The following table shows what the switches do to the size of the whole core lib
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
-| Every feature on | 52,272 bytes | 1,148 bytes |
-| Optional features off, and `MUI_CFG_IMG_WORK=0` | 28,780 bytes | 685 bytes |
+| Every feature on | 52,432 bytes | 1,157 bytes |
+| Optional features off, and `MUI_CFG_IMG_WORK=0` | 28,938 bytes | 694 bytes |
 
-The numbers are for a Cortex-M0 in RGB565, compiled with clang 22 and `-Os` at commit `6295bd8`, and the lean row at `55d95bf`. They don't include the band buffers or the objects, which the library
+The numbers are for a Cortex-M0 in RGB565, compiled with clang and `-Os`. They don't include the band buffers or the objects, which the library
 allocates when it runs. To measure again, see [Measure the size](12-build-test-extend.md#measure-the-size).
 
 ## What to remember

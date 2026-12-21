@@ -63,12 +63,10 @@ for a container, places each child from values such as `grow` or `row`. Because 
 the tag, a firmware that doesn't register `row`, `column`, or `grid` doesn't link the flex and
 grid layout.
 
-The library provides one object for each tag, named `mui_rt_tag_` and the tag name:
-`mui_rt_tag_mui`, `mui_rt_tag_panel`, `mui_rt_tag_label`, `mui_rt_tag_button`, `mui_rt_tag_checkbox`,
-`mui_rt_tag_toggle`, `mui_rt_tag_slider`, `mui_rt_tag_progress`, `mui_rt_tag_separator`,
-`mui_rt_tag_textfield`, `mui_rt_tag_image`, `mui_rt_tag_row`, `mui_rt_tag_column`, `mui_rt_tag_grid`,
-`mui_rt_tag_tabview`, `mui_rt_tag_tab`, `mui_rt_tag_keyboard`, and `mui_rt_tag_dialog`. Each object
-exists only if its widget is enabled with the matching `MUI_USE_*` switch of the core.
+The library provides one object for each tag, named `mui_rt_tag_` and the tag name, such as
+`mui_rt_tag_mui`, `mui_rt_tag_label`, and `mui_rt_tag_combobox`. Each object exists only if its
+widget is enabled with the matching `MUI_USE_*` switch of the core.
+[Tags](../RUNTIME_TARGET.md#tags) lists all of them, with what each one costs.
 
 You pass the runtime a table of the tags that your screens may use. The following code registers
 three tags:
@@ -192,7 +190,7 @@ a failed load returns `NULL`, removes every widget that it built, and fills in t
 |---|---|
 | `MUI_RT_E_TAG` | An element whose tag number isn't registered. The error's `tag` is `#` and the number. |
 | `MUI_RT_E_ATTR` | A value that the tag can't use, such as an `image` whose `src` the resolver doesn't know. |
-| `MUI_RT_E_MEMORY` | The allocator has no room. |
+| `MUI_RT_E_MEMORY` | The screen's memory has no room, or the screen nests too deep. |
 | `MUI_RT_E_READ` | Storage failed, or the compiled screen is damaged or of another format. |
 | `MUI_RT_E_FEATURE` | The screen needs a feature that the firmware leaves out. The error's `tag` names the switch. |
 
@@ -413,7 +411,7 @@ This example follows the first screen of this chapter through the runtime, on a 
 2. The firmware registers six tags: `mui_rt_tag_mui`, `mui_rt_tag_panel`, `mui_rt_tag_label`,
    `mui_rt_tag_button`, `mui_rt_tag_checkbox`, and `mui_rt_tag_slider`. It installs the handler table
    with `on_ok`, and it calls `mui_rt_load_screen()`.
-3. The loader reads the header, allocates its buffer and the document record, and it creates the screen's container, 320 by 240,
+3. The loader reads the header, allocates the document record, and creates the screen's container, 320 by 240,
    under the display's screen.
 4. The first `NEW` is `<mui>`. The loader finds `mui_rt_tag_mui` in the table and calls its
    `create`, which makes an invisible container that fills its parent.
@@ -460,12 +458,12 @@ name. The engine of the repository is the `muis` VM, which
 
 ## Count the memory
 
-Everything in the runtime is static except the screen. Choose where screen memory comes from
-with `MUI_RT_MEM_SCREEN`: a block that the runtime declares, or your allocator, as
-[Memory](04-core.md#memory) compares. Each screen's widgets, records, and template copies come
-from it. Timers, pages, animations, styles, and the script engine have fixed tables.
+The screen is the part whose size depends on your pages. Its memory is a block that the runtime
+declares, or your allocator, as `MUI_RT_MEM_SCREEN` chooses. Four other features have the same
+choice: [Memory](04-core.md#memory) compares them. Each screen's widgets, records, and template copies come
+from it. Timers, the page history, and animations have fixed tables.
 
-- **While it loads.** The loader allocates nothing. From memory that the processor maps, it reads
+- **While it loads.** The loader allocates nothing but the screen itself. From memory that the processor maps, it reads
   the operations in place. From external storage, it reads each one through a window of
   `MUI_RT_WINDOW` bytes, 288, on the stack. A load takes about `MUI_RT_WINDOW` + 12 ×
   `MUI_RT_DEPTH_MAX` + 64 bytes of stack, about 550 bytes, and frees it when it ends.
@@ -503,7 +501,7 @@ match. It also fixes these limits, which no switch changes:
 
 The compiler's buffers have their own limits on the length of a tag, the number of attributes, and
 the depth of nesting. The [Runtime guide](../RUNTIME.md#limits) lists their switches. The device
-has no limits of the compiler: the loader sizes its buffer from the header of the screen.
+has no limits of the compiler.
 
 The runtime keeps a few buffers at fixed sizes. The following table lists the defaults, which you
 can change when you build:

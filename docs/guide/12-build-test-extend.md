@@ -85,35 +85,33 @@ run the following command:
 ctest --test-dir out/build/release -R size -V
 ```
 
-The lean core has a budget, `MUI_M0_LEAN_BUDGET`, and so do the firmwares with the runtime. A test fails when its build grows past the budget. The core with every feature on only
+The lean core has a budget, `MUI_M0_LEAN_BUDGET`, and its test fails when the build grows past it. The firmwares with the runtime have none, so their tests report the size and don't fail. The core with every feature on only
 reports its size, unless you set `MUI_M0_BUDGET`.
 
-The following table shows a whole linked firmware: the parts of the core that it uses, the runtime with two tags, the script VM with one screen and 1 KB of script memory, and a small `main()`. The tests named in the table measure it with GCC 13 and `-Os` for a Cortex-M0+, and they only report it: none has a budget yet.
+The following table shows a whole linked firmware: the parts of the core that it uses, the runtime with two tags, the script VM with one screen and 1 KB of script memory, and a small `main()`. The tests named in the table measure it with GCC 13.3 and `-Os` for a Cortex-M0+.
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
 | Every feature on (`size_muis_m0`) | 42,500 bytes | 2,268 bytes |
 | Lean: asset calls, optional runtime properties, watching, themes, and touch options off (`size_muis_lean_m0`) | 40,924 bytes | 2,244 bytes |
-| The five language groups and the asset calls off (`size_muis_groups_off_m0`) | 37,956 bytes | 3,240 bytes |
-| The same, and `MUI_SC_FLOAT=0` (`size_muis_groups_off_nofloat_m0`) | 33,316 bytes | 3,240 bytes |
-| Every feature on, `MUI_SC_FLOAT=0` (`size_muis_nofloat_m0`) | 37,136 bytes | 3,268 bytes |
-| Lean, `MUI_SC_FLOAT=0` (`size_muis_lean_nofloat_m0`) | 35,372 bytes | 3,244 bytes |
-| Every feature on, link-time optimization (`size_muis_lto_m0`) | 36,588 bytes | 3,164 bytes |
-| Link-time optimization and `MUI_SC_FLOAT=0` (`size_muis_lto_nofloat_m0`) | 31,477 bytes | 3,164 bytes |
+| The five language groups and the asset calls off (`size_muis_groups_off_m0`) | 38,180 bytes | 2,244 bytes |
+| The same, and `MUI_SC_FLOAT=0` (`size_muis_groups_off_nofloat_m0`) | 33,540 bytes | 2,244 bytes |
+| Every feature on, `MUI_SC_FLOAT=0` (`size_muis_nofloat_m0`) | 37,360 bytes | 2,268 bytes |
+| Lean, `MUI_SC_FLOAT=0` (`size_muis_lean_nofloat_m0`) | 35,596 bytes | 2,244 bytes |
+| Every feature on, link-time optimization (`size_muis_lto_m0`) | 36,716 bytes | 2,164 bytes |
+| Link-time optimization and `MUI_SC_FLOAT=0` (`size_muis_lto_nofloat_m0`) | 31,605 bytes | 2,164 bytes |
 
-The first two rows are from commit `60284ac`, and the others from `6295bd8`, with GCC 13.3. The RAM
-doesn't count the memory blocks, such as the 4,096 bytes of screen memory. Since `2ee8ceb` the script
-block counts with the blocks, so the older rows show about 1 KB more RAM than a build today. For what
+The RAM doesn't count the memory blocks, such as the 4,096 bytes of screen memory. For what
 each memory profile costs, see [Memory](04-core.md#memory).
 
 The runtime also names three starting points for a firmware, which Studio's target profile offers.
-At commit `60284ac` on a Cortex-M0+, built with the Constrained memory profile and without the
+On a Cortex-M0+, built with the Constrained memory profile and without the
 memory blocks, **Minimal** (panels, labels, buttons, and rows and columns) is 18,472 bytes of flash
 and 492 bytes of RAM, **Standard** is 50,204 and 2,280, and **Full** is 72,464 and 2,296. `mui_rt_target_presets()` returns them.
 
 For where the runtime's flash goes, see the
 [runtime size breakdown](../RUNTIME_SIZE_BREAKDOWN.md). It has the totals, the cost of each layer,
-file, and large symbol, each switch measured on its own, and the RAM, at commit `6ea2ceb`. It also
+file, and large symbol, each switch measured on its own, and the RAM. It also
 gives the one command that measures them again, `rt/tools/size_breakdown.py`.
 
 ## Choose what your firmware includes
