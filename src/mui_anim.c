@@ -41,7 +41,8 @@ static int32_t curve(mui_ease_t ease, int32_t p)
 int32_t mui_ease(mui_ease_t ease, int32_t from, int32_t to, uint32_t t, uint32_t d)
 {
     if (d == 0 || t >= d) return to;
-    int32_t p = (int32_t)((uint64_t)t * 1024u / d);
+    for (; d >> 22; d >>= 1) t >>= 1;       /* so that 32 bits hold the product: no 64-bit division */
+    int32_t p = (int32_t)(t * 1024u / d);
     return from + (int32_t)(((int64_t)(to - from) * curve(ease, p)) >> 10);
 }
 

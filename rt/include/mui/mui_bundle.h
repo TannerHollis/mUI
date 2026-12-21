@@ -195,6 +195,35 @@ void mui_bundle_free(mui_bundle_image_t *out);
  * `mui_rt_asset_verify()` works. */
 uint32_t mui_bundle_data_crc(const void *data, uint32_t size);
 
+/* The number of a built-in tag, such as `MUI_RT_TAG_LABEL` for "label", or -1. */
+int mui_bundle_tag_id(const char *name);
+
+/* What the files of a project use. Start with zeros, and add each file. */
+typedef struct {
+    uint64_t tags;              /* A bit for each `MUI_RT_TAG_*`. */
+    uint32_t needs;             /* The `MUI_RT_NEED_*` bits of the screens. */
+    uint16_t script;            /* The `MUI_RT_SCRIPT_*` bits of the script images. */
+    uint32_t screens, scripts;  /* How many of each there are. */
+    uint32_t script_memory;     /* The bytes that `mui_rt_app_t.script` needs. */
+    /* The bytes that `mui_config_t.memory.images` needs for the images of a bundle at
+     * their own size. A scaled image needs one row at its scaled width more. */
+    uint32_t image_memory;
+} mui_bundle_uses_t;
+
+/* Adds a compiled screen, a script image, or a bundle in one file. `extra` is
+ * `mui_rt_app_t.script_extra`. Returns false, with `error`, for damaged data, and for
+ * data of another version. The functions are in `rt/tools/mui_bundle_uses.c`, which
+ * needs `rt/src/mui_sc_vm.c`. */
+bool mui_bundle_uses(mui_bundle_uses_t *uses, const void *data, uint32_t size, uint32_t extra, char error[96]);
+
+/* Writes the configuration header of a firmware that has what the files use, and what
+ * they can't tell. Returns its text, for `free()`, or NULL if memory runs out. */
+char *mui_bundle_conf(const mui_bundle_uses_t *uses);
+
+/* The start of that header, so that a tool can see that it made the file. */
+#define MUI_BUNDLE_CONF_HEAD "/* SPDX-License-Identifier: Apache-2.0 */\n" \
+                             "/* Made from the screens of a project by mui_screen --conf. Don't edit it: make it again.\n"
+
 #ifdef __cplusplus
 }
 #endif

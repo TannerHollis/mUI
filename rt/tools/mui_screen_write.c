@@ -173,6 +173,13 @@ bool mui_bundle_set_profile(const mui_bundle_profile_t *profile, char error[96])
 
 uint16_t mui_bundle_profile_without(void) { return g_profile.without; }
 
+int mui_bundle_tag_id(const char *name)
+{
+    for (int i = 0; i < MUI_RT_TAG_COUNT; i++)
+        if (!strcmp(k_tags[i], name)) return i;
+    return -1;
+}
+
 static const mui_bundle_tag_t *own_tag(uint8_t id)
 {
     for (size_t i = 0; i < g_own_count; i++)

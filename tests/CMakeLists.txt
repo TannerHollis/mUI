@@ -450,6 +450,25 @@ add_test(NAME screen_tool_minimal COMMAND mui_screen --preset Minimal
     ${PROJECT_SOURCE_DIR}/examples/runtime/home.screen ${CMAKE_CURRENT_BINARY_DIR}/home_minimal.bin)
 set_tests_properties(screen_tool_minimal PROPERTIES PASS_REGULAR_EXPRESSION "home.screen: line [0-9]+: <[a-z]+>: the firmware is built with `MUI_")
 
+# The configuration header that the tool writes: build a runtime with it, and run its screen.
+set(CONF ${CMAKE_CURRENT_BINARY_DIR}/conf)
+set(CONF_SCREEN ${CMAKE_CURRENT_SOURCE_DIR}/conf/panel.screen)
+file(MAKE_DIRECTORY ${CONF})
+add_custom_command(OUTPUT ${CONF}/mui_conf.h COMMAND mui_screen --conf ${CONF}/mui_conf.h ${CONF_SCREEN}
+    DEPENDS mui_screen ${CONF_SCREEN})
+add_executable(test_rt_conf test_conf.c ${CONF}/mui_conf.h ${MUI_CORE_SOURCES} ${MUI_RT_SOURCES})
+target_include_directories(test_rt_conf PRIVATE ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/rt/include ${CONF})
+target_compile_definitions(test_rt_conf PRIVATE MUI_FORMAT=MUI_FMT_RGB565 MUI_CONFIG_FILE="mui_conf.h" CONF_SCREEN="${CONF_SCREEN}")
+add_test(NAME conf COMMAND test_rt_conf)
+add_executable(test_rt_conf_lists test_conf.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_rle_all.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_pal4_all.c
+    ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_uses.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c)
+target_link_libraries(test_rt_conf_lists mui_rt_rgb565)
+add_test(NAME conf_lists COMMAND test_rt_conf_lists)
+# It doesn't write over a file that it didn't make
+file(WRITE ${CONF}/mine.h "/* mine */\n")
+add_test(NAME conf_keeps_yours COMMAND mui_screen --conf ${CONF}/mine.h ${CONF_SCREEN})
+set_tests_properties(conf_keeps_yours PROPERTIES PASS_REGULAR_EXPRESSION "didn't make it")
+
 # The C that joins a firmware to its board file: generate it, build it, and use it.
 set(BOARD_API ${CMAKE_CURRENT_BINARY_DIR}/board_api)
 add_custom_command(OUTPUT ${BOARD_API}/board_api.c ${BOARD_API}/board_api.h

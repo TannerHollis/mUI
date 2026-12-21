@@ -70,7 +70,7 @@ if(MUI_BUILD_TOOLS)
     # The runtime's tools: mui_screen compiles a screen, mui_sc_export turns
     # scripts into C, and mui_board_api writes the C API of a board file.
     add_executable(mui_screen ${mui_SOURCE_DIR}/rt/tools/mui_screen.c ${mui_SOURCE_DIR}/rt/tools/mui_screen_write.c
-        ${mui_SOURCE_DIR}/rt/tools/mui_xml.c ${mui_SOURCE_DIR}/rt/tools/mui_rt_target_tables.c)
+        ${mui_SOURCE_DIR}/rt/tools/mui_bundle_uses.c ${mui_SOURCE_DIR}/rt/src/mui_sc_vm.c ${mui_SOURCE_DIR}/rt/tools/mui_xml.c ${mui_SOURCE_DIR}/rt/tools/mui_rt_target_tables.c)
     target_include_directories(mui_screen PRIVATE ${mui_SOURCE_DIR}/include ${mui_SOURCE_DIR}/rt/include)
     add_executable(mui_sc_export ${mui_SOURCE_DIR}/rt/tools/mui_sc_export.c ${mui_SOURCE_DIR}/rt/sc/mui_sc_compile.c
         ${mui_SOURCE_DIR}/rt/sc/mui_sc_emit.c ${mui_SOURCE_DIR}/rt/sc/mui_sc_xml.c ${mui_SOURCE_DIR}/rt/tools/mui_xml.c)

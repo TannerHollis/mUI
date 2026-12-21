@@ -427,6 +427,12 @@ static void bake_image(buf_t *out, const char *path, const char *kind, const cha
     put_all(&body, data);
     finalize(out, 'I', native && fmt == 4 && swap, &body);
 
+    /* what drawing takes, in whole 8-byte blocks, as the library counts it */
+    unsigned rows = rle ? (unsigned)((payload.n / h + 7) & ~(size_t)7) : 0, colors = (pal_count * 4 + 7) & ~7u;
+    printf("%s: %u x %u, %u bytes. Drawing it takes %u bytes of memory.images", path, w, h, (unsigned)out->n, rows);
+    if (pal_count) printf(", and %u more from external storage", colors);
+    printf(". Scaled, it takes one row at the scaled width more.\n");
+
     free(rgba); free(payload.p); free(palette.p); free(packed.p); free(body.p);
 }
 

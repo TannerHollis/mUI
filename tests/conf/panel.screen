@@ -1,0 +1,7 @@
+<mui>
+  <column x="4" y="4" w="150" h="110">
+    <label id="name">Level</label>
+    <slider id="level" min="0" max="10" value="4"/>
+    <tabview grow="1"><tab title="One"><toggle/></tab></tabview>
+  </column>
+</mui>

@@ -44,7 +44,7 @@ static const mui_rt_target_switch_t g_switches[] = {
     { "MUI_USE_SHADOW", "display", "MUI_USE_STYLES", "Soft shadows: `shadow`", 1296, 0, 0, MUI_RT_NEED_SHADOW, 0 },
     { "MUI_USE_OPACITY", "display", "", "`opacity`", 608, 4, 0, MUI_RT_NEED_OPACITY, 0 },
     { "MUI_USE_AA", "display", "", "Smooth edges on rounded shapes and arcs", 28, 0, 0, 0, 0 },
-    { "MUI_USE_ANIM", "display", "", "Animations, `animate()` in scripts, and fades between a widget's states", 2044, 352, 0, 0, MUI_RT_SCRIPT_ANIM | MUI_RT_SCRIPT_EASING },
+    { "MUI_USE_ANIM", "display", "", "Animations, `animate()` in scripts, and fades between a widget's states", 1556, 352, 0, 0, MUI_RT_SCRIPT_ANIM | MUI_RT_SCRIPT_EASING },
     { "MUI_USE_FLICK", "display", "", "Lists and views that keep moving after a flick, and bounce at their ends", 1296, 0, 0, 0, 0 },
     { "MUI_USE_GESTURES", "display", "", "Long press and swipe", 328, 20, 0, 0, 0 },
     { "MUI_USE_MULTITOUCH", "display", "", "A second finger, and pinch", 572, 24, 0, 0, 0 },
@@ -54,10 +54,10 @@ static const mui_rt_target_switch_t g_switches[] = {
     { "MUI_USE_IMG_SCALE", "display", "MUI_USE_IMAGE", "Scaled images", 1180, 0, 0, 0, 0 },
     { "MUI_USE_IMG_NINE", "display", "MUI_USE_IMAGE", "Nine-slice and tiled images", 1176, 0, 0, 0, 0 },
     { "MUI_USE_FONT_CACHE", "display", "", "A cache for fonts in external storage", 544, 156, 0, 0, 0 },
-    { "MUI_USE_PAGES", "runtime", "", "`goto`, `back`, `mui_rt_navigate()`, and a bundle of screens", 22703, 1056, 1, MUI_RT_NEED_PAGES, 0 },
-    { "MUI_USE_SCRIPTS", "runtime", "MUI_USE_PAGES", "`<script>` and the engine hook", 20243, 824, 1, MUI_RT_NEED_SCRIPTS, 0 },
+    { "MUI_USE_PAGES", "runtime", "", "`goto`, `back`, `mui_rt_navigate()`, and a bundle of screens", 22763, 1056, 1, MUI_RT_NEED_PAGES, 0 },
+    { "MUI_USE_SCRIPTS", "runtime", "MUI_USE_PAGES", "`<script>` and the engine hook", 20303, 824, 1, MUI_RT_NEED_SCRIPTS, 0 },
     { "MUI_USE_TIMERS", "runtime", "MUI_USE_SCRIPTS", "`after()`, `every()`, `cancel()`", 352, 292, 0, 0, MUI_RT_SCRIPT_TIMERS },
-    { "MUI_USE_FLOAT", "script", "MUI_USE_SCRIPTS", "The `float` type", 5083, 0, 0, 0, MUI_RT_SCRIPT_FLOAT },
+    { "MUI_USE_FLOAT", "script", "MUI_USE_SCRIPTS", "The `float` type", 5143, 0, 0, 0, MUI_RT_SCRIPT_FLOAT },
     { "MUI_USE_STRINGS", "script", "MUI_USE_SCRIPTS", "`print`, `format`, `parse_int()`, and the string functions", 1680, 0, 0, 0, MUI_RT_SCRIPT_STRINGS },
     { "MUI_USE_TEMPLATES", "script", "MUI_USE_SCRIPTS", "`template()`, copies of a template, and their parts", 956, 12, 0, 0, MUI_RT_SCRIPT_TEMPLATES },
     { "MUI_USE_ASSETS", "script", "MUI_USE_SCRIPTS", "`asset()` and the functions that read one", 576, 12, 0, 0, MUI_RT_SCRIPT_ASSETS },
@@ -108,8 +108,8 @@ static const mui_rt_target_preset_t g_presets[] = {
       "MUI_USE_TIMERS MUI_USE_TOOLTIP MUI_USE_TOUCH_EXTRAS", 0, 23953, 572 },
     { "Standard", "Most products: scripts with whole numbers, pages, and the common widgets",
       "MUI_USE_ARC MUI_USE_CHART MUI_USE_FLICK MUI_USE_FLOAT MUI_USE_IMG_NINE MUI_USE_IMG_SCALE MUI_USE_KEYBOARD "
-      "MUI_USE_ROLLER MUI_USE_SCROLLBAR MUI_USE_SHADOW MUI_USE_SPINNER MUI_USE_TEXTAREA MUI_USE_TOOLTIP", 1, 55489, 2392 },
-    { "Full", "Every widget and feature", "", 1, 77236, 2408 },
+      "MUI_USE_ROLLER MUI_USE_SCROLLBAR MUI_USE_SHADOW MUI_USE_SPINNER MUI_USE_TEXTAREA MUI_USE_TOOLTIP", 1, 54941, 2392 },
+    { "Full", "Every widget and feature", "", 1, 76748, 2408 },
 };
 
 const mui_rt_target_tag_t *mui_rt_target_tags(unsigned *count)
