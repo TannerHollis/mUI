@@ -5,19 +5,19 @@ Status: a proposal. No library code has changed.
 ## The proposal in short
 
 - **One file for features.** Your `mui_conf.h` holds every choice, with one prefix: `MUI_USE_`.
-- **Enabling a widget is enough.** It also registers its tag and turns on what it needs. No `#error`.
+- **Enabling a widget is enough.** It also registers its tag and turns on what it needs.
 - **No memory macros.** You describe memory once, in code. A buffer that you give is static. What you
   leave out comes from your `alloc` and `free`.
 - **Two start-up calls.** `mui_begin()` starts the core. `mui_rt_begin()` starts the runtime.
 
 | | Today | Proposed |
 | --- | ---: | ---: |
-| On/off switches | 80, with 4 prefixes | 48, with 1 prefix |
+| On/off switches | 80, with 4 prefixes | 49, with 1 prefix |
 | Other settings | 36 | About 25 |
 | Memory macros, among the settings above | 12 | 0 |
 | Start-up calls with the runtime and scripts | About 10 | 2 |
 
-The cost is 240 to 480 bytes of flash in the measured firmwares.
+The cost is 224 to 440 bytes of flash in the measured firmwares that link the same widgets.
 
 ## What is wrong today
 
@@ -65,7 +65,8 @@ two ways.
 
 Three rules cover every case:
 
-1. A feature that you turn on turns on what it needs, even if you turned that off.
+1. A feature that you turn on also turns on what it needs. If you set that to 0 yourself, the build stops and
+   names both lines, because your file contradicts itself. This is the only error.
 2. A feature that you don't mention is on, unless `MUI_USE_ALL` is 0.
 3. A feature that you don't mention goes off when something it needs is off.
 
@@ -79,7 +80,7 @@ is new work.
 
 - **26 widgets**, with the names they have today.
 - **`MUI_USE_ALL`**, the starting point for the rest.
-- **21 features:**
+- **22 features:**
 
 | Switch | Replaces | Flash saved when off |
 | --- | --- | ---: |
@@ -98,6 +99,7 @@ is new work.
 | `MUI_USE_IMG_NINE` | Nine-slice images | 1,176 B |
 | `MUI_USE_FONT_CACHE` | The font cache | 472 B, and 156 B of RAM |
 | `MUI_USE_SCAN` | Output by whole lines | Not measured |
+| `MUI_USE_PAGES` | Named pages and their history. Scripts need it | 3,564 B, from the target table |
 | `MUI_USE_SCRIPTS` | The script engine | Not measured alone |
 | `MUI_USE_TIMERS` | Script timers | 340 B, and 292 B of RAM |
 | `MUI_USE_FLOAT` | `float` in scripts | 5,143 B |
@@ -110,7 +112,7 @@ else on. Savings overlap, so don't add them up.
 
 **The small switches go away, and their features stay on:** button depth, focus outline, empty panels, kerning,
 flex wrapping and automatic size, percentages, extra properties, watching, and the script groups for
-arrays, lists, and `on()`. IDs, handlers, and pages also stay on with the runtime.
+arrays, lists, and `on()`. IDs and handlers also stay on with the runtime.
 
 **Other settings** get two groups: `MUI_MAX_` for limits, such as `MUI_MAX_TABS`, and plain names for the
 rest, such as `MUI_FORMAT`, `MUI_BYTE_SWAP`, and `MUI_LONG_PRESS_MS`.
@@ -125,13 +127,18 @@ One structure answers every memory question. There are five kinds of memory:
 | `bands` | The strips of pixels being drawn | `MUI_BAND_BYTES(width, lines)`, twice for a double buffer |
 | `images` | Lines of compressed images | Set by the widest image. The image tool can print it |
 | `storage` | Reads from external flash | 512 bytes is a good start |
-| `script` | Script variables | Set by the bundle. The bundle tool can print it |
+| `script` | Script variables and the stack of the scripts | Set by the bundle. The tool can print it after the change below |
 
 - A buffer that you give is used for that purpose only.
 - For a buffer that you leave out, the library calls your `alloc`.
 - With neither, the library never falls back to `malloc()` on its own. `mui_begin()` reports what it can tell at the
   start, and a later need reports an error.
-- Screen memory is a free list, so the next page reuses the memory of the last one.
+- Screen memory is a free list, so the next page reuses the memory of the last one. Each block adds 4 bytes and
+  rounds up to 4 bytes on a 32-bit chip. Declare the array as `uint32_t` to align it.
+
+**The script size needs new work.** Today the tools know the size of the variables, but not of the stack. The
+compiler can work out the largest stack, except for recursion and variable-length arrays, which
+need an allowance that you set. This changes the format of compiled scripts.
 
 ### A small board, all static
 
@@ -212,6 +219,8 @@ proposal and the merged switches (Cortex-M0, clang). That leaves 276 B.
 
 - **Fine control** over about 30 small features.
 - **The `kind` and `ctx` arguments** of the allocator. To place one kind of memory in a special region, give a buffer for it.
+  FreeRTOS's functions fit as they are. An allocator that needs a pool handle, such as Zephyr's `k_heap`, needs a small wrapper.
+- **Build-time checks of memory.** A buffer that is missing or too small shows when the program starts, not when it builds.
 - **The three memory profiles.** Studio can keep them as presets that fill in the structure.
 - **Old names.** Existing projects must change their settings and start-up code. No compatibility layer is planned.
 
@@ -220,7 +229,12 @@ proposal and the merged switches (Cortex-M0, clang). That leaves 276 B.
 - **Tags:** built-in tags register themselves. `mui_rt_register()` stays for your own tags.
 - **Templates:** they behave as today, behind `MUI_USE_TEMPLATES`.
 - **One source for the facts:** a single table generates the dependency rules, the tag list, the size
-  tables in the guide, and the list in Studio's Target tab.
+  tables in the guide, and the list in Studio's Target tab. It covers every
+  `MUI_USE_` and `MUI_MAX_` name, and the size rules for buffers that Studio reads from macros today.
+- **Fonts and images:** the runtime finds them in the bundle by name. Your own lookup function becomes optional.
+  This is new code. A missing font then reports an error, where today the runtime ignores it.
+- **Tools:** four source files that only a computer needs move out of the firmware's folder. The script compiler keeps working without
+  `mui_conf.h`.
 - **Studio:** the Studio session checked an earlier draft and found that it fits. Saved projects don't need to change.
   Export writes `mui_conf.h` and the structure. The bundle build writes both for the first time.
 - **The guide:** two short chapters, "Choose your features" and "Memory", replace the scattered text.
@@ -232,12 +246,13 @@ Each step ends with all tests passing.
 
 1. **Core:** the table and its generator, `mui_conf.h`, the merged switches, and `mui_begin()`. About 95
    files in the repository mention the names that change.
-2. **Runtime:** automatic registration, `mui_rt_begin()`, one `mui_tick()`, and the end of `MUI_RT_MEM_`.
+2. **Runtime:** automatic registration, `mui_rt_begin()`, one `mui_tick()`, fonts and images from the bundle, the stack size in
+   compiled scripts, and the end of `MUI_RT_MEM_`.
 3. **Tools:** `--conf`, and the printed sizes for scripts and images.
 4. **Guide:** the two chapters, with generated tables.
 5. **Studio:** the Target tab, both exports, and their tests, about 25 to 30 files. Studio stays on library v0.2.0 until this step.
 
-The largest risks are the exporter in Studio and the start-up order in the runtime.
+The largest risks are the exporter in Studio and the new format of compiled scripts.
 
 ## Errors found in today's documentation
 
