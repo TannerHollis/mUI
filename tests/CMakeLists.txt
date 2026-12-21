@@ -180,14 +180,24 @@ set_tests_properties(features_contradiction PROPERTIES
 # The Cortex-M0 size check needs clang and llvm-size. It adds a ctest test.
 find_program(MUI_CLANG clang HINTS "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin")
 find_program(MUI_LLVM_SIZE llvm-size HINTS "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin")
-set(MUI_M0_BUDGET 51100 CACHE STRING "Largest allowed flash use, in bytes, with every feature on. 0 only reports the size.")
+# The budgets hold for clang 22.1, because other versions make code of another size.
+set(clang_budgets 0 0)
+if(MUI_CLANG)
+    execute_process(COMMAND ${MUI_CLANG} --version OUTPUT_VARIABLE clang_version ERROR_QUIET)
+    if(clang_version MATCHES "clang version 22\\.1\\.")
+        set(clang_budgets 51100 29200)
+    endif()
+endif()
+list(GET clang_budgets 0 budget)
+set(MUI_M0_BUDGET ${budget} CACHE STRING "Largest allowed flash use, in bytes, with every feature on. 0 only reports the size.")
 if(MUI_CLANG AND MUI_LLVM_SIZE)
     add_test(NAME size_m0 COMMAND ${CMAKE_COMMAND}
         -DCLANG=${MUI_CLANG} -DSIZE_TOOL=${MUI_LLVM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
         -DWORK=${CMAKE_CURRENT_BINARY_DIR}/m0 -DBUDGET=${MUI_M0_BUDGET}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/size_m0.cmake)
     # The same library with every modern feature turned off, to keep the small build small.
-    set(MUI_M0_LEAN_BUDGET 29200 CACHE STRING "Largest allowed flash use, in bytes, for the lean Cortex-M0 build")
+    list(GET clang_budgets 1 budget)
+    set(MUI_M0_LEAN_BUDGET ${budget} CACHE STRING "Largest allowed flash use, in bytes, for the lean Cortex-M0 build")
     set(lean "")
     foreach(F AA STYLES SHADOW OPACITY ANIM FLICK GESTURES MULTITOUCH TOUCH_EXTRAS IMG_SCALE IMG_NINE PAGES
               FLEX TEXTAREA ARC SPINNER ROLLER CHART DIALOG TABVIEW KEYBOARD)

@@ -117,7 +117,7 @@ ctest --test-dir out/build/release -R size -V
 ```
 
 Some tests have a budget, and fail when the build grows past it: the core with every feature (`MUI_M0_BUDGET`), the lean core (`MUI_M0_LEAN_BUDGET`), and the firmwares `size_muis_m0` (`MUI_SC_FLASH_BUDGET`, `MUI_SC_RAM_BUDGET`) and
-`size_muis_lean_m0` (`MUI_SC_LEAN_FLASH_BUDGET`, `MUI_SC_LEAN_RAM_BUDGET`). The budgets of the firmwares hold for GCC 13.3, so with another version they are 0. A budget of 0 only reports the size. The other size tests report the size too.
+`size_muis_lean_m0` (`MUI_SC_LEAN_FLASH_BUDGET`, `MUI_SC_LEAN_RAM_BUDGET`). The budgets of the core hold for clang 22.1, and those of the firmwares for GCC 13.3. With another version they are 0. A budget of 0 only reports the size. The other size tests report the size too.
 
 The following table shows a whole linked firmware: the core, the runtime with labels and buttons, the script VM with one screen, and a small `main()`. The tests named in the table measure it with GCC 13.3 and `-Os` for a Cortex-M0+.
 
