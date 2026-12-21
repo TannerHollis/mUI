@@ -46,10 +46,9 @@ white space reduced to single spaces. Every element accepts these attributes:
 | `radius`, `border`, `border-color`, `shadow` | Shape. They need `MUI_CFG_OBJ_STYLE`, and `MUI_CFG_BORDER` and `MUI_CFG_SHADOW` for the last two. |
 | `onclick`, `onchange`, `onsubmit` | The name of a handler. |
 
-The tags are `mui` (an invisible container that fills its parent), `panel`,
-`label`, `button`, `checkbox`, `toggle`, `slider`, `progress`, `separator`,
-`textfield`, `image`, `row`, `column`, `grid`, `tabview`, `tab`, `keyboard`, and
-`dialog`. Each tag has more attributes, such as `min` and `max` on a slider. The
+The outer tag is `mui`, an invisible container that fills its parent. The others
+are widgets, such as `panel`, `label`, and `slider`, and layout containers, such
+as `row` and `grid`. Each tag has more attributes, such as `min` and `max` on a slider. The
 [tags and attributes reference](RUNTIME_TAGS.md) lists them all. To add a tag of
 your own, see [Add your own tag](#add-your-own-tag).
 
@@ -288,7 +287,7 @@ or put a `row` or a `column` inside.
 | `spinner` | `period`, in milliseconds | None |
 | `scrollbar` | `total`, `page`, `value`, `for` | `value` |
 | `tooltip` | `for`, `text`, `delay` in milliseconds | None |
-| `chart` | `values`, `colors`, `type` (`line` or `bar`), `points`, `min`, `max`, `grid` | None. Add values from C with `mui_chart_push()`. |
+| `chart` | `values`, `colors`, `type` (`line` or `bar`), `points`, `min`, `max`, `grid` | None. A script calls `push()`, `set_point()`, and `point()`, and C calls `mui_chart_push()`. |
 
 `for` names the `id` of an element that has the same parent and comes before
 this one. A scroll bar takes a `scrollview` there, and the two then follow each
@@ -357,7 +356,7 @@ int main(void)
 ```
 
 Scripts and handlers run in the main context, the one place that calls the
-library, when it calls `mui_rt_load()`, `mui_rt_tick()`, or the input functions.
+library, when it calls `mui_rt_sc_start()`, `mui_rt_tick()`, or the input functions.
 Don't call into the engine from an interrupt.
 `rt/include/mui/mui_rt_sc.h` is the reference for the C side.
 

@@ -19,10 +19,11 @@ such as mUI Studio.
 | A script feature, such as `after()` or `animate()` | `MUI_RT_TIMERS`, `MUI_CFG_ANIM`, and the others in the next table | `mui_rt_sc_start()` returns `MUI_SC_E_FEATURE` and logs the switch. |
 | `float` | `MUI_SC_FLOAT` | `mui_rt_sc_start()` returns `MUI_SC_E_FLOAT`. |
 
-A screen records what it uses in the three spare bytes of its header, when
+A screen records what it uses in bytes 5 to 7 of its header, when
 `mui_bundle_compile_screen()` compiles it. The loader checks the bytes before it
-builds anything, so a refused screen leaves no half-built tree. A screen compiled
-before this field existed has the bytes at 0 and still loads. A script image
+builds anything, so a refused screen leaves no half-built tree. The loader also
+refuses a screen in an older format, so compile your screens again when you
+update the runtime. A script image
 records what it needs in bytes 5 and 38 of its header (a 16-bit number, low byte first), and `mui_rt_sc_start()` checks it
 before the scripts run.
 
@@ -94,7 +95,7 @@ and exits with 1. A name that isn't in the tables exits with 2.
 
 ## Read the tables
 
-`mui_rt_target.h` declares four tables of plain data. They have no dependencies, so
+`mui_rt_target.h` declares five tables of plain data. They have no dependencies, so
 a C or C++ program can compile `rt/src/mui_rt_target_tables.c` into its own build.
 
 ```c
@@ -103,6 +104,7 @@ const mui_rt_target_tag_t *tags = mui_rt_target_tags(&count);
 const mui_rt_target_switch_t *switches = mui_rt_target_switches(&count);
 const mui_rt_target_limit_t *limits = mui_rt_target_limits(&count);
 const mui_rt_target_preset_t *presets = mui_rt_target_presets(&count);
+const mui_rt_target_mem_profile_t *profiles = mui_rt_target_mem_profiles(&count);
 ```
 
 | Function | What it does | Called from |
@@ -111,6 +113,7 @@ const mui_rt_target_preset_t *presets = mui_rt_target_presets(&count);
 | `mui_rt_target_switches()` | Returns the switches, with the switch that each needs, what it enables, what it saves, and its screen need bits and script bits. | Any context. |
 | `mui_rt_target_limits()` | Returns the limits: the macro that sets each, or none for a value that the firmware gives at run time; its default; what happens past it; where a tool can check it (`MUI_RT_CHECK_*`: at run time only, in a screen, in a script, or across the project); and the RAM that one more unit takes (`cost` and `each`). See [Shrink the limits](#shrink-the-limits). | Any context. |
 | `mui_rt_target_presets()` | Returns the presets Minimal, Standard, and Full: the switches that each turns off, whether it has the engine, and the measured flash and RAM. See [Presets](#presets). | Any context. |
+| `mui_rt_target_mem_profiles()` | Returns the memory profiles, the default first, and which features each allocates. See [Choose a profile](RUNTIME.md#choose-a-profile). | Any context. |
 | `mui_rt_have_mask()` | Returns the `MUI_RT_NEED_*` flags that this build of the runtime has. | Any context. |
 | `mui_rt_need_name()` | Returns the name of the switch for one `MUI_RT_NEED_*` bit. | Any context. |
 
@@ -168,7 +171,6 @@ that builds its widget. `tests/arm_all/main.c` is the model:
 ```c
 static const mui_rt_tag_t *const tags[] = {
     &mui_rt_tag_mui,
-    &mui_rt_tag_mgui,
 #if MUI_USE_LABEL
     &mui_rt_tag_label,
 #endif
