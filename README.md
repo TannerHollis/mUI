@@ -6,7 +6,7 @@
 
 A user interface library for microcontrollers in C, with screens that load at run time. A desktop editor, mUI Studio, is available separately.
 
-[Guided tour](docs/guide/03-guided-tour.md) &nbsp;·&nbsp; [Get started](#get-started) &nbsp;·&nbsp; [Guide](docs/guide/README.md) &nbsp;·&nbsp; [Porting](docs/PORTING.md)
+**[Read the guide](https://tannerhollis.github.io/mUI/)** &nbsp;·&nbsp; [PDF](docs/guide/mUI-Guide.pdf)
 
 </div>
 
@@ -61,7 +61,7 @@ Draw the screen in mUI Studio, and add a script. The canvas draws with the real 
 - **As C code.** It compiles into your firmware, and the device needs no screen loader.
 - **As one bundle.** Compiled screens, scripts, fonts, and images sit together in flash, and the device finds each one by name, so you can change a screen without a new firmware.
 
-[The two outputs](docs/guide/10-two-outputs.md) compares them.
+[The two outputs](https://tannerhollis.github.io/mUI/two-outputs.html) compares them.
 
 ## Get started
 
@@ -77,26 +77,26 @@ ctest --test-dir out/build/release
 out/build/release/sim/mui_sim
 ```
 
-The first three commands build everything and run the tests. The last one shows the widgets in a window. The build is tested on Windows and Linux, and nobody has tried it on macOS yet. [Build the library](docs/guide/12-build-test-extend.md#build-the-library) has the details for each system. Then follow the [guided tour](docs/guide/03-guided-tour.md).
+The first three commands build everything and run the tests. The last one shows the widgets in a window. The build is tested on Windows and Linux, and nobody has tried it on macOS yet. [Build the library](https://tannerhollis.github.io/mUI/build-test-extend.html#build-the-library) has the details for each system. Then follow the [guided tour](https://tannerhollis.github.io/mUI/guided-tour.html).
 
-On a board, the library links no `malloc()` by default. Each feature that takes memory is static or uses your allocator, and three profiles set them all at once: Constrained, Standard, and Dynamic. [Memory](docs/guide/04-core.md#memory) compares them.
+On a board, the library links no `malloc()` by default. Each feature that takes memory is static or uses your allocator, and three profiles set them all at once: Constrained, Standard, and Dynamic. [Memory](https://tannerhollis.github.io/mUI/core.html#memory) compares them.
 
-mUI Studio, the editor, is in [its own repository](https://github.com/TannerHollis/mUI-Studio), and needs Qt 6.5 or later. It builds and passes its tests on Windows and Linux, and its window opens on Linux under WSL. Nobody has tried it on a native Linux desktop yet. See [Build Studio](docs/guide/12-build-test-extend.md#build-studio).
+mUI Studio, the editor, is in [its own repository](https://github.com/TannerHollis/mUI-Studio), and needs Qt 6.5 or later. It builds and passes its tests on Windows and Linux, and its window opens on Linux under WSL. Nobody has tried it on a native Linux desktop yet. See [Build Studio](https://tannerhollis.github.io/mUI/build-test-extend.html#build-studio).
 
 ## Learn more
 
 | If you want to | Read |
 | --- | --- |
-| Understand how mUI works, from a touch to the pixels | [The guide](docs/guide/README.md), or its [PDF](docs/guide/mUI-Guide.pdf) |
-| Bring mUI up on your board | [Port mUI to your board](docs/guide/11-porting.md), and the [porting guide](docs/PORTING.md) |
-| Know what it costs in flash and RAM | [Sizes](docs/guide/06-widgets-and-style.md#sizes) |
+| Understand how mUI works, from a touch to the pixels | [The guide](https://tannerhollis.github.io/mUI/), or its [PDF](docs/guide/mUI-Guide.pdf) |
+| Bring mUI up on your board | [Port mUI to your board](https://tannerhollis.github.io/mUI/porting.html), and the [porting guide](docs/PORTING.md) |
+| Know what it costs in flash and RAM | [Sizes](https://tannerhollis.github.io/mUI/widgets-and-style.html#sizes) |
 | Write screen files and scripts by hand | [Runtime](docs/RUNTIME.md), [tags](docs/RUNTIME_TAGS.md), and [script examples](docs/RUNTIME_EXAMPLES.md) |
 | Use the editor | [Studio user guide](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md) |
-| Build, test, or extend mUI | [Build, test, and extend](docs/guide/12-build-test-extend.md) |
-| Find your way in the code | [Source map](docs/guide/B-source-map.md) |
+| Build, test, or extend mUI | [Build, test, and extend](https://tannerhollis.github.io/mUI/build-test-extend.html) |
+| Find your way in the code | [Source map](https://tannerhollis.github.io/mUI/source-map.html) |
 
 > [!IMPORTANT]
-> mUI has never run on a physical board. Its tests run on a PC, and for the Cortex-M0 and the Cortex-M0+ the code is only compiled and measured. Before you put it in a product, read [Limits](docs/guide/13-limits.md) and test it on your hardware.
+> mUI has never run on a physical board. Its tests run on a PC, and for the Cortex-M0 and the Cortex-M0+ the code is only compiled and measured. Before you put it in a product, read [Limits](https://tannerhollis.github.io/mUI/limits.html) and test it on your hardware.
 
 ## License
 
