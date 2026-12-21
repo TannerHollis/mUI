@@ -5,7 +5,7 @@ name: Guide
 
 on:
   push:
-    branches: [c-rewrite]       # the default branch
+    branches: [master]          # the default branch
     paths: ["docs/guide/**", ".github/workflows/guide.yml"]
   workflow_dispatch:
 
