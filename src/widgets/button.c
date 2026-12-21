@@ -27,15 +27,11 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
     if (down) r.y++;
     mui_draw_text_in(c, r, ((button_t *)o)->font, ((button_t *)o)->text, s->surface, 1);
 }
-static bool input(mui_obj_t *o, const mui_input_t *in)
+static void click(mui_obj_t *o)
 {
-    if (in->type == MUI_IN_PRESS) return true;
-    if ((in->type == MUI_IN_RELEASE && in->inside) || (in->type == MUI_IN_KEY && in->key == MUI_KEY_ENTER)) {
-        mui_emit(o, MUI_EV_CLICKED);
-        return true;
-    }
-    return false;
+    mui_emit(o, MUI_EV_CLICKED);
 }
+static bool input(mui_obj_t *o, const mui_input_t *in) { return mui_tap_input(o, in, click); }
 static void destroy(mui_obj_t *o) { mui_free(((button_t *)o)->text); }
 static const mui_class_t cls = { .draw = draw, .input = input, .destroy = destroy, .focus = MUI_FOCUS_CLICK,
                                  .font_offset = offsetof(button_t, font) };

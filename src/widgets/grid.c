@@ -52,8 +52,7 @@ static void layout(mui_obj_t *o)
             cw = w;
             ch = h;
         }
-        mui_obj_set_pos(c, (int16_t)cx, (int16_t)cy);
-        mui_obj_set_size(c, (int16_t)cw, (int16_t)ch);
+        mui_obj_set_rect(c, cx, cy, cw, ch);
     }
 }
 static const mui_class_t cls = { .through = true, .layout = layout };

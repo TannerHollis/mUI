@@ -30,18 +30,13 @@ static void choose(mui_obj_t *o)
         }
     }
 }
-static bool input(mui_obj_t *o, const mui_input_t *in)
+static void take(mui_obj_t *o)
 {
-    if (in->type == MUI_IN_PRESS) return true;
-    if ((in->type == MUI_IN_RELEASE && in->inside) || (in->type == MUI_IN_KEY && in->key == MUI_KEY_ENTER)) {
-        if (!((radio_t *)o)->on) {
-            choose(o);
-            mui_emit(o, MUI_EV_CHANGED);
-        }
-        return true;
-    }
-    return false;
+    if (((radio_t *)o)->on) return;
+    choose(o);
+    mui_emit(o, MUI_EV_CHANGED);
 }
+static bool input(mui_obj_t *o, const mui_input_t *in) { return mui_tap_input(o, in, take); }
 static const mui_class_t cls = { .draw = draw, .input = input, .focus = MUI_FOCUS_CLICK,
                                  .font_offset = offsetof(radio_t, font) };
 

@@ -186,18 +186,24 @@ mui_color_t mui_widget_color(const mui_obj_t *o, mui_color_t normal)
 
 int16_t mui_row_height(void) { return (int16_t)(mui_font_height(g_style.font) + 6); }
 
+bool mui_clip(mui_canvas_t *c, mui_rect_t r)
+{
+    if (!mui_rect_intersect(&r, c->clip)) return false;
+    c->clip = r;
+    return true;
+}
+
 void mui_draw_text_in(mui_canvas_t *c, mui_rect_t r, const mui_font_t *font, const char *text,
                       mui_color_t color, int align)
 {
     if (!font) font = g_style.font;
-    mui_rect_t saved = c->clip, clip = r;
-    if (!text || !mui_rect_intersect(&clip, saved)) return;
+    const mui_rect_t saved = c->clip;
+    if (!text || !mui_clip(c, r)) return;
     int x = r.x;
     if (align) {
         int spare = r.w - mui_text_width(font, text);
         x += align == 1 ? spare / 2 : spare;
     }
-    c->clip = clip;
     mui_draw_text(c, (int16_t)x, (int16_t)(r.y + (r.h - mui_font_height(font)) / 2), font, text, color);
     c->clip = saved;
 }
@@ -307,11 +313,15 @@ void mui_obj_set_pos(mui_obj_t *o, int16_t x, int16_t y)
     if (o) set_rect(o, mui_rect(x, y, o->rect.w, o->rect.h));
 }
 
+void mui_obj_set_rect(mui_obj_t *o, int x, int y, int w, int h)
+{
+    o->flags = (uint8_t)(o->flags & ~MUI_F_FILL);
+    set_rect(o, mui_rect(x, y, w, h));
+}
+
 void mui_obj_set_size(mui_obj_t *o, int16_t w, int16_t h)
 {
-    if (!o) return;
-    o->flags = (uint8_t)(o->flags & ~MUI_F_FILL);
-    set_rect(o, mui_rect(o->rect.x, o->rect.y, w, h));
+    if (o) mui_obj_set_rect(o, o->rect.x, o->rect.y, w, h);
 }
 
 #if MUI_USE_ANIM
@@ -721,24 +731,12 @@ static mui_obj_t *pick(int x, int y)
 }
 
 #if MUI_USE_MULTITOUCH
-static uint16_t isqrt(uint32_t v)
-{
-    uint32_t r = 0, bit = 1u << 30;
-    while (bit > v) bit >>= 2;
-    while (bit) {
-        if (v >= r + bit) { v -= r + bit; r = (r >> 1) + bit; }
-        else r >>= 1;
-        bit >>= 2;
-    }
-    return (uint16_t)(r > 65535u ? 65535u : r);
-}
-
 /* Updates the pinch from the two points */
 static void pinch_measure(void)
 {
     int32_t dx = g_ui.x2 - g_ui.x, dy = g_ui.y2 - g_ui.y;
     uint32_t scale;
-    g_ui.pinch.distance = isqrt((uint32_t)(dx * dx + dy * dy));
+    g_ui.pinch.distance = (uint16_t)mui_isqrt((uint32_t)(dx * dx + dy * dy));
     g_ui.pinch.cx = (int16_t)((g_ui.x + g_ui.x2) / 2);
     g_ui.pinch.cy = (int16_t)((g_ui.y + g_ui.y2) / 2);
     scale = g_ui.pinch_d0 ? (uint32_t)g_ui.pinch.distance * 256u / g_ui.pinch_d0 : 256u;
@@ -782,6 +780,9 @@ static void swipe_check(mui_obj_t *o, int x, int y)
 }
 #endif
 
+/* How far a finger moved, sideways and up or down together */
+static int distance(int dx, int dy) { return (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy); }
+
 static void pointer(int16_t x, int16_t y, bool pressed)
 {
     mui_input_t in = { .type = MUI_IN_PRESS, .x = x, .y = y,
@@ -822,8 +823,7 @@ static void pointer(int16_t x, int16_t y, bool pressed)
         }
     } else if (pressed && moved && g_ui.press) {
         in.type = MUI_IN_DRAG;
-        in.travel = mui_clamp16((x > g_ui.press_x ? x - g_ui.press_x : g_ui.press_x - x) +
-                                (y > g_ui.press_y ? y - g_ui.press_y : g_ui.press_y - y), 0, 32767);
+        in.travel = mui_clamp16(distance(x - g_ui.press_x, y - g_ui.press_y), 0, 32767);
 #if MUI_USE_GESTURES
         if (in.travel > MUI_TOUCH_SLOP) g_ui.lp_armed = false;
 #endif
@@ -872,8 +872,7 @@ static void pointer(int16_t x, int16_t y, bool pressed)
         }
 #if MUI_USE_TOUCH_EXTRAS
         /* Nothing used the press, so a tap is a click on what is under the finger. */
-        int tx = x - g_ui.press_x, ty = y - g_ui.press_y;
-        if (!taken && (tx < 0 ? -tx : tx) + (ty < 0 ? -ty : ty) <= MUI_TOUCH_SLOP && !gt->cls->closed)
+        if (!taken && distance(x - g_ui.press_x, y - g_ui.press_y) <= MUI_TOUCH_SLOP && !gt->cls->closed)
             emit_up(gt, MUI_EV_CLICKED);
 #endif
 #if MUI_USE_GESTURES

@@ -13,17 +13,13 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
     mui_draw_round(c, r, (int16_t)(r.h / 2), mui_widget_color(o, on ? s->accent : s->control));
     mui_draw_round(c, mui_rect(on ? r.x + r.w - knob - 2 : r.x + 2, r.y + 2, knob, knob), (int16_t)(knob / 2), s->surface);
 }
-static bool input(mui_obj_t *o, const mui_input_t *in)
+static void flip(mui_obj_t *o)
 {
-    if (in->type == MUI_IN_PRESS) return true;
-    if ((in->type == MUI_IN_RELEASE && in->inside) || (in->type == MUI_IN_KEY && in->key == MUI_KEY_ENTER)) {
-        ((toggle_t *)o)->on = !((toggle_t *)o)->on;
-        mui_obj_invalidate(o);
-        mui_emit(o, MUI_EV_CHANGED);
-        return true;
-    }
-    return false;
+    ((toggle_t *)o)->on = !((toggle_t *)o)->on;
+    mui_obj_invalidate(o);
+    mui_emit(o, MUI_EV_CHANGED);
 }
+static bool input(mui_obj_t *o, const mui_input_t *in) { return mui_tap_input(o, in, flip); }
 static const mui_class_t cls = { .draw = draw, .input = input, .focus = MUI_FOCUS_CLICK };
 
 bool mui_is_toggle(const mui_obj_t *o) { return mui_obj_is(o, &cls); }

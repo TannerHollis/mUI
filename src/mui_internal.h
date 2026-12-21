@@ -70,6 +70,7 @@ static inline bool mui_rect_cut(mui_rect_t *r, mui_rect_t with)
 
 bool mui_rect_intersect(mui_rect_t *r, mui_rect_t with);
 bool mui_rect_has(mui_rect_t r, int x, int y);
+uint32_t mui_isqrt(uint32_t v);
 
 static inline uint16_t mui_rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 static inline uint32_t mui_rd32(const uint8_t *p) { return (uint32_t)mui_rd16(p) | ((uint32_t)mui_rd16(p + 2) << 16); }
@@ -83,6 +84,9 @@ bool mui_has_clock(void);
 void *mui_align(void *buf, uint32_t *size);
 uint32_t mui_now(void);
 bool mui_timed_out(uint32_t start, uint32_t timeout_ms);
+
+/* `mui_draw_fill()` for four numbers. It saves each caller from building a rectangle. */
+void mui_draw_fill_at(mui_canvas_t *c, int x, int y, int w, int h, mui_color_t color);
 
 /* 2D operations that have no accelerator hook */
 /* Draws palette-indexed pixels. `pal` holds 4-byte entries (0x00RRGGBB, little
@@ -188,6 +192,21 @@ bool mui_is_disabled(const mui_obj_t *o);
 bool mui_hovering(const mui_obj_t *target);
 bool mui_is_held(const mui_obj_t *o);   /* the object has the press */
 int16_t mui_row_height(void);
+/* Clips the canvas to the part of `r` that shows. Returns false, and changes nothing, if there is
+ * none. The caller saves the old clip, and puts it back. */
+bool mui_clip(mui_canvas_t *c, mui_rect_t r);
+
+/* Parts that several widgets share (mui_widget.c). Each exists only with one of its widgets. */
+void mui_draw_well(const mui_obj_t *o, mui_canvas_t *c, mui_rect_t r);  /* the surface, in a frame that shows the focus */
+/* The part of `r` inside of that frame */
+static inline mui_rect_t mui_inside(mui_rect_t r) { return mui_rect(r.x + 1, r.y + 1, r.w - 2, r.h - 2); }
+/* The input of a widget that only takes taps. A tap or the enter key calls `act`. */
+bool mui_tap_input(mui_obj_t *o, const mui_input_t *in, void (*act)(mui_obj_t *o));
+int mui_key_step(uint32_t key);         /* -1 for up and left, 1 for down and right, and 0 for another key */
+int16_t mui_add_drag(int16_t dragged, int dy);                  /* how far a finger has moved, up to 1000 */
+int mui_utf8_put(char *to, uint32_t key);                       /* writes what a key types: 0 to 4 bytes */
+uint16_t mui_text_fit(char *to, const char *text, uint16_t cap);        /* cuts at a whole character. Returns the length */
+void mui_blink(mui_obj_t *o, uint16_t *ms, bool *cursor, uint32_t passed);
 
 #if MUI_USE_ARC || MUI_USE_SPINNER
 /* Integer sine and cosine, in 1/4096, for angles in degrees. `mui_angle_of()`
@@ -202,6 +221,7 @@ void mui_draw_fill_alpha(mui_canvas_t *c, mui_rect_t r, mui_color_t color, uint8
 void mui_scrollbar_link(mui_obj_t *bar, mui_obj_t *view);
 
 /* object tree */
+void mui_obj_set_rect(mui_obj_t *o, int x, int y, int w, int h);        /* the position and the size in one step */
 void mui_tree_draw(mui_canvas_t *c);
 void mui_tree_layout(void);
 

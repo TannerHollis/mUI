@@ -28,18 +28,6 @@ int mui_sin4096(int deg)
 
 int mui_cos4096(int deg) { return mui_sin4096(deg + 90); }
 
-static uint32_t isqrt(uint32_t v)
-{
-    uint32_t r = 0, bit = 1u << 30;
-    while (bit > v) bit >>= 2;
-    while (bit) {
-        if (v >= r + bit) { v -= r + bit; r = (r >> 1) + bit; }
-        else r >>= 1;
-        bit >>= 2;
-    }
-    return r;
-}
-
 /* The degrees in 0..90 whose sine is closest to `ratio`/4096 */
 static int asin_deg(int ratio)
 {
@@ -56,7 +44,7 @@ static int asin_deg(int ratio)
 int mui_angle_of(int dx, int dy)
 {
     int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy, d;
-    uint32_t r = isqrt((uint32_t)(dx * dx + dy * dy));
+    uint32_t r = mui_isqrt((uint32_t)(dx * dx + dy * dy));
     if (!r) return 0;
     /* measure from the nearer axis, where the sine is steeper */
     d = ay <= ax ? asin_deg((int)((uint32_t)ay * 4096u / r)) : 90 - asin_deg((int)((uint32_t)ax * 4096u / r));
@@ -86,7 +74,7 @@ void mui_draw_arc(mui_canvas_t *c, mui_rect_t r, int16_t start, int16_t sweep, u
     for (int dy = from; dy <= to; dy++) {
         int rem = radius * radius + radius - dy * dy;           /* about (radius + 0.5) squared */
         if (rem < 0) continue;
-        int hi = (int)isqrt((uint32_t)rem), lo = -hi, run = lo, run_a = 0;
+        int hi = (int)mui_isqrt((uint32_t)rem), lo = -hi, run = lo, run_a = 0;
         if (cx + lo < c->clip.x) lo = c->clip.x - cx;
         if (cx + hi >= c->clip.x + c->clip.w) hi = c->clip.x + c->clip.w - 1 - cx;
         for (int x = lo; x <= hi + 1; x++) {
@@ -94,7 +82,7 @@ void mui_draw_arc(mui_canvas_t *c, mui_rect_t r, int16_t start, int16_t sweep, u
             if (x <= hi && !(inner > 0 && d2 < inner * inner - inner)) {
                 a = 16;
                 if (d2 > radius * radius - radius || (inner > 0 && d2 < inner * inner + inner)) {
-                    int d16 = (int)isqrt((uint32_t)d2 * 256u), in = d16 - inner * 16 + 8;
+                    int d16 = (int)mui_isqrt((uint32_t)d2 * 256u), in = d16 - inner * 16 + 8;
                     a = cov16(radius * 16 + 8 - d16);
                     if (inner > 0 && in < a) a = cov16(in);
                 }
@@ -178,9 +166,9 @@ void mui_draw_arc(mui_canvas_t *c, mui_rect_t r, int16_t start, int16_t sweep, u
     if (cy + from < c->clip.y) from = c->clip.y - cy;
     if (cy + to >= c->clip.y + c->clip.h) to = c->clip.y + c->clip.h - 1 - cy;
     for (int dy = from; dy <= to; dy++) {
-        int xo = (int)isqrt((uint32_t)(radius * radius - dy * dy));
+        int xo = (int)mui_isqrt((uint32_t)(radius * radius - dy * dy));
         int hole = inner * inner - dy * dy;
-        int xi = hole > 0 ? (int)isqrt((uint32_t)(hole - 1)) : -1;
+        int xi = hole > 0 ? (int)mui_isqrt((uint32_t)(hole - 1)) : -1;
         if (xi < 0) {
             ring_span(c, cx, cy + dy, dy, -xo, xo, sweep, sx, sy, ex, ey, color);
         } else {

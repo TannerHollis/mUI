@@ -18,8 +18,7 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
 {
     combo_t *b = (combo_t *)o;
     const mui_style_t *s = mui_obj_style(o);
-    mui_draw_fill(c, r, s->surface);
-    mui_draw_frame(c, r, mui_widget_color(o, (o->flags & MUI_F_FOCUSED) ? s->accent : s->control));
+    mui_draw_well(o, c, r);
     if (b->selected >= 0)
         mui_draw_text_in(c, mui_rect(r.x + 4, r.y, r.w - r.h - 4, r.h), b->font, b->items[b->selected], s->text, 0);
     mui_draw_arrow(c, mui_rect(r.x + r.w - r.h, r.y, r.h, r.h), 2, mui_widget_color(o, s->accent));
@@ -56,8 +55,7 @@ static void open(mui_obj_t *o)
     int rows = b->count < VISIBLE_ROWS ? b->count : VISIBLE_ROWS;
     int h = rows * mui_row_height() + 2;
     int y = r.y + r.h + h <= mui_screen()->rect.h ? r.y + r.h : r.y - h;
-    mui_obj_set_pos(b->list, r.x, (int16_t)y);
-    mui_obj_set_size(b->list, r.w, (int16_t)h);
+    mui_obj_set_rect(b->list, r.x, y, r.w, h);
     mui_listbox_select(b->list, b->selected);
     mui_popup_set(b->list);
     mui_focus(b->list);
@@ -65,12 +63,7 @@ static void open(mui_obj_t *o)
 
 static bool input(mui_obj_t *o, const mui_input_t *in)
 {
-    if (in->type == MUI_IN_PRESS) return true;
-    if ((in->type == MUI_IN_RELEASE && in->inside) || (in->type == MUI_IN_KEY && in->key == MUI_KEY_ENTER)) {
-        open(o);
-        return true;
-    }
-    return false;
+    return mui_tap_input(o, in, open);
 }
 static void forget(mui_obj_t *o, const mui_obj_t *dead)
 {

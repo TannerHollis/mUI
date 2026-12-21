@@ -156,12 +156,11 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
     area_t *a = (area_t *)o;
     const mui_style_t *s = mui_obj_style(o);
     mui_color_t color = mui_is_disabled(o) ? s->disabled : s->text;
-    mui_draw_fill(c, r, s->surface);
-    mui_draw_frame(c, r, mui_widget_color(o, (o->flags & MUI_F_FOCUSED) ? s->accent : s->control));
+    mui_draw_well(o, c, r);
 
-    mui_rect_t saved = c->clip, view = mui_rect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
-    if (!mui_rect_intersect(&view, saved)) return;
-    c->clip = view;
+    const mui_rect_t saved = c->clip;
+    if (!mui_clip(c, mui_inside(r))) return;
+    const mui_rect_t view = c->clip;
     SPACING_ON(a);
     const int p = pitch(a), tall = mui_font_height(font_of(a));
     int y = r.y + PAD_Y - a->scroll, x0 = r.x + PAD_X, caret_x = 0, caret_y = y;
@@ -179,7 +178,7 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
     if (!a->len && a->placeholder)
         mui_draw_text(c, (int16_t)x0, (int16_t)(r.y + PAD_Y), font_of(a), a->placeholder, s->disabled);
     if ((o->flags & MUI_F_FOCUSED) && a->cursor)
-        mui_draw_fill(c, mui_rect(x0 + caret_x, caret_y, 1, tall), color);
+        mui_draw_fill_at(c, x0 + caret_x, caret_y, 1, tall, color);
     SPACING_OFF();
     c->clip = saved;
 }
@@ -201,12 +200,37 @@ static void erase(area_t *a, uint16_t from, uint16_t to)
     a->caret = from;
 }
 
+/* After the caret or the text changed: scrolls to the caret, and draws. The caller set the spacing. */
+static void scroll_and_draw(area_t *a)
+{
+    show_caret(a);
+    mui_obj_invalidate(&a->o);
+}
+
+/* The same, for the functions that the application calls */
+static void caret_moved(area_t *a)
+{
+    SPACING_ON(a);
+    scroll_and_draw(a);
+    SPACING_OFF();
+}
+
+/* Puts the caret in a line, close to `x`. The caller made sure that the line exists. */
+static void caret_to(area_t *a, int row, int x)
+{
+    iter_t it = { a->text, 0 };
+    line_t l = { a->text, a->text, a->text };
+    for (; row >= 0; row--) iter_next(a, &it, &l);
+    a->caret = offset_in_line(a, &l, x);
+}
+
 static bool key(mui_obj_t *o, uint32_t k)
 {
     area_t *a = (area_t *)o;
     bool edited = false;
     line_t l;
     int x, i;
+    char utf[4];
     switch (k) {
     case MUI_KEY_ENTER: edited = insert(a, "\n", 1); break;
     case MUI_KEY_BACKSPACE:
@@ -219,38 +243,26 @@ static bool key(mui_obj_t *o, uint32_t k)
     case MUI_KEY_RIGHT:
         if (a->caret < a->len) a->caret = (uint16_t)(char_after(a->text + a->caret) - a->text);
         break;
-    case MUI_KEY_HOME: locate(a, a->caret, &l, NULL); a->caret = (uint16_t)(l.s - a->text); break;
-    case MUI_KEY_END: locate(a, a->caret, &l, NULL); a->caret = (uint16_t)(l.end - a->text); break;
-    case MUI_KEY_UP:
-    case MUI_KEY_DOWN: {
-        i = locate(a, a->caret, &l, &x);
-        int target = k == MUI_KEY_UP ? i - 1 : i + 1, n = line_count(a);
-        if (target < 0) { a->caret = 0; break; }
-        if (target >= n) { a->caret = a->len; break; }
-        iter_t it = { a->text, 0 };
-        for (int j = 0; j <= target; j++) iter_next(a, &it, &l);
-        a->caret = offset_in_line(a, &l, x);
+    case MUI_KEY_HOME:
+    case MUI_KEY_END:
+        locate(a, a->caret, &l, NULL);
+        a->caret = (uint16_t)((k == MUI_KEY_HOME ? l.s : l.end) - a->text);
         break;
-    }
+    case MUI_KEY_UP:
+    case MUI_KEY_DOWN:
+        i = locate(a, a->caret, &l, &x) + (k == MUI_KEY_UP ? -1 : 1);
+        if (i < 0) a->caret = 0;
+        else if (i >= line_count(a)) a->caret = a->len;
+        else caret_to(a, i, x);
+        break;
     default:
-        if (k >= 32 && k < 0x110000u && k != 127) {
-            char utf[4];
-            int n = k < 0x80 ? 1 : k < 0x800 ? 2 : k < 0x10000 ? 3 : 4;
-            uint32_t v = k;
-            if (n == 1) utf[0] = (char)v;
-            else {
-                for (int j = n - 1; j > 0; j--, v >>= 6) utf[j] = (char)(0x80u | (v & 0x3Fu));
-                utf[0] = (char)((0xF00u >> n) | v);
-            }
-            edited = insert(a, utf, n);
-            break;
-        }
-        return false;
+        i = mui_utf8_put(utf, k);
+        if (!i) return false;
+        edited = insert(a, utf, i);
     }
-    show_caret(a);
     a->blink = 0;
     a->cursor = true;
-    mui_obj_invalidate(o);
+    scroll_and_draw(a);
     if (edited) mui_emit(o, MUI_EV_CHANGED);
     return true;
 }
@@ -268,7 +280,7 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
 #endif
         break;
     case MUI_IN_DRAG:
-        a->dragged = mui_clamp16(a->dragged + (in->dy < 0 ? -in->dy : in->dy), 0, 1000);
+        a->dragged = mui_add_drag(a->dragged, in->dy);
         set_scroll(a, a->scroll - in->dy);
 #if MUI_USE_FLICK
         mui_kin_drag(&a->kin, in->dy);
@@ -277,15 +289,9 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
     case MUI_IN_RELEASE:
         if (in->inside && a->dragged < 4) {
             mui_rect_t r = mui_obj_screen_rect(o);
-            int row = (in->y - r.y - PAD_Y + a->scroll) / pitch(a), n = line_count(a);
-            if (in->y - r.y - PAD_Y + a->scroll < 0) row = 0;
-            if (row >= n) row = n - 1;
-            iter_t it = { a->text, 0 };
-            line_t l = { a->text, a->text, a->text };
-            for (int j = 0; j <= row; j++) iter_next(a, &it, &l);
-            a->caret = offset_in_line(a, &l, in->x - r.x - PAD_X);
-            show_caret(a);
-            mui_obj_invalidate(o);
+            const int row = (in->y - r.y - PAD_Y + a->scroll) / pitch(a), last = line_count(a) - 1;
+            caret_to(a, row > last ? last : row < 0 ? 0 : row, in->x - r.x - PAD_X);
+            scroll_and_draw(a);
         }
 #if MUI_USE_FLICK
         else if (a->dragged >= 4) mui_kin_release(&a->kin);
@@ -317,12 +323,7 @@ static void tick(mui_obj_t *o, uint32_t ms)
         if (a->scroll == before) mui_kin_stop(&a->kin);         /* it hit an end */
     }
 #endif
-    if (!(o->flags & MUI_F_FOCUSED)) return;
-    a->blink = (uint16_t)((a->blink + ms) % 1000u);
-    if (a->cursor != (a->blink < 500)) {
-        a->cursor = a->blink < 500;
-        mui_obj_invalidate(o);
-    }
+    mui_blink(o, &a->blink, &a->cursor, ms);
 }
 
 static void destroy(mui_obj_t *o) { mui_free(((area_t *)o)->text); }
@@ -348,18 +349,8 @@ void mui_textarea_set(mui_obj_t *o, const char *text)
 {
     area_t *a = (area_t *)o;
     if (!mui_is_textarea(o) || !text) return;
-    size_t n = strlen(text);
-    if (n >= a->cap) {
-        n = a->cap - 1u;
-        while (n && ((uint8_t)text[n] & 0xC0u) == 0x80u) n--;
-    }
-    memcpy(a->text, text, n);
-    a->text[n] = 0;
-    a->len = a->caret = (uint16_t)n;
-    SPACING_ON(a);
-    show_caret(a);
-    SPACING_OFF();
-    mui_obj_invalidate(o);
+    a->len = a->caret = mui_text_fit(a->text, text, a->cap);
+    caret_moved(a);
 }
 
 const char *mui_textarea_text(const mui_obj_t *o) { return mui_is_textarea(o) ? ((const area_t *)o)->text : ""; }
@@ -371,10 +362,7 @@ void mui_textarea_set_caret(mui_obj_t *o, uint16_t offset)
     if (offset > a->len) offset = a->len;
     while (offset && ((uint8_t)a->text[offset] & 0xC0u) == 0x80u) offset--;
     a->caret = offset;
-    SPACING_ON(a);
-    show_caret(a);
-    SPACING_OFF();
-    mui_obj_invalidate(o);
+    caret_moved(a);
 }
 
 uint16_t mui_textarea_caret(const mui_obj_t *o) { return mui_is_textarea(o) ? ((const area_t *)o)->caret : 0; }
@@ -393,10 +381,7 @@ void mui_textarea_set_spacing(mui_obj_t *o, int8_t letter, int8_t line)
     if (!mui_is_textarea(o)) return;
     a->letter = letter;
     a->line = line;
-    SPACING_ON(a);
-    show_caret(a);
-    SPACING_OFF();
-    mui_obj_invalidate(o);
+    caret_moved(a);
 }
 #endif
 

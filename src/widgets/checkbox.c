@@ -34,18 +34,14 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
     }
     mui_draw_text_in(c, mui_rect(x + size + 6, r.y, r.w - size - 8, r.h), b->font, b->text, s->text, 0);
 }
-static bool input(mui_obj_t *o, const mui_input_t *in)
+static void flip(mui_obj_t *o)
 {
-    if (in->type == MUI_IN_PRESS) return true;
-    if ((in->type == MUI_IN_RELEASE && in->inside) || (in->type == MUI_IN_KEY && in->key == MUI_KEY_ENTER)) {
-        checkbox_t *b = (checkbox_t *)o;
-        b->checked = !b->checked;
-        mui_obj_invalidate(o);
-        mui_emit(o, MUI_EV_CHANGED);
-        return true;
-    }
-    return false;
+    checkbox_t *b = (checkbox_t *)o;
+    b->checked = !b->checked;
+    mui_obj_invalidate(o);
+    mui_emit(o, MUI_EV_CHANGED);
 }
+static bool input(mui_obj_t *o, const mui_input_t *in) { return mui_tap_input(o, in, flip); }
 static void tick(mui_obj_t *o, uint32_t ms)
 {
     checkbox_t *b = (checkbox_t *)o;

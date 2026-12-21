@@ -10,7 +10,7 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
     const mui_style_t *s = mui_obj_style(o);
     if (s->outline) {           /* two-color styles: a frame with a solid bar inside */
         mui_draw_frame(c, r, s->control);
-        mui_draw_fill(c, mui_rect(r.x + 2, r.y + 2, (int32_t)(r.w - 4) * ((progress_t *)o)->percent / 100, r.h - 4),
+        mui_draw_fill_at(c, r.x + 2, r.y + 2, (int32_t)(r.w - 4) * ((progress_t *)o)->percent / 100, r.h - 4,
                       mui_widget_color(o, s->accent));
         return;
     }

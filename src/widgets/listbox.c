@@ -36,11 +36,9 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
     list_t *l = (list_t *)o;
     const mui_style_t *s = mui_obj_style(o);
     int h = mui_row_height();
-    mui_draw_fill(c, r, s->surface);
-    mui_draw_frame(c, r, mui_widget_color(o, (o->flags & MUI_F_FOCUSED) ? s->accent : s->control));
-    mui_rect_t saved = c->clip, inner = mui_rect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
-    if (!mui_rect_intersect(&inner, saved)) return;
-    c->clip = inner;
+    mui_draw_well(o, c, r);
+    const mui_rect_t saved = c->clip;
+    if (!mui_clip(c, mui_inside(r))) return;
     for (int i = l->scroll > 0 ? l->scroll / h : 0; i < l->count; i++) {    /* below 0 while it bounces */
         mui_rect_t row = mui_rect(r.x + 1, r.y + 1 + i * h - l->scroll, r.w - 2, h);
         if (row.y >= r.y + r.h) break;
@@ -66,6 +64,7 @@ static bool pick_item(mui_obj_t *o, int index)
 static bool input(mui_obj_t *o, const mui_input_t *in)
 {
     list_t *l = (list_t *)o;
+    int step;
     switch (in->type) {
     case MUI_IN_PRESS:
 #if MUI_USE_FLICK
@@ -74,7 +73,7 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
         l->dragged = 0;
         return true;
     case MUI_IN_DRAG:
-        l->dragged = mui_clamp16(l->dragged + (in->dy < 0 ? -in->dy : in->dy), 0, 1000);
+        l->dragged = mui_add_drag(l->dragged, in->dy);
 #if MUI_USE_FLICK
         move(o, mui_kin_pull(&l->kin, l->scroll, last_scroll(o), o->rect.h, in->dy));
 #else
@@ -98,12 +97,10 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
         scroll_to(o, l->scroll - in->dy * mui_row_height());
         return true;
     default:
-        if (in->key == MUI_KEY_UP || in->key == MUI_KEY_LEFT) {
-            if (pick_item(o, l->selected > 0 ? l->selected - 1 : 0)) mui_emit(o, MUI_EV_CHANGED);
-            return true;
-        }
-        if (in->key == MUI_KEY_DOWN || in->key == MUI_KEY_RIGHT) {
-            if (pick_item(o, l->selected + 1)) mui_emit(o, MUI_EV_CHANGED);
+        step = mui_key_step(in->key);
+        if (step) {
+            step += l->selected;
+            if (pick_item(o, step > 0 ? step : 0)) mui_emit(o, MUI_EV_CHANGED);
             return true;
         }
         if (in->key == MUI_KEY_ENTER) { mui_emit(o, MUI_EV_CLICKED); return true; }

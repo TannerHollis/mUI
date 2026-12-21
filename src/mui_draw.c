@@ -17,6 +17,7 @@ static void fill_a(mui_canvas_t *c, mui_rect_t r, mui_color_t color, uint32_t al
 }
 
 void mui_draw_fill(mui_canvas_t *c, mui_rect_t r, mui_color_t color) { fill_a(c, r, color, 255); }
+void mui_draw_fill_at(mui_canvas_t *c, int x, int y, int w, int h, mui_color_t color) { fill_a(c, mui_rect(x, y, w, h), color, 255); }
 
 #if SOFT_EDGES && (MUI_USE_ARC || MUI_USE_SPINNER)
 void mui_draw_fill_alpha(mui_canvas_t *c, mui_rect_t r, mui_color_t color, uint8_t alpha) { fill_a(c, r, color, alpha); }
@@ -29,18 +30,6 @@ void mui_draw_frame(mui_canvas_t *c, mui_rect_t r, mui_color_t color)
     fill_a(c, mui_rect(r.x, r.y + r.h - 1, r.w, 1), color, 255);
     fill_a(c, mui_rect(r.x, r.y, 1, r.h), color, 255);
     fill_a(c, mui_rect(r.x + r.w - 1, r.y, 1, r.h), color, 255);
-}
-
-static uint32_t isqrt32(uint32_t v)
-{
-    uint32_t res = 0, bit = 1u << 30;
-    while (bit > v) bit >>= 2;
-    while (bit) {
-        if (v >= res + bit) { v -= res + bit; res = (res >> 1) + bit; }
-        else res >>= 1;
-        bit >>= 2;
-    }
-    return res;
 }
 
 /* ------------------------------------------------------------ rounded shapes */
@@ -69,7 +58,7 @@ static shape_t shape_make(int w, int h, mui_corners_t k)
 static uint32_t corner_cov(int rad, int dx, int dy)
 {
     int ex = (2 * (rad - dx) - 1) * 8, ey = (2 * (rad - dy) - 1) * 8;
-    int a = rad * 16 - (int)isqrt32((uint32_t)(ex * ex + ey * ey)) + 8;
+    int a = rad * 16 - (int)mui_isqrt((uint32_t)(ex * ex + ey * ey)) + 8;
     if (a <= 0) return 0;
     if (a >= 16) return 255;
 #if SOFT_EDGES
@@ -249,7 +238,7 @@ static void draw_shadow(mui_canvas_t *c, mui_rect_t r, uint8_t radius, uint8_t b
             uint32_t a = 0;
             if (x < cx0 || x >= cx1) {
                 const int px = x * 16 + 8, qx = px < ix0 ? ix0 - px : px > ix1 ? px - ix1 : 0;
-                int d = !qy ? qx : !qx ? qy : (int)isqrt32((uint32_t)(qx * qx + qy * qy));
+                int d = !qy ? qx : !qx ? qy : (int)mui_isqrt((uint32_t)(qx * qx + qy * qy));
                 a = shade(d - r16, span, inv, alpha);
             }
             if (!n) at = x;

@@ -65,8 +65,7 @@ mui_obj_t *mui_dialog_create(const char *title, const char *message, const char 
         mui_obj_t *m = mui_label_create(o, message);
         ok = m != NULL;
         if (m) {
-            mui_obj_set_pos(m, PAD, (int16_t)y);
-            mui_obj_set_size(m, (int16_t)inner, 1);
+            mui_obj_set_rect(m, PAD, y, inner, 1);
             mui_label_set_wrap(m, MUI_WRAP_WORDS);             /* sets the height */
             y += m->rect.h + PAD;
         }
@@ -77,17 +76,15 @@ mui_obj_t *mui_dialog_create(const char *title, const char *message, const char 
         mui_obj_t *b = mui_button_create(o, buttons[i]);
         ok = b != NULL;
         if (!b) break;
-        mui_obj_set_pos(b, (int16_t)(PAD + i * (bw + GAP)), (int16_t)y);
-        mui_obj_set_size(b, (int16_t)bw, (int16_t)bh);
+        mui_obj_set_rect(b, PAD + i * (bw + GAP), y, bw, bh);
         mui_obj_set_callback(b, on_button, (void *)(uintptr_t)i);
         if (!first) first = b;
     }
     if (!ok) { mui_obj_delete(o); return NULL; }
     y += bh + PAD;
 
-    mui_obj_set_size(o, (int16_t)w, (int16_t)y);
     int top = (screen->rect.h - y) / 2;
-    mui_obj_set_pos(o, (int16_t)((screen->rect.w - w) / 2), (int16_t)(top > 0 ? top : 0));  /* never above the screen */
+    mui_obj_set_rect(o, (screen->rect.w - w) / 2, top > 0 ? top : 0, w, y);     /* never above the screen */
     mui_popup_set(o);
     mui_focus(first);
     return o;

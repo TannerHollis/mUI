@@ -18,8 +18,7 @@ static void layout(mui_obj_t *o)
     int bar = bar_height();
     for (int i = 0; i < t->count; i++) {
         if (!t->page[i]) continue;
-        mui_obj_set_pos(t->page[i], 0, (int16_t)bar);
-        mui_obj_set_size(t->page[i], o->rect.w, (int16_t)(o->rect.h - bar));
+        mui_obj_set_rect(t->page[i], 0, bar, o->rect.w, o->rect.h - bar);
         mui_obj_set_hidden(t->page[i], i != t->selected);
     }
 }

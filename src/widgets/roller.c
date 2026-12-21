@@ -34,13 +34,11 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
     roller_t *l = (roller_t *)o;
     const mui_style_t *s = mui_obj_style(o);
     int h = mui_row_height(), mid = r.y + r.h / 2 - h / 2;
-    mui_draw_fill(c, r, s->surface);
-    /* the frame first: the items are drawn inside it, and an area that holds only the frame returns early */
-    mui_draw_frame(c, r, mui_widget_color(o, (o->flags & MUI_F_FOCUSED) ? s->accent : s->control));
-    mui_rect_t saved = c->clip, inner = mui_rect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
-    if (!mui_rect_intersect(&inner, saved)) return;
-    c->clip = inner;
-    mui_draw_fill(c, mui_rect(r.x + 1, mid, r.w - 2, h), mui_widget_color(o, s->accent));
+    mui_draw_well(o, c, r);     /* first: an area that holds only the frame returns below */
+    const mui_rect_t saved = c->clip;
+    if (!mui_clip(c, mui_inside(r))) return;
+    const mui_rect_t inner = c->clip;
+    mui_draw_fill_at(c, r.x + 1, mid, r.w - 2, h, mui_widget_color(o, s->accent));
     for (int i = 0; i < l->count; i++) {
         int y = mid + i * h - (int)l->pos;
         if (y + h <= inner.y) continue;
@@ -55,13 +53,13 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
 static bool input(mui_obj_t *o, const mui_input_t *in)
 {
     roller_t *r = (roller_t *)o;
-    int h = mui_row_height();
+    int h = mui_row_height(), step;
     switch (in->type) {
     case MUI_IN_PRESS:
         r->dragged = 0;
         return true;
     case MUI_IN_DRAG:
-        r->dragged = mui_clamp16(r->dragged + (in->dy < 0 ? -in->dy : in->dy), 0, 1000);
+        r->dragged = mui_add_drag(r->dragged, in->dy);
         r->pos -= in->dy;
         if (r->pos < 0) r->pos = 0;
         if (r->pos > (int32_t)(r->count - 1) * h) r->pos = (int32_t)(r->count - 1) * h;
@@ -80,9 +78,9 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
         choose(o, row_of(r) - (in->dy > 0 ? 1 : -1));
         return true;
     case MUI_IN_KEY:
-        if (in->key == MUI_KEY_UP || in->key == MUI_KEY_LEFT) { choose(o, row_of(r) - 1); return true; }
-        if (in->key == MUI_KEY_DOWN || in->key == MUI_KEY_RIGHT) { choose(o, row_of(r) + 1); return true; }
-        return false;
+        step = mui_key_step(in->key);
+        if (step) choose(o, row_of(r) + step);
+        return step != 0;
     default:
         return false;
     }

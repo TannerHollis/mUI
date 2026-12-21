@@ -106,9 +106,9 @@ static bool input(mui_obj_t *o, const mui_input_t *in)
         change(o, b->value - in->dy * step_size(b));
         return true;
     default:
-        if (in->key == MUI_KEY_UP || in->key == MUI_KEY_LEFT) { change(o, b->value - step_size(b)); return true; }
-        if (in->key == MUI_KEY_DOWN || in->key == MUI_KEY_RIGHT) { change(o, b->value + step_size(b)); return true; }
-        return false;
+        p = mui_key_step(in->key);
+        if (p) change(o, b->value + p * step_size(b));
+        return p != 0;
     }
 }
 static void tick(mui_obj_t *o, uint32_t ms)

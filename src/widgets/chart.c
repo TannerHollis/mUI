@@ -32,7 +32,7 @@ static void draw(mui_obj_t *o, mui_canvas_t *cv, mui_rect_t r)
         return;
     }
     for (int g = 1; g <= c->grid; g++)
-        mui_draw_fill(cv, mui_rect(plot.x, plot.y + (plot.h - 1) * g / (c->grid + 1), plot.w, 1), s->control);
+        mui_draw_fill_at(cv, plot.x, plot.y + (plot.h - 1) * g / (c->grid + 1), plot.w, 1, s->control);
     for (int k = 0; k < c->series; k++) {
         const int16_t *d = c->data + (size_t)k * c->points;
         mui_color_t color = (c->colored >> k) & 1u ? c->color[k] : k == 0 ? s->accent : k == 1 ? s->text : s->disabled;
@@ -40,7 +40,7 @@ static void draw(mui_obj_t *o, mui_canvas_t *cv, mui_rect_t r)
             if (c->type == MUI_CHART_BAR) {
                 int x0 = plot.x + i * plot.w / c->points, x1 = plot.x + (i + 1) * plot.w / c->points;
                 int w = x1 - x0 - (x1 - x0 > 3 ? 1 : 0), y = y_of(c, plot, d[i]);
-                mui_draw_fill(cv, mui_rect(x0, y, w, plot.y + plot.h - y), color);
+                mui_draw_fill_at(cv, x0, y, w, plot.y + plot.h - y, color);
             } else if (i > 0) {
                 int xa = plot.x + (i - 1) * (plot.w - 1) / (c->points - 1), xb = plot.x + i * (plot.w - 1) / (c->points - 1);
                 mui_draw_line(cv, (int16_t)xa, (int16_t)y_of(c, plot, d[i - 1]), (int16_t)xb, (int16_t)y_of(c, plot, d[i]), color);

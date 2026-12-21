@@ -31,13 +31,8 @@ static void place(mui_obj_t *c, bool col, int main_pos, int cross_pos, int main_
 {
     if (main_size < 0) main_size = 0;
     if (cross_size < 0) cross_size = 0;
-    if (col) {
-        mui_obj_set_pos(c, (int16_t)cross_pos, (int16_t)main_pos);
-        mui_obj_set_size(c, (int16_t)cross_size, (int16_t)main_size);
-    } else {
-        mui_obj_set_pos(c, (int16_t)main_pos, (int16_t)cross_pos);
-        mui_obj_set_size(c, (int16_t)main_size, (int16_t)cross_size);
-    }
+    if (col) mui_obj_set_rect(c, cross_pos, main_pos, cross_size, main_size);
+    else mui_obj_set_rect(c, main_pos, cross_pos, main_size, cross_size);
 }
 
 static void layout(mui_obj_t *o)
