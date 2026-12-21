@@ -95,6 +95,20 @@ The C examples are in [`docs/guide/examples`](examples/ch03_thermostat.c), and t
 runs it as a test, so the code in the text is code that works. To build and run everything, see
 [Build the library](13-build-test-extend.md#build-the-library).
 
+## Licenses
+
+What you put into your firmware, you can keep closed:
+
+| Part | License |
+| --- | --- |
+| The library, the runtime, their tools, the examples, and this guide | [Apache License 2.0](../../LICENSE) |
+| The code that the tools and Studio write into your project | Apache License 2.0 |
+| A baked font or image | The license of the file that it came from |
+| mUI Studio, the program | GPL-3.0 |
+
+If you ship the library, include a copy of its license and its [`NOTICE`](../../NOTICE) file. The [README](../../README.md#license) lists the
+fonts and the third-party code, which keep their own licenses.
+
 ## What to remember
 
 - The guide explains, and the reference pages list.

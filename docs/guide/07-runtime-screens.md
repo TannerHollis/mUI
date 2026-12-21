@@ -151,7 +151,7 @@ reads.
 
 Studio compiles your screens when it builds a bundle, which
 [Screens and bundles](09-screens-and-bundles.md) describes. To compile one screen without Studio,
-use the `mui_screen` tool, which the test build makes from `rt/tools/mui_screen.c`. The following
+use the `mui_screen` tool, which the build makes from `rt/tools/mui_screen.c` when `MUI_BUILD_TOOLS` is on. The following
 command writes a C array `home_screen` to `home.h`:
 
 ```sh
