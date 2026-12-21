@@ -108,8 +108,8 @@ mUI Studio, the editor, is in [its own repository](https://github.com/TannerHoll
 ## License
 
 The library, the runtime, their tools, the examples, and the docs are under the [Apache License 2.0](LICENSE), so you can use them in
-a closed product. Copyright 2026 TannerHollis. What the tools write into your project, such as baked images and compiled scripts, is
-under Apache-2.0 too. The following parts keep their own licenses:
+a closed product. Copyright 2026 TannerHollis. The code that the tools
+write into your project is under Apache-2.0 too. A baked font or image keeps the license of the file that it came from. The following parts keep their own licenses:
 
 | Part | License | In your firmware |
 | --- | --- | --- |
