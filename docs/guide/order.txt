@@ -13,9 +13,11 @@
 # Part IV: The tools
 10-two-outputs.md
 # Part V: Your product
-11-porting.md
-12-build-test-extend.md
-13-limits.md
+11-choose-your-features.md
+12-memory.md
+13-porting.md
+14-build-test-extend.md
+15-limits.md
 # Appendixes
 A-script-reference.md
 B-source-map.md

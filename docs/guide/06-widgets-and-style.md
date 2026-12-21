@@ -9,7 +9,7 @@ This chapter shows which widgets mUI has, how to arrange them, and how to change
 > - When to use fixed positions, a flex container, or a grid.
 > - How styles work, and which presets exist.
 > - How to animate a widget.
-> - How to leave out what you don't use.
+> - How large the widgets are in flash.
 
 ## The widgets
 
@@ -145,8 +145,7 @@ draw all of these. The other widgets use the colors and the radius.
 ### States
 
 A widget shows its state without your help. It changes to `accent_hover` when it is hovered, focused, or pressed, and to `disabled` when you disable it. The
-widget that has the focus gets an outline, so a product with keys or an encoder is usable without touch. For a touch-only product, turn the outline off with
-`MUI_CFG_FOCUS_OUTLINE=0`.
+widget that has the focus gets an outline, so a product with keys or an encoder is usable without touch.
 
 ## Animate
 
@@ -163,36 +162,19 @@ receives the value. When you delete an object, its animations stop.
 > **Tip:** Animate small objects. Each step redraws the area where the object was and the area where it is now, and
 > [that area decides the time](05-rendering.md#worked-example-how-long-one-screen-takes).
 
-## Leave out what you don't use
+## Sizes
 
-Each feature has a define in `mui_config.h`. Set it to 0 to remove the code and the memory of the feature. The following table groups them. All of them are
-on by default, except video output.
+You can leave out every widget and every feature that you don't use. [Choose your features](11-choose-your-features.md) lists them all, with what each one saves.
 
-| Area | Features | Defines |
-| --- | --- | --- |
-| Shapes and styles | Anti-aliasing, borders, gradients, shadows, opacity, styles for each object, button depth, focus outline, panels that draw nothing | `MUI_CFG_AA`, `MUI_CFG_BORDER`, `MUI_CFG_GRADIENT`, `MUI_CFG_SHADOW`, `MUI_CFG_OPACITY`, `MUI_CFG_OBJ_STYLE`, `MUI_CFG_BUTTON_DEPTH`, `MUI_CFG_FOCUS_OUTLINE`, `MUI_CFG_PANEL_NONE` |
-| Animation | The animator, extra curves, color fades, flick scrolling, the bounce at its ends | `MUI_CFG_ANIM`, `MUI_CFG_EASING_EXTRA`, `MUI_CFG_STATE_ANIM`, `MUI_CFG_KINETIC`, `MUI_CFG_BOUNCE` |
-| Layout | Flex container, wrapping, automatic size | `MUI_USE_FLEX`, `MUI_CFG_FLEX_WRAP`, `MUI_CFG_FLEX_AUTOSIZE` |
-| Text | Letter and line spacing, kerning, font cache | `MUI_CFG_TEXT_SPACING`, `MUI_CFG_FONT_KERNING`, `MUI_CFG_FONT_CACHE` |
-| Images | 32-bit, palette, transparent, and compressed images, whole-number scaling, nine-slice, drawing from the display's work buffer | `MUI_CFG_IMG_ARGB`, `MUI_CFG_IMG_PALETTE`, `MUI_CFG_IMG_ALPHA`, `MUI_CFG_IMG_RLE`, `MUI_CFG_IMG_SCALE`, `MUI_CFG_IMG_NINE`, `MUI_CFG_IMG_WORK` |
-| Input | Long press, swipe, pinch, touches that pass labels and images, clicks that reach the parents, the look of a button when the finger leaves it | `MUI_CFG_LONG_PRESS`, `MUI_CFG_SWIPE`, `MUI_CFG_MULTITOUCH`, `MUI_CFG_TOUCH_THROUGH`, `MUI_CFG_CLICK_UP`, `MUI_CFG_SLIDE_OFF` |
-| Video output | Whole lines on request, for VGA, DVI, and RGB panels | `MUI_CFG_SCAN` |
-| Widgets | Each widget | `MUI_USE_BUTTON`, `MUI_USE_SLIDER`, and so on |
-
-Set a define on the command line of the compiler, such as `-DMUI_CFG_SHADOW=0`, or put all of them in a header and name it in `MUI_CONFIG_FILE`. The linker also drops a
-widget that your program never creates, if you build with `--gc-sections`.
-
-### Sizes
-
-The following table shows what the switches do to the size of the whole core library, with every widget linked in.
+The following table shows the two ends of the range, for the whole core library with every widget that is turned on linked in.
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
-| Every feature on | 52,432 bytes | 1,157 bytes |
-| Optional features off, and `MUI_CFG_IMG_WORK=0` | 28,938 bytes | 694 bytes |
+| Every feature on, except video output | 53,074 bytes | 1,187 bytes |
+| Simple widgets only, with the optional features off | 29,994 bytes | 732 bytes |
 
-The numbers are for a Cortex-M0 in RGB565, compiled with clang and `-Os`. They don't include the band buffers or the objects, which the library
-allocates when it runs. To measure again, see [Measure the size](12-build-test-extend.md#measure-the-size).
+The numbers are for a Cortex-M0 in RGB565, compiled with clang and `-Os`. They don't include the memory that you give for the display and the
+objects. To measure again, see [Measure the size](14-build-test-extend.md#measure-the-size).
 
 ## What to remember
 

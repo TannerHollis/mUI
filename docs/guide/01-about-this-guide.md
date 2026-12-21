@@ -27,7 +27,7 @@ The chapters build on each other, and the following table shows what each part c
 | II: The core | 4 to 6 | Objects and events, how pixels reach the display, and widgets with their styles |
 | III: The runtime | 7 to 9 | Compiled screens, the script language, and the files that a device loads |
 | IV: The tools | 10 | The two outputs of a Studio project |
-| V: Your product | 11 to 13 | Porting, building and extending, and what mUI can't do |
+| V: Your product | 11 to 15 | What to include, memory, porting, building and extending, and what mUI can't do |
 | Appendixes | A to C | Script reference, source files, and terms |
 
 ### Reading paths
@@ -37,13 +37,13 @@ If you have limited time, choose one of the following paths:
 - **The whole idea in one sitting.** Read chapters [2](02-mui-at-a-glance.md), [3](03-guided-tour.md), and
   [10](10-two-outputs.md).
 - **Write screens in C.** Read chapters [4](04-core.md), [5](05-rendering.md), and [6](06-widgets-and-style.md), and then
-  [11](11-porting.md).
+  [11](11-choose-your-features.md), [12](12-memory.md), and [13](13-porting.md).
 - **Draw screens in Studio.** Read chapters [3](03-guided-tour.md), [7](07-runtime-screens.md), and
   [8](08-script-language.md), and then the [Studio user guide](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md).
-- **Change the library.** Read chapters [4](04-core.md), [5](05-rendering.md), and [12](12-build-test-extend.md), and keep
+- **Change the library.** Read chapters [4](04-core.md), [5](05-rendering.md), and [14](14-build-test-extend.md), and keep
   the [source map](B-source-map.md) at hand.
 
-Whichever path you take, read [Limits](13-limits.md) before you put mUI in a product.
+Whichever path you take, read [Limits](15-limits.md) before you put mUI in a product.
 
 ### Guide and reference
 
@@ -52,7 +52,8 @@ The guide explains ideas and shows examples. It doesn't repeat the full tables. 
 | For | Read |
 | --- | --- |
 | Every function and its rules | The comments in `include/mui/mui.h` |
-| Every build option and its default | `include/mui/mui_config.h` |
+| Every widget and feature, its switch, and its size | [Choose your features](11-choose-your-features.md) |
+| Every other build option and its default | `include/mui/mui_config.h` |
 | Each step of a port, and each feature in C | [Porting guide](../PORTING.md) |
 | Every tag and attribute | [Tags and attributes](../RUNTIME_TAGS.md) |
 | Every script function | [Script language reference](../RUNTIME_LANGUAGE.md) |
@@ -93,7 +94,7 @@ tour](03-guided-tour.md) uses both.
 
 The C examples are in [`docs/guide/examples`](examples/ch03_thermostat.c), and they run on your PC. The build compiles each one and
 runs it as a test, so the code in the text is code that works. To build and run everything, see
-[Build the library](12-build-test-extend.md#build-the-library).
+[Build the library](14-build-test-extend.md#build-the-library).
 
 ## Licenses
 

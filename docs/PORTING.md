@@ -21,8 +21,10 @@ For the other terms, see the [glossary](#glossary).
 
 1. Compile `src/*.c` and `src/widgets/*.c`, and add `include/` to the include
    path.
-2. Set options with `-D` on the command line, or point `MUI_CONFIG_FILE` at your
-   own header. For the list of options, see `include/mui/mui_config.h`.
+2. Put your options in a header, and point `MUI_CONFIG_FILE` at it. For the list
+   of widgets and features, see [Choose your
+   features](guide/11-choose-your-features.md). For the other options, see
+   `include/mui/mui_config.h`.
 3. Compile with `-ffunction-sections -fdata-sections` and link with
    `--gc-sections`, so the linker drops unused widgets.
 
@@ -44,12 +46,21 @@ void DMA_TX_IRQHandler(void)
     mui_display_flush_done();
 }
 
-mui_display_t disp = {
-    .width = 320, .height = 240, .band_lines = 8,
-    .double_buffer = true, .flush = flush, .idle = cpu_wfi,
+static uint32_t screen_ram[1024];
+static uint32_t band_ram[2 * MUI_BAND_BYTES(320, 8) / 4];   /* 8 lines, twice */
+
+const mui_config_t config = {
+    .width = 320, .height = 240, .double_buffer = true,
+    .flush = flush, .idle = cpu_wfi, .font = &my_font,
+    .memory.screen = MUI_MEM(screen_ram),
+    .memory.bands = MUI_MEM(band_ram),
 };
-mui_init(&disp);
+if (!mui_begin(&config)) error();
 ```
+
+`mui_begin()` is the only start-up call of the library. The rest of this guide
+adds members to the same structure. For the memory, see
+[Memory](guide/12-memory.md).
 
 Call `mui_refresh()` to draw everything that changed and wait for the last
 transfer. In a main loop, call `mui_refresh_step()` instead. It draws at most one
@@ -67,8 +78,8 @@ horizontally.
 Some controllers accept only windows that start and end on a multiple of a
 number of pixels. Set `x_align` and `y_align` to those multiples, for example
 `y_align = 8` for an SSD1306. The library grows every window to match, and
-keeps each band aligned. Use powers of two, and set `band_lines` to at least
-`y_align`.
+keeps each band aligned. Use powers of two, and give `memory.bands` at least
+`y_align` lines.
 
 ### Synchronize with the panel
 
@@ -94,7 +105,7 @@ at a fixed time, again for every frame. You have two ways to feed them:
   Choose this way whenever you have the memory, because drawing then has no
   deadline.
 - **Lines on request.** If the picture doesn't fit, build with
-  `MUI_CFG_SCAN=1`. Your video code then asks the library for lines shortly
+  `MUI_USE_SCAN=1`. Your video code then asks the library for lines shortly
   before the display needs them.
 
 The rest of this section is about the second way. mUI has no driver for any
@@ -116,22 +127,24 @@ video hardware. It draws the lines, and you write the code that sends them.
 6. **The conversion.** If your hardware needs another pixel layout, or each line
    or pixel twice, do that while you send. The library draws in the build's
    format, and at the width that you give it.
-7. **The work buffer.** If the screen has compressed or scaled images, provide
-   `work`. It holds one decoded row of the image, and one row of the visible part
+7. **The image buffer.** If the screen has compressed or scaled images, provide
+   `memory.images`. It holds one decoded row of the image, and one row of the visible part
    at its scaled width. For a transparent image, add one byte for each pixel.
 
 ### Start, and change objects
 
-Use `mui_scan_init()` in place of `mui_init()`, and don't call `mui_refresh()`.
+Set `video` in place of `flush`, and don't call `mui_refresh()`.
 The application holds the objects until the first `mui_scan_unlock()`.
 
 ```c
-static uint32_t work[512];
+static uint32_t screen_ram[1024], image_ram[512];
 
-mui_scan_t scan = {
-    .width = 320, .height = 240, .work = work, .work_size = sizeof work,
+const mui_config_t config = {
+    .width = 320, .height = 240, .video = true,
+    .memory.screen = MUI_MEM(screen_ram),
+    .memory.images = MUI_MEM(image_ram),
 };
-mui_scan_init(&scan);
+if (!mui_begin(&config)) error();
 build_screen();
 mui_scan_unlock();
 start_video();                          /* Yours. */
@@ -200,8 +213,8 @@ The following rules also apply:
   video code. A `draw` function must not change an object.
 - **Give the video code a stack** as large as the one that drawing had in your
   main loop. Drawing calls itself for each level of children.
-- **Drawing never uses your allocator.** It takes memory from `work` only. If that
-  is too small, the image is missing, and the error handler gets
+- **Drawing never uses your allocator.** It takes memory from `memory.images` only.
+  If that is too small, the image is missing, and the error handler gets
   `MUI_ERR_NO_MEMORY`.
 - **Keep fonts and images in memory that the CPU can read.** For [external
   storage](#connect-external-storage), the library waits until each read ends,
@@ -247,14 +260,14 @@ buttons, and a list, in RGB565:
 
 | Lines in a slice | 640 by 480: average | 640 by 480: worst slice | 320 by 240: average | 320 by 240: worst slice |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | 15,982 | 117,839 | 25,660 | 117,432 |
-| 2 | 9,813 | 75,746 | 15,670 | 75,335 |
-| 4 | 6,722 | 50,915 | 10,638 | 50,502 |
-| 8 | 5,214 | 39,383 | 8,226 | 38,969 |
-| 16 | 4,591 | 29,120 | 7,289 | 28,518 |
+| 1 | 15,242 | 104,934 | 24,187 | 104,527 |
+| 2 | 9,000 | 62,463 | 14,069 | 62,052 |
+| 4 | 5,873 | 39,840 | 8,973 | 39,427 |
+| 8 | 4,349 | 28,378 | 6,533 | 27,964 |
+| 16 | 3,718 | 21,984 | 5,582 | 21,390 |
 
 The numbers are Cortex-M0+ clock cycles for each line. They come from a simulator
-that ran the compiled library at commit `c04747d`, built with GCC 13 and `-O2`. They assume that code and
+that ran the compiled library, built with GCC 13 and `-O2`. They assume that code and
 data are in RAM without wait states, and that nothing else runs. They weren't
 measured on a chip, and flash makes a real one slower.
 
@@ -271,9 +284,7 @@ The table leads to these conclusions:
 
 Compressed images have a trap. A line needs the rows above it, so the library
 remembers where it stopped in two images. If more than two compressed images
-share a line, raise `MUI_CFG_SCAN_RLE`, or store them without `--rle`. Band drawing
-keeps the same stops, so each band continues where the last one stopped.
-`MUI_CFG_RLE_STOPS=0` turns that off for band drawing and saves its RAM.
+share a line, raise `MUI_MAX_RLE_STOPS`, or store them without `--rle`.
 
 To find the expensive lines of your own page, put it in `tests/bench_scan.c` in
 place of the test scene. It prints times for your PC, which tell you which lines
@@ -281,7 +292,7 @@ are slow, and not how slow they are on your chip.
 
 ### Know what it costs
 
-With every feature on, `MUI_CFG_SCAN` adds 1,290 bytes of flash and 177 bytes of
+With every feature on, `MUI_USE_SCAN` adds about 740 bytes of flash and 4 bytes of
 RAM on a Cortex-M0. When it's off, it adds nothing.
 
 ## Handle lost interrupts
@@ -289,18 +300,17 @@ RAM on a Cortex-M0. When it's off, it adds nothing.
 A missed transfer interrupt would stop the library forever, so the display and
 storage drivers have an optional timeout.
 
-1. Give the library a millisecond counter. The counter can wrap around.
-2. Set `timeout_ms` in the driver.
-3. Optionally set `abort` to cancel the transfer, and install an error handler.
+1. Give the library a millisecond counter in `clock`. The counter can wrap around.
+2. Set `timeout_ms`.
+3. Optionally set `abort` to cancel the transfer, and `error` to hear about it.
 
 ```c
 static uint32_t now_ms(void) { return HAL_GetTick(); }
 static void on_error(mui_error_t error, void *user) { log_error(error); }
 
-mui_set_clock(now_ms);                      /* Before mui_init(). */
-mui_set_error_handler(on_error, NULL);
-disp.timeout_ms = 100;
-disp.abort = lcd_dma_cancel;
+/* In the configuration: */
+    .clock = now_ms, .timeout_ms = 100,
+    .abort = lcd_dma_cancel, .error = on_error,
 ```
 
 When a transfer times out, the library calls `abort`, reports
@@ -330,35 +340,38 @@ void DMA_RX_IRQHandler(void)
     mui_storage_read_done();
 }
 
-mui_storage_t st = { .read_async = read_async, .idle = cpu_wfi };
-static uint8_t st_buf[512];
-mui_storage_init(&st, st_buf, sizeof st_buf); /* Two halves of 256 bytes. */
-```
+static const mui_storage_t storage = { .read_async = read_async, .idle = cpu_wfi };
+static uint32_t storage_ram[512 / 4];       /* Two halves of 256 bytes. */
 
-Give the buffer, as here, or pass NULL to take it from the allocator.
+/* In the configuration: */
+    .storage = &storage,
+    .memory.storage = MUI_MEM(storage_ram),
+```
 
 The library reads an image or font that you declare with `MUI_IMAGE_EXT(addr)` or
 `MUI_FONT_EXT(addr)` in chunks. It reads one chunk ahead of the one that it
-draws. If the flash and the display share a bus, set `shared_bus` in the display
-driver.
+draws. If the flash and the display share a bus, set `shared_bus` in the
+configuration.
 
 Larger buffers mean fewer transfers.
 
 ### Cache fonts in RAM
 
 Text from external storage needs small reads for each glyph. To remove nearly
-all of them, give the library a font cache after `mui_init()`:
+all of them, give the library a buffer for a font cache:
 
 ```c
-static uint8_t font_ram[2048];
-mui_font_cache_init(font_ram, sizeof font_ram);
+static uint32_t font_ram[2048 / 4];
+
+/* In the configuration: */
+    .memory.font_cache = MUI_MEM(font_ram),
 ```
 
 The cache keeps font headers, glyph descriptors, and glyph bitmaps. When the
 buffer is full, the library clears it and starts again, so size it for the
 glyphs that your screens use. As an estimate, 2 KB holds about 30 glyphs of a
 14-pixel font at 4 bits per pixel. Fonts in internal flash never use the cache.
-To leave the cache out of the build, set `MUI_CFG_FONT_CACHE` to 0.
+To leave the cache out of the build, set `MUI_USE_FONT_CACHE` to 0.
 
 Call `mui_font_cache_flush()` if the font data in storage changes.
 
@@ -391,7 +404,7 @@ once for each pass of your main loop.
 
 ## Use gestures
 
-Three switches add gestures on top of the pointer input. Each one sends an
+Two switches add gestures on top of the pointer input. Each gesture sends an
 event to an object's callback, so you handle it like a click. The event goes to
 the object under the finger. If that object has no callback, it goes to the
 nearest parent that has one, so a panel with a callback can receive swipes that
@@ -399,9 +412,9 @@ start on the labels inside it.
 
 | Define | Event | When it happens |
 |---|---|---|
-| `MUI_CFG_LONG_PRESS` | `MUI_EV_LONG_PRESS` | A press stays within `MUI_CFG_TOUCH_SLOP` pixels for `MUI_CFG_LONG_PRESS_MS`. |
-| `MUI_CFG_SWIPE` | `MUI_EV_SWIPE` | A press ends after a move of `MUI_CFG_SWIPE_MIN` pixels or more, at `MUI_CFG_SWIPE_SPEED` pixels per second or faster. |
-| `MUI_CFG_MULTITOUCH` | `MUI_EV_PINCH`, `MUI_EV_PINCH_END` | A second finger is down. |
+| `MUI_USE_GESTURES` | `MUI_EV_LONG_PRESS` | A press stays within `MUI_TOUCH_SLOP` pixels for `MUI_LONG_PRESS_MS`. |
+| `MUI_USE_GESTURES` | `MUI_EV_SWIPE` | A press ends after a move of `MUI_SWIPE_MIN` pixels or more, at `MUI_SWIPE_SPEED` pixels per second or faster. |
+| `MUI_USE_MULTITOUCH` | `MUI_EV_PINCH`, `MUI_EV_PINCH_END` | A second finger is down. |
 
 A long press fires once, while the finger is still down. The release after it
 isn't a click, so a button doesn't do its normal action. Long press needs
@@ -429,13 +442,9 @@ zoom an image or a chart.
 
 ### Touches and clicks
 
-Three switches decide where a touch goes. Each one adds code but no setup:
-
-| Define | What it does | Also costs |
-|---|---|---|
-| `MUI_CFG_TOUCH_THROUGH` | A touch passes an object that only shows something, and reaches what is under it. | 1 byte of RAM for each object, which usually fits in padding |
-| `MUI_CFG_CLICK_UP` | A click also goes to the parents of the object. | |
-| `MUI_CFG_SLIDE_OFF` | A button stops looking pressed while the finger is outside it. | |
+`MUI_USE_TOUCH_EXTRAS` decides where a touch goes. With it, a touch passes an
+object that only shows something, and reaches what is under it. A click also
+goes to the parents of the object.
 
 **Touches pass through** labels, images, progress bars, separators, spinners,
 charts, flex and grid containers, and panels without a box. An object with a
@@ -505,7 +514,7 @@ object, a deleted object, or `NULL`.
 | `mui_progress_value()` | The value from 0 to 100. | 0 |
 | `mui_toggle_on()`, `mui_checkbox_checked()`, `mui_radio_selected()` | The state. | `false` |
 | `mui_listbox_selected()`, `mui_combobox_selected()`, `mui_roller_selected()`, `mui_tabview_selected()` | The selected index. | -1 |
-| `mui_obj_opacity()` | The object's own opacity. It needs `MUI_CFG_OPACITY`. | 255 |
+| `mui_obj_opacity()` | The object's own opacity. It needs `MUI_USE_OPACITY`. | 255 |
 
 A text pointer stays valid until you set the text again or delete the widget.
 Call the getters from the main context.
@@ -513,8 +522,7 @@ Call the getters from the main context.
 ## Show the focus
 
 The library draws an outline around the focused widget, and a double outline
-while an encoder adjusts it. Set `MUI_CFG_FOCUS_OUTLINE` to 0 for a touch-only
-product.
+while an encoder adjusts it.
 
 ## Choose a style
 
@@ -572,8 +580,7 @@ mui_panel_set_box(group, false);    /* no fill, border, or shadow */
 ```
 
 The panel still clips and lays out its children, and passes its style and
-opacity to them. A touch passes through the panel, but not through its children. This needs
-`MUI_CFG_PANEL_NONE`.
+opacity to them. A touch passes through the panel, but not through its children.
 
 The lower-level calls are `mui_draw_corners()` for a separate radius in each
 corner, `mui_draw_border()`, `mui_draw_gradient()`, `mui_draw_shadow()`, and
@@ -581,19 +588,8 @@ corner, `mui_draw_border()`, `mui_draw_gradient()`, `mui_draw_shadow()`, and
 
 ### Turn shape features off
 
-Each feature has a switch in `mui_config.h`, so a product that doesn't use it
-doesn't carry its code:
-
-| Define | Feature | Also costs |
-|---|---|---|
-| `MUI_CFG_AA` | Anti-aliased edges on rounded shapes and arcs. A 1-bit display never uses it. | |
-| `MUI_CFG_BORDER` | Borders. | |
-| `MUI_CFG_GRADIENT` | Vertical gradients. | |
-| `MUI_CFG_SHADOW` | Soft shadows. | |
-| `MUI_CFG_OPACITY` | Opacity for objects and drawing. | 1 byte of RAM for each object |
-| `MUI_CFG_OBJ_STYLE` | A style for each object. | 1 pointer of RAM for each object |
-| `MUI_CFG_BUTTON_DEPTH` | A light line on the top edge of a button and a dark line on the bottom edge. A pressed button moves its text down by one pixel. | |
-| `MUI_CFG_PANEL_NONE` | A panel that draws nothing: `mui_panel_set_box()`. | 1 byte of RAM for each panel |
+[Choose your features](guide/11-choose-your-features.md) lists the switches:
+`MUI_USE_STYLES`, `MUI_USE_SHADOW`, `MUI_USE_OPACITY`, and `MUI_USE_AA`.
 
 Anti-aliasing and opacity blend pixels, so they are slower than a solid fill.
 An accelerator hook still handles fills, but copies and blends take the
@@ -613,8 +609,8 @@ mui_obj_animate(panel, MUI_PROP_OPACITY, 0, 200, MUI_EASE_LINEAR);
 
 The properties are `MUI_PROP_X`, `MUI_PROP_Y`, `MUI_PROP_WIDTH`, `MUI_PROP_HEIGHT`,
 and `MUI_PROP_OPACITY`. The curves are `MUI_EASE_LINEAR`, `MUI_EASE_IN`,
-`MUI_EASE_OUT`, `MUI_EASE_IN_OUT`, and, with `MUI_CFG_EASING_EXTRA`,
-`MUI_EASE_OVERSHOOT` and `MUI_EASE_BOUNCE`.
+`MUI_EASE_OUT`, `MUI_EASE_IN_OUT`, `MUI_EASE_OVERSHOOT`, and
+`MUI_EASE_BOUNCE`.
 
 To animate anything else, fill in a `mui_anim_t` with a setter function:
 
@@ -628,34 +624,24 @@ mui_anim_start(&a);
 
 A new animation replaces a running one with the same `target` and `set`.
 `mui_anim_cancel(target)` stops them all, without calling `done`. Deleting an
-object cancels its animations for you. `MUI_CFG_ANIM_MAX` slots can run at once,
+object cancels its animations for you. `MUI_MAX_ANIMS` slots can run at once,
 and `mui_anim_start()` returns false when they are full.
 
 ### Color fades and flick scrolling
 
-With `MUI_CFG_STATE_ANIM`, the accent color of a widget fades to the hover color
-in `MUI_CFG_STATE_ANIM_MS` when the pointer enters, the focus arrives, or a press
+With `MUI_USE_ANIM`, the accent color of a widget fades to the hover color
+in `MUI_FADE_MS` when the pointer enters, the focus arrives, or a press
 starts. If your program never calls `mui_tick()`, the color changes at once.
 
-With `MUI_CFG_KINETIC`, a scroll view and a list box keep moving after a quick
-drag, and then slow down over about `MUI_CFG_KINETIC_DECAY_MS`. A press stops
+With `MUI_USE_FLICK`, a scroll view and a list box keep moving after a quick
+drag, and then slow down over about `MUI_FLICK_MS`. A press stops
 the motion.
 
-With `MUI_CFG_BOUNCE`, the content can go past its first and last line. A drag
+The content can also go past its first and last line. A drag
 past an end moves it at half the speed, up to a third of the visible height, and
 then it springs back. Content that fits doesn't move. While it bounces,
 `mui_scrollview_offset()` can return a value below 0 or past the last offset.
 Flick scrolling and the bounce are vertical only.
-
-### Turn animation features off
-
-| Define | Feature | Also costs |
-|---|---|---|
-| `MUI_CFG_ANIM` | The animator and `mui_obj_animate()`. | About 40 bytes of RAM for each slot |
-| `MUI_CFG_EASING_EXTRA` | The overshoot and bounce curves. | |
-| `MUI_CFG_STATE_ANIM` | Color fades. It needs `MUI_CFG_ANIM`. | 1 byte of RAM for each object |
-| `MUI_CFG_KINETIC` | Flick scrolling. | 16 bytes of RAM for each scroll view and list box |
-| `MUI_CFG_BOUNCE` | The bounce at the ends. It needs `MUI_CFG_KINETIC`. | |
 
 ## Lay out children with flex
 
@@ -698,15 +684,9 @@ A flex child stores its settings in the fields that a grid uses, so flex layout
 adds no RAM to an object. Don't move an object between a grid and a flex
 container without calling `mui_flex_item()` or `mui_grid_place()` again.
 
-| Define | Feature |
-|---|---|
-| `MUI_USE_FLEX` | The flex container. |
-| `MUI_CFG_FLEX_WRAP` | Wrapping onto more lines. |
-| `MUI_CFG_FLEX_AUTOSIZE` | A container that fits its children. |
-
 ## Control text spacing and edit several lines
 
-Set `MUI_CFG_TEXT_SPACING` to 1 to adjust the space in text. A style has
+With `MUI_USE_STYLES`, you can adjust the space in text. A style has
 `letter_spacing`, which adds pixels after every character, and `line_spacing`,
 which adds pixels between lines. A label can add its own values with
 `mui_label_set_spacing()`. Both values can be negative. Wrapped text doesn't
@@ -742,25 +722,20 @@ sends `MUI_EV_CHANGED` after each edit. It draws only the lines in view, and
 finds the caret by walking the text, so a very long text slows down on a slow
 MCU. Keep the buffer small, which also keeps the RAM small.
 
-| Define | Feature |
-|---|---|
-| `MUI_CFG_TEXT_SPACING` | Letter and line spacing. |
-| `MUI_USE_TEXTAREA` | The multi-line text area. |
-
 ## Scale and stretch images
 
 Two switches add image features. Both draw through the same streaming path as
 a plain image, so they work with images in memory and in external storage, in
 bands, and with every image type.
 
-`MUI_CFG_IMG_SCALE` draws an image with each pixel repeated 2, 3, or more times
+`MUI_USE_IMG_SCALE` draws an image with each pixel repeated 2, 3, or more times
 in each direction. This keeps pixel art sharp and saves flash, because you bake
 a small image and show it larger. Call `mui_image_set_scale()` on an image
 object, or `mui_draw_image_scaled()` in your own draw function. Scaling expands
-one source row at a time into a temporary buffer from `mui_malloc()`, and a
+one source row at a time into `memory.images`, and a
 source row in external storage must fit in the stream buffer.
 
-`MUI_CFG_IMG_NINE` draws a nine-slice, which is an image with fixed borders that
+`MUI_USE_IMG_NINE` draws a nine-slice, which is an image with fixed borders that
 fills a box of any size. Set the four border sizes with `mui_image_set_nine()`,
 then resize the object.
 
@@ -776,12 +751,6 @@ pattern that repeats without a seam, such as a flat color or a fine texture.
 `mui_draw_image_part()` and `mui_draw_image_tiled()` are the building blocks, and
 you can call them directly.
 
-| Define | Feature |
-|---|---|
-| `MUI_CFG_IMG_SCALE` | Whole-number scaling. |
-| `MUI_CFG_IMG_NINE` | Nine-slice, tiled, and part drawing. |
-| `MUI_CFG_IMG_WORK` | Images draw with the `work` buffer of `mui_display_t`. Video output always does. |
-
 ## Add dials, pickers, and charts
 
 Four widgets draw round and data-driven controls. Each has its own switch.
@@ -791,7 +760,7 @@ Four widgets draw round and data-driven controls. Each has its own switch.
 | Arc | `MUI_USE_ARC` | A dial or progress ring. The user can drag it, or you can make it read-only. |
 | Spinner | `MUI_USE_SPINNER` | A busy indicator that turns while `mui_tick()` runs. |
 | Roller | `MUI_USE_ROLLER` | A vertical picker. Drag, scroll, or press the arrow keys. |
-| Chart | `MUI_USE_CHART` | A line or bar chart with up to `MUI_CFG_CHART_SERIES_MAX` series. |
+| Chart | `MUI_USE_CHART` | A line or bar chart with up to `MUI_MAX_CHART_SERIES` series. |
 
 ```c
 mui_obj_t *dial = mui_arc_create(screen, 0, 100);
@@ -805,7 +774,7 @@ mui_chart_push(plot, 0, sample);                      /* scrolls left, like a sc
 
 Arc angles are in degrees. Zero is at the right, at 3 o'clock, and the angle
 grows clockwise. The ring is drawn from integer geometry, one row at a time,
-and `MUI_CFG_AA` smooths its edges. On a 1-bit display the track and the value
+and `MUI_USE_AA` smooths its edges. On a 1-bit display the track and the value
 are both black, so the user can't tell them apart. Use an arc on a display with
 gray levels or color.
 
@@ -828,7 +797,7 @@ switch.
 | Tab view | `MUI_USE_TABVIEW` | The panel widget. |
 | Keyboard | `MUI_USE_KEYBOARD` | Nothing else. |
 
-A widget turns itself off if the widgets it needs are off.
+A widget turns on what it needs.
 
 `mui_dialog_create()` opens a message box in the middle of the screen, as a popup.
 It copies your text, so the strings don't need to last. A button press sends
@@ -851,7 +820,7 @@ mui_obj_set_callback(d, on_answer, NULL);
 returns its page, a panel that fills the space under the tabs. Put your widgets
 on the page. Only the selected page is visible, and the tab view sends
 `MUI_EV_CHANGED` when the user picks a tab, but not when you call
-`mui_tabview_select()`. A tab view holds `MUI_CFG_TABS_MAX` tabs, and you can't
+`mui_tabview_select()`. A tab view holds `MUI_MAX_TABS` tabs, and you can't
 remove a tab.
 
 `mui_keyboard_create()` draws letters, a shift key, digits and symbols,
@@ -871,7 +840,7 @@ mui_bake image icon.png p4 rgb565 icon icon.c icon.bin --rle
 ```
 
 Put the `.c` file in internal flash. The `.bin` file holds the same bytes for
-external flash. Use `rgb565swap` when `MUI_CFG_RGB565_SWAP` is 1. The tool also
+external flash. Use `rgb565swap` when `MUI_BYTE_SWAP` is 1. The tool also
 accepts these options:
 
 - `--ranges` selects glyphs: `ascii`, `latin1`, and hex ranges such as
@@ -903,35 +872,26 @@ style's font.
 
 ## Manage memory
 
-All allocation goes through one allocator, which learns the kind of each
-allocation (`MUI_MEM_SCREEN`, `_IMAGE`, `_DISPLAY`, or `_STORAGE`). A buffer
-that you give never reaches it: the band buffers in `mui_display_t.bands`, the
-storage buffer in `mui_storage_init()`, and the image rows in
-`mui_display_t.work`. With the runtime, `MUI_RT_MEM_PROFILE` makes each feature
-static or allocated: call `mui_rt_mem_setup()` before `mui_init()`, and
-`mui_rt_set_heap()` if a feature allocates. Without the runtime, call
-`mui_set_allocator()`, or build with `MUI_CFG_STDLIB_ALLOC=1` for `malloc()`.
-[Memory](guide/04-core.md#memory) compares them.
+You give the library its memory in `mui_begin()`: buffers, or your own `alloc`
+and `free`. [Memory](guide/12-memory.md) explains each buffer, and how to find its
+size.
 
-The library allocates the band buffers and the stream buffer once. It allocates
-a widget when you create it. A constructor returns `NULL` and reports
-`MUI_ERR_NO_MEMORY` when an allocation fails. It leaves nothing behind: no
-object, no child object, and no allocated memory. A setter that needs memory,
-such as `mui_label_set_text()`, keeps the old value when the allocation fails.
-So after any failure the screen is still valid, and you can free memory and
-try again.
+The library takes the memory for a widget when you create it. A constructor
+returns `NULL` and reports `MUI_ERR_NO_MEMORY` when there is no room. It leaves
+nothing behind: no object, no child object, and no memory in use. A setter that
+needs memory, such as `mui_label_set_text()`, keeps the old value. So after any
+failure the screen is still valid, and you can free memory and try again.
 
-Drawing needs short-lived memory for a compressed image, a scaled image, and
-the palette of an image in external storage. Give `mui_display_t` a `work`
-buffer and `work_size`, and that memory comes from it, so your allocator
-doesn't depend on your images. It needs what the largest image takes in one
-draw: a decoded row for a compressed image, a row of `(w + 2) × n` pixels for an
-image scaled by `n`, and 4 bytes for each color of a palette in storage. Each
-piece rounds up to 8 bytes. [Memory](guide/04-core.md#memory) has the exact
-rules. Video output always needs `mui_scan_t.work`. Without a work buffer it comes from the
-allocator. If either has no room, the library skips the image for that refresh
-and reports the error. `MUI_CFG_IMG_WORK=0` leaves the work buffer out of band
-drawing.
+To the byte, `memory.images` needs what the largest image takes in one draw.
+Each piece rounds up to 8 bytes:
+
+- A compressed image: one decoded row of its full width.
+- An image scaled by `n`: one row of at most `(w + 2) × n` pixels, and one byte
+  more for each of those pixels if the image is transparent.
+- A palette image in external storage: 4 bytes for each color.
+
+If there is no room, the library skips the image for that refresh and reports
+`MUI_ERR_NO_MEMORY`.
 
 ## See a reference implementation
 

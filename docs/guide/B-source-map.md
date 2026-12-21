@@ -14,11 +14,12 @@ If you want to change something, start in the file that the following table name
 | What is redrawn, and how bands are cut | `src/mui_display.c` |
 | How text is measured and drawn | `src/mui_image.c` |
 | How a pixel format stores and blends pixels | `src/mui_2d.c` |
-| A build option or its default | `include/mui/mui_config.h` |
+| A switch, or what it needs | `tools/gen_features.py` |
+| Another build option or its default | `include/mui/mui_config.h` |
 | The format of a font or an image | `tools/mui_bake.c`, `src/mui_image.c`, and [Asset formats](../ASSETS.md) |
-| A tag or an attribute | `rt/src/mui_rt_tags.c` or `rt/src/mui_rt_widgets.c`, and `rt/src/mui_rt_schema.c` |
+| A tag or an attribute | `rt/src/mui_rt_tags.c` or `rt/src/mui_rt_widgets.c`, and `rt/tools/mui_rt_schema.c` |
 | A property that scripts read or write | `rt/src/mui_rt_props.c` |
-| The typed script language | `rt/sc/mui_sc_compile.c`, and `rt/sc/mui_sc_vm.c` if it needs a new instruction |
+| The typed script language | `rt/sc/mui_sc_compile.c`, and `rt/src/mui_sc_vm.c` if it needs a new instruction |
 | What the C export writes | `mUI-Studio/src/core/StaticExporter.cpp` |
 | The toolbox or the property groups of Studio | `mUI-Studio/src/core/Schema.cpp` |
 
@@ -30,7 +31,8 @@ The following table lists the headers that your firmware can include.
 | --- | --- |
 | `include/mui/mui.h` | The C interface of the core, with the rules of each function |
 | `include/mui/mui.hpp` | The C++ wrapper |
-| `include/mui/mui_config.h` | Every build option and its default |
+| `include/mui/mui_config.h` | The pixel format, the limits, and other build options |
+| `include/mui/mui_features.h` | The switch of every widget and feature. `mui_config.h` includes it. |
 | `rt/include/mui/mui_rt.h` | The runtime: load a screen, register tags, handlers, pages, and timers |
 | `rt/include/mui/mui_bundle.h` | The bundle: find a screen or an asset by its name |
 | `rt/include/mui/mui_rt_assets.h` | Data assets that scripts and firmware read by name |
@@ -44,19 +46,20 @@ The files in `src` make up the core.
 
 | File | Lines | What it does |
 | --- | ---: | --- |
-| `mui_obj.c` | 954 | The object tree, the styles, the drawing order, input, and focus |
-| `mui_image.c` | 930 | Baked images and fonts, text, and the font cache |
-| `mui_2d.c` | 309 | The pixel formats, fills, copies, blends, and the accelerator hooks |
-| `mui_draw.c` | 244 | Shapes: rounded boxes, borders, gradients, shadows, and lines |
-| `mui_display.c` | 249 | Changed areas, bands, and the refresh |
-| `mui_arc.c` | 195 | Rings and arcs |
+| `mui_obj.c` | 956 | The object tree, the styles, the drawing order, input, and focus |
+| `mui_image.c` | 978 | Baked images and fonts, text, and the font cache |
+| `mui_2d.c` | 361 | The pixel formats, fills, copies, blends, and the accelerator hooks |
+| `mui_draw.c` | 325 | Shapes: rounded boxes, borders, gradients, shadows, and lines |
+| `mui_display.c` | 267 | Changed areas, bands, and the refresh |
+| `mui_arc.c` | 196 | Rings and arcs |
 | `mui_asset.c` | 188 | Assets in memory, and reads from external storage |
-| `mui_anim.c` | 169 | The animator and its curves |
-| `mui_scan.c` | 125 | Lines on request, for video output |
-| `mui_sys.c` | 73 | Memory, the clock, and errors |
-| `mui_kinetic.c` | 125 | Flick scrolling, and the bounce at the ends |
+| `mui_anim.c` | 171 | The animator and its curves |
+| `mui_mem.c` | 153 | `mui_begin()`, and the memory for the widgets |
+| `mui_kinetic.c` | 126 | Flick scrolling, and the bounce at the ends |
+| `mui_scan.c` | 108 | Lines on request, for video output |
+| `mui_sys.c` | 79 | Allocation, the clock, and errors |
 | `mui_internal.h` | | What these files share |
-| `widgets/*.c` | 2,933 | One file for each widget, named after it |
+| `widgets/*.c` | 2,942 | One file for each widget, named after it |
 
 ## The runtime
 
@@ -64,24 +67,32 @@ The following table lists the files of the runtime, in `rt`.
 
 | File | Lines | What it does |
 | --- | ---: | --- |
-| `src/mui_rt.c` | 1,304 | Builds widgets from a compiled screen, applies styles, and owns the memory of a screen |
-| `src/mui_rt_tags.c` | 326 | One object for each tag, except those in `mui_rt_widgets.c` |
-| `src/mui_xml.c` | 306 | The markup reader, for the screen compiler on your PC |
-| `src/mui_rt_nav.c` | 138 | Pages: named screens that replace each other |
-| `src/mui_rt_bundle.c` | 153 | Reads a bundle |
-| `src/mui_rt_assets.c` | 54 | Finds and reads data assets |
-| `src/mui_rt_props.c` | 125 | Reads and writes properties by name, for the script engines |
-| `src/mui_rt_script.c` | 97 | Timers, C functions for scripts, and the log |
-| `src/mui_rt_schema.c` | 122 | The table of tags and attributes |
-| `src/mui_rt_lang.c` | 95 | The table of the script language |
-| `src/mui_rt_widgets.c` | 294 | The `scrollview` and `listbox` tags, in a separate file so that a firmware without them stays small |
-| `sc/mui_sc_compile.c` | 3,033 | The compiler of `muis`, from source to bytecode |
-| `sc/mui_sc_vm.c` | 963 | The virtual machine that runs the bytecode on the device |
-| `sc/mui_sc_emit.c` | 857 | Writes the bytecode as C |
-| `sc/mui_rt_sc.c` | 363 | Connects the virtual machine to the runtime |
-| `sc/mui_sc_xml.c` | 85 | Lists the elements of a screen for the compiler |
+| `src/mui_rt.c` | 962 | Builds widgets from a compiled screen, applies styles, and owns the memory of a screen |
+| `src/mui_rt_begin.c` | 67 | `mui_rt_begin()` |
+| `src/mui_rt_tags.c` | 343 | One object for each tag, except those in `mui_rt_widgets.c` |
+| `src/mui_rt_widgets.c` | 305 | The tags of the lists, the scroll view, and other larger widgets |
+| `src/mui_rt_tag_list.c` | 88 | The tag of each widget in the build. A tool writes it. |
+| `src/mui_rt_nav.c` | 143 | Pages: named screens that replace each other |
+| `src/mui_rt_bundle.c` | 148 | Reads a bundle |
+| `src/mui_rt_assets.c` | 55 | Finds and reads data assets |
+| `src/mui_rt_props.c` | 111 | Reads and writes properties by name, for the script engines |
+| `src/mui_rt_script.c` | 114 | Timers, C functions for scripts, and the log |
+| `src/mui_rt_sc.c` | 514 | Connects the virtual machine to the runtime |
+| `src/mui_sc_vm.c` | 1,007 | The virtual machine that runs the bytecode on the device |
+| `src/mui_rt_target.c` | 54 | What the firmware includes, for the checks when a screen loads |
 
-Only `mui_sc_vm.c` and `mui_rt_sc.c` of `muis` go into a firmware. The compiler runs on your PC.
+The following files run only on your PC. They compile screens and scripts.
+
+| File | Lines | What it does |
+| --- | ---: | --- |
+| `sc/mui_sc_compile.c` | 3,204 | The compiler of `muis`, from source to bytecode |
+| `sc/mui_sc_emit.c` | 885 | Writes the bytecode as C |
+| `sc/mui_sc_xml.c` | 86 | Lists the elements of a screen for the compiler |
+| `tools/mui_screen_write.c` | 1,085 | Compiles a screen |
+| `tools/mui_xml.c` | 307 | The markup reader |
+| `tools/mui_rt_schema.c` | 123 | The table of tags and attributes |
+| `tools/mui_rt_lang.c` | 106 | The table of the script language |
+| `tools/mui_rt_target_tables.c` | 137 | The table of switches, with what each one costs |
 
 ## Tools
 
@@ -90,7 +101,9 @@ The following tools run on your PC.
 | File | What it does |
 | --- | --- |
 | `tools/mui_bake.c` | Converts fonts and images, and packs them into one file for a flash chip |
-| `rt/tools/mui_screen_write.c`, `rt/tools/mui_screen.c` | Compiles a screen, as a function and as a command-line tool |
+| `tools/gen_features.py` | Writes the switches and their tables from one table |
+| `rt/tools/mui_screen.c` | Compiles a screen, and writes a configuration file from screens |
+| `rt/tools/mui_bundle_uses.c` | Finds what screens, scripts, and bundles use, for that file |
 | `rt/tools/mui_bundle_write.c` | Writes a bundle |
 | `rt/tools/mui_board_api.c` | Writes the C that joins board declarations to your firmware |
 | `rt/tools/mui_sc_export.c` | Writes typed scripts as C |
@@ -113,5 +126,3 @@ The following table lists the remaining folders.
 | `docs/guide/examples/` | The programs of this guide |
 | `resources/` | The font and the images of the simulator and the tests |
 | `third_party/` | SDL for the simulator, and libschrift and lodepng for `mui_bake` |
-
-The earlier C++ implementation is on the `master` branch.

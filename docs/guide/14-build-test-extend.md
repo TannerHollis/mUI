@@ -88,58 +88,21 @@ ctest --test-dir out/build/release -R size -V
 The lean core has a budget, `MUI_M0_LEAN_BUDGET`, and its test fails when the build grows past it. The firmwares with the runtime have none, so their tests report the size and don't fail. The core with every feature on only
 reports its size, unless you set `MUI_M0_BUDGET`.
 
-The following table shows a whole linked firmware: the parts of the core that it uses, the runtime with two tags, the script VM with one screen and 1 KB of script memory, and a small `main()`. The tests named in the table measure it with GCC 13.3 and `-Os` for a Cortex-M0+.
+The following table shows a whole linked firmware: the core, the runtime with labels and buttons, the script VM with one screen, and a small `main()`. The tests named in the table measure it with GCC 13.3 and `-Os` for a Cortex-M0+.
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
-| Every feature on (`size_muis_m0`) | 42,500 bytes | 2,268 bytes |
-| Lean: asset calls, optional runtime properties, watching, themes, and touch options off (`size_muis_lean_m0`) | 40,924 bytes | 2,244 bytes |
-| The five language groups and the asset calls off (`size_muis_groups_off_m0`) | 38,180 bytes | 2,244 bytes |
-| The same, and `MUI_SC_FLOAT=0` (`size_muis_groups_off_nofloat_m0`) | 33,540 bytes | 2,244 bytes |
-| Every feature on, `MUI_SC_FLOAT=0` (`size_muis_nofloat_m0`) | 37,360 bytes | 2,268 bytes |
-| Lean, `MUI_SC_FLOAT=0` (`size_muis_lean_nofloat_m0`) | 35,596 bytes | 2,244 bytes |
-| Every feature on, link-time optimization (`size_muis_lto_m0`) | 36,716 bytes | 2,164 bytes |
-| Link-time optimization and `MUI_SC_FLOAT=0` (`size_muis_lto_nofloat_m0`) | 31,605 bytes | 2,164 bytes |
+| Every feature on (`size_muis_m0`) | 46,352 bytes | 2,204 bytes |
+| Every feature on, with an allocator instead of buffers (`size_muis_heap_m0`) | 46,392 bytes | 2,208 bytes |
+| `ASSETS`, `STYLES`, and `TOUCH_EXTRAS` off (`size_muis_lean_m0`) | 42,652 bytes | 2,168 bytes |
+| `STRINGS`, `TEMPLATES`, and `ASSETS` off (`size_muis_groups_off_m0`) | 42,956 bytes | 2,180 bytes |
+| `FLOAT` off (`size_muis_nofloat_m0`) | 41,209 bytes | 2,204 bytes |
+| Every feature on, link-time optimization (`size_muis_lto_m0`) | 41,221 bytes | 2,125 bytes |
+| `FLOAT` off, link-time optimization (`size_muis_lto_nofloat_m0`) | 36,109 bytes | 2,125 bytes |
 
-The RAM doesn't count the memory blocks, such as the 4,096 bytes of screen memory. For what
-each memory profile costs, see [Memory](04-core.md#memory).
-
-The runtime also names three starting points for a firmware, which Studio's target profile offers.
-On a Cortex-M0+, built with the Constrained memory profile and without the
-memory blocks, **Minimal** (panels, labels, buttons, and rows and columns) is 18,472 bytes of flash
-and 492 bytes of RAM, **Standard** is 50,204 and 2,280, and **Full** is 72,464 and 2,296. `mui_rt_target_presets()` returns them.
-
-For where the runtime's flash goes, see the
-[runtime size breakdown](../RUNTIME_SIZE_BREAKDOWN.md). It has the totals, the cost of each layer,
-file, and large symbol, each switch measured on its own, and the RAM. It also
-gives the one command that measures them again, `rt/tools/size_breakdown.py`.
-
-## Choose what your firmware includes
-
-You decide what the firmware includes, not the screens. You register the tags that you want, and
-you set the `MUI_USE_*`, `MUI_CFG_*`, `MUI_RT_*`, and `MUI_SC_*` switches. Something that a screen or
-a script needs and the firmware leaves out is an error, not a silent gap:
-
-- A tag that isn't registered: `mui_rt_load_screen()` returns `NULL` with `MUI_RT_E_TAG`, and the
-  tag in `error.tag`.
-- An attribute whose switch is off, such as `shadow` without `MUI_CFG_SHADOW`: `MUI_RT_E_FEATURE`,
-  with the name of the switch in `error.tag`.
-- A script feature whose switch is off, such as `after()` without `MUI_RT_TIMERS`:
-  `mui_rt_sc_start()` returns `MUI_SC_E_FEATURE` and logs the switch. `float` without
-  `MUI_SC_FLOAT` gives `MUI_SC_E_FLOAT`.
-
-The loader checks before it builds anything, so a refused screen leaves no half-built tree.
-
-Some switches need others, and `mui_rt.h` stops the build with `#error` if you break one of these four pairs:
-`MUI_USE_COMBOBOX` needs `MUI_USE_LISTBOX`, `MUI_RT_WATCH` needs `MUI_RT_HANDLERS`,
-`MUI_RT_STYLE_ATTRS` needs `MUI_CFG_OBJ_STYLE`, and `MUI_RT_TIMERS` needs `MUI_RT_SCRIPTS`. The tests `switches_*` build every switch on its own and
-in sets.
-[Choose what the firmware includes](../RUNTIME_TARGET.md) lists every tag and switch, what each
-one needs, and what each one costs in flash. [Shrink the limits](../RUNTIME_TARGET.md#shrink-the-limits)
-gives the RAM that each unit of a limit takes. The page also shows how to fail the build on your PC
-instead of the load on the device. After **Build Bundle** or **Export C Code**, Studio's build log
-lists the tags and switches that your project uses:
-[See what the firmware needs](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md#see-what-the-firmware-needs).
+The RAM doesn't count the buffers that the firmware gives, such as the memory for the screen. For what each widget and feature saves, and for three complete
+firmwares to compare with, see [Choose your features](11-choose-your-features.md). For where the runtime's flash goes, file by file, see the
+[runtime size breakdown](../RUNTIME_SIZE_BREAKDOWN.md).
 
 ## Write a widget
 
@@ -221,22 +184,22 @@ Fill in only what your widget needs. The following table lists the members.
 To make a widget part of mUI, do the following:
 
 1. Put it in `src/widgets/<name>.c`, inside `#if MUI_USE_<NAME>`. The build finds the file by itself.
-2. Add the switch to `include/mui/mui_config.h`, with a default of 1.
+2. Add a row to the table in `tools/gen_features.py`, and run the tool. It writes the switch, and the list in [Choose your features](11-choose-your-features.md). Measure the size first, as the tool's message says.
 3. Declare the functions in `include/mui/mui.h`, with comments that say what each one copies and when it sends an event.
 4. Add the wrapper class to `include/mui/mui.hpp`.
 5. Add tests to `tests/test_main.c`, add the widget to `tests/test_alloc.c`, and add its name to the matrix in `tests/CMakeLists.txt`.
 6. If the lean build doesn't need the widget, add its switch to the lean list in the same file.
 7. Run the tests with `MUI_BUILD_MATRIX` on.
 
-To make the widget available in screens, add a tag in `rt/src/mui_rt_widgets.c` and its row in `rt/src/mui_rt_schema.c`. The toolbox of Studio and the groups of its
+To make the widget available in screens, add a tag in `rt/src/mui_rt_widgets.c` and its row in `rt/tools/mui_rt_schema.c`. The toolbox of Studio and the groups of its
 **Properties** panel are in `mUI-Studio/src/core/Schema.cpp`.
 
 ## Rules for changes
 
 The following rules keep the library small and safe:
 
-- Keep to C99 and integer math, and allocate only through `mui_malloc()`.
-- Put each optional feature behind a switch, and make sure that the build with the switch off has no trace of it.
+- Keep to C99 and integer math, and allocate only through `mui_malloc()`, which uses the memory that the firmware gave.
+- Give a feature a switch only if it saves enough to be worth a choice, and make sure that the build with the switch off has no trace of it.
 - Keep a failed allocation harmless: nothing half-built, and no lost value.
 - Write comments and pages in the [Google developer documentation style](https://developers.google.com/style).
 
@@ -246,4 +209,4 @@ The following rules keep the library small and safe:
 - A golden test that fails means that pixels changed. Look before you update the checksum.
 - A widget is a structure, a class, a constructor, and setters that mark the area.
 
-Next, [Limits](13-limits.md) lists what mUI can't do.
+Next, [Limits](15-limits.md) lists what mUI can't do.

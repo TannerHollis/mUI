@@ -13,7 +13,7 @@ screen in Studio. You don't need a board.
 ## Before you start
 
 You need CMake 3.16 or later, Ninja, and a C and C++ compiler. On Windows, Visual Studio with the C++ workload has all three. On Linux, use GCC or Clang.
-[Build the library](12-build-test-extend.md#build-the-library) has the details for each system. Studio also needs Qt 6.5 or later.
+[Build the library](14-build-test-extend.md#build-the-library) has the details for each system. Studio also needs Qt 6.5 or later.
 If you don't have Qt, do the first three stops and skip the last one.
 
 To build everything except Studio, and to run the tests, run the following commands in the folder of the repository. On Windows, run them in a Developer PowerShell
@@ -94,7 +94,7 @@ The tap changed two areas, the label and the slider, and the library sent those 
 The slider's area has 20 rows, and a band has 15. It still fits in one band, because the area is narrower than the screen: the buffer holds 7,200
 bytes, and a row of 160 pixels needs 320, so 22 rows fit.
 
-> **Try it:** In the example, change `band_lines` to 5, build again, and run the program. The first frame now takes 27 bands, and the
+> **Try it:** In the example, change the 15 in `MUI_BAND_BYTES(240, 15)` to 5, build again, and run the program. The first frame now takes 27 bands, and the
 > test at the end of the program reports a failure, because it expects 9.
 
 ## Stop 3: A screen at run time
@@ -142,7 +142,7 @@ sample project on Windows, run the following commands in its folder. Linux comma
 out\studio\mui-studio.exe --project examples\thermostat.muiproj
 ```
 
-On Linux, run these commands instead. The window opens under WSL, but nobody has worked through these steps on Linux yet. [Build Studio](12-build-test-extend.md#build-studio)
+On Linux, run these commands instead. The window opens under WSL, but nobody has worked through these steps on Linux yet. [Build Studio](14-build-test-extend.md#build-studio)
 lists what you need:
 
 ```sh

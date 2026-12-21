@@ -56,14 +56,14 @@ Keep the following properties in mind:
   leaves out, and a screen of another format.
 - **The loader allocates nothing.** From memory that the processor maps, it reads the operations
   in place. From external storage, it reads each one through a fixed window on the stack. It
-  refuses a screen that nests deeper than `MUI_RT_DEPTH_MAX`, with the tag `depth`, or whose window
-  is larger than `MUI_RT_WINDOW`, with the tag `window`. The compiler refuses an element whose
+  refuses a screen that nests deeper than `MUI_MAX_DEPTH`, with the tag `depth`, or whose window
+  is larger than `MUI_MAX_WINDOW`, with the tag `window`. The compiler refuses an element whose
   strings pass 288 bytes.
 - **The loader checks the data.** It checks every length, the nesting, and every read of an
   argument: a read past the end of an operation gives 0 or an empty string. Damaged data gives
   `MUI_RT_E_READ`, and the partial screen is discarded.
-- **A missing tag fails on the device.** A `NEW` whose tag number isn't registered gives
-  `MUI_RT_E_TAG`, because only the device knows which tags it registered.
+- **A missing tag fails on the device.** A `NEW` whose widget isn't in the build gives
+  `MUI_RT_E_TAG`. To find this out on your computer, compile for your firmware's choices.
 - **The compiler and the tags are two halves of one format.** Each tag's `create` reads its
   arguments in the order that the compiler writes them. Compile your screens again when you update
   the library.
@@ -171,22 +171,25 @@ project. [The two outputs](10-two-outputs.md) lists the files that Studio writes
 
 ### Open a bundle on the device
 
-For a bundle in one file, call `mui_bundle_open()` with the place where the file starts. Then give
-the bundle to the runtime with `mui_rt_set_bundle()`. The following snippet shows both calls.
+If the bundle is one file in memory that the CPU can address, give its start to `mui_rt_begin()` in `bundle`. That is all.
+
+If it is in external storage, open it first, and give the result in `opened`:
 
 ```c
 static mui_bundle_t ui;                     /* must stay valid */
-mui_asset_t file = MUI_ASSET_EXT(0);        /* or MUI_ASSET_MEM(pointer) */
-if (mui_bundle_open(&ui, &file) && mui_rt_set_bundle(&ui)) mui_rt_navigate("home");
+const mui_asset_t file = MUI_ASSET_EXT(0);  /* the address in the storage */
+if (!mui_bundle_open(&ui, &file)) error();
+
+const mui_rt_app_t app = { .opened = &ui, .start = "home" };
+if (!mui_rt_begin(&app)) error();
 ```
 
 `mui_bundle_open()` reads the header, checks that each section lies inside the file, fills the
-`mui_bundle_t` descriptor, and checks the CRC of the table. `mui_rt_set_bundle()` checks the CRC
-again and makes `mui_rt_navigate()` load screens from the bundle. Pass `NULL` to remove the bundle.
+`mui_bundle_t` descriptor, and checks the CRC of the table. The runtime then loads screens, fonts, images, and scripts from the bundle by name.
 
-For external storage, call `mui_rt_storage_init()` with your driver first. The bundle functions read
+For external storage, give your driver to `mui_begin()` in `storage`. The bundle functions read
 through that driver and wait for each read, so call them from the main loop.
-[Port mUI to your board](11-porting.md) describes the driver.
+[Port mUI to your board](13-porting.md) describes the driver.
 
 To get an entry yourself, call `mui_bundle_find()`. It gives you an `mui_asset_t` and a size:
 
@@ -195,10 +198,6 @@ mui_asset_t font;
 uint32_t size;
 if (mui_bundle_find(&ui, "ui_font", MUI_BUNDLE_FONT, &font, &size)) { /* ... */ }
 ```
-
-> **Limitation:** The runtime doesn't look up fonts and images in the bundle by itself. A screen
-> names a font or an image, and the runtime asks the resolver that you set with
-> `mui_rt_set_resolver()`. Your resolver gets the asset with `mui_bundle_find()`.
 
 ### Split a bundle into one file for each section
 
@@ -224,7 +223,7 @@ const mui_bundle_t mui_ui = {
 };
 ```
 
-Give the descriptor to `mui_rt_set_bundle()` directly. Don't call `mui_bundle_open()` for a split
+Give the descriptor to `mui_rt_begin()` in `opened`. Don't call `mui_bundle_open()` for a split
 bundle: the header of a split table holds no section offsets.
 
 ### Place a bundle in memory
@@ -266,11 +265,11 @@ To place that array, define the macro when you compile the file, for example wit
 ## Pages and navigation
 
 A page is a named screen that the runtime can switch to. The code is `rt/src/mui_rt_nav.c`, and the
-switch `MUI_RT_PAGES` turns it on, which is the default.
+switch is `MUI_USE_PAGES`.
 
 The runtime gets a page from one of two sources:
 
-- A bundle, which you set with `mui_rt_set_bundle()`. The runtime looks here first.
+- The bundle that you gave to `mui_rt_begin()`. The runtime looks here first.
 - A function that returns a compiled screen for a name, which you set with `mui_rt_set_pages()`.
   The runtime asks it for a name that the bundle doesn't have.
 
@@ -280,18 +279,16 @@ The following table lists the functions.
 |---|---|
 | `mui_rt_navigate(name)` | Asks to show a page. Returns false if there is no page source, or if the name is empty or too long. |
 | `mui_rt_back()` | Asks to return to the previous page. Returns false if there is none. |
-| `mui_rt_poll()` | Applies a pending change now. `mui_rt_tick()` calls it for you. |
+| `mui_rt_poll()` | Applies a pending change now. `mui_tick()` does it for you. |
 | `mui_rt_page()` | Returns the document of the page that shows now, or `NULL`. |
 | `mui_rt_set_page_parent(obj)` | Sets the object that pages load into. The default is `mui_screen()`. |
 
-`mui_rt_navigate()` only records the request. The change happens in the next `mui_rt_tick()`, so an
-event handler or a script can ask to leave its own page. The following lines, adapted from
-`tests/test_bundle.c`, show the pattern.
+`mui_rt_navigate()` only records the request. The change happens in the next `mui_tick()`, so an
+event handler or a script can ask to leave its own page. The following lines show the pattern.
 
 ```c
-mui_rt_set_bundle(&ui);
-mui_rt_navigate("home");
-mui_rt_poll();                              /* or the next mui_rt_tick() */
+mui_rt_navigate("settings");
+mui_rt_poll();                              /* or the next mui_tick() */
 mui_obj_t *go = mui_rt_find(mui_rt_page(), "go");
 ```
 
@@ -308,9 +305,9 @@ Keep these rules in mind:
 - **One page at a time.** The old page unloads before the new one loads, so the screen's memory
   holds only one page.
 - **A page that fails to load brings the old one back.** The runtime loads the old page again.
-- **The back stack is short.** It holds `MUI_RT_NAV_DEPTH` names, which is 4 by default. When it is
+- **The back stack is short.** It holds `MUI_MAX_BACK` names, which is 4 by default. When it is
   full, the runtime forgets the oldest name.
-- **A page name is short.** `MUI_RT_PAGE_NAME` is 24 bytes with the final zero, so a name has at
+- **A page name is short.** `MUI_MAX_PAGE_NAME` is 24 bytes with the final zero, so a name has at
   most 23 bytes.
 - **A button can change the page with no script.** Write `<button goto="settings">` or
   `<button back>`.
@@ -373,25 +370,21 @@ started at 0 on that screen, and `presses` kept its value from the other screen.
 
 ## Script memory
 
-The scripts run in one block of memory. Give your own when you start the engine, or leave
-`memory` at `NULL` to use the block that `MUI_RT_MEM_SCRIPT` chooses, which
-[Memory](04-core.md#memory) describes. The VM allocates nothing after that. The following snippet, adapted from the same test, starts the scripts of a bundle.
+The scripts run in one block of memory. Give it to `mui_rt_begin()` in `script`, or leave it out, and the block comes from your `alloc`:
 
 ```c
-static uint32_t memory[512];                /* 2,048 bytes, aligned to 4 */
-mui_rt_sc_config_t config;
-memset(&config, 0, sizeof config);
-config.memory = memory;
-config.memory_size = sizeof memory;
-config.boards = board_api_table;            /* from the generated board_api.c */
-config.board_count = BOARD_API_COUNT;
+static uint32_t script_ram[512];            /* 2,048 bytes */
 
-mui_rt_set_bundle(&mui_ui);
-if (mui_rt_sc_start(&mui_ui, &config) == MUI_SC_OK) mui_rt_navigate(MUI_SCREEN_MAIN);
+const mui_rt_app_t app = {
+    .opened = &mui_ui, .start = MUI_SCREEN_MAIN,
+    .boards = board_api_table,              /* from the generated board_api.c */
+    .board_count = BOARD_API_COUNT,
+    .script = MUI_MEM(script_ram),
+};
 ```
 
-Call `mui_rt_sc_start()` after `mui_rt_set_bundle()` and before the first `mui_rt_navigate()`. To use
-it, build `rt/sc/mui_rt_sc.c` and `rt/sc/mui_sc_vm.c` into your firmware.
+`mui_screen --conf` prints how many bytes a bundle needs. The compiler can't know the size of an array such as `int v[n]`, so scripts that have one get 256 bytes more, or
+the number that you set in `script_extra`.
 
 The block holds the following parts:
 
@@ -404,23 +397,18 @@ The block holds the following parts:
 The last part exists because the VM runs code from memory that the CPU can address. The image is
 split into a first part, with the tables and the global script's code, and then the code of each
 screen. If the image is in memory, the VM runs it in place and copies nothing. If the image is in
-external storage, `mui_rt_sc_start()` copies the first part into your block, and each page change
+external storage, the VM copies the first part into your block at the start, and each page change
 reads the code of the new screen into the buffer. The buffer has the size of the largest screen's
 code.
 
-`mui_rt_sc_start()` returns a status that you must check. The following table lists the ones that
-concern a bundle.
+If the scripts can't run, `mui_rt_begin()` returns `false` and stops what it started. The log says why:
 
-| Status | Meaning | What to do |
-|---|---|---|
-| `MUI_SC_OK` | The scripts are ready. | Navigate to the first page. |
-| `MUI_SC_E_NAME` | The bundle has no script entry. | Nothing, if your screens have no typed scripts. |
-| `MUI_SC_E_MEMORY` | The block is too small. | Give a larger block. |
-| `MUI_SC_E_BOARD` | The scripts were compiled for other `board` functions than the firmware has. | Don't show the bundle. |
-| `MUI_SC_E_IMAGE` | The image is damaged, or another version made it. | Don't show the bundle. |
+- The block is too small. The line gives the number of bytes that the scripts need.
+- The scripts were compiled for other `board` functions than the firmware has.
+- The scripts use a feature that the firmware leaves out.
+- The image is damaged, or another version of the compiler made it.
 
-> **Important:** The runtime doesn't unload a bundle whose scripts it refused. Its screens still
-> load, without scripts. Your firmware decides what to show instead.
+A bundle with no scripts isn't an error.
 
 ## What is designed and not built
 
@@ -429,8 +417,6 @@ The parts that this chapter describes are in the code and have tests. The follow
 the design, or follow from it, and are not built:
 
 - **Compression of compiled screens.** A compiled screen is stored as it is.
-- **Fonts and images by name.** The bundle stores them, and the runtime doesn't fetch them from
-  it without your resolver.
 - **Timers that outlive a page.** The design says that timers of the global script keep running.
   In the code, a page change stops every timer.
 - **Hardware.** Nothing in this repository has run on a physical board. The bundle tests run on
@@ -447,11 +433,11 @@ generated arrays as plain `uint8_t` arrays, and Studio writes them as unions.
   loads only compiled screens, so it needs no text parser to show them.
 - A bundle is a header, a table of hashed names, and five sections. It takes no RAM for its
   table, it needs no filesystem, and it can be one file or one file for each section.
-- `mui_rt_navigate()` asks for a page and `mui_rt_tick()` applies the change. The new page loads
-  before the old one unloads, and a page that fails to load leaves the old one in place.
+- `mui_rt_navigate()` asks for a page and `mui_tick()` applies the change. The old page
+  unloads before the new one loads, and if the new page fails to load, the runtime loads the old one again.
 - Global variables live as long as the VM, and plain screen variables start again each time the
-  screen loads. All of them come from the one block of memory that you give to
-  `mui_rt_sc_start()`.
+  screen loads. All of them come from the one block of memory that you give in
+  `script`.
 
 Next, [The two outputs](10-two-outputs.md) explains what mUI Studio writes for C code and for
 a bundle, and how to choose among them.

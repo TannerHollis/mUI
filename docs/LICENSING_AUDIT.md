@@ -96,7 +96,7 @@ Studio needs the core and the runtime. That direction is fine: Apache-2.0 code c
 GPL-3.0 program. Studio compiles from the source tree today:
 
 - `src/`, `rt/src/`, `rt/sc/`, `rt/tools/mui_bundle_write.c`, and `rt/tools/mui_screen_write.c`, in
-  several builds with different `MUI_CFG_*` values, such as an RGB565 canvas library and the export
+  several builds with different `MUI_USE_*` values, such as an RGB565 canvas library and the export
   test libraries.
 - The include folders `include/`, `rt/include/`, `rt/tools/`, and `rt/sc/`.
 - `tools/mui_bake.c`, `tools/lodepng_c.c`, LodePNG, and libschrift, built as `studio_bake`.

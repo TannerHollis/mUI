@@ -2,8 +2,8 @@
 
 This appendix is the reference for `muis`, the script language of
 [The script language](08-script-language.md). It lists what the compiler accepts today, and it is
-written from the compiler (`rt/sc/mui_sc_compile.c`), the VM (`rt/sc/mui_sc_vm.c`), the headers
-`rt/sc/mui_sc.h` and `rt/sc/mui_sc_bc.h`, and the tests `tests/test_sc.c`, `tests/test_rt_sc.c`, and
+written from the compiler (`rt/sc/mui_sc_compile.c`), the VM (`rt/src/mui_sc_vm.c`), the headers
+`rt/include/mui/mui_sc.h` and `rt/src/mui_sc_bc.h`, and the tests `tests/test_sc.c`, `tests/test_rt_sc.c`, and
 `tests/test_board_api.c`. Its design page is
 [A typed script language and a screen bundle](../SCRIPT_LANGUAGE_DESIGN.md). Other pages that help
 are these:
@@ -47,7 +47,7 @@ The following table lists the types.
 | Type | Meaning |
 |---|---|
 | `int` | 32-bit signed integer. Arithmetic wraps. |
-| `float` | 32-bit number. `MUI_SC_FLOAT=0` removes it from the VM. |
+| `float` | 32-bit number. `MUI_USE_FLOAT=0` removes it from the VM. |
 | `bool` | One byte, `true` or `false`. |
 | `char` | One byte, unsigned. |
 | `void` | A function with no result, or an empty parameter list. |
@@ -159,7 +159,7 @@ The following table lists the built-in functions. Their names are reserved.
 | `cancel(timer)` | `bool` | `true` if the timer was running. |
 | `navigate("name")` | `bool` | Asks for another screen. `false` if the request is refused. |
 | `back()` | `bool` | Asks for the previous screen. `false` if there is none. |
-| `millis()` | `int` | The milliseconds since the scripts started, as `mui_rt_tick()` counts them. |
+| `millis()` | `int` | The milliseconds since the scripts started, as `mui_tick()` counts them. |
 | `find("id")` | `element *` | The element of the screen that shows now, or `NULL`. The `id` holds at most 31 bytes. |
 | `template("Name")`, `template("Name", parent)` | `Name *` | Adds a copy of a template to the current screen, or inside `parent`. `NULL` if it can't. |
 | `event_source()` | `element *` | The element where the event started, or `NULL` if it has no `id`, or if a timer or the firmware made the call. |
@@ -174,8 +174,8 @@ An asset call never stops a script. Past the end, at a negative offset, or with 
 `asset_read()` returns 0 and leaves the rest of its target as it was. Numbers are little-endian. A
 struct takes the bytes as they are: each field starts on a multiple of its size, which is 1 byte
 for `char` and `bool`, and 4 bytes for `int` and `float`. A read waits for the data, also from
-external storage, so read large files in parts. To leave the calls out of the engine, define
-`MUI_SC_ASSETS=0`. For the C side, see
+external storage, so read large files in parts. To leave the calls out of the engine, set
+`MUI_USE_ASSETS` to 0. For the C side, see
 [Data assets](../RUNTIME.md#data-assets).
 
 The format of `format` is a string literal, which the compiler checks
@@ -218,7 +218,7 @@ The following table lists the methods. Each returns a `bool`.
 | `e->on("click", f)`, `e->off("click")` | Attaches or detaches the handler of `"click"`, `"change"`, or `"submit"`. `f` takes nothing, or the element. |
 | `e->get("name")`, `e->set("name", value)` | Reads or writes a number member whose name is a text. The compiler can't check the name, and a member that `e` lacks reads 0. |
 | `e->clear()` | Removes everything inside `e`. |
-| `e->animate("member", to, ms)`, `e->animate("member", to, ms, "easing")` | Changes `x`, `y`, `w`, `h`, or `opacity` over `ms` milliseconds, 0 to 65,535. The easing is `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or `"bounce"`; the last two need `MUI_CFG_EASING_EXTRA`. Another name is a build error. It needs `MUI_CFG_ANIM` in the core. |
+| `e->animate("member", to, ms)`, `e->animate("member", to, ms, "easing")` | Changes `x`, `y`, `w`, `h`, or `opacity` over `ms` milliseconds, 0 to 65,535. The easing is `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or `"bounce"`. Another name is a build error. It needs `MUI_USE_ANIM`. |
 
 There are no `show()`, `hide()`, `enable()`, and `disable()` methods: write `e->hidden = true;` or
 `e->enabled = false;`. A cast such as `(slider *)e` gives `NULL` if `e` lacks the member that sets
@@ -253,25 +253,25 @@ A fault in a running script is a trap. The following table lists the status valu
 | Status | Log text | Cause |
 |---|---|---|
 | `MUI_SC_E_INDEX` | index out of range | An index outside its array, or a `NULL` pointer |
-| `MUI_SC_E_STACK` | stack overflow | Calls deeper than `MUI_SC_DEPTH`, a full memory block, or a local array that is too large or negative |
+| `MUI_SC_E_STACK` | stack overflow | Calls deeper than `MUI_MAX_CALL_DEPTH`, a full memory block, or a local array that is too large or negative |
 | `MUI_SC_E_DIVIDE` | division by zero | |
 | `MUI_SC_E_STEPS` | step limit | More than `step_limit` instructions in one call |
 | `MUI_SC_E_ELEMENT` | no such element or member | The element is gone, or lacks the member |
 | `MUI_SC_E_NAME` | no such function | A handler name that no script has, or other parameters |
-| `MUI_SC_E_BOARD` | missing board function | The firmware's table doesn't match the image. `mui_rt_sc_start()` returns it. |
+| `MUI_SC_E_BOARD` | missing board function | The firmware's table doesn't match the image. `mui_rt_begin()` returns `false`. |
 | `MUI_SC_E_IMAGE`, `MUI_SC_E_CODE` | bad image, bad code | The image is damaged or from another version |
 | `MUI_SC_E_MEMORY` | out of memory | The memory block is too small for the variables |
 | `MUI_SC_E_BUSY` | busy | A `board` function called back into the VM |
-| `MUI_SC_E_FLOAT` | the image uses float, and this firmware has none | The image uses `float`, and the VM is built with `MUI_SC_FLOAT=0`. `mui_rt_sc_start()` returns it. |
-| `MUI_SC_E_FEATURE` | the image uses a feature that this firmware leaves out | A switch such as `MUI_SC_STRINGS`, `MUI_SC_TEMPLATES`, or `MUI_RT_TIMERS` is off. `mui_rt_sc_start()` returns it and logs the switch. |
+| `MUI_SC_E_FLOAT` | the image uses float, and this firmware has none | The image uses `float`, and the VM is built with `MUI_USE_FLOAT=0`. `mui_rt_begin()` returns `false`. |
+| `MUI_SC_E_FEATURE` | the image uses a feature that this firmware leaves out | A switch such as `MUI_USE_STRINGS`, `MUI_USE_TEMPLATES`, or `MUI_USE_TIMERS` is off. `mui_rt_begin()` returns `false`, and the log names the switch. |
 
 The following table lists the limits.
 
 | Limit | Value |
 |---|---|
-| Depth of script calls | `MUI_SC_DEPTH`, 16 |
-| Values that expressions and arguments hold at once | `MUI_SC_STACK`, 48 |
-| Instructions in one call | `step_limit` of `mui_rt_sc_config_t`. 0 means 1,000,000. |
+| Depth of script calls | `MUI_MAX_CALL_DEPTH`, 16 |
+| Values that expressions and arguments hold at once | `MUI_MAX_VALUES`, 48 |
+| Instructions in one call | `step_limit` of `mui_rt_app_t`. 0 means 1,000,000. |
 | Rounds of bindings in one tick | 4 |
 | Nesting of expressions and statements in the source | 100 |
 | Local variables of one function | 65,532 bytes |

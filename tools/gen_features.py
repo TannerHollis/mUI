@@ -8,6 +8,7 @@ does. This tool writes these files from the rows:
   include/mui/mui_features.h        the defaults, and what turns on what
   rt/src/mui_rt_tag_list.c          the runtime's tags, by number
   rt/tools/mui_rt_target_tables.c   the tags and the switches, between its markers
+  docs/guide/11-choose-your-features.md   the tables of the guide, between its markers
 
 To add a feature, add a row and run the tool. A test runs it with `--check`,
 which fails if a file is out of date.
@@ -16,7 +17,7 @@ Usage:
   python tools/gen_features.py            write the files
   python tools/gen_features.py --check    change nothing, and fail if a file is stale
 """
-import collections, os, sys
+import collections, os, re, sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
@@ -59,7 +60,7 @@ FEATURES = [
     F("STYLES", "display", "A style for each object, borders, gradients, text spacing, `class`, and themes", "",
       need="STYLE BORDER THEME"),
     F("SHADOW", "display", "Soft shadows: `shadow`", "STYLES", need="SHADOW"),
-    F("OPACITY", "display", "`opacity`", "", need="OPACITY"),
+    F("OPACITY", "display", "Widgets that let what is behind them show: `opacity`", "", need="OPACITY"),
     F("AA", "display", "Smooth edges on rounded shapes and arcs", ""),
     F("ANIM", "display", "Animations, `animate()` in scripts, and fades between a widget's states", "",
       script="ANIM EASING"),
@@ -75,8 +76,8 @@ FEATURES = [
     F("FONT_CACHE", "display", "A cache for fonts in external storage", ""),
     F("SCAN", "video", "Whole lines on request, for VGA, DVI, and bare RGB panels", default=0),
 
-    F("PAGES", "runtime", "`goto`, `back`, `mui_rt_navigate()`, and a bundle of screens", "", need="PAGES", engine=1),
-    F("SCRIPTS", "runtime", "`<script>` and the engine hook", "PAGES", need="SCRIPTS", engine=1),
+    F("PAGES", "runtime", "Screens from a bundle, `goto`, `back`, and `mui_rt_navigate()`", "", need="PAGES", engine=1),
+    F("SCRIPTS", "runtime", "Scripts: `<script>`", "PAGES", need="SCRIPTS", engine=1),
     F("TIMERS", "runtime", "`after()`, `every()`, `cancel()`", "SCRIPTS", script="TIMERS"),
     F("FLOAT", "script", "The `float` type", "SCRIPTS", script="FLOAT"),
     F("STRINGS", "script", "`print`, `format`, `parse_int()`, and the string functions", "SCRIPTS", script="STRINGS"),
@@ -199,6 +200,25 @@ def target_rows():
     return "".join(out)
 
 
+GROUPS = [("widget", "Widgets", "Widget", "Tags"), ("display", "Looks, touch, images, and fonts", "Feature", ""),
+          ("runtime", "Runtime", "Feature", ""), ("script", "Script features, which need `SCRIPTS`", "Feature", "")]
+
+
+def guide():
+    """The tables of the guide: each widget and feature, its switch, what it needs, and its flash."""
+    size, out = sizes(), []
+    for group, title, first, tags in GROUPS:
+        out.append("\n### %s\n\n| %s | Switch |%s Flash saved |\n| --- | --- |%s ---: |\n"
+                   % (title, first, " %s in a screen |" % tags if tags else "", " --- |" if tags else ""))
+        for f in FEATURES:
+            if f.group == group:
+                also = [n for n in f.needs.split() if group != "script"]
+                about = f.about + (". Needs %s." % " and ".join("`%s`" % n for n in also) if also else "")
+                tag = " %s |" % ", ".join("`<%s>`" % t for t in f.tags.split()) if tags else ""
+                out.append("| %s | `MUI_USE_%s` |%s %s bytes |\n" % (about, f.name, tag, format(size[f.name][0], ",")))
+    return "".join(out) + "\n"
+
+
 def tag_list():
     """The tag of each number, so that every widget of a build has its tag with no call."""
     out = [HEADER + """/* The built-in tags. One whose widget is off is NULL. */
@@ -216,6 +236,8 @@ const mui_rt_tag_t *const mui_rt_tags[MUI_RT_TAG_COUNT] = {
 
 
 BEGIN, END = "/* begin gen_features.py */\n", "/* end gen_features.py */\n"
+GUIDE = "docs/guide/11-choose-your-features.md"
+MD_BEGIN, MD_END = "<!-- begin gen_features.py -->\n", "<!-- end gen_features.py -->\n"
 
 
 def read(path):
@@ -228,10 +250,16 @@ def main():
     if sys.argv[1:] and not check:
         sys.exit(__doc__)
     tables = read("rt/tools/mui_rt_target_tables.c").replace("\r\n", "\n")
+    chapter = read(GUIDE).replace("\r\n", "\n")
+    c, d = chapter.index(MD_BEGIN) + len(MD_BEGIN), chapter.index(MD_END)
     a, b = tables.index(BEGIN) + len(BEGIN), tables.index(END)
     files = {"include/mui/mui_features.h": features_h(), "rt/src/mui_rt_tag_list.c": tag_list(),
-             "rt/tools/mui_rt_target_tables.c": tables[:a] + target_rows() + tables[b:]}
+             "rt/tools/mui_rt_target_tables.c": tables[:a] + target_rows() + tables[b:],
+             GUIDE: chapter[:c] + guide() + chapter[d:]}
     stale = 0
+    for name, flash, ram in re.findall(r'\{ "(Minimal|Standard|Full)",.*?, (\d+), (\d+) \}', tables, re.S):
+        if not re.search(r"\| %s \|.*\| %s bytes \| %s bytes \|" % (name, format(int(flash), ","), format(int(ram), ",")), chapter):
+            sys.exit("%s: the sizes of %s aren't %s and %s any more" % (GUIDE, name, flash, ram))
     for path, new in files.items():
         old = read(path) if os.path.exists(os.path.join(ROOT, path)) else ""
         if old.replace("\r\n", "\n") == new:

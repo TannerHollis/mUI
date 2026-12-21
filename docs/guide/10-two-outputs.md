@@ -79,17 +79,8 @@ You write the following functions:
 ### What C code costs
 
 The C export is the smallest output, because `config.h` turns off every widget and feature that no
-screen uses. The repository measures the core, not an exported project. The following table gives
-the two ends of the range.
-
-| Build | Flash | Static RAM |
-|---|---|---|
-| Core, every feature on | 52,272 bytes | 1,148 bytes |
-| Core, optional features off | 28,780 bytes | 685 bytes |
-
-Both rows are for Cortex-M0 with clang 22 and `-Os`, in the RGB565 format, before the linker drops
-the widgets that a program doesn't use. They don't include band buffers or objects. For the
-commit of the measurement, see [Sizes](06-widgets-and-style.md#sizes).
+screen uses. The repository measures the core, not an exported project. The core takes 29,994 to 53,074 bytes of flash on a Cortex-M0, before the linker drops
+the widgets that a program doesn't use: see [Sizes](06-widgets-and-style.md#sizes).
 
 > **Limitation:** The repository has no size check for a whole exported project, so this guide
 > can't give a total for one.
@@ -164,7 +155,7 @@ The following table lists the files in the `bundle` folder.
 | `bin/ui.bin` | The whole bundle. |
 | `bin/ui_table.bin`, `bin/ui_screens.bin`, `bin/ui_scripts.bin`, `bin/ui_fonts.bin`, `bin/ui_images.bin`, `bin/ui_data.bin` | A split bundle: the table, and one file for each section that isn't empty. |
 | `bin/ui_bundle.h` | The address and size of each file, and the names of the screens as `MUI_SCREEN_` macros. |
-| `bin/ui_bundle.c` | For a split bundle, the `mui_bundle_t` descriptor that you give to `mui_rt_set_bundle()`. |
+| `bin/ui_bundle.c` | For a split bundle, the `mui_bundle_t` descriptor that you give to `mui_rt_begin()` in `opened`. |
 | `bin/ui_storage.c` | For a memory that the CPU can't read, a storage driver for you to fill in. Studio doesn't overwrite it. |
 | `board_api.h`, `board_api.c` | If the project has board declarations, the functions that you write and the table that joins them to the scripts. |
 | `c/ui_bundle_data.c`, `c/ui_bundle_data.h` | The same bundle as `const` arrays, with a macro for each array so that you can place it. |
@@ -173,25 +164,22 @@ Studio writes both the `.bin` form and the C-array form on every build. Use one 
 
 ### What the firmware needs for a bundle
 
-Your firmware links the core and the runtime in `rt/src`, which includes the bundle reader
-`mui_rt_bundle.c`. To run scripts, it also builds `rt/sc/mui_rt_sc.c` and `rt/sc/mui_sc_vm.c`, and
+Your firmware links the core in `src`, the runtime in `rt/src`, and, for scripts with `board` functions,
 the generated `board_api.c`. You write the following:
 
-- **The list of tags.** Pass the tags that your screens use to `mui_rt_register()`. A tag that
-  you don't list is not linked.
-- **The start-up calls.** Open the bundle, give it to the runtime, start the scripts, and
-  navigate to the first screen.
+- **The configuration file**, or let `mui_screen --conf` write it from the bundle: see
+  [Choose your features](11-choose-your-features.md#let-a-tool-choose).
+- **The start-up calls:** `mui_begin()`, and then `mui_rt_begin()` with the bundle and the first screen.
 - **The `board_<name>()` functions** that `board_api.h` declares, and the `load` and `save`
   hooks if a script has a `persist` variable.
-- **One block of script memory.**
-- **A resolver** that gets fonts and images from the bundle with `mui_bundle_find()`.
+- **The memory:** see [Memory](12-memory.md).
 - **The storage driver**, if a part of the bundle is in a memory that the CPU can't read.
 
 ### What a bundle costs
 
-A test firmware with the core, the runtime, two tags, the bundle reader, and the script VM links to
-42,500 bytes of flash and 2,268 bytes of RAM, besides its memory blocks.
-[Measure the size](12-build-test-extend.md#measure-the-size) has more variants. A bundle adds these costs:
+A test firmware with the core, the runtime, labels and buttons, and the script VM links to
+46,352 bytes of flash and 2,204 bytes of RAM, besides its buffers.
+[Measure the size](14-build-test-extend.md#measure-the-size) has more variants. A bundle adds these costs:
 
 - The table of the bundle takes no RAM. The loader of a compiled screen takes about 550 bytes of
   stack while it loads, with the default limits.
@@ -202,8 +190,6 @@ A test firmware with the core, the runtime, two tags, the bundle reader, and the
 
 ### What a bundle can't do
 
-- **No fonts and images by name without your resolver.** The bundle stores them, and the runtime
-  asks your resolver for them.
 - **Screen names must differ as macros.** Two screens whose names give the same `MUI_SCREEN_`
   macro stop the build.
 - **At most 255 screens with scripts.**
@@ -216,11 +202,12 @@ The firmware finds every screen by name, through the table. It holds one address
 the bundle. To change a screen, you build the bundle again and program `ui.bin` at the same
 address. The firmware doesn't change, if these conditions hold:
 
-- The tags that the new screens use are registered in the firmware.
+- The widgets and features that the new screens use are in the firmware.
 - The `board` functions that the new scripts declare are the ones that the firmware has, with the
-  same types. The image records them, and `mui_rt_sc_start()` returns `MUI_SC_E_BOARD` when they
-  differ. Your firmware then decides what to show.
-- The script memory is large enough. `mui_rt_sc_start()` returns `MUI_SC_E_MEMORY` when it isn't.
+  same types. The image records them.
+- The script memory is large enough.
+
+If one of them doesn't hold, `mui_rt_begin()` returns `false` or the page doesn't load, and the log says why. Your firmware then decides what to show.
 
 If you use the C arrays instead of the `.bin` file, the bundle is part of the firmware image, and
 you link the firmware again.
@@ -266,9 +253,7 @@ The test `mUI-Studio/tests/muis/harness.c` compiles these files with the core, c
 checks what `board_report()` received.
 
 **As a bundle.** `studio_export_c --bundle` writes `bundle/bin/ui.bin`. Its table has an entry for
-each screen and the script entries. The following table lists the screen entries, with the sizes
-that the guide measured before scripts were split by screen. The format of a compiled screen
-didn't change with that split.
+each screen and the script entries. The following table lists the screen entries, with their sizes.
 
 | Name | Kind | Section | Size | Screen number |
 |---|---|---|---|---|
@@ -284,7 +269,7 @@ the screen number 0, because the screen has no script of its own. Its button sti
 `MUI_SCREEN_MAIN`, `MUI_SCREEN_PLAIN`, and `MUI_SCREEN_SECOND`, and the size of `ui.bin`.
 
 `board_api.h` declares the same `board_report()` for you to write, and `board_api.c` holds the
-table that `mui_rt_sc_start()` checks against the image. The test
+table that `mui_rt_begin()` checks against the image. The test
 `mUI-Studio/tests/muis/bundle_harness.c` builds a firmware from these files, navigates to
 `MUI_SCREEN_PLAIN`, clicks the button, and checks what `board_report()` received.
 
@@ -322,8 +307,8 @@ Start from how the product changes after it ships, and then from how much flash 
 Without Studio's outputs, a firmware can still link the runtime and load compiled screens one by
 one with `mui_rt_load_screen()`, with no scripts.
 [Runtime screens](07-runtime-screens.md#compile-and-load-a-screen) shows how. The size checks
-measure a firmware with the core, the runtime, two tags, and the script VM: 31,605 to 42,500 bytes
-of flash on a Cortex-M0+, from [Measure the size](12-build-test-extend.md#measure-the-size).
+measure a firmware with the core, the runtime, labels and buttons, and the script VM: 36,109 to 46,392 bytes
+of flash on a Cortex-M0+, from [Measure the size](14-build-test-extend.md#measure-the-size).
 
 You can change the output during development. Studio's tests run the same screens through the
 runtime and through the exported C code, with the same steps, and compare what they report.
@@ -339,10 +324,10 @@ runtime and through the exported C code, with the same steps, and compare what t
 - C code links only the core and accepts a subset of the script language. A bundle accepts more
   and links the runtime and the script VM.
 - The bundle finds screens by name, so it lets you replace screens at one fixed address without
-  new firmware, as long as the tags and the `board` functions still match.
+  new firmware, as long as the features and the `board` functions still match.
 - `muis` scripts run from a bundle or as exported C, and a script adds copies of templates in
   both.
 
 For the editor itself, see the [Studio user guide](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md).
 
-Next, [Port mUI to your board](11-porting.md) explains how to bring mUI up on your own hardware.
+Next, [Choose your features](11-choose-your-features.md) starts the part about your own product.

@@ -13,11 +13,11 @@ The following terms are about objects, drawing, and input.
 | Asset | A font or an image that `mui_bake` converted | [5](05-rendering.md) |
 | Band | A strip of rows that the library draws into a buffer and sends to the display | [5](05-rendering.md) |
 | Callback | Your function that receives the events of an object | [4](04-core.md) |
-| Canvas | In C, the buffer and the clipping that a draw function gets. In Studio, the area where you edit a screen | [12](12-build-test-extend.md) |
+| Canvas | In C, the buffer and the clipping that a draw function gets. In Studio, the area where you edit a screen | [14](14-build-test-extend.md) |
 | Changed area | A rectangle that the next refresh draws again | [5](05-rendering.md) |
 | DMA | Hardware that moves data while the CPU does something else | [5](05-rendering.md) |
 | Flex container | A widget that arranges its children in a row or a column | [6](06-widgets-and-style.md) |
-| Flush | The function of yours that starts sending a band | [11](11-porting.md) |
+| Flush | The function of yours that starts sending a band | [13](13-porting.md) |
 | Focus | The object that receives keys | [4](04-core.md) |
 | Framebuffer | Memory for one full picture of the display | [5](05-rendering.md) |
 | Glyph | The picture of one character in a font | [5](05-rendering.md) |

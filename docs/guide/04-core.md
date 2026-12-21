@@ -8,7 +8,7 @@ come with them. The rules are few, and most surprises in a user interface come f
 > - How objects form a tree, and what a parent does for its children.
 > - How a touch or a key finds the widget that handles it.
 > - Why you can delete an object from its own callback.
-> - Where memory comes from, and what happens when it runs out.
+> - When the core takes memory, and what happens when it runs out.
 > - Which functions an interrupt can call.
 
 ## Objects and the tree
@@ -39,8 +39,8 @@ mui_obj_set_pos(ok, 8, 60);                     /* at (18, 70) on the display */
 
 ### What an object costs
 
-On a Cortex-M0 with every feature on, the part that all objects share is 48 bytes. Without styles for each object, opacity, and color
-fades, it is 40 bytes. Each widget adds its own fields, such as the value of a slider, and the copy of its text.
+On a Cortex-M0 with every feature on, the part that all objects share is 48 bytes. Without styles, opacity, animations, and the extra touch
+rules, it is 40 bytes. Each widget adds its own fields, such as the value of a slider, and the copy of its text.
 
 ## Retained drawing
 
@@ -136,63 +136,14 @@ To check a type yourself, call the function for that widget, such as `mui_is_sli
 
 ## Memory
 
-The core tells your allocator what each allocation is for, so one allocator can take each kind from a different place. The kinds are
-`MUI_MEM_SCREEN` (widgets and their data), `MUI_MEM_IMAGE` (image rows while they draw), `MUI_MEM_DISPLAY` (the band buffers), and
-`MUI_MEM_STORAGE` (the storage buffer). A buffer that you give never reaches the allocator: the band buffers in
-`mui_display_t.bands`, the storage buffer in `mui_storage_init(drv, buf, size)`, and the image rows in `mui_display_t.work`.
+You give the library its memory when you start it: buffers, or your own `alloc` and `free`. [Memory](12-memory.md) shows how, and how to find the sizes. This section says when the
+core takes memory, and what it does when there is none left.
 
-**With the runtime**, five features each take their memory one of two ways, chosen when you build: `MUI_RT_MEM_STATIC`, a block that
-the runtime declares, or `MUI_RT_MEM_ALLOC`, your allocator from `mui_rt_set_heap()`. The features are the screen, image rows, the
-display bands, the storage buffer, and the script block. `MUI_RT_MEM_PROFILE` sets all five at once:
+The core takes memory at these times:
 
-| Profile | Screen and image rows | Display, storage, and script | Choose it when |
-| --- | --- | --- | --- |
-| `MUI_RT_MEM_STANDARD`, the default | Allocated | Static | Your board has a heap. |
-| `MUI_RT_MEM_CONSTRAINED` | Static | Static | Your board has no heap, or you want every byte placed when you build. |
-| `MUI_RT_MEM_DYNAMIC` | Allocated | Allocated | A large board, or a PC, that sizes everything as it runs. |
-
-Call `mui_rt_mem_setup(&display)` before `mui_init()`, and `mui_rt_storage_init()` in place of `mui_storage_init()`. If a feature
-allocates and you gave no allocator, `mui_rt_mem_setup()` fails and reports `MUI_ERR_NO_HEAP`. In every profile, a page that runs out
-fails to load with `MUI_RT_E_MEMORY` and gives back what it took. After your largest page loads, `mui_rt_mem_peak()` gives the most
-that the screen held. For each feature's macro and default size, see [Memory](../RUNTIME.md#memory).
-
-**Without the runtime**, give your own allocator with `mui_set_allocator()`. By default the core links no `malloc()`
-(`MUI_CFG_STDLIB_ALLOC=0`), so a firmware that gives nothing, and supplies no buffers, has no memory, and `mui_init()` fails. Build with
-`MUI_CFG_STDLIB_ALLOC=1` to use `malloc()` and `free()`. The PC builds of this repository, the simulator and the tests, set it to 1:
-the CMake option `MUI_STDLIB_ALLOC` is on unless you cross-compile. With the runtime, the same switch means that a feature set to
-allocate uses `malloc()` when you give no allocator.
-
-The following table shows what each profile costs in the scripted test firmware on a Cortex-M0+ with GCC 13.3 and `-Os`, as the
-runtime measured it. The RAM leaves out the blocks themselves: in `CONSTRAINED`, the screen 4,096 bytes, image rows 640, display
-4,096, and script 1,024.
-
-| Profile | Flash | Static RAM |
-| --- | ---: | ---: |
-| `CONSTRAINED` | 42,432 bytes | 2,248 bytes |
-| `STANDARD`, with your functions | 42,500 bytes | 2,268 bytes |
-| `DYNAMIC`, with your functions | 42,488 bytes | 2,268 bytes |
-| `STANDARD`, with `malloc()` | 43,122 bytes | 2,676 bytes |
-
-`malloc()` costs about 620 bytes of flash and 410 bytes of RAM more, for the C library's allocator and its tables. For when to choose
-each, see [Memory](../RUNTIME.md#memory) and [Memory from buffers or an allocator](../RUNTIME_SIZE_BREAKDOWN.md#memory-from-buffers-or-an-allocator).
-
-The library allocates memory at these times:
-
-- **At the start.** `mui_init()` allocates the band buffers, and `mui_storage_init()` allocates the streaming buffer.
+- **At the start**, for the lines of the display that it draws.
 - **When you create a widget**, and when you set a text that the widget copies.
-- **While it draws** some images: a compressed image, a scaled image, or a palette in external storage needs a short-lived buffer.
-  Give `mui_display_t` a `work` buffer and `work_size`, and these come from it, so your allocator doesn't depend on your images.
-  Images draw one at a time, so the buffer needs what the largest image takes in one draw. Each piece rounds up to 8 bytes, and the
-  start of the buffer can lose up to 7 bytes to alignment:
-  - A palette image (P1 to P8) in external storage: 4 bytes for each color, on every draw.
-  - A compressed image: one decoded row of its full width `w`, in its own format: `MUI_STRIDE(w)` for the display format, `w × 4` for
-    ARGB, `MUI_STRIDE(w) + w` for the display format with alpha, and `w` times its bits for each pixel, divided by 8 and rounded up,
-    for a palette or a mask.
-  - A scaled image, by a factor `n`: one row of `(w + 2) × n` pixels in its own format, at most. With alpha, add one byte for each of
-    those pixels.
-
-  If it's too small, the image is skipped and `MUI_ERR_NO_MEMORY` is reported. Studio computes the size for a project: see
-  [Set what your board supports](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/HOW_STUDIO_WORKS.md#set-what-your-board-supports).
+- **While it draws** some images: a compressed image, a scaled image, or a palette in external storage.
 
 Any of these can fail, so the rules for a failure are part of the design:
 
@@ -220,8 +171,8 @@ If a touch controller raises an interrupt, store the reading in a variable, and 
 
 ## Time
 
-The library has no timer of its own. Call `mui_tick()` once for each pass of the main loop with the milliseconds since the last call. It runs the
-animations, the long press, the cursor of a text field, the delay of a tooltip, and flick scrolling.
+The library has no timer of its own. After `mui_begin()`, call `mui_tick()` once for each pass of the main loop with the milliseconds since the last call. It runs the
+animations, the long press, the cursor of a text field, the delay of a tooltip, and flick scrolling. With the runtime, it also runs the scripts and changes the pages.
 
 If you never call it, the library still works, without those effects.
 

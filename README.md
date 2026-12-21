@@ -33,15 +33,14 @@ The core is C99 with integer math only, for parts as small as a Cortex-M0. It su
   </tr>
 </table>
 
-Animations, gestures, and effects have switches. What you turn off costs no flash and no RAM.
+Every widget and effect has a switch, and a tool can set the switches from your screens. What you turn off costs no flash and no RAM. [Choose your features](https://tannerhollis.github.io/mUI/choose-your-features.html) lists them all, with their sizes.
 
 ## A few lines of C
 
 Make a button, and say what happens when the user taps it:
 
 ```c
-mui_init(&display);                         /* Your display driver. */
-mui_style()->font = &my_font;               /* Set this before you create widgets. */
+mui_begin(&config);                         /* Your display, font, and memory. */
 
 mui_obj_t *ok = mui_button_create(mui_screen(), "OK");
 mui_obj_set_callback(ok, on_ok, NULL);
@@ -79,7 +78,7 @@ out/build/release/sim/mui_sim
 
 The first three commands build everything and run the tests. The last one shows the widgets in a window. The build is tested on Windows and Linux, and nobody has tried it on macOS yet. [Build the library](https://tannerhollis.github.io/mUI/build-test-extend.html#build-the-library) has the details for each system. Then follow the [guided tour](https://tannerhollis.github.io/mUI/guided-tour.html).
 
-On a board, the library links no `malloc()` by default. Each feature that takes memory is static or uses your allocator, and three profiles set them all at once: Constrained, Standard, and Dynamic. [Memory](https://tannerhollis.github.io/mUI/core.html#memory) compares them.
+On a board, you give the library its memory once, when you start it: fixed buffers, or your own `alloc` and `free`. It never calls `malloc()` by itself. [Memory](https://tannerhollis.github.io/mUI/memory.html) shows how.
 
 mUI Studio, the editor, is in [its own repository](https://github.com/TannerHollis/mUI-Studio), and needs Qt 6.5 or later. It builds and passes its tests on Windows and Linux, and its window opens on Linux under WSL. Nobody has tried it on a native Linux desktop yet. See [Build Studio](https://tannerhollis.github.io/mUI/build-test-extend.html#build-studio).
 
@@ -89,7 +88,7 @@ mUI Studio, the editor, is in [its own repository](https://github.com/TannerHoll
 | --- | --- |
 | Understand how mUI works, from a touch to the pixels | [The guide](https://tannerhollis.github.io/mUI/), or its [PDF](docs/guide/mUI-Guide.pdf) |
 | Bring mUI up on your board | [Port mUI to your board](https://tannerhollis.github.io/mUI/porting.html), and the [porting guide](docs/PORTING.md) |
-| Know what it costs in flash and RAM | [Sizes](https://tannerhollis.github.io/mUI/widgets-and-style.html#sizes) |
+| Choose what is in your firmware, and see what it costs | [Choose your features](https://tannerhollis.github.io/mUI/choose-your-features.html), and [Memory](https://tannerhollis.github.io/mUI/memory.html) |
 | Write screen files and scripts by hand | [Runtime](docs/RUNTIME.md), [tags](docs/RUNTIME_TAGS.md), and [script examples](docs/RUNTIME_EXAMPLES.md) |
 | Use the editor | [Studio user guide](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md) |
 | Build, test, or extend mUI | [Build, test, and extend](https://tannerhollis.github.io/mUI/build-test-extend.html) |

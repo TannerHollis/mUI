@@ -110,10 +110,11 @@ is 0. The header also defines `MUI_ASSETS_TOTAL_SIZE`.
 
 ## Choose features
 
-Each decoder has a switch in `mui_config.h`. Turn off the ones that you don't
-use, and the linker drops their code: `MUI_CFG_IMG_ARGB`, `MUI_CFG_IMG_PALETTE`,
-`MUI_CFG_IMG_ALPHA`, `MUI_CFG_IMG_RLE`, and `MUI_CFG_FONT_KERNING`.
-`MUI_CFG_FONT_RANGES_MAX` sets how many ranges a font can have.
+Each decoder has a switch. Turn off the ones that you don't use:
+`MUI_USE_IMG_FORMATS` for 32-bit, palette, and transparent images, and
+`MUI_USE_IMG_RLE` for compressed ones. `MUI_MAX_FONT_RANGES` sets how many ranges
+a font can have. [Choose your features](guide/11-choose-your-features.md) lists every
+switch.
 
 ## Limits
 

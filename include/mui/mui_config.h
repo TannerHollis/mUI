@@ -77,6 +77,11 @@
 #define MUI_MAX_RLE_STOPS 2
 #endif
 
+#if MUI_MAX_DIRTY < 1 || MUI_MAX_GRID < 1 || MUI_MAX_TABS < 1 || MUI_MAX_CHART_SERIES < 1 || MUI_MAX_ANIMS < 1 || \
+    MUI_MAX_FONT_RANGES < 1 || MUI_MAX_CACHED_FONTS < 1 || MUI_MAX_RLE_STOPS < 1
+#error "Each MUI_MAX_ limit is at least 1. To leave a feature out, set its MUI_USE_ switch to 0"
+#endif
+
 /* ------------------------------------------------------- times and distances */
 
 /* How long a widget's color takes to fade when its state changes, in milliseconds. */

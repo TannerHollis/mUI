@@ -21,14 +21,12 @@ them build on screens.
 The runtime lives in the `rt/` folder of the repository, apart from the core:
 
 - `rt/include/mui/mui_rt.h` is the public header. Add `rt/include` to your include path.
-- `rt/src/` holds the loader (`mui_rt.c`), the tags (`mui_rt_tags.c` and `mui_rt_widgets.c`),
-  pages (`mui_rt_nav.c`), and the services that script engines share (`mui_rt_script.c`).
-- `rt/sc/` holds the script compiler and the VM that runs the scripts, which
-  [The script language](08-script-language.md) describes.
-- `rt/tools/` holds the compiler that runs on your computer and turns a screen into operations.
+- `rt/src/` holds what goes into the firmware: the loader, the tags, pages, bundles, and the VM that
+  runs the scripts, which [The script language](08-script-language.md) describes.
+- `rt/sc/` and `rt/tools/` hold the compilers, which run on your computer.
 
 A firmware that doesn't link the runtime pays nothing for it. A firmware that links it still
-chooses, tag by tag and feature by feature, what goes into the flash.
+chooses, widget by widget and feature by feature, what goes into the flash.
 
 You make a screen in mUI Studio, which saves it as markup: each element is a widget, each attribute
 is a property, and text inside a `label` or a `button` is its text. On your computer, the compiler
@@ -53,61 +51,49 @@ The following figure shows the path from that screen to widgets.
 > **Key idea:** The runtime creates ordinary core widgets. After the load, a `<slider>` is the same
 > object that `mui_slider_create()` returns, and every core function works on it.
 
-## Choose the tags to link
+## Start the runtime
 
-A tag is a `const mui_rt_tag_t` object. It has a number, `MUI_RT_TAG_*`, which the compiler writes
-for the tag in place of its name, and up to four functions: `create` makes the widget from the
-arguments that the compiler resolved, `text` receives the text inside the element, `member` reads
-or writes a number member that only this tag has, such as `selected` on a tab view, and `place`,
-for a container, places each child from values such as `grow` or `row`. Because placing lives in
-the tag, a firmware that doesn't register `row`, `column`, or `grid` doesn't link the flex and
-grid layout.
-
-The library provides one object for each tag, named `mui_rt_tag_` and the tag name, such as
-`mui_rt_tag_mui`, `mui_rt_tag_label`, and `mui_rt_tag_combobox`. Each object exists only if its
-widget is enabled with the matching `MUI_USE_*` switch of the core.
-[Tags](../RUNTIME_TARGET.md#tags) lists all of them, with what each one costs.
-
-You pass the runtime a table of the tags that your screens may use. The following code registers
-three tags:
+Start the library first, as [Memory](12-memory.md) shows, and then the runtime. One structure has everything that it needs:
 
 ```c
-static const mui_rt_tag_t *const tags[] = {
-    &mui_rt_tag_mui, &mui_rt_tag_label, &mui_rt_tag_button,
+const mui_rt_app_t app = {
+    .bundle = ui_bundle,                /* the screens, fonts, images, and scripts */
+    .start = "home",                    /* the first page */
+    .log = print_line,                  /* hears why something failed */
 };
-mui_rt_register(tags, 3);
+if (!mui_rt_begin(&app)) error();
+
+for (;;) {
+    read_touch();
+    mui_tick(elapsed_ms());             /* also runs the scripts and changes the pages */
+    mui_refresh_step();
+}
 ```
 
-The table must stay valid, so make it `static`. To replace the table, call `mui_rt_register()`
-again. An element whose tag isn't in the table stops the load with the status `MUI_RT_E_TAG`.
+`mui_rt_begin()` opens the bundle, starts its scripts, and shows the first page. The other members are for handlers, `board` functions,
+and tags of your own, which this chapter and the next one explain.
 
-> **Key idea:** A tag object that your code never names is never linked, and neither is its widget.
-> Build with `-ffunction-sections -fdata-sections` and link with `--gc-sections`, or use link-time
-> optimization, to get this effect.
+> **Important:** Don't call `mui_deinit()` or `mui_rt_end()` from a `board` function, because the script that called it is still running. Set a flag, and stop in your main loop.
 
-Besides the tags, `mui_rt.h` has one switch for each feature of the runtime. Set a switch to 0 to
-leave the feature out. The following table lists the switches that this chapter uses:
+## Tags
 
-| Switch | What it controls |
-|---|---|
-| `MUI_RT_IDS` | `id` attributes and `mui_rt_find()` |
-| `MUI_RT_HANDLERS` | `onclick`, `onchange`, and `onsubmit` |
-| `MUI_RT_STYLE_ATTRS` | `bg`, `color`, `radius`, `border`, and `shadow` |
-| `MUI_RT_THEME` | The `theme` attribute on `<mui>` |
-| `MUI_RT_PERCENT` | Sizes and positions such as `w="50%"` |
-| `MUI_RT_SCRIPTS` | `<script>` elements and the script engine hook |
-| `MUI_RT_PAGES` | Named pages, `mui_rt_navigate()`, and `mui_rt_back()` |
+A *tag* is the name of an element, such as `slider`. Every widget that is in your build has its tag, so there is nothing to register. To leave a widget
+out, set its switch to 0, as [Choose your features](11-choose-your-features.md) shows. A screen that uses it then doesn't load, and the error is `MUI_RT_E_TAG`.
+
+In the code, a tag is a `const mui_rt_tag_t` object. It has a number, `MUI_RT_TAG_*`, which the compiler writes in place of the name, and up to four functions:
+
+- `create` makes the widget from the values that the compiler wrote.
+- `text` receives the text inside the element.
+- `member` reads or writes a number that only this tag has, such as `selected` on a tab view.
+- `place`, for a container, places each child from values such as `grow` or `row`.
 
 You can add a tag of your own. It has two halves: a `mui_rt_tag_t` on the board, with a number from
 128 to 254, and an entry for the compiler on your computer, which you give it with
 `mui_bundle_set_tags()`. The entry names the tag, its number, and its arguments in order, such as
 `"value:i caption:s"`. Inside `create`, read the arguments in that order with `mui_rt_u8()`,
 `mui_rt_i16()`, `mui_rt_u32()`, and `mui_rt_str()`. A read past the arguments gives 0 or an empty
-string. Studio needs the same entry to compile your screens, and when you change the list, compile
-the screens again. [Add your own tag](../RUNTIME.md#add-your-own-tag) has the full example. If your
-tag creates a checkbox, a toggle, a slider, or a progress bar, also register the built-in tag for
-that widget, or set its function in your tag as `mui_rt.h` describes, so that scripts reach `value`
-and `checked`.
+string. Give the table of your tags to `mui_rt_begin()` in `tags`. Studio needs the same entry to compile your screens, and when you change the list, compile
+the screens again. [Add your own tag](../RUNTIME.md#add-your-own-tag) has the full example.
 
 ## Elements and attributes
 
@@ -121,7 +107,7 @@ use most:
 | `x`, `y`, `w`, `h` | Position and size, relative to the parent: a number of pixels, or a percentage of the parent, such as `50%`. |
 | `hidden`, `disabled` | Booleans. A bare attribute means true. |
 | `opacity` | 0 to 255. |
-| `font` | A font name, which your resolver turns into a font. |
+| `font` | The name of a font in the bundle, or of one that your code supplies. |
 | `class` | A list of class names, separated by spaces, that picks style rules. |
 | `bg`, `color`, `radius`, `border`, `border-color`, `shadow` | The style of the element. |
 | `onclick`, `onchange`, `onsubmit` | The name of a handler. |
@@ -141,7 +127,7 @@ Each tag adds attributes of its own, such as `min`, `max`, and `value` on a `sli
 [tags and attributes reference](../RUNTIME_TAGS.md#the-attributes-of-each-tag) has the full table
 for every tag, with defaults and ranges, and
 [Lay out a document](../RUNTIME_TAGS.md#lay-out-a-document) explains the layout tags. That table is
-generated from the schema in `rt/src/mui_rt_schema.c`, and a test fails if the page falls behind
+generated from the schema in `rt/tools/mui_rt_schema.c`, and a test fails if the page falls behind
 the code. Studio reads the same schema, so its **Properties** panel offers only what the runtime
 reads.
 
@@ -160,7 +146,7 @@ To check the screen against what your firmware includes, give the tool a profile
 following command compiles for the **Standard** preset with the grid left out and at most 4 tabs:
 
 ```sh
-mui_screen --preset Standard --off "MUI_USE_GRID" --limit MUI_CFG_TABS_MAX=4 home.screen home.bin
+mui_screen --preset Standard --off "MUI_USE_GRID" --limit MUI_MAX_TABS=4 home.screen home.bin
 ```
 
 The compiler then refuses the first element that the firmware would refuse, with its line. In C,
@@ -188,8 +174,9 @@ a failed load returns `NULL`, removes every widget that it built, and fills in t
 
 | Status | Meaning |
 |---|---|
-| `MUI_RT_E_TAG` | An element whose tag number isn't registered. The error's `tag` is `#` and the number. |
-| `MUI_RT_E_ATTR` | A value that the tag can't use, such as an `image` whose `src` the resolver doesn't know. |
+| `MUI_RT_E_TAG` | An element whose widget isn't in the build. The error's `tag` is `#` and the number. |
+| `MUI_RT_E_ATTR` | A value that the tag can't use. |
+| `MUI_RT_E_RESOURCE` | A font or an image that nobody has. The error's `tag` is its name. |
 | `MUI_RT_E_MEMORY` | The screen's memory has no room, or the screen nests too deep. |
 | `MUI_RT_E_READ` | Storage failed, or the compiled screen is damaged or of another format. |
 | `MUI_RT_E_FEATURE` | The screen needs a feature that the firmware leaves out. The error's `tag` names the switch. |
@@ -202,13 +189,12 @@ runtime allocated for the screen.
 
 > **Important:** Call `mui_rt_load_screen()` and `mui_rt_unload()` from the main loop. Don't call
 > `mui_rt_unload()` from an event handler of an element in the same screen. To change the page
-> from a handler, use `mui_rt_navigate()`, which waits for the next `mui_rt_tick()`.
+> from a handler, use `mui_rt_navigate()`, which waits for the next `mui_tick()`.
 
 ### Show pages by name
 
-An application usually has several screens, one for each page. With `MUI_RT_PAGES`, you give the
-runtime a function that returns the compiled screen of a page by name, and then you ask for pages
-by name. The following code is from the [Runtime guide](../RUNTIME.md#pages):
+An application usually has several screens, one for each page. Usually, a bundle holds them, and `mui_rt_begin()` is all that
+you need. Without a bundle, you give the runtime a function that returns the compiled screen of a page by name. The following code is from the [Runtime guide](../RUNTIME.md#pages):
 
 ```c
 static const void *pages(const char *name, size_t *len, void *user)
@@ -220,15 +206,14 @@ static const void *pages(const char *name, size_t *len, void *user)
 
 mui_rt_set_pages(pages, NULL);
 mui_rt_navigate("home");
-for (;;) { mui_tick(ms); mui_rt_tick(ms); mui_refresh(); }
+for (;;) { mui_tick(ms); mui_refresh(); }
 ```
 
-`mui_rt_navigate()` and `mui_rt_back()` record a request. The next `mui_rt_tick()` unloads the old
+`mui_rt_navigate()` and `mui_rt_back()` record a request. The next `mui_tick()` unloads the old
 page and then loads the new one, so a handler can change its own page. A page that doesn't exist
 changes nothing. If the new page fails to load, the runtime loads the old page again and sends the
 error to the log. A button with `goto="settings"`
-or `back` changes the page with no handler. A bundle gives the runtime its pages without this
-function: see [Screens and bundles](09-screens-and-bundles.md).
+or `back` changes the page with no handler. For the bundle, see [Screens and bundles](09-screens-and-bundles.md).
 
 ## Find elements by id
 
@@ -282,7 +267,7 @@ nothing.
 The attributes `onclick`, `onchange`, and `onsubmit` name a handler. The name is text, and the
 runtime doesn't know what it means. You choose who receives the names:
 
-- **A table of C functions.** `mui_rt_set_handlers()` installs a table of names and callbacks.
+- **A table of C functions.** It has names and callbacks. When a script has a function with the same name, the script's function runs.
 - **A dispatcher.** `mui_rt_set_dispatch()` installs one function that receives the element, the
   event, and the name for every event. A script engine installs itself here, which is how
   `onclick="on_ok"` reaches a function in a script.
@@ -292,8 +277,9 @@ The following code handles the `onclick="on_ok"` of the first example in C:
 ```c
 static void on_ok(mui_obj_t *obj, mui_event_t event, void *user) { /* ... */ }
 static const mui_rt_handler_entry_t handlers[] = { { "on_ok", on_ok } };
-mui_rt_set_handlers(handlers, 1);
 ```
+
+Give the table to `mui_rt_begin()` in `handlers` and `handler_count`, or call `mui_rt_set_handlers()`.
 
 A handler attribute runs only when its tag sends that event. A `button` sends `click`, and a
 `slider`, a `checkbox`, and a `toggle` send `change`. A `textfield` sends `change` and `submit`. A
@@ -310,22 +296,18 @@ and stays with the screen.
 ## Supply fonts and images
 
 A screen refers to fonts and images by name, as in `font="title"` and `<image src="logo"/>`. The
-runtime doesn't know where they are. You supply them with one function, the resolver:
+runtime finds them in the bundle, so with a bundle you have nothing to do.
+
+If your fonts and images are elsewhere, for example in your firmware, write one function, the *resolver*. The runtime asks it first, and then the bundle:
 
 ```c
 static const void *resolve(char kind, const char *name, void *user) { /* ... */ }
-mui_rt_set_resolver(resolve, NULL);
 ```
 
 `kind` is `'f'` for a font or `'i'` for an image. Return a pointer to a `mui_font_t` or a
-`mui_image_t`, or `NULL` if you don't have the name. Set the resolver before you load a screen.
+`mui_image_t`, or `NULL` if you don't have the name. Give the function to `mui_rt_begin()` in `resolve`.
 
-The two kinds fail in different ways:
-
-- A `font` that the resolver doesn't know leaves the element with its default font, and the load
-  goes on.
-- An `image` whose `src` the resolver doesn't know stops the load with `MUI_RT_E_ATTR`, because the
-  widget can't exist without its picture.
+If nobody has the font or the image, the load stops with `MUI_RT_E_RESOURCE` and the name.
 
 The `font` attribute isn't inherited. It sets the font of that element only. For how to make fonts
 and images, see [Rendering](05-rendering.md).
@@ -344,8 +326,7 @@ result. Each widget draws only some of the style: a `label` uses `color`, and a 
 `bg`. The table of
 [what a tag draws](../RUNTIME_TAGS.md#the-attributes-of-each-tag) lists them.
 
-These attributes need `MUI_RT_STYLE_ATTRS` in the runtime and `MUI_CFG_OBJ_STYLE` in the core. The
-attributes `border` and `shadow` also need `MUI_CFG_BORDER` and `MUI_CFG_SHADOW`.
+These attributes need `MUI_USE_STYLES`, and `shadow` also needs `MUI_USE_SHADOW`.
 
 ### Style rules and classes
 
@@ -383,7 +364,7 @@ The **Delete** button gets `radius` 12 from its own attribute, `bg` red from `.d
 
 A rule that the compiler can't read is skipped. This is not CSS: there are no combined selectors, no
 `#id` selectors, and no properties besides the six. A screen with rules needs only what its values
-need, such as `MUI_RT_STYLE_ATTRS`.
+need, such as `MUI_USE_STYLES`.
 
 ### Themes
 
@@ -397,8 +378,7 @@ A screen with no `theme`, or with a name that the runtime doesn't know, keeps th
 So a theme stays when you go to a page that doesn't name one, and a screen from a newer tool
 still loads. The test `tests/test_rt_theme.c` checks all five names.
 
-`MUI_RT_THEME` set to 0 leaves the feature out. The screens still load, and the attribute does
-nothing.
+Themes need `MUI_USE_STYLES`.
 
 ### Worked example: from a screen to widgets
 
@@ -408,12 +388,11 @@ This example follows the first screen of this chapter through the runtime, on a 
 1. On your computer, the compiler reads the markup and writes the operations of each element: the
    tag number with the tag's own arguments, then its position, id, handlers, and style, all resolved
    to numbers. A mistake in the markup stops here, with the line.
-2. The firmware registers six tags: `mui_rt_tag_mui`, `mui_rt_tag_panel`, `mui_rt_tag_label`,
-   `mui_rt_tag_button`, `mui_rt_tag_checkbox`, and `mui_rt_tag_slider`. It installs the handler table
-   with `on_ok`, and it calls `mui_rt_load_screen()`.
+2. The firmware has the panel, the label, the button, the checkbox, and the slider in its build. It
+   installs the handler table with `on_ok`, and it calls `mui_rt_load_screen()`.
 3. The loader reads the header, allocates the document record, and creates the screen's container, 320 by 240,
    under the display's screen.
-4. The first `NEW` is `<mui>`. The loader finds `mui_rt_tag_mui` in the table and calls its
+4. The first `NEW` is `<mui>`. The loader finds the tag by its number and calls its
    `create`, which makes an invisible container that fills its parent.
 5. The `<panel>` arrives with its position, id, and style. The tag's `create` calls `mui_panel_create()`. Then the
    loader applies the common attributes: `x` and `y` are 10, `w` is 50% of the parent's 320 pixels,
@@ -435,9 +414,9 @@ After the load, `mui_rt_find(doc, "vol")` returns the slider. When the user pres
 button calls the runtime's callback, which looks up `on_ok` in your table and calls it with the
 button.
 
-If the firmware had not registered `mui_rt_tag_checkbox`, the load would stop at step 8. The runtime
+If the build had `MUI_USE_CHECKBOX` set to 0, the load would stop at step 8. The runtime
 would delete the panel, the label, and the button, return `NULL`, and report `MUI_RT_E_TAG` with the
-tag `checkbox`.
+number of the tag.
 
 > **Try it:** The demo in `examples/runtime` has two pages, `home.screen` and `settings.screen`. It
 > compiles them when it starts. Build the target `mui_rt_demo`, run it, change a page, and run it
@@ -458,15 +437,14 @@ name. The engine of the repository is the `muis` VM, which
 
 ## Count the memory
 
-The screen is the part whose size depends on your pages. Its memory is a block that the runtime
-declares, or your allocator, as `MUI_RT_MEM_SCREEN` chooses. Four other features have the same
-choice: [Memory](04-core.md#memory) compares them. Each screen's widgets, records, and template copies come
+The screen is the part whose size depends on your pages. Its memory is the one that you gave to
+`mui_begin()` for the screen, as [Memory](12-memory.md) explains. Each screen's widgets, records, and template copies come
 from it. Timers, the page history, and animations have fixed tables.
 
 - **While it loads.** The loader allocates nothing but the screen itself. From memory that the processor maps, it reads
   the operations in place. From external storage, it reads each one through a window of
-  `MUI_RT_WINDOW` bytes, 288, on the stack. A load takes about `MUI_RT_WINDOW` + 12 ×
-  `MUI_RT_DEPTH_MAX` + 64 bytes of stack, about 550 bytes, and frees it when it ends.
+  `MUI_MAX_WINDOW` bytes, 288, on the stack. A load takes about `MUI_MAX_WINDOW` + 12 ×
+  `MUI_MAX_DEPTH` + 64 bytes of stack, about 550 bytes, and frees it when it ends.
 - **While it is loaded.** Besides the widgets, the screen keeps a small record, one block for
   each `id`, one for each element that has a handler, one for each element that has a style, and
   one for each text that a tag kept with `mui_rt_keep()`.
@@ -474,8 +452,8 @@ from it. Timers, the page history, and animations have fixed tables.
 
 When the memory is full, the load fails with `MUI_RT_E_MEMORY` and gives back all that it took. Size
 the screen's memory for your largest page: pages swap one at a time, so it never holds two. On the
-board, call `mui_rt_mem_peak()` after your largest page loads: it returns the most that the screen
-held. For the details, see [Memory](../RUNTIME.md#memory).
+board, call `mui_mem_peak()` after your largest page loads: it returns the most that the screen
+held.
 
 > **Limitation:** What an added element needs for its style, handlers, and text stays with its
 > screen until you unload the screen, even after you remove the element. A page that adds and
@@ -483,7 +461,7 @@ held. For the details, see [Memory](../RUNTIME.md#memory).
 > use `hidden` for rows that come and go.
 
 For flash, the size tests measure one whole firmware: a Cortex-M0+ build with the core, the runtime,
-two tags, and the script VM. [Measure the size](12-build-test-extend.md#measure-the-size)
+two tags, and the script VM. [Measure the size](14-build-test-extend.md#measure-the-size)
 has the figures. The tests compile and measure that firmware, but nothing in this repository has
 run on a physical board.
 
@@ -508,8 +486,8 @@ can change when you build:
 
 | Limit | Default | Switch |
 |---|---|---|
-| Page name | 23 bytes | `MUI_RT_PAGE_NAME` |
-| Pages that `mui_rt_back()` can return to | 4 | `MUI_RT_NAV_DEPTH` |
+| Page name | 23 bytes | `MUI_MAX_PAGE_NAME` |
+| Pages that `mui_rt_back()` can return to | 4 | `MUI_MAX_BACK` |
 
 The following points are about what is tested, not about sizes:
 
@@ -518,18 +496,18 @@ The following points are about what is tested, not about sizes:
 - Firmware with the runtime is compiled and measured for Cortex-M0 and Cortex-M0+. It has not run
   on a physical board.
 - The runtime starts no threads. Loading, handlers, and scripts all run in the main context, in
-  your calls to the loader, to `mui_rt_tick()`, and to the input functions.
+  your calls to the loader, to `mui_tick()`, and to the input functions.
 
 ## What to remember
 
 - You make a screen in Studio, and the compiler on your computer turns it into operations. The device
   loads only compiled screens, with `mui_rt_load_screen()` or from a bundle.
-- Each element becomes one ordinary core widget, and the firmware links only the tags that it
-  registers with `mui_rt_register()`.
+- Each element becomes one ordinary core widget, and the firmware has only the widgets
+  that you turned on.
 - A load either returns the screen or removes everything that it built and reports the status and
   the element.
-- The screen names its handlers, fonts, and images. Your code supplies them with a handler table
-  or a dispatcher and with a resolver.
+- The screen names its handlers, fonts, and images. The bundle has the fonts and the images. Your
+  code supplies the handlers that aren't in a script.
 - An attribute beats a class rule, a class rule beats a tag rule, and a `theme` on `<mui>` sets the
   style of the whole display until another screen names one.
 

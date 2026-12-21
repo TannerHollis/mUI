@@ -262,7 +262,7 @@
 #define MUI_USE_STYLES MUI_USE_ALL
 #endif
 
-/* `opacity` */
+/* Widgets that let what is behind them show: `opacity` */
 #ifndef MUI_USE_OPACITY
 #define MUI_USE_OPACITY MUI_USE_ALL
 #endif
@@ -307,7 +307,7 @@
 #define MUI_USE_SCAN 0
 #endif
 
-/* `goto`, `back`, `mui_rt_navigate()`, and a bundle of screens */
+/* Screens from a bundle, `goto`, `back`, and `mui_rt_navigate()` */
 #ifndef MUI_USE_PAGES
 #define MUI_USE_PAGES MUI_USE_ALL
 #endif
@@ -384,7 +384,7 @@
 #endif
 #endif
 
-/* `<script>` and the engine hook */
+/* Scripts: `<script>` */
 #ifndef MUI_USE_SCRIPTS
 #if MUI_USE_ALL && MUI_USE_PAGES
 #define MUI_USE_SCRIPTS 1

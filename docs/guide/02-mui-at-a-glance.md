@@ -61,10 +61,10 @@ The following table shows where each part is, and roughly how many lines of C or
 
 | Folder | What it holds | Lines |
 | --- | --- | ---: |
-| `include/mui` | The C header, the C++ wrapper, and the build options | 2,000 |
-| `src` | The core, without the widgets | 3,100 |
+| `include/mui` | The C header, the C++ wrapper, and the build options | 2,300 |
+| `src` | The core, without the widgets | 4,100 |
 | `src/widgets` | One file for each of the 26 widgets | 2,900 |
-| `rt` | The runtime, the script compiler and VM, and their tools | 10,400 |
+| `rt` | The runtime, the script compiler and VM, and their tools | 12,600 |
 | `tools` | `mui_bake`, the asset converter | 600 |
 
 The [source map](B-source-map.md) describes every file.
@@ -91,7 +91,7 @@ mUI is small, and some things are missing because of that:
 - It isn't a driver. You write the code that talks to your display and touch controller.
 - It has no history in the field. The tests run on a PC, and no physical board has run mUI yet.
 
-[Limits](13-limits.md) has the full list.
+[Limits](15-limits.md) has the full list.
 
 ## What to remember
 

@@ -9,7 +9,7 @@ reading paths, or pick a chapter. [mUI-Guide.pdf](mUI-Guide.pdf) has the same te
 | II: The core | [4. The core](04-core.md)<br>[5. Rendering](05-rendering.md)<br>[6. Widgets and style](06-widgets-and-style.md) |
 | III: The runtime | [7. Runtime screens](07-runtime-screens.md)<br>[8. The script language](08-script-language.md)<br>[9. Screens and bundles](09-screens-and-bundles.md) |
 | IV: The tools | [10. The two outputs](10-two-outputs.md) |
-| V: Your product | [11. Port mUI to your board](11-porting.md)<br>[12. Build, test, and extend](12-build-test-extend.md)<br>[13. Limits](13-limits.md) |
+| V: Your product | [11. Choose your features](11-choose-your-features.md)<br>[12. Memory](12-memory.md)<br>[13. Port mUI to your board](13-porting.md)<br>[14. Build, test, and extend](14-build-test-extend.md)<br>[15. Limits](15-limits.md) |
 | Appendixes | [A. Script reference](A-script-reference.md)<br>[B. Source map](B-source-map.md)<br>[C. Glossary](C-glossary.md) |
 
 ## Files in this folder

@@ -80,34 +80,30 @@ anything.
 3. A tool cuts the image with `mui_sc_part()` and puts the parts into the bundle: `main` for the
    root script and the tables, and `@` and the screen number for each screen.
    [Screens and bundles](09-screens-and-bundles.md) explains the bundle.
-4. On the device, `mui_rt_sc_start()` finds the image in the bundle, checks it, and connects the VM
-   to the runtime.
+4. On the device, `mui_rt_begin()` finds the image in the bundle, checks it, and starts the VM.
 
-The following code starts the VM. It is from
-[Run the scripts](../SCREEN_BUNDLE_DESIGN.md#run-the-scripts), and `tests/test_rt_sc.c` runs the
-same calls:
+The following code starts a bundle that has scripts:
 
 ```c
-static uint32_t script_memory[1024];
-mui_rt_sc_config_t scripts = {
-    .memory = script_memory, .memory_size = sizeof script_memory,
+static uint32_t script_ram[1024];
+
+const mui_rt_app_t app = {
+    .bundle = ui_bundle, .start = "home", .log = print_line,
     .boards = board_api_table, .board_count = BOARD_API_COUNT,
+    .script = MUI_MEM(script_ram),
 };
-mui_rt_set_bundle(&ui);
-if (mui_rt_sc_start(&ui, &scripts) == MUI_SC_E_BOARD) {
-    /* The bundle is for other board functions: don't show it. */
+if (!mui_rt_begin(&app)) {
+    /* The log says why, for example that the scripts need other board functions. */
 }
-mui_rt_navigate("home");
 ```
 
-In your build, compile `rt/sc/mui_rt_sc.c` and `rt/sc/mui_sc_vm.c`, and add `rt/sc` to the include
-path. The VM allocates nothing. The one block that you give it holds the variables of the root
-script and of every screen, and then the local variables of the functions that run.
+The memory in `script` holds the variables of the root script and of every screen, and then the local variables of the functions that
+run. `mui_screen --conf` prints how much a bundle needs. If you leave `script` out, the block comes from your `alloc`, in exactly that size. The VM takes no other memory.
 
 When a page loads, the runtime meets the `<script type="muis">` element and hands it to the VM.
 The VM does nothing with it, because the code is in the image already.
 
-> **Note:** In the runtime, scripts work only with a bundle, because `mui_rt_sc_start()` reads the
+> **Note:** In the runtime, scripts work only with a bundle, because the VM reads the
 > image from the bundle and matches each page name to a screen number there.
 
 ## Use elements and their members
@@ -129,7 +125,7 @@ The methods are these:
 - `remove()` and `clear()` delete the element, or everything inside it.
 - `animate("x", to, ms)` changes `x`, `y`, `w`, `h`, or `opacity` over time. An optional fourth
   argument names the easing: `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or
-  `"bounce"`. The last two need `MUI_CFG_EASING_EXTRA`. Another name is a build error.
+  `"bounce"`. Another name is a build error. It needs `MUI_USE_ANIM`.
 - `items("a|b|c")` sets the rows of a list box, a roller, or a combo box.
 - `push(series, v)`, `set_point(series, i, v)`, and `point(series, i)` write and read the values of a
   chart.
@@ -137,7 +133,7 @@ The methods are these:
 - `get("value")` and `set("value", n)` read and write a number member whose name is a text. The
   compiler can't check that name, and a member that the element lacks reads 0.
 
-`millis()` returns the milliseconds since the scripts started, as `mui_rt_tick()` counts them.
+`millis()` returns the milliseconds since the scripts started, as `mui_tick()` counts them.
 
 A text needs care:
 
@@ -203,7 +199,7 @@ Where a variable is declared decides how long it lives. The following table list
 | `static int x` in a screen's script, or in a function | As long as the VM |
 | `persist int x` | Across power-off, through your `load` and `save` hooks |
 
-You give `mui_rt_sc_start()` two hooks, `load` and `save`, which keep bytes under a 32-bit key. The
+You give `mui_rt_begin()` two hooks, `load` and `save`, which keep bytes under a 32-bit key. The
 VM loads the values when it starts, and it saves a value after a call returns, only if the value
 changed. The test `tests/test_sc.c` checks this with `persist int level = 5;`.
 
@@ -222,10 +218,10 @@ void on_wait(void) { ticks = 0; timer = every(10, tick); }
 
 Timers belong to the runtime, so the following rules hold:
 
-- Time passes in `mui_rt_tick()`. Call it once per loop with the milliseconds since the last call.
-- A timer fires at most once per call, and it doesn't catch up. Call `mui_rt_tick()` at least twice
+- Time passes in `mui_tick()`. Call it once per loop with the milliseconds since the last call.
+- A timer fires at most once per call, and it doesn't catch up. Call `mui_tick()` at least twice
   as often as your shortest timer period.
-- At most `MUI_RT_TIMER_MAX` timers run at one time, 8 by default. The call returns 0 when no timer
+- At most `MUI_MAX_TIMERS` timers run at one time, 8 by default. The call returns 0 when no timer
   is free.
 - Every timer stops when a new page loads, and when the last screen unloads.
 
@@ -301,11 +297,11 @@ The tool `mui_board_api board.muis outdir` writes `board_api.h` and `board_api.c
 - For each `event`, it defines a function that you call from the main context, such as
   `board_raise_temperature_changed(vm, 21.0f)`. Get the VM from `mui_rt_sc_vm()`. The call returns
   `false` if no script has a function of that name, or if the function traps.
-- `board_api_table` and `BOARD_API_COUNT` go into the configuration of `mui_rt_sc_start()`.
+- `board_api_table` and `BOARD_API_COUNT` go into `boards` and `board_count` of `mui_rt_begin()`.
 
 The image records the name and the types of every `board` function that the scripts use. If the
-firmware's table lacks one, or has it with other types, `mui_rt_sc_start()` returns
-`MUI_SC_E_BOARD`, and no script runs. A mismatch fails once, at the start, and not later in a call.
+firmware's table lacks one, or has it with other types, `mui_rt_begin()` returns
+`false`, the log says so, and no script runs. A mismatch fails once, at the start, and not later in a call.
 
 > **Try it:** [Script examples](../RUNTIME_EXAMPLES.md) has short examples, from a label and a
 > button to templates and `persist`. Each one is a file in `examples/runtime/snippets`, and a test
@@ -321,7 +317,7 @@ it.
 
 ## How a script is kept from stopping the device
 
-Scripts run in the main context, inside your calls to the loaders, to `mui_rt_tick()`, and to the
+Scripts run in the main context, inside your calls to the loaders, to `mui_tick()`, and to the
 input functions. The VM starts no thread, and it can't call C that you didn't offer it. It ends a
 faulty call and returns to your loop. The following table lists what it does:
 
@@ -333,7 +329,7 @@ faulty call and returns to your loop. The following table lists what it does:
 | A missing or removed element | A trap. `find()` and `template()` return `NULL`. |
 | A wrong member for the tag | A compile error. |
 | A loop that never ends | A trap after `step_limit` instructions in one call, 1,000,000 by default. |
-| Recursion too deep | A trap, at `MUI_SC_DEPTH` calls, 16 by default, or when the memory block is full. |
+| Recursion too deep | A trap, at `MUI_MAX_CALL_DEPTH` calls, 16 by default, or when the memory block is full. |
 | A text that is too long | `strcpy`, `strcat`, and `format` cut the text and keep the final zero. |
 | Damaged code | The image has a CRC, and the VM checks every jump and address. |
 
@@ -343,48 +339,26 @@ already changed stay changed. Set the log function with `mui_rt_set_log()` to se
 
 > **Important:** The checks protect against mistakes and damage. The design page says plainly that
 > the bytecode checks aren't a security boundary against an image that someone wrote to attack the
-> device. A `board` function is your C code, and nothing checks it.
+> device. A `board` function is your C code, and nothing checks it. It must not call `mui_deinit()` or
+> `mui_rt_end()`, because the script that called it is still running.
 
 ## What scripts cost
 
-Most optional work happens in the compiler on your PC, so the VM has few switches:
+The VM adds about 20 KB of flash on a Cortex-M0+. You can make it smaller:
 
-- `MUI_SC_FLOAT=0` removes the `float` type and the soft-float code from the VM, about 5 KB of flash
-  on a Cortex-M0+ (5,140 B in the test firmware). Tell the compiler too, so that a script with a `float` fails on your PC: set
-  `no_float` in `mui_sc_input_t`, or run `mui_sc_export --no-float`. A VM without `float` refuses an
-  image that needs it: `mui_rt_sc_start()` returns `MUI_SC_E_FLOAT`.
-- Link-time optimization (`-flto` on every file and on the link, or
-  `CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON`) saves about 6 KB on a Cortex-M0+ at `-Os` (5,784 B in the test firmware), with
+- **Turn off parts of the language** that you don't use: `MUI_USE_FLOAT`, `MUI_USE_STRINGS`, `MUI_USE_TEMPLATES`, `MUI_USE_ASSETS`, and `MUI_USE_TIMERS`.
+  [Choose your features](11-choose-your-features.md#every-widget-and-feature) shows what each one saves. `float` saves the most, about 5 KB.
+- **Build with link-time optimization:** `-flto` on every file and on the link, or
+  `CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON`. It saves about 5 KB, with
   no feature lost. Keep interrupt handlers marked as used, because the optimizer removes what
   nothing calls. The tests build a Cortex-M0+ firmware this way but don't run it on a device.
-- `MUI_SC_ASSETS=0` removes the `asset` functions.
-- Five groups of the language are switches too, all on by default. Define one as 0 when you
-  compile `mui_sc_vm.c` and `mui_rt_sc.c`:
 
-  | Switch | Leaves out | Flash saved |
-  | --- | --- | ---: |
-  | `MUI_SC_STRINGS` | `print`, `format`, `parse_int()`, `strlen()`, `strcmp()`, `strcpy()`, `strcat()` | 1,680 B |
-  | `MUI_SC_TEMPLATES` | `template()` and the copies of templates | 952 B |
-  | `MUI_SC_ATTACH` | `e->on()` and `e->off()` | 336 B |
-  | `MUI_SC_LISTS` | `e->items()` and the points of a chart | 212 B |
-  | `MUI_SC_ARRAYS` | Indexing arrays and copying structs | 176 B |
+The image records what it needs, and a firmware that lacks a part refuses the image: `mui_rt_begin()` returns `false`, and the log names the switch.
+To get the error on your PC instead, tell the compiler what the firmware leaves out, in the `without` and `no_float` fields of `mui_sc_input_t`, or run `mui_sc_export --no-float`.
 
-  As with `float`, the image records what it needs, and a firmware that lacks a group refuses it:
-  `mui_rt_sc_start()` returns `MUI_SC_E_FEATURE` and logs the switch. Pass the same choice to the
-  compiler in the `without` field of `mui_sc_input_t`, and the first use is an error on your PC:
-  "this firmware leaves this out".
-- `MUI_SC_DEPTH` (16) and `MUI_SC_STACK` (48) set the depth of calls and the size of the value stack.
-  The value stack is part of the `mui_sc_vm_t` structure, so its size is RAM that the VM always
-  takes.
-- The runtime switch `MUI_RT_TIMERS` and the core switch `MUI_CFG_ANIM` remove the host side of
-  timers and of `animate`. A script that uses a removed feature traps.
+Two limits set the depth of calls and the number of values that an expression can hold: `MUI_MAX_CALL_DEPTH`, 16 by default, and `MUI_MAX_VALUES`, 48 by default.
 
-A Cortex-M0+ test firmware with the core, the runtime, two tags, the VM, one screen, and 1 KB of
-script memory links to 42,500 B of flash and 2,268 B of RAM, besides its memory blocks. With
-the five groups and the asset calls off, it is 38,180 B of flash, and 33,540 B without `float` too. With every
-group, no `float`, and link-time optimization, it is 31,605 B.
-[Measure the size](12-build-test-extend.md#measure-the-size) has every variant. The size tests have
-no budget yet, so they report and don't fail.
+[Measure the size](14-build-test-extend.md#measure-the-size) has the size of a whole firmware with scripts.
 
 Script memory has costs that the source makes visible: every place in a script that reads a `text`
 member takes 64 B of variable memory, and every `find` takes 32 B. The variables of all screens take

@@ -101,7 +101,8 @@ class Chapter:
         self.links: list[tuple[str, str]] = []
         self.outside: set[str] = set()
         self.title = ""
-        self.body = self.blocks(path.read_text(encoding="utf-8").split("\n"))
+        text = re.sub(r"(?m)^<!--.*-->\n", "", path.read_text(encoding="utf-8"))  # Markers of tools
+        self.body = self.blocks(text.split("\n"))
         if not self.title:
             problem(path.name, "there is no title")
 
