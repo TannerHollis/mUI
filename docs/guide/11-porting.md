@@ -17,7 +17,7 @@ A port connects mUI to a display, an input device, and a clock. This chapter giv
 
 The following figure shows both directions of the interface. The library calls the functions on the left, and you call the ones on the right.
 
-![The library calls flush, read_async, and the 2D hooks. You call mui_input_pointer, mui_tick, and mui_refresh_step. Interrupts call only the functions that report the end of a transfer.](figures/12-port.svg "The interface between mUI and your firmware")
+![The library calls flush, read_async, and the 2D hooks. You call mui_input_pointer, mui_tick, and mui_refresh_step. Interrupts call only the functions that report the end of a transfer.](figures/11-port.svg "The interface between mUI and your firmware")
 
 Only one function is required: `flush`, which starts a transfer to the display. Add the rest when you need it.
 
