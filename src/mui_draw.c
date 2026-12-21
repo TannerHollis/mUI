@@ -10,7 +10,7 @@
 
 static void fill_a(mui_canvas_t *c, mui_rect_t r, mui_color_t color, uint32_t alpha)
 {
-    if (!mui_rect_intersect(&r, c->clip)) return;
+    if (!mui_rect_cut(&r, c->clip)) return;
     r.x = (int16_t)(r.x - c->ox);
     r.y = (int16_t)(r.y - c->oy);
     mui_2d_fill(&c->surf, r, color, (uint8_t)alpha);

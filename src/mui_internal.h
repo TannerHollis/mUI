@@ -46,7 +46,7 @@ bool mui_scan_init(const mui_scan_t *scan);
 
 static inline int16_t mui_min16(int a, int b) { return (int16_t)(a < b ? a : b); }
 static inline int16_t mui_max16(int a, int b) { return (int16_t)(a > b ? a : b); }
-static inline int16_t mui_clamp16(int v, int lo, int hi) { return (int16_t)(v < lo ? lo : v > hi ? hi : v); }
+int16_t mui_clamp16(int v, int lo, int hi);
 
 static inline mui_rect_t mui_rect(int x, int y, int w, int h)
 {
@@ -55,7 +55,10 @@ static inline mui_rect_t mui_rect(int x, int y, int w, int h)
     return r;
 }
 
-static inline bool mui_rect_intersect(mui_rect_t *r, mui_rect_t with)
+/* Cuts `r` to the part that is also in `with`. Returns false if nothing is left. Use
+ * `mui_rect_intersect()`. This copy is for the two calls that run for every span of a shape,
+ * because each inlined copy costs about 100 bytes. */
+static inline bool mui_rect_cut(mui_rect_t *r, mui_rect_t with)
 {
     int x0 = r->x > with.x ? r->x : with.x;
     int y0 = r->y > with.y ? r->y : with.y;
@@ -65,10 +68,8 @@ static inline bool mui_rect_intersect(mui_rect_t *r, mui_rect_t with)
     return r->w > 0 && r->h > 0;
 }
 
-static inline bool mui_rect_has(mui_rect_t r, int x, int y)
-{
-    return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
-}
+bool mui_rect_intersect(mui_rect_t *r, mui_rect_t with);
+bool mui_rect_has(mui_rect_t r, int x, int y);
 
 static inline uint16_t mui_rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 static inline uint32_t mui_rd32(const uint8_t *p) { return (uint32_t)mui_rd16(p) | ((uint32_t)mui_rd16(p + 2) << 16); }

@@ -77,3 +77,12 @@ void mui_time_add(uint32_t ms) { g_ticks += ms; }
 #if MUI_USE_PAGES
 void (*mui_rt_hook)(uint32_t ms, bool end);
 #endif
+
+/* Shared by every file, so that the firmware holds one copy of each */
+int16_t mui_clamp16(int v, int lo, int hi) { return (int16_t)(v < lo ? lo : v > hi ? hi : v); }
+bool mui_rect_intersect(mui_rect_t *r, mui_rect_t with) { return mui_rect_cut(r, with); }
+
+bool mui_rect_has(mui_rect_t r, int x, int y)
+{
+    return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+}

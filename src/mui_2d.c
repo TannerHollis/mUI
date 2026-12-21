@@ -138,7 +138,7 @@ static bool hook_worth(const mui_rect_t *r)
 static bool clip_to(const mui_surface_t *dst, mui_rect_t *r, int *sx, int *sy)
 {
     int16_t x = r->x, y = r->y;
-    if (!dst || !dst->pixels || !mui_rect_intersect(r, mui_rect(0, 0, dst->w, dst->h))) return false;
+    if (!dst || !dst->pixels || !mui_rect_cut(r, mui_rect(0, 0, dst->w, dst->h))) return false;
     if (sx) *sx = r->x - x;
     if (sy) *sy = r->y - y;
     return true;
