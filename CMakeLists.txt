@@ -18,14 +18,6 @@ set(MUI_FORMAT "RGB565" CACHE STRING "MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888")
 option(MUI_BUILD_TOOLS "Build the mui_bake asset converter (host)" ${MUI_TOP})
 option(MUI_BUILD_SIM "Build the SDL desktop simulator" ${MUI_TOP})
 option(MUI_BUILD_TESTS "Build tests" ${MUI_TOP})
-# A program on a PC takes its memory from malloc(). Firmware gives the library a
-# pool or an allocator, so a cross-compiled build leaves the C library's out.
-if(CMAKE_CROSSCOMPILING)
-    set(MUI_STDLIB_ALLOC_DEFAULT OFF)
-else()
-    set(MUI_STDLIB_ALLOC_DEFAULT ON)
-endif()
-option(MUI_STDLIB_ALLOC "Use malloc() and free() unless the program sets an allocator" ${MUI_STDLIB_ALLOC_DEFAULT})
 
 # Functions run in the folder of the project that calls them, so they find this
 # one through mui_SOURCE_DIR, which project() stores in the cache.
@@ -34,9 +26,6 @@ function(mui_add_library name format)
     add_library(${name} STATIC ${MUI_SOURCES})
     target_include_directories(${name} PUBLIC ${mui_SOURCE_DIR}/include)
     target_compile_definitions(${name} PUBLIC MUI_FORMAT=MUI_FMT_${format})
-    if(MUI_STDLIB_ALLOC)
-        target_compile_definitions(${name} PUBLIC MUI_CFG_STDLIB_ALLOC=1)
-    endif()
     if(MSVC)
         target_compile_options(${name} PRIVATE /W4 /WX)
     else()

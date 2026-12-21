@@ -32,8 +32,10 @@ int main(void)
 {
     static uint32_t line[(MUI_STRIDE(W) * 16 + 3) / 4], work[2048];
     static const int slices[] = { 1, 2, 4, 8, 16 };
-    mui_scan_t s = { W, H, work, sizeof work };
-    if (!mui_scan_init(&s)) return 1;
+    const mui_config_t config = {
+        .width = W, .height = H, .video = true, .alloc = malloc, .free = free, .memory.images = MUI_MEM(work),
+    };
+    if (!mui_begin(&config)) return 1;
     scene_build(W, H);
     mui_scan_unlock();
     for (size_t k = 0; k < sizeof slices / sizeof slices[0]; k++) {

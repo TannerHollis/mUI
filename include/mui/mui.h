@@ -76,19 +76,11 @@ typedef enum {
 #endif
 } mui_error_t;
 
+/* Receives the errors, from `mui_config_t.error`. It runs in the context that
+ * called into the library, never in an interrupt. After a display or storage error
+ * the library carries on. It doesn't redraw the lost band, so call
+ * `mui_invalidate_all()` if you want to retry. */
 typedef void (*mui_error_cb_t)(mui_error_t error, void *user);
-
-/* Sets the function that the library calls to report an error. The handler
- * runs in the context that called into the library, never in an interrupt.
- * After a display or storage error the library carries on. It doesn't redraw
- * the lost band, so call `mui_invalidate_all()` if you want to retry. Pass NULL
- * to remove the handler. */
-void mui_set_error_handler(mui_error_cb_t handler, void *user);
-
-/* Sets the millisecond counter that the library uses for timeouts. The counter
- * can wrap around. Call this before `mui_init()` if any driver sets
- * `timeout_ms`. */
-void mui_set_clock(uint32_t (*now_ms)(void));
 
 /* What an allocation is for. The allocator gets it, so it can take each kind
  * from a different place, such as images from external RAM. */
@@ -97,15 +89,6 @@ void mui_set_clock(uint32_t (*now_ms)(void));
 #define MUI_MEM_DISPLAY 2           /* The band buffers. */
 #define MUI_MEM_STORAGE 3           /* The storage buffer. */
 #define MUI_MEM_SCRIPT 4            /* The runtime's variables and stack of the scripts. */
-
-/* Sets the allocator, such as the heap of your RTOS. Both functions get the
- * kind of the memory (`MUI_MEM_*`) and `ctx`. Call this before `mui_init()`,
- * and don't change it while the library holds memory. Without an allocator,
- * the library has no memory and `mui_init()` fails, unless you build with
- * `MUI_CFG_STDLIB_ALLOC=1`, which uses `malloc` and `free`. A buffer that you
- * give, such as `mui_display_t.bands`, never reaches the allocator. */
-void mui_set_allocator(void *(*alloc)(size_t n, uint8_t kind, void *ctx),
-                       void (*release)(void *p, uint8_t kind, void *ctx), void *ctx);
 
 /* Allocates zeroed memory of a kind (`MUI_MEM_*`). Returns NULL and reports
  * `MUI_ERR_NO_MEMORY` when the allocation fails. */
@@ -190,14 +173,8 @@ typedef struct {
      * `mui_storage_read_done()` any more. */
     void (*abort)(void *ctx);
     void *ctx;
-    uint32_t timeout_ms;        /* 0 waits forever. Needs `mui_set_clock()`. */
+    uint32_t timeout_ms;        /* 0 waits forever. Needs `mui_config_t.clock`. */
 } mui_storage_t;
-
-/* Installs the driver with a streaming buffer of `buf_size` bytes. Give `buf`
- * to place the buffer yourself, or NULL to allocate it. The library splits it
- * into two halves, so it can read one half while it draws from the other.
- * Returns false if the parameters are invalid or memory runs out. */
-bool mui_storage_init(const mui_storage_t *drv, void *buf, uint32_t buf_size);
 
 /* Tells the library that the current read finished. Interrupt-safe. */
 void mui_storage_read_done(void);
@@ -233,7 +210,7 @@ typedef struct {
  * every asset that it draws, which catches a wrong pixel format, a wrong RGB565
  * byte order, and a wrong kind of asset. This function reads the whole asset,
  * so it also catches truncation and flipped bits. Call it once at start-up, or
- * after you update the flash. Call it after `mui_storage_init()` if the asset is
+ * after you update the flash. Call it after `mui_begin()` if the asset is
  * in external storage. Returns true if the asset is intact. */
 bool mui_asset_verify(const mui_asset_t *asset);
 
@@ -242,65 +219,6 @@ bool mui_asset_verify(const mui_asset_t *asset);
 void mui_asset_read(const mui_asset_t *a, uint32_t offset, void *dst, uint32_t len);
 
 /* -------------------------------------------------------------------- display */
-
-typedef struct {
-    int16_t width, height;
-    uint16_t band_lines;        /* Buffer size is MUI_STRIDE(width) * band_lines. */
-    bool double_buffer;         /* Draws the next band while one is being sent. */
-    bool shared_bus;            /* The display and storage use the same bus. */
-    /* Starts sending one band and returns at once. `pixels` stays valid until
-     * you call `mui_display_flush_done()`, usually from the DMA interrupt. Rows
-     * are `MUI_STRIDE(area->w)` bytes apart. */
-    void (*flush)(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len);
-    /* Optional. The library calls this while it waits, so you can sleep. */
-    void (*idle)(void *ctx);
-    /* Optional. The library calls this after a timeout, so you can cancel the
-     * transfer. After `abort` returns, the transfer must not call
-     * `mui_display_flush_done()` any more. */
-    void (*abort)(void *ctx);
-    void *ctx;
-    uint32_t timeout_ms;        /* 0 waits forever. Needs `mui_set_clock()`. */
-
-    /* Some controllers accept only windows that start and end on a multiple of
-     * a number of pixels, for example 8 rows on an SSD1306. The library grows
-     * every band to these multiples. 0 and 1 mean no restriction. Use powers
-     * of two. In 1-bit and 4-bit builds, `x_align` is at least one byte. */
-    uint8_t x_align, y_align;
-
-    /* Optional. The library calls this before the first band of each frame, so
-     * you can wait for the vertical blank or the tearing-effect line. It may
-     * block. */
-    void (*frame_start)(void *ctx);
-    /* Optional. The library calls this after the last band of a frame reaches
-     * the display, so you can, for example, swap buffers or release a lock. */
-    void (*frame_done)(void *ctx);
-
-    /* Optional. Direct mode: if this isn't NULL, it points to a framebuffer of
-     * `MUI_STRIDE(width) * height` bytes. The library draws into it and never
-     * calls `flush`. `band_lines`, `double_buffer`, and `flush` are ignored,
-     * and `frame_done` tells you that a frame is complete. */
-    uint8_t *framebuffer;
-
-    /* Optional. Band buffers that you give, of `MUI_STRIDE(width) *
-     * band_lines` bytes each, so that they don't come from the allocator.
-     * `bands[1]` is needed only with `double_buffer`. Leave `bands[0]` NULL to
-     * allocate them. */
-    uint8_t *bands[2];
-
-    /* Optional. Memory that drawing uses in place of the allocator, so that
-     * images need no allocator. Compressed and scaled images take one
-     * decoded row plus one row at the scaled width, with one byte more for
-     * each pixel of a transparent image. A palette image in external storage
-     * takes 4 bytes for each color. If it is too small, the image is skipped
-     * and `MUI_ERR_NO_MEMORY` is reported. Leave it NULL to use the allocator. */
-    void *work;
-    uint32_t work_size;
-} mui_display_t;
-
-/* Initializes the library and sizes the screen object. Returns false if the
- * parameters are invalid, a timeout is set without a clock, or memory runs
- * out. */
-bool mui_init(const mui_display_t *display);
 
 /* Deletes all objects and frees every buffer. */
 void mui_deinit(void);
@@ -372,7 +290,7 @@ typedef struct {
     /* The milliseconds since some moment. It can wrap around. Only a driver with a
      * `timeout_ms` needs it. */
     uint32_t (*clock)(void);
-    mui_error_cb_t error;       /* See `mui_set_error_handler()`. */
+    mui_error_cb_t error;       /* Called for every error, with `error_user`. */
     void *error_user;
 
     /* Your allocator, such as `pvPortMalloc` and `vPortFree`, or `malloc` and
@@ -388,7 +306,7 @@ typedef struct {
         mui_mem_t bands;        /* The lines being drawn: `MUI_BAND_BYTES()`, twice with `double_buffer`. It sets the number of lines. */
         mui_mem_t images;       /* One decoded row of a compressed image, plus one row at its scaled width, with a byte more for each pixel of a transparent image. An image that needs more isn't drawn, and `MUI_ERR_NO_MEMORY` is reported. */
         mui_mem_t storage;      /* What is read ahead from `storage`. 512 bytes if you leave it out. */
-        mui_mem_t font_cache;   /* Glyphs of the fonts in `storage`. With no buffer, there is no cache. See `mui_font_cache_init()`. */
+        mui_mem_t font_cache;   /* Glyphs of the fonts in `storage`, typically 1 to 4 KB. With no buffer, there is no cache. */
     } memory;
 } mui_config_t;
 
@@ -551,16 +469,6 @@ int16_t mui_font_height(const mui_font_t *font);
 bool mui_image_size(const mui_image_t *img, int16_t *w, int16_t *h);
 
 #if MUI_USE_FONT_CACHE
-/* Gives the font cache a RAM buffer. Call this after `mui_init()`, because
- * `mui_deinit()` releases the cache. The cache stores the descriptor and bitmap
- * of every glyph that the library draws from an external font. When the buffer
- * is full, the library clears it and starts again, so a buffer that holds your
- * most used glyphs, typically 1 to 4 KB, removes almost every font read.
- *
- * The buffer must stay valid until `mui_deinit()` or `mui_font_cache_init(NULL, 0)`.
- * Returns false if the buffer is too small to hold a single glyph. */
-bool mui_font_cache_init(void *buffer, uint32_t size);
-
 /* Forgets every cached item. Call this if the font data in storage changed. */
 void mui_font_cache_flush(void);
 #endif
@@ -623,8 +531,10 @@ void mui_style_mui_dark(void);
 
 /* For a display that has no memory and can't wait, such as VGA, DVI, or a bare
  * RGB panel. Instead of a driver that receives pixels, you have video code that
- * asks for lines. Use these functions in place of `mui_init()` and
- * `mui_refresh()`.
+ * asks for lines. Set `mui_config_t.video`, and use these functions in place of
+ * `mui_refresh()`. The application holds the objects from `mui_begin()` until its
+ * first `mui_scan_unlock()`, so that you can build the screen. Stop the video code
+ * before you call `mui_begin()` again, or `mui_deinit()`.
  *
  * Two contexts take turns with the objects:
  *
@@ -636,19 +546,6 @@ void mui_style_mui_dark(void);
  *
  * Nothing waits in either direction. A frame therefore never shows half of a
  * change. */
-typedef struct {
-    int16_t width, height;
-    /* Memory that drawing uses in place of the allocator. Only compressed and
-     * scaled images need it: one decoded row, plus one row at its scaled width.
-     * Leave it NULL if you have neither. */
-    void *work;
-    uint32_t work_size;
-} mui_scan_t;
-
-/* Starts the library for video output. The application holds the objects until
- * its first `mui_scan_unlock()`, so you can build the screen. Stop the video code
- * before you call this again, or call `mui_deinit()`. */
-bool mui_scan_init(const mui_scan_t *scan);
 
 /* Application: takes the objects. Returns false if a frame is being drawn. Try
  * again later, such as in the next pass of the main loop. */

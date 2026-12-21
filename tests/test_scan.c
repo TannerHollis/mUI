@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../src/mui_internal.h"
 #include "scan_scene.h"
 
 #ifdef _WIN32

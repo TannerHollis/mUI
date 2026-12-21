@@ -10,6 +10,8 @@ extern const uint8_t guide_font[];          /* made by mui_bake */
 static const mui_font_t font = MUI_FONT_MEM(guide_font);
 
 static mui_obj_t *reading;                  /* the label that shows the set point */
+static uint32_t screen_ram[512];             /* 2 KB for the widgets */
+static uint32_t band_ram[MUI_BAND_BYTES(240, 15) / 4];
 static int bands;                           /* how many bands reached the "display" */
 
 /* Runs in the main context, when the user moves the slider. */
@@ -32,13 +34,12 @@ static void flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint
 
 int main(void)
 {
-    mui_display_t display = { 0 };
-    display.width = 240;
-    display.height = 135;
-    display.band_lines = 15;
-    display.flush = flush;
-    if (!mui_init(&display)) return 1;
-    mui_style()->font = &font;              /* before you create widgets */
+    const mui_config_t config = {
+        .width = 240, .height = 135, .flush = flush, .font = &font,
+        .memory.screen = MUI_MEM(screen_ram),
+        .memory.bands = MUI_MEM(band_ram),
+    };
+    if (!mui_begin(&config)) return 1;
 
     mui_obj_t *title = mui_label_create(mui_screen(), "Temperature");
     mui_obj_set_pos(title, 12, 10);

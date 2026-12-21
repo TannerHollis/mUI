@@ -14,7 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mui/mui.h>
+#include "../src/mui_internal.h"
 
 extern const uint8_t test_font[], test_image[], test_rle[], test_alpha[], test_pal4[], test_argb[], test_mask[];
 extern const size_t test_pal4_size;

@@ -44,7 +44,7 @@ uint32_t mui_bundle_hash(const char *name);
 
 /* Opens a bundle in one file: `file` is where it starts, in memory
  * (`MUI_ASSET_MEM`) or in external storage (`MUI_ASSET_EXT`), which you read
- * through the driver of `mui_storage_init()`. Returns false if it isn't a whole
+ * through `mui_config_t.storage`. Returns false if it isn't a whole
  * bundle that holds its sections. It reads from storage, so call it from the
  * main loop. */
 bool mui_bundle_open(mui_bundle_t *bundle, const mui_asset_t *file);

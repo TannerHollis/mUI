@@ -58,11 +58,11 @@ static uint32_t pixel(int x, int y)
 
 int main(void)
 {
-    mui_display_t display = { 0 };
-    display.width = W;
-    display.height = H;
-    display.framebuffer = frame;
-    if (!mui_init(&display)) return 1;
+    static uint32_t screen_ram[512];
+    const mui_config_t config = {
+        .width = W, .height = H, .framebuffer = frame, .memory.screen = MUI_MEM(screen_ram),
+    };
+    if (!mui_begin(&config)) return 1;
 
     mui_obj_t *level = level_create(mui_screen(), 80);
     mui_obj_set_pos(level, 10, 4);

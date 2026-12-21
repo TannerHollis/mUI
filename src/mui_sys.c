@@ -2,16 +2,8 @@
 /* System services: memory allocation, the clock, and error reporting. */
 #include "mui_internal.h"
 
-#if MUI_CFG_STDLIB_ALLOC
-#include <stdlib.h>
-static void *std_alloc(size_t n, uint8_t kind, void *ctx) { (void)kind; (void)ctx; return malloc(n); }
-static void std_free(void *p, uint8_t kind, void *ctx) { (void)kind; (void)ctx; free(p); }
-static void *(*g_alloc)(size_t, uint8_t, void *) = std_alloc;
-static void (*g_release)(void *, uint8_t, void *) = std_free;
-#else
 static void *(*g_alloc)(size_t, uint8_t, void *);
 static void (*g_release)(void *, uint8_t, void *);
-#endif
 static void *g_alloc_ctx;
 
 static uint32_t (*g_clock)(void);

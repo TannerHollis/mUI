@@ -25,10 +25,6 @@ namespace mui
     inline void mui_light_style() { mui_style_mui_light(); }
     inline void mui_dark_style() { mui_style_mui_dark(); }
 
-    // Installs a function that receives library errors, such as a transfer that
-    // timed out. Pass nullptr to remove it.
-    inline void on_error(mui_error_cb_t handler, void* user = nullptr) { mui_set_error_handler(handler, user); }
-
 #if MUI_USE_MULTITOUCH
     // Reports a second touch point. See mui_input_pointer2().
     inline void pointer2(int16_t x, int16_t y, bool pressed) { mui_input_pointer2(x, y, pressed); }

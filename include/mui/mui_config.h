@@ -34,14 +34,6 @@
 #define MUI_BYTE_SWAP 0
 #endif
 
-/* ------------------------------------------------------------------ memory */
-
-/* Set to 1 to use malloc() and free() when `mui_init()` runs with no allocator set.
- * With 0, the library never calls them. */
-#ifndef MUI_CFG_STDLIB_ALLOC
-#define MUI_CFG_STDLIB_ALLOC 0
-#endif
-
 /* ------------------------------------------------------------------ limits */
 
 /* Changed rectangles that the library tracks. It merges them when it runs out. */

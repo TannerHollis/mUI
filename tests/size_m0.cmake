@@ -11,7 +11,7 @@ foreach(src ${sources})
     execute_process(
         COMMAND ${CLANG} --target=thumbv6m-none-eabi -mcpu=cortex-m0 -Os -std=c99 -ffreestanding
                 -ffunction-sections -fdata-sections -Wall -Wextra -Werror
-                -DMUI_CFG_STDLIB_ALLOC=0 -DMUI_FORMAT=MUI_FMT_RGB565 ${DEFINES}
+                -DMUI_FORMAT=MUI_FMT_RGB565 ${DEFINES}
                 -I${ROOT}/tests/arm_stub -I${ROOT}/include -c ${src} -o ${WORK}/${name}.o
         RESULT_VARIABLE rc ERROR_VARIABLE err)
     if(rc)

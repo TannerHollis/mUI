@@ -6,6 +6,44 @@
 
 #include "mui/mui.h"
 
+/* ------------------------------------------------------------------ start-up */
+
+/* The parts of `mui_begin()`, which fills in what they need. */
+typedef struct {
+    int16_t width, height;      /* The first members are those of `mui_config_t`. */
+    uint16_t band_lines;
+    bool double_buffer, shared_bus;
+    void (*flush)(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len);
+    void (*idle)(void *ctx);
+    void (*abort)(void *ctx);
+    void *ctx;
+    uint32_t timeout_ms;
+    uint8_t x_align, y_align;
+    void (*frame_start)(void *ctx);
+    void (*frame_done)(void *ctx);
+    uint8_t *framebuffer;
+    uint8_t *bands[2];          /* NULL to allocate them */
+    void *work;                 /* for images; NULL to allocate it */
+    uint32_t work_size;
+} mui_display_t;
+bool mui_init(const mui_display_t *display);
+void mui_set_allocator(void *(*alloc)(size_t n, uint8_t kind, void *ctx),
+                       void (*release)(void *p, uint8_t kind, void *ctx), void *ctx);
+void mui_set_clock(uint32_t (*now_ms)(void));
+void mui_set_error_handler(mui_error_cb_t handler, void *user);
+bool mui_storage_init(const mui_storage_t *drv, void *buf, uint32_t buf_size);   /* a NULL `buf` is allocated */
+#if MUI_USE_FONT_CACHE
+bool mui_font_cache_init(void *buffer, uint32_t size);
+#endif
+#if MUI_USE_SCAN
+typedef struct {
+    int16_t width, height;
+    void *work;
+    uint32_t work_size;
+} mui_scan_t;
+bool mui_scan_init(const mui_scan_t *scan);
+#endif
+
 static inline int16_t mui_min16(int a, int b) { return (int16_t)(a < b ? a : b); }
 static inline int16_t mui_max16(int a, int b) { return (int16_t)(a > b ? a : b); }
 static inline int16_t mui_clamp16(int v, int lo, int hi) { return (int16_t)(v < lo ? lo : v > hi ? hi : v); }

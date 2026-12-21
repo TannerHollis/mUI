@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mui/mui.h>
+#include "../src/mui_internal.h"
 
 extern const uint8_t test_font[];
 extern const uint8_t test_image[];
