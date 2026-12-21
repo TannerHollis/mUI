@@ -593,12 +593,10 @@ void mui_font_cache_release(void)
 bool mui_font_cache_init(void *buffer, uint32_t size)
 {
     mui_font_cache_release();
-    uintptr_t start = ((uintptr_t)buffer + 3u) & ~(uintptr_t)3u;
     if (!buffer) return true;
-    if (size < (uint32_t)(start - (uintptr_t)buffer)) return false;
-    size -= (uint32_t)(start - (uintptr_t)buffer);
-    if (size < REC_SIZE + 4u) return false;
-    g_pool = (uint8_t *)start;
+    buffer = mui_align(buffer, &size);
+    if (!buffer || size < REC_SIZE + 4u) return false;
+    g_pool = (uint8_t *)buffer;
     g_pool_size = size & ~3u;
     return true;
 }

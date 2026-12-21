@@ -126,6 +126,8 @@ int main(void)
     const uint32_t odd[MUI_BUNDLE_SECTIONS] = { 6 };
     CHECK(!mui_bundle_write(items, 3, odd, &img));
     mui_bundle_free(&img);
+    free(home);
+    free(settings);
     printf(failures ? "%d failures\n" : "bundle: all passed\n", failures);
     return failures != 0;
 }

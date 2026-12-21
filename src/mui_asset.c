@@ -14,11 +14,7 @@ static void *g_dst;
 bool mui_storage_init(const mui_storage_t *drv, void *buf, uint32_t buf_size)
 {
     mui_storage_deinit();
-    if (buf) {                  /* align to 8 */
-        uint32_t skip = (uint32_t)((8u - ((uintptr_t)buf & 7u)) & 7u);
-        buf_size = buf_size > skip ? buf_size - skip : 0;
-        buf = (uint8_t *)buf + skip;
-    }
+    if (buf && !(buf = mui_align(buf, &buf_size))) return false;
     if (!drv || !drv->read_async || buf_size < 64) return false;
     if (drv->timeout_ms && !mui_has_clock()) return false;
     g_owns_buf = !buf;
@@ -160,37 +156,33 @@ uint32_t mui_crc32(uint32_t crc, const uint8_t *p, uint32_t n)
     return ~crc;
 }
 
+/* The CRC of `rows` rows of `len` bytes, which stream with read-ahead */
+static uint32_t crc_rows(uint32_t crc, const mui_asset_t *a, uint32_t pos, uint32_t len, uint32_t rows)
+{
+    mui_stream_t s;
+    int n;
+    uint32_t pitch;
+    const uint8_t *data;
+    mui_stream_begin(&s, a, pos, len, len, (int)rows);
+    while ((data = mui_stream_next(&s, &n, &pitch)) != NULL)
+        for (; n > 0; n--, data += pitch) crc = mui_crc32(crc, data, len);
+    return crc;
+}
+
 bool mui_asset_verify(const mui_asset_t *a)
 {
     uint8_t h[12];
     if (!a || (!a->mem && !g_buf)) return false;
     mui_asset_read(a, 0, h, sizeof h);
     if (h[0] != 'M' || (h[1] != 'I' && h[1] != 'F') || h[2] != 1) return false;
-    uint32_t size = mui_rd32(h + 4), want = mui_rd32(h + 8);
-    if (size < sizeof h) return false;
-    if (a->mem) return mui_crc32(0, a->mem + sizeof h, size - (uint32_t)sizeof h) == want;
+    const uint32_t size = mui_rd32(h + 4) - (uint32_t)sizeof h, want = mui_rd32(h + 8);
+    if (size > 0xFFFFFFFFu - sizeof h) return false;    /* smaller than its header */
+    if (a->mem) return mui_crc32(0, a->mem + sizeof h, size) == want;
 
-    /* whole chunks stream with read-ahead, and the tail is one more read */
-    uint32_t crc = 0, pos = sizeof h, chunk = g_half;
-    uint32_t whole = (size - pos) / chunk;
-    if (whole) {
-        mui_stream_t s;
-        int rows;
-        uint32_t pitch;
-        const uint8_t *data;
-        mui_stream_begin(&s, a, pos, chunk, chunk, (int)whole);
-        while ((data = mui_stream_next(&s, &rows, &pitch)) != NULL)
-            for (int r = 0; r < rows; r++) crc = mui_crc32(crc, data + (uint32_t)r * pitch, chunk);
-        pos += whole * chunk;
-    }
-    if (pos < size) {
-        mui_stream_t s;
-        int rows;
-        uint32_t pitch;
-        mui_stream_begin(&s, a, pos, size - pos, size - pos, 1);
-        const uint8_t *data = mui_stream_next(&s, &rows, &pitch);
-        if (!data) return false;
-        crc = mui_crc32(crc, data, size - pos);
-    }
+    /* whole chunks, and then the tail */
+    const uint32_t tail = size % g_half, whole = size - tail;
+    uint32_t crc = 0;
+    if (whole) crc = crc_rows(crc, a, sizeof h, g_half, whole / g_half);
+    if (tail) crc = crc_rows(crc, a, (uint32_t)sizeof h + whole, tail, 1);
     return crc == want;
 }

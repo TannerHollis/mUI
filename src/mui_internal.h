@@ -41,6 +41,7 @@ static inline uint32_t mui_rd32(const uint8_t *p) { return (uint32_t)mui_rd16(p)
 /* system services (mui_sys.c) */
 void mui_report(mui_error_t error);
 bool mui_has_clock(void);
+void *mui_align(void *buf, uint32_t *size);
 uint32_t mui_now(void);
 bool mui_timed_out(uint32_t start, uint32_t timeout_ms);
 

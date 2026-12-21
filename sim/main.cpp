@@ -10,6 +10,7 @@
 #include <SDL.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include <mui/mui.hpp>
@@ -165,18 +166,21 @@ int main(int argc, char** argv)
     const char* shot = argc > 2 && !std::strcmp(argv[1], "--shot") ? argv[2] : nullptr;
     std::memcpy(ext_flash, sim_image, sim_image_size);
 
-    mui_display_t display = {};
-    display.width = kW;
-    display.height = kH;
-    display.band_lines = 16;
-    display.double_buffer = true;
-    display.flush = flush;
-    display.idle = [](void*) { flush_irq(); };
+    mui_config_t config = {};
+    config.width = kW;
+    config.height = kH;
+    config.band_lines = 16;
+    config.double_buffer = true;
+    config.flush = flush;
+    config.idle = [](void*) { flush_irq(); };
+    config.alloc = std::malloc;
+    config.free = std::free;
     mui_storage_t storage = { read_async, [](void*) { read_irq(); }, nullptr };
+    config.storage = &storage;
     mui_gfx_ops_t gfx = {};
     gfx.fill = hw_fill;
 
-    if (!mui_init(&display) || !mui_storage_init(&storage, NULL, 1024)) return 1;
+    if (!mui_begin(&config)) return 1;
     mui_set_gfx_ops(&gfx);
     build_ui();
 

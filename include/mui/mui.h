@@ -70,10 +70,7 @@ typedef enum {
     MUI_ERR_DISPLAY_FAILED,     /* The driver reported a failed display transfer. */
     MUI_ERR_STORAGE_TIMEOUT,    /* A storage read didn't finish in time. */
     MUI_ERR_STORAGE_FAILED,     /* The driver reported a failed storage read. */
-    /* Memory set to ALLOC has no heap: call mui_rt_set_heap(), choose
-     * MUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED, or build with
-     * MUI_CFG_STDLIB_ALLOC=1. */
-    MUI_ERR_NO_HEAP
+    MUI_ERR_NO_HEAP             /* Something needs memory that you gave no buffer for, and there is no `alloc`. */
 #if MUI_USE_SCAN
     , MUI_ERR_NOT_LOCKED        /* An object changed without `mui_scan_lock()`. */
 #endif
@@ -331,6 +328,84 @@ typedef struct {
 } mui_canvas_t;
 
 typedef struct { mui_asset_t asset; } mui_font_t;
+
+/* ------------------------------------------------------------------- start-up */
+
+/* A buffer that you give, such as `MUI_MEM(screen_ram)` for an array. */
+typedef struct {
+    void *ptr;
+    uint32_t size;              /* In bytes. */
+} mui_mem_t;
+#define MUI_MEM(array) { (array), (uint32_t)sizeof (array) }
+
+/* The bytes of `lines` lines of the display, for the size of `memory.bands`. */
+#define MUI_BAND_BYTES(width, lines) (MUI_STRIDE(width) * (uint32_t)(lines))
+
+/* Everything that the library needs from you. Set `width`, `height`, and `flush`,
+ * and give the memory: buffers, `alloc` and `free`, or both. Leave the rest 0. */
+typedef struct {
+    /* The display. */
+    int16_t width, height;
+    uint16_t band_lines;        /* The lines of a band that comes from `alloc`. 0 means 16. */
+    bool double_buffer;         /* Draws the next band while one is being sent. */
+    bool shared_bus;            /* The display and the storage use the same bus. */
+    /* Starts sending one band and returns at once. `pixels` stays valid until
+     * you call `mui_display_flush_done()`, usually from the DMA interrupt. Rows
+     * are `MUI_STRIDE(area->w)` bytes apart. */
+    void (*flush)(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len);
+    void (*idle)(void *ctx);    /* Called while the library waits, so that you can sleep. */
+    void (*abort)(void *ctx);   /* Cancels a transfer after a timeout. It must not call `mui_display_flush_done()` any more. */
+    void *ctx;                  /* Every function of the driver gets it. */
+    uint32_t timeout_ms;        /* The longest transfer. 0 waits forever. */
+    uint8_t x_align, y_align;   /* The display takes only windows that start and end on a multiple of these pixels: powers of two. */
+    void (*frame_start)(void *ctx);     /* Before the first band of a frame, to wait for the vertical blank. */
+    void (*frame_done)(void *ctx);      /* After the last band of a frame has reached the display. */
+    uint8_t *framebuffer;       /* `MUI_STRIDE(width) * height` bytes to draw into, in place of bands and `flush`. */
+#if MUI_USE_SCAN
+    bool video;                 /* Your video code asks for lines: see `mui_scan_lines()`. The driver above isn't used. */
+#endif
+
+    /* The rest of the program. */
+    const mui_font_t *font;     /* The font of the widgets. */
+    const mui_storage_t *storage;   /* A driver for fonts and images that the CPU can't address. */
+    /* The milliseconds since some moment. It can wrap around. Only a driver with a
+     * `timeout_ms` needs it. */
+    uint32_t (*clock)(void);
+    mui_error_cb_t error;       /* See `mui_set_error_handler()`. */
+    void *error_user;
+
+    /* Your allocator, such as `pvPortMalloc` and `vPortFree`, or `malloc` and
+     * `free`. The library uses it only for memory that you leave out below, and
+     * calls it from the main context. Without it, nothing is allocated. */
+    void *(*alloc)(size_t size);
+    void (*free)(void *ptr);
+
+    /* Your buffers. The library uses each one for its purpose only, until
+     * `mui_deinit()`. */
+    struct {
+        mui_mem_t screen;       /* The widgets and their texts. Each block takes one pointer's size more. `mui_mem_peak()` says how much your screens need. */
+        mui_mem_t bands;        /* The lines being drawn: `MUI_BAND_BYTES()`, twice with `double_buffer`. It sets the number of lines. */
+        mui_mem_t images;       /* One decoded row of a compressed image, plus one row at its scaled width, with a byte more for each pixel of a transparent image. An image that needs more isn't drawn, and `MUI_ERR_NO_MEMORY` is reported. */
+        mui_mem_t storage;      /* What is read ahead from `storage`. 512 bytes if you leave it out. */
+        mui_mem_t font_cache;   /* Glyphs of the fonts in `storage`. With no buffer, there is no cache. See `mui_font_cache_init()`. */
+    } memory;
+} mui_config_t;
+
+/* Starts the library. Returns false if a value is wrong, a timeout has no clock,
+ * or memory is missing or too small, which `error` hears about too. Call it again
+ * to start over: it deletes every object first. The structure and what it holds can go
+ * away after the call, but the buffers, the font, and the framebuffer must stay. */
+bool mui_begin(const mui_config_t *config);
+
+/* The bytes of screen memory in use, and the most since `mui_begin()`, with what
+ * each block adds. To size `memory.screen`, show your largest screen, read the
+ * peak, and add a margin: freed blocks can leave gaps. */
+size_t mui_mem_used(void);
+size_t mui_mem_peak(void);
+
+/* How many times screen memory has run out. It wraps around. Compare it before and after you
+ * build a screen, to know whether the screen is complete. */
+uint16_t mui_mem_failures(void);
 typedef struct { mui_asset_t asset; } mui_image_t;
 
 #define MUI_FONT_MEM(p)  { MUI_ASSET_MEM(p) }

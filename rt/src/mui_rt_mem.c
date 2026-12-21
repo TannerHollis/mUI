@@ -12,7 +12,7 @@
  * after it on the way, so freed memory merges again. A screen from your
  * allocator has a header word in each block too, which holds the size asked for,
  * so that `mui_rt_mem_peak()` counts in both modes. A screen's failure counts in
- * `mui_rt_mem_failures`, which a load checks. */
+ * `mui_mem_failures()`, which a load checks. */
 #include <string.h>
 
 #include "mui/mui_rt.h"
@@ -26,7 +26,6 @@
 /* A feature's static block. The size tools report these apart, by their names. */
 #define BLOCK(name, size) static uint64_t name[((size) + 7u) / 8u]
 
-extern uint16_t mui_rt_mem_failures;                /* in mui_rt.c: a load checks it */
 void mui_report(mui_error_t error);                 /* the library's error handler */
 
 static size_t g_used, g_peak;                       /* the screen's bytes */
@@ -162,9 +161,7 @@ static void *lib_alloc(size_t n, uint8_t kind, void *ctx)
 {
     (void)ctx;
     if (kind == MUI_MEM_SCREEN) {
-        void *p = screen_alloc(n);
-        if (!p) mui_rt_mem_failures++;
-        return p;
+        return screen_alloc(n);
     }
 #if MUI_RT_MEM_IMAGE || MUI_RT_MEM_DISPLAY || MUI_RT_MEM_STORAGE
     if ((kind == MUI_MEM_IMAGE && MUI_RT_MEM_IMAGE) || (kind == MUI_MEM_DISPLAY && MUI_RT_MEM_DISPLAY) ||

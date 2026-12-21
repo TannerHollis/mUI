@@ -97,6 +97,21 @@ foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
     add_test(NAME alloc_${fmt} COMMAND alloc_${fmt})
 endforeach()
 
+# Starting with buffers, with an allocator, and with both. The library is built
+# without malloc(), as a firmware is.
+file(GLOB MUI_CORE_SOURCES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/src/*.c ${PROJECT_SOURCE_DIR}/src/widgets/*.c)
+foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
+    string(TOLOWER ${FMT} fmt)
+    set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
+    add_executable(test_begin_${fmt} test_begin.c ${MUI_CORE_SOURCES} ${dir}/test_font_all.c ${dir}/test_rle_all.c)
+    target_include_directories(test_begin_${fmt} PRIVATE ${PROJECT_SOURCE_DIR}/include)
+    target_compile_definitions(test_begin_${fmt} PRIVATE MUI_FORMAT=MUI_FMT_${FMT})
+    if(FMT STREQUAL "RGB888")
+        target_compile_definitions(test_begin_${fmt} PRIVATE MUI_USE_SCAN=1)
+    endif()
+    add_test(NAME begin_${fmt} COMMAND test_begin_${fmt})
+endforeach()
+
 # The random API fuzzer, for each format. Some of its allocations fail, and it
 # checks that nothing leaks. Build with a sanitizer to get the most out of it.
 foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)

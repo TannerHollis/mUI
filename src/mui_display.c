@@ -13,7 +13,7 @@ static struct {
     uint8_t ndirty, nframe, area;
     int16_t line;                       /* next row within the current area */
     uint8_t next_buf;
-    uint8_t x_align, y_align;           /* in pixels, powers of two */
+    uint8_t x_mask, y_mask;             /* the window alignment in pixels, less one */
     bool owns_buffers;                  /* false in direct mode */
     bool frame_open;                    /* frame_done is still due */
 #if MUI_USE_SCAN
@@ -60,20 +60,19 @@ bool mui_init(const mui_display_t *display)
 {
     mui_deinit();
     if (!display || display->width <= 0 || display->height <= 0) return false;
-    if (!display->framebuffer && (!display->flush || !display->band_lines)) return false;
+    if (!display->framebuffer && (!display->flush || !display->band_lines || display->band_lines < display->y_align)) return false;
     if (display->timeout_ms && !mui_has_clock()) return false;
     d.drv = *display;
     mui_image_work(display->work, display->work_size);
-    d.x_align = display->x_align ? display->x_align : 1;
-    d.y_align = display->y_align ? display->y_align : 1;
+    if (display->x_align) d.x_mask = (uint8_t)(display->x_align - 1);
+    if (display->y_align) d.y_mask = (uint8_t)(display->y_align - 1);
 #if MUI_BPP < 8
-    if (d.x_align < 8 / MUI_BPP) d.x_align = 8 / MUI_BPP;    /* whole bytes */
+    d.x_mask |= 8 / MUI_BPP - 1;        /* whole bytes */
 #endif
     if (display->framebuffer) {
         d.buf[0] = d.buf[1] = display->framebuffer;
         d.buf_size = MUI_STRIDE(display->width) * (uint32_t)display->height;
     } else {
-        if (display->band_lines < d.y_align) { memset(&d, 0, sizeof d); return false; }
         d.buf_size = MUI_STRIDE(display->width) * display->band_lines;
         if (display->bands[0]) {
             d.buf[0] = display->bands[0];
@@ -145,24 +144,27 @@ void mui_invalidate(mui_rect_t r)
     /* Grow the area to the display's window alignment. In 1-bit and 4-bit
      * builds this also keeps windows on byte boundaries. */
     {
-        int ax = d.x_align ? d.x_align : 1, ay = d.y_align ? d.y_align : 1;
-        int x0 = r.x - r.x % ax, y0 = r.y - r.y % ay;
-        int x1 = (r.x + r.w + ax - 1) / ax * ax, y1 = (r.y + r.h + ay - 1) / ay * ay;
+        const int ax = d.x_mask, ay = d.y_mask;
+        const int x0 = r.x & ~ax, y0 = r.y & ~ay;
+        const int x1 = (r.x + r.w + ax) & ~ax, y1 = (r.y + r.h + ay) & ~ay;
         r.x = (int16_t)x0;
         r.y = (int16_t)y0;
         r.w = (int16_t)((x1 < d.drv.width ? x1 : d.drv.width) - x0);
         r.h = (int16_t)((y1 < d.drv.height ? y1 : d.drv.height) - y0);
     }
-    for (int i = 0; i < d.ndirty; i++) {
-        mui_rect_t overlap = r;
-        if (mui_rect_intersect(&overlap, d.dirty[i])) {
-            /* absorb and re-insert, as the union may now touch others */
-            r = rect_union(r, d.dirty[i]);
-            d.dirty[i] = d.dirty[--d.ndirty];
-            i = -1;
+    for (int i = 0; ; ) {
+        if (i < d.ndirty) {
+            mui_rect_t overlap = r;
+            if (!mui_rect_intersect(&overlap, d.dirty[i])) { i++; continue; }
+        } else {
+            if (d.ndirty < MUI_MAX_DIRTY) break;
+            i--;                            /* the list is full: join the last one */
         }
+        /* absorb it and start over, as the union may now touch others */
+        r = rect_union(r, d.dirty[i]);
+        d.dirty[i] = d.dirty[--d.ndirty];
+        i = 0;
     }
-    if (d.ndirty == MUI_MAX_DIRTY) r = rect_union(r, d.dirty[--d.ndirty]);
     d.dirty[d.ndirty++] = r;
 }
 
@@ -222,7 +224,7 @@ bool mui_refresh_step(void)
     int lines = (int)(d.buf_size / stride);
     if (lines > a.h - d.line) lines = a.h - d.line;
     /* every band but the last must keep the window alignment */
-    if (lines < a.h - d.line && lines > d.y_align) lines -= lines % d.y_align;
+    if (lines < a.h - d.line && lines > d.y_mask) lines &= ~(int)d.y_mask;
 
     mui_canvas_t c;
     c.surf.pixels = d.buf[d.next_buf];

@@ -25,17 +25,33 @@ void mui_set_allocator(void *(*alloc)(size_t, uint8_t, void *), void (*release)(
     g_alloc_ctx = ctx;
 }
 
+static uint16_t g_failures;
+uint16_t mui_mem_failures(void) { return g_failures; }
+
 void *mui_malloc_as(uint8_t kind, size_t n)
 {
     void *p = g_alloc ? g_alloc(n, kind, g_alloc_ctx) : NULL;
     if (p) memset(p, 0, n);
-    else mui_report(MUI_ERR_NO_MEMORY);
+    else {
+        if (kind == MUI_MEM_SCREEN) g_failures++;
+        mui_report(MUI_ERR_NO_MEMORY);
+    }
     return p;
 }
 
 void mui_free_as(uint8_t kind, void *p)
 {
     if (p && g_release) g_release(p, kind, g_alloc_ctx);
+}
+
+/* Moves the start of a buffer up to a multiple of 8. Returns NULL for no buffer,
+ * and for one with less than 8 bytes left. */
+void *mui_align(void *buf, uint32_t *size)
+{
+    const uint32_t skip = (uint32_t)(0u - (uintptr_t)buf) & 7u;
+    if (!buf || *size < skip + 8u) return NULL;
+    *size -= skip;
+    return (uint8_t *)buf + skip;
 }
 
 void mui_set_clock(uint32_t (*now_ms)(void)) { g_clock = now_ms; }
