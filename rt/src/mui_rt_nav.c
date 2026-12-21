@@ -8,46 +8,50 @@
 
 typedef enum { NAV_NONE, NAV_GO, NAV_BACK } nav_op_t;
 
-static mui_rt_page_t g_pages;
-static void *g_pages_user;
-static mui_obj_t *g_parent;
-static mui_rt_doc_t *g_current;
-static char g_name[MUI_MAX_PAGE_NAME];
-static char g_stack[MUI_MAX_BACK][MUI_MAX_PAGE_NAME];
-static uint8_t g_depth;
-static nav_op_t g_op;
-static char g_target[MUI_MAX_PAGE_NAME];
-static const mui_rt_source_t *g_source;         /* a bundle, which comes before `g_pages` */
-void mui_rt_nav_set_source(const mui_rt_source_t *source) { g_source = source; }
+/* One structure costs less code than separate variables. See `storage_state` in mui_asset.c. */
+static struct nav_state {
+    uint8_t depth;                              /* pages in `stack` */
+    nav_op_t op;                                /* what the next tick does */
+    mui_rt_page_t pages;
+    void *pages_user;
+    const mui_rt_source_t *source;              /* a bundle, which comes before `pages` */
+    void (*shown)(const char *);
+    mui_obj_t *parent;
+    mui_rt_doc_t *current;
+    char name[MUI_MAX_PAGE_NAME];
+    char target[MUI_MAX_PAGE_NAME];
+    char stack[MUI_MAX_BACK][MUI_MAX_PAGE_NAME];
+} g_nav;
 
-static void (*g_shown)(const char *);
-void mui_rt_nav_set_shown(void (*shown)(const char *)) { g_shown = shown; }
+void mui_rt_nav_set_source(const mui_rt_source_t *source) { g_nav.source = source; }
+
+void mui_rt_nav_set_shown(void (*shown)(const char *)) { g_nav.shown = shown; }
 
 void mui_rt_set_pages(mui_rt_page_t pages, void *user)
 {
-    g_pages = pages;
-    g_pages_user = user;
+    g_nav.pages = pages;
+    g_nav.pages_user = user;
 }
 
-void mui_rt_set_page_parent(mui_obj_t *parent) { g_parent = parent; }
+void mui_rt_set_page_parent(mui_obj_t *parent) { g_nav.parent = parent; }
 
-mui_rt_doc_t *mui_rt_page(void) { return mui_rt_doc_live(g_current) ? g_current : NULL; }
+mui_rt_doc_t *mui_rt_page(void) { return mui_rt_doc_live(g_nav.current) ? g_nav.current : NULL; }
 
 bool mui_rt_navigate(const char *name)
 {
     size_t n = name ? strlen(name) : 0;
-    if (!g_pages && !g_source) return false;
+    if (!g_nav.pages && !g_nav.source) return false;
     if (!n || n >= MUI_MAX_PAGE_NAME) return false;
-    memcpy(g_target, name, n + 1);
-    g_op = NAV_GO;
+    memcpy(g_nav.target, name, n + 1);
+    g_nav.op = NAV_GO;
     mui_rt_attach();
     return true;
 }
 
 bool mui_rt_back(void)
 {
-    if (!g_depth) return false;
-    g_op = NAV_BACK;
+    if (!g_nav.depth) return false;
+    g_nav.op = NAV_BACK;
     return true;
 }
 
@@ -55,9 +59,9 @@ bool mui_rt_back(void)
 static mui_rt_doc_t *load_page(const char *name)
 {
     mui_rt_error_t err;
-    bool sourced = g_source && g_source->page(name, NULL, NULL, NULL);
+    bool sourced = g_nav.source && g_nav.source->page(name, NULL, NULL, NULL);
     size_t len = 0;
-    const void *screen = !sourced && g_pages ? g_pages(name, &len, g_pages_user) : NULL;
+    const void *screen = !sourced && g_nav.pages ? g_nav.pages(name, &len, g_nav.pages_user) : NULL;
     if (!screen && !sourced) {
         mui_rt_log("no such page");
         return NULL;
@@ -68,9 +72,9 @@ static mui_rt_doc_t *load_page(const char *name)
 #endif
     mui_rt_reset_scripts();             /* so does the namespace: every page starts clean */
 #endif
-    mui_obj_t *parent = g_parent ? g_parent : mui_screen();
+    mui_obj_t *parent = g_nav.parent ? g_nav.parent : mui_screen();
     mui_rt_doc_t *doc = NULL;
-    if (sourced) g_source->page(name, parent, &doc, &err);
+    if (sourced) g_nav.source->page(name, parent, &doc, &err);
     else {
         const mui_asset_t asset = MUI_ASSET_MEM(screen);
         doc = mui_rt_load_screen(parent, &asset, (uint32_t)len, &err);
@@ -85,58 +89,59 @@ static mui_rt_doc_t *load_page(const char *name)
 static bool show(const char *name)
 {
     size_t len = 0;
-    if (!(g_source && g_source->page(name, NULL, NULL, NULL)) && !(g_pages && g_pages(name, &len, g_pages_user))) {
+    if (!(g_nav.source && g_nav.source->page(name, NULL, NULL, NULL)) &&
+        !(g_nav.pages && g_nav.pages(name, &len, g_nav.pages_user))) {
         mui_rt_log("no such page");        /* the old page stays as it is */
         return false;
     }
     mui_rt_doc_t *old = mui_rt_page();
     char old_name[MUI_MAX_PAGE_NAME];
-    memcpy(old_name, g_name, sizeof old_name);
+    memcpy(old_name, g_nav.name, sizeof old_name);
     if (old) mui_rt_unload(old);
-    g_current = NULL;
+    g_nav.current = NULL;
     mui_rt_doc_t *doc = load_page(name);
     if (!doc) {
         if (old) {
             mui_rt_doc_t *again = load_page(old_name);
-            g_current = again;
-            if (again && g_shown) g_shown(old_name);
+            g_nav.current = again;
+            if (again && g_nav.shown) g_nav.shown(old_name);
         }
         return false;
     }
-    g_current = doc;
-    memcpy(g_name, name, strlen(name) + 1);
-    if (g_shown) g_shown(g_name);
+    g_nav.current = doc;
+    memcpy(g_nav.name, name, strlen(name) + 1);
+    if (g_nav.shown) g_nav.shown(g_nav.name);
     return true;
 }
 
 /* `mui_rt_end()` unloads the page */
 void mui_rt_nav_reset(void)
 {
-    g_current = NULL;
-    g_name[0] = 0;
-    g_depth = 0;
-    g_op = NAV_NONE;
+    g_nav.current = NULL;
+    g_nav.name[0] = 0;
+    g_nav.depth = 0;
+    g_nav.op = NAV_NONE;
 }
 
 void mui_rt_poll(void)
 {
-    nav_op_t op = g_op;
-    g_op = NAV_NONE;
+    nav_op_t op = g_nav.op;
+    g_nav.op = NAV_NONE;
     if (op == NAV_GO) {
         char previous[MUI_MAX_PAGE_NAME];
-        memcpy(previous, g_name, sizeof previous);
+        memcpy(previous, g_nav.name, sizeof previous);
         bool had = mui_rt_page() != NULL;
-        if (show(g_target) && had) {
-            if (g_depth == MUI_MAX_BACK) {                  /* the oldest page is forgotten */
-                memmove(g_stack[0], g_stack[1], sizeof g_stack - sizeof g_stack[0]);
-                g_depth--;
+        if (show(g_nav.target) && had) {
+            if (g_nav.depth == MUI_MAX_BACK) {                  /* the oldest page is forgotten */
+                memmove(g_nav.stack[0], g_nav.stack[1], sizeof g_nav.stack - sizeof g_nav.stack[0]);
+                g_nav.depth--;
             }
-            memcpy(g_stack[g_depth++], previous, sizeof previous);
+            memcpy(g_nav.stack[g_nav.depth++], previous, sizeof previous);
         }
-    } else if (op == NAV_BACK && g_depth) {
+    } else if (op == NAV_BACK && g_nav.depth) {
         char name[MUI_MAX_PAGE_NAME];
-        memcpy(name, g_stack[g_depth - 1], sizeof name);
-        if (show(name)) g_depth--;
+        memcpy(name, g_nav.stack[g_nav.depth - 1], sizeof name);
+        if (show(name)) g_nav.depth--;
     }
 }
 

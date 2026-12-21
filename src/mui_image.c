@@ -572,22 +572,25 @@ typedef struct {
 
 #define REC_SIZE ((uint32_t)((sizeof(glyph_rec_t) + 3u) & ~3u))
 
-static struct { uint32_t addr; uint8_t h[FONT_HDR_MAX]; bool used; } g_hdr[MUI_MAX_CACHED_FONTS];
-static uint8_t g_hdr_next;
-static uint8_t *g_pool;
-static uint32_t g_pool_size, g_pool_used;
+/* One structure costs less code than separate variables. See `storage_state` in mui_asset.c. */
+static struct glyph_cache {
+    uint8_t hdr_next;                   /* the entry of `hdr` that is replaced next */
+    uint8_t *pool;
+    uint32_t pool_size, pool_used;
+    struct { uint32_t addr; uint8_t h[FONT_HDR_MAX]; bool used; } hdr[MUI_MAX_CACHED_FONTS];
+} g_cache;
 
 void mui_font_cache_flush(void)
 {
-    memset(g_hdr, 0, sizeof g_hdr);
-    g_pool_used = 0;
+    memset(g_cache.hdr, 0, sizeof g_cache.hdr);
+    g_cache.pool_used = 0;
 }
 
 void mui_font_cache_release(void)
 {
     mui_font_cache_flush();
-    g_pool = NULL;
-    g_pool_size = 0;
+    g_cache.pool = NULL;
+    g_cache.pool_size = 0;
 }
 
 bool mui_font_cache_init(void *buffer, uint32_t size)
@@ -596,15 +599,15 @@ bool mui_font_cache_init(void *buffer, uint32_t size)
     if (!buffer) return true;
     buffer = mui_align(buffer, &size);
     if (!buffer || size < REC_SIZE + 4u) return false;
-    g_pool = (uint8_t *)buffer;
-    g_pool_size = size & ~3u;
+    g_cache.pool = (uint8_t *)buffer;
+    g_cache.pool_size = size & ~3u;
     return true;
 }
 
 static const glyph_rec_t *cache_find(uint32_t addr, uint32_t cp)
 {
-    for (uint32_t o = 0; o < g_pool_used;) {
-        const glyph_rec_t *r = (const glyph_rec_t *)(g_pool + o);
+    for (uint32_t o = 0; o < g_cache.pool_used;) {
+        const glyph_rec_t *r = (const glyph_rec_t *)(g_cache.pool + o);
         if (r->addr == addr && r->cp == cp) return r;
         o += r->total;
     }
@@ -618,18 +621,18 @@ static const glyph_rec_t *cache_add(const mui_font_t *f, const font_info_t *i, u
     mui_asset_read(&f->asset, i->table_off + index * GLYPH_SIZE, g, GLYPH_SIZE);
     uint32_t len = (uint32_t)g[5] * (((uint32_t)g[4] * i->bpp + 7u) / 8u);
     uint32_t total = REC_SIZE + ((len + 3u) & ~3u);
-    if (total > g_pool_size || total > 0xFFFFu) {
+    if (total > g_cache.pool_size || total > 0xFFFFu) {
         len = 0;                        /* too big: keep the descriptor only */
         total = REC_SIZE;
     }
-    if (g_pool_used + total > g_pool_size) g_pool_used = 0;
-    glyph_rec_t *r = (glyph_rec_t *)(g_pool + g_pool_used);
+    if (g_cache.pool_used + total > g_cache.pool_size) g_cache.pool_used = 0;
+    glyph_rec_t *r = (glyph_rec_t *)(g_cache.pool + g_cache.pool_used);
     r->addr = f->asset.addr;
     r->cp = cp;
     r->total = (uint16_t)total;
     memcpy(r->g, g, GLYPH_SIZE);
     if (len) mui_asset_read(&f->asset, mui_rd32(g), (uint8_t *)r + REC_SIZE, len);
-    g_pool_used += total;
+    g_cache.pool_used += total;
     return r;
 }
 #else
@@ -639,18 +642,18 @@ void mui_font_cache_release(void) {}
 static void font_header(const mui_font_t *f, uint8_t *h)
 {
 #if MUI_USE_FONT_CACHE
-    if (!f->asset.mem && g_pool) {
+    if (!f->asset.mem && g_cache.pool) {
         for (int n = 0; n < MUI_MAX_CACHED_FONTS; n++)
-            if (g_hdr[n].used && g_hdr[n].addr == f->asset.addr) {
-                memcpy(h, g_hdr[n].h, FONT_HDR_MAX);
+            if (g_cache.hdr[n].used && g_cache.hdr[n].addr == f->asset.addr) {
+                memcpy(h, g_cache.hdr[n].h, FONT_HDR_MAX);
                 return;
             }
         mui_asset_read(&f->asset, 0, h, FONT_HDR_MAX);
         if (prefix_ok(h, 'F')) {
-            g_hdr[g_hdr_next].addr = f->asset.addr;
-            memcpy(g_hdr[g_hdr_next].h, h, FONT_HDR_MAX);
-            g_hdr[g_hdr_next].used = true;
-            g_hdr_next = (uint8_t)((g_hdr_next + 1) % MUI_MAX_CACHED_FONTS);
+            g_cache.hdr[g_cache.hdr_next].addr = f->asset.addr;
+            memcpy(g_cache.hdr[g_cache.hdr_next].h, h, FONT_HDR_MAX);
+            g_cache.hdr[g_cache.hdr_next].used = true;
+            g_cache.hdr_next = (uint8_t)((g_cache.hdr_next + 1) % MUI_MAX_CACHED_FONTS);
         }
         return;
     }
@@ -717,7 +720,7 @@ static bool glyph_read(const mui_font_t *f, const font_info_t *i, uint32_t cp, u
     *bits = NULL;
     *index = n;
 #if MUI_USE_FONT_CACHE
-    if (!f->asset.mem && g_pool) {
+    if (!f->asset.mem && g_cache.pool) {
         const glyph_rec_t *r = cache_find(f->asset.addr, cp);
         if (!r) r = cache_add(f, i, cp, n);
         memcpy(g, r->g, GLYPH_SIZE);

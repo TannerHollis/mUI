@@ -2,30 +2,32 @@
 /* System services: memory allocation, the clock, and error reporting. */
 #include "mui_internal.h"
 
-static void *(*g_alloc)(size_t, uint8_t, void *);
-static void (*g_release)(void *, uint8_t, void *);
-static void *g_alloc_ctx;
-
-static uint32_t (*g_clock)(void);
-static mui_error_cb_t g_handler;
-static void *g_handler_user;
+/* One structure costs less code than separate variables. See `storage_state` in mui_asset.c. */
+static struct system_state {
+    void *(*alloc)(size_t, uint8_t, void *);
+    void (*release)(void *, uint8_t, void *);
+    void *alloc_ctx;
+    mui_error_cb_t handler;
+    void *handler_user;
+    uint16_t failures;                  /* screen allocations that failed */
+} g_sys;
+static uint32_t (*g_clock)(void);       /* apart, because most functions that use it use nothing else */
 
 void mui_set_allocator(void *(*alloc)(size_t, uint8_t, void *), void (*release)(void *, uint8_t, void *), void *ctx)
 {
-    g_alloc = alloc;
-    g_release = release;
-    g_alloc_ctx = ctx;
+    g_sys.alloc = alloc;
+    g_sys.release = release;
+    g_sys.alloc_ctx = ctx;
 }
 
-static uint16_t g_failures;
-uint16_t mui_mem_failures(void) { return g_failures; }
+uint16_t mui_mem_failures(void) { return g_sys.failures; }
 
 void *mui_malloc_as(uint8_t kind, size_t n)
 {
-    void *p = g_alloc ? g_alloc(n, kind, g_alloc_ctx) : NULL;
+    void *p = g_sys.alloc ? g_sys.alloc(n, kind, g_sys.alloc_ctx) : NULL;
     if (p) memset(p, 0, n);
     else {
-        if (kind == MUI_MEM_SCREEN) g_failures++;
+        if (kind == MUI_MEM_SCREEN) g_sys.failures++;
         mui_report(MUI_ERR_NO_MEMORY);
     }
     return p;
@@ -33,7 +35,7 @@ void *mui_malloc_as(uint8_t kind, size_t n)
 
 void mui_free_as(uint8_t kind, void *p)
 {
-    if (p && g_release) g_release(p, kind, g_alloc_ctx);
+    if (p && g_sys.release) g_sys.release(p, kind, g_sys.alloc_ctx);
 }
 
 /* Moves the start of a buffer up to a multiple of 8. Returns NULL for no buffer,
@@ -52,13 +54,13 @@ uint32_t mui_now(void) { return g_clock ? g_clock() : 0u; }
 
 void mui_set_error_handler(mui_error_cb_t handler, void *user)
 {
-    g_handler = handler;
-    g_handler_user = user;
+    g_sys.handler = handler;
+    g_sys.handler_user = user;
 }
 
 void mui_report(mui_error_t error)
 {
-    if (g_handler) g_handler(error, g_handler_user);
+    if (g_sys.handler) g_sys.handler(error, g_sys.handler_user);
 }
 
 /* Returns true if more than `timeout_ms` passed since `start`. A timeout of 0

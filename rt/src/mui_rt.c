@@ -8,18 +8,30 @@
 
 /* ----------------------------------------------------------------- registry */
 
-static const mui_rt_tag_t *const *g_tags;       /* the program's own */
-static uint8_t g_ntags;
-static const mui_rt_source_t *g_source;
-static mui_rt_resolve_t g_resolve;
-static void *g_resolve_user;
+/* One structure costs less code than separate variables. See `storage_state` in mui_asset.c. */
+static struct runtime_state {
+    uint8_t ntags;
+    const mui_rt_tag_t *const *tags;            /* the program's own */
+    const mui_rt_source_t *source;
+    mui_rt_resolve_t resolve;
+    void *resolve_user;
+#if MUI_USE_SCRIPTS
+    const mui_rt_script_engine_t *engine;
+    void *engine_user;
+#endif
+    mui_rt_doc_t *creating;                     /* the document whose tag is running `create` */
+    mui_rt_doc_t *live;
+    const char *missing;                        /* the font or image that a tag asked for and nobody has */
+    mui_rt_handler_t dispatch;
+    void *dispatch_user;
+} g_rt;
 
-void mui_rt_register(const mui_rt_tag_t *const *tags, uint8_t count) { g_tags = tags; g_ntags = tags ? count : 0; }
-void mui_rt_set_source(const mui_rt_source_t *source) { g_source = source; }
+void mui_rt_register(const mui_rt_tag_t *const *tags, uint8_t count) { g_rt.tags = tags; g_rt.ntags = tags ? count : 0; }
+void mui_rt_set_source(const mui_rt_source_t *source) { g_rt.source = source; }
 
 /* Every tag: the program's own first, then the built-in ones. NULL for one that is off. */
-#define ALL_TAGS ((unsigned)g_ntags + MUI_RT_TAG_COUNT)
-static const mui_rt_tag_t *tag_at(unsigned i) { return i < g_ntags ? g_tags[i] : mui_rt_tags[i - g_ntags]; }
+#define ALL_TAGS ((unsigned)g_rt.ntags + MUI_RT_TAG_COUNT)
+static const mui_rt_tag_t *tag_at(unsigned i) { return i < g_rt.ntags ? g_rt.tags[i] : mui_rt_tags[i - g_rt.ntags]; }
 
 bool mui_rt_member(mui_obj_t *o, const char *name, bool write, int32_t *value)
 {
@@ -29,32 +41,30 @@ bool mui_rt_member(mui_obj_t *o, const char *name, bool write, int32_t *value)
     }
     return false;
 }
-void mui_rt_set_resolver(mui_rt_resolve_t resolve, void *user) { g_resolve = resolve; g_resolve_user = user; }
+void mui_rt_set_resolver(mui_rt_resolve_t resolve, void *user) { g_rt.resolve = resolve; g_rt.resolve_user = user; }
 #if MUI_USE_SCRIPTS
-static const mui_rt_script_engine_t *g_engine;
-static void *g_engine_user;
 void mui_rt_reset_scripts(void)
 {
-    if (g_engine && g_engine->reset) g_engine->reset(g_engine_user);
+    if (g_rt.engine && g_rt.engine->reset) g_rt.engine->reset(g_rt.engine_user);
 }
 
 bool mui_rt_call_function(const char *name)
 {
-    return g_engine && g_engine->call && g_engine->call(g_engine_user, name);
+    return g_rt.engine && g_rt.engine->call && g_rt.engine->call(g_rt.engine_user, name);
 }
 
 void mui_rt_set_script_engine(const mui_rt_script_engine_t *engine, void *user)
 {
-    g_engine = engine;
-    g_engine_user = user;
+    g_rt.engine = engine;
+    g_rt.engine_user = user;
     if (engine) mui_rt_attach();
 }
 #endif
 
 static const mui_rt_tag_t *find_tag(uint8_t id)
 {
-    for (unsigned i = 0; i < g_ntags; i++)
-        if (g_tags[i] && g_tags[i]->id == id) return g_tags[i];
+    for (unsigned i = 0; i < g_rt.ntags; i++)
+        if (g_rt.tags[i] && g_rt.tags[i]->id == id) return g_rt.tags[i];
     return id < MUI_RT_TAG_COUNT ? mui_rt_tags[id] : NULL;
 }
 
@@ -165,11 +175,9 @@ static void *doc_alloc(mui_rt_doc_t *d, size_t size)
     return b;
 }
 
-static mui_rt_doc_t *g_creating;     /* the document whose tag is running `create` */
-
 const void *mui_rt_keep_data(const void *data, size_t size)
 {
-    blk_t *b = g_creating ? (blk_t *)doc_alloc(g_creating, sizeof *b + size) : NULL;
+    blk_t *b = g_rt.creating ? (blk_t *)doc_alloc(g_rt.creating, sizeof *b + size) : NULL;
     if (!b) return NULL;
     if (data) memcpy(b + 1, data, size);
     return b + 1;
@@ -180,7 +188,6 @@ const char *mui_rt_keep(const char *text)
     return text ? (const char *)mui_rt_keep_data(text, strlen(text) + 1) : NULL;
 }
 
-static const char *g_missing;        /* the font or image that a tag asked for and nobody has */
 static char g_missing_name[sizeof ((mui_rt_error_t *)0)->tag];
 
 const void *mui_rt_resolve(char kind, const char *name)
@@ -188,34 +195,34 @@ const void *mui_rt_resolve(char kind, const char *name)
     typedef char same_layout[sizeof(mui_font_t) == sizeof(mui_asset_t) && sizeof(mui_image_t) == sizeof(mui_asset_t) ? 1 : -1];
     (void)sizeof(same_layout);
     if (!name) return NULL;
-    const void *own = g_resolve ? g_resolve(kind, name, g_resolve_user) : NULL;
+    const void *own = g_rt.resolve ? g_rt.resolve(kind, name, g_rt.resolve_user) : NULL;
     if (own) return own;
     mui_asset_t asset;
     uint32_t size;
-    if (g_creating && g_source && g_source->find(name, kind == 'f' ? MUI_BUNDLE_FONT : MUI_BUNDLE_IMAGE, &asset, &size)) {
-        resource_blk_t *r = g_creating->resources;
+    if (g_rt.creating && g_rt.source && g_rt.source->find(name, kind == 'f' ? MUI_BUNDLE_FONT : MUI_BUNDLE_IMAGE, &asset, &size)) {
+        resource_blk_t *r = g_rt.creating->resources;
         while (r && (r->asset.mem != asset.mem || r->asset.addr != asset.addr)) r = r->next;
         if (r) return &r->asset;        /* one for each asset, however many elements use it */
-        r = (resource_blk_t *)doc_alloc(g_creating, sizeof *r);
+        r = (resource_blk_t *)doc_alloc(g_rt.creating, sizeof *r);
         if (!r) return NULL;
         r->asset = asset;
-        r->next = g_creating->resources;
-        g_creating->resources = r;
+        r->next = g_rt.creating->resources;
+        g_rt.creating->resources = r;
         return &r->asset;
     }
     copy_str(g_missing_name, name, sizeof g_missing_name);
-    g_missing = g_missing_name;
+    g_rt.missing = g_missing_name;
     return NULL;
 }
 
 bool mui_rt_own(mui_obj_t *obj)
 {
-    if (!g_creating || !obj) return false;
+    if (!g_rt.creating || !obj) return false;
     own_blk_t *o = (own_blk_t *)mui_malloc(sizeof *o);
     if (!o) return false;
     o->obj = obj;
-    o->next = g_creating->owned;
-    g_creating->owned = o;
+    o->next = g_rt.creating->owned;
+    g_rt.creating->owned = o;
     return true;
 }
 
@@ -229,18 +236,16 @@ mui_obj_t *mui_rt_find(const mui_rt_doc_t *doc, const char *id)
     return NULL;
 }
 
-static mui_rt_doc_t *g_live;
-
 bool mui_rt_doc_live(const mui_rt_doc_t *doc)
 {
-    for (const mui_rt_doc_t *d = g_live; d; d = d->live_next)
+    for (const mui_rt_doc_t *d = g_rt.live; d; d = d->live_next)
         if (d == doc) return true;
     return false;
 }
 
 const char *mui_rt_id(const mui_obj_t *obj)
 {
-    for (const mui_rt_doc_t *d = g_live; d; d = d->live_next)
+    for (const mui_rt_doc_t *d = g_rt.live; d; d = d->live_next)
         for (const id_blk_t *e = d->ids; e; e = e->next)
             if (e->obj == obj) return e->id;
     (void)obj;
@@ -249,7 +254,7 @@ const char *mui_rt_id(const mui_obj_t *obj)
 
 mui_obj_t *mui_rt_find_any(const char *id)
 {
-    for (mui_rt_doc_t *d = g_live; d; d = d->live_next) {
+    for (mui_rt_doc_t *d = g_rt.live; d; d = d->live_next) {
         mui_obj_t *o = mui_rt_find(d, id);
         if (o) return o;
     }
@@ -260,13 +265,13 @@ mui_obj_t *mui_rt_find_any(const char *id)
 void mui_rt_unload(mui_rt_doc_t *doc)
 {
     if (!mui_rt_doc_live(doc)) return;
-    for (mui_rt_doc_t **p = &g_live; *p; p = &(*p)->live_next)
+    for (mui_rt_doc_t **p = &g_rt.live; *p; p = &(*p)->live_next)
         if (*p == doc) { *p = doc->live_next; break; }
 #if MUI_USE_SCRIPTS && MUI_USE_TIMERS
-    if (!g_live) mui_rt_timer_cancel_all();       /* a timer must not outlive every document */
+    if (!g_rt.live) mui_rt_timer_cancel_all();       /* a timer must not outlive every document */
 #endif
 #if MUI_USE_SCRIPTS
-    if (g_engine && g_engine->unload) g_engine->unload(g_engine_user, doc);
+    if (g_rt.engine && g_rt.engine->unload) g_rt.engine->unload(g_rt.engine_user, doc);
 #endif
     while (doc->owned) {                            /* a popup belongs to the page that opened it */
         own_blk_t *n = doc->owned->next;
@@ -283,12 +288,10 @@ void mui_rt_unload(mui_rt_doc_t *doc)
 
 /* ------------------------------------------------------------------ handlers */
 
-static mui_rt_handler_t g_dispatch;
-static void *g_dispatch_user;
 static const mui_rt_handler_entry_t *g_table;
 static uint8_t g_table_count;
 
-void mui_rt_set_dispatch(mui_rt_handler_t dispatch, void *user) { g_dispatch = dispatch; g_dispatch_user = user; }
+void mui_rt_set_dispatch(mui_rt_handler_t dispatch, void *user) { g_rt.dispatch = dispatch; g_rt.dispatch_user = user; }
 
 bool mui_rt_call_handler(mui_obj_t *obj, mui_event_t event, const char *name)
 {
@@ -318,7 +321,7 @@ static void run_handler(mui_obj_t *obj, mui_event_t ev, void *user)
         return;
     }
 #endif
-    if (g_dispatch) g_dispatch(obj, ev, h->name[ev], g_dispatch_user);
+    if (g_rt.dispatch) g_rt.dispatch(obj, ev, h->name[ev], g_rt.dispatch_user);
     else mui_rt_call_handler(obj, ev, h->name[ev]);
 }
 
@@ -509,11 +512,11 @@ static bool run_op(struct mui_rt_load *L, frame_t *stack, uint8_t op, mui_rt_arg
         f[1].fixed = 0;
         f[1].obj = NULL;                /* a template's `<mui>` only holds its element */
         if (!L->copy || L->depth) {
-            g_creating = L->doc;
-            g_missing = NULL;
+            g_rt.creating = L->doc;
+            g_rt.missing = NULL;
             f[1].obj = tag->create(parent, &a);
-            g_creating = NULL;
-            if (!f[1].obj) return set_error(L, g_missing ? MUI_RT_E_RESOURCE : MUI_RT_E_ATTR, g_missing ? g_missing : name);
+            g_rt.creating = NULL;
+            if (!f[1].obj) return set_error(L, g_rt.missing ? MUI_RT_E_RESOURCE : MUI_RT_E_ATTR, g_rt.missing ? g_rt.missing : name);
             if (L->copy && L->depth == 1) {     /* a popup, such as a dialog, isn't under `parent` */
                 L->made = f[1].obj;
                 L->made_count++;
@@ -545,9 +548,9 @@ static bool run_op(struct mui_rt_load *L, frame_t *stack, uint8_t op, mui_rt_arg
 #endif
     case OP_FONT: {
         const char *font_name = mui_rt_str(&a);
-        g_creating = L->doc;
+        g_rt.creating = L->doc;
         const mui_font_t *font = (const mui_font_t *)mui_rt_resolve('f', font_name);
-        g_creating = NULL;
+        g_rt.creating = NULL;
         if (!font) return set_error(L, MUI_RT_E_RESOURCE, font_name);
         mui_obj_set_font(obj, font);
         break;
@@ -646,8 +649,8 @@ static mui_rt_doc_t *new_doc(mui_obj_t *parent)
         mui_free(d);
         return NULL;
     }
-    d->live_next = g_live;
-    g_live = d;
+    d->live_next = g_rt.live;
+    g_rt.live = d;
     mui_rect_t pr = mui_obj_screen_rect(parent);
     mui_obj_set_size(d->root, pr.w, pr.h);
     return d;
@@ -695,9 +698,9 @@ static mui_rt_doc_t *owner_of(const mui_obj_t *o)
     const mui_obj_t *top = o;
     while (top && top->parent && top->parent->parent) top = top->parent;     /* the child of the screen */
     for (; o; o = o->parent)
-        for (mui_rt_doc_t *d = g_live; d; d = d->live_next)
+        for (mui_rt_doc_t *d = g_rt.live; d; d = d->live_next)
             if (d->root == o) return d;
-    for (mui_rt_doc_t *d = g_live; d; d = d->live_next)         /* a popup is outside the tree */
+    for (mui_rt_doc_t *d = g_rt.live; d; d = d->live_next)         /* a popup is outside the tree */
         for (const own_blk_t *own = d->owned; own; own = own->next)
             if (own->obj == top) return d;
     return NULL;
@@ -785,7 +788,7 @@ static bool template_find(const char *name, mui_asset_t *asset, uint32_t *size)
             *size = g_templates[i].size;
             return true;
         }
-    return g_source && g_source->find(name, MUI_BUNDLE_TEMPLATE, asset, size);
+    return g_rt.source && g_rt.source->find(name, MUI_BUNDLE_TEMPLATE, asset, size);
 }
 
 /* The `<mui>` element of the screen that the user sees, or NULL */
@@ -795,7 +798,7 @@ static mui_obj_t *current_screen(void)
 #if MUI_USE_PAGES
     d = mui_rt_page();
 #endif
-    if (!d) d = g_live;                 /* the newest document */
+    if (!d) d = g_rt.live;                 /* the newest document */
     if (!d) return NULL;
     return d->root->child ? d->root->child : d->root;
 }
@@ -842,7 +845,7 @@ mui_obj_t *mui_rt_add(mui_obj_t *parent, const char *name)
 mui_obj_t *mui_rt_copy_of(const mui_obj_t *obj)
 {
     for (; obj; obj = obj->parent)
-        for (const mui_rt_doc_t *d = g_live; d; d = d->live_next)
+        for (const mui_rt_doc_t *d = g_rt.live; d; d = d->live_next)
             for (const id_blk_t *e = d->ids; e; e = e->next)
                 if (e->obj == obj && e->id[0] == '#' && !strchr(e->id, '.')) return e->obj;
     return NULL;
@@ -851,7 +854,7 @@ mui_obj_t *mui_rt_copy_of(const mui_obj_t *obj)
 mui_obj_t *mui_rt_part(const mui_obj_t *copy, const char *name)
 {
     if (!copy || !name) return NULL;
-    for (const mui_rt_doc_t *d = g_live; d; d = d->live_next)
+    for (const mui_rt_doc_t *d = g_rt.live; d; d = d->live_next)
         for (const id_blk_t *e = d->ids; e; e = e->next)
             if (e->obj == copy && e->id[0] == '#' && !strchr(e->id, '.')) {
                 size_t n = strlen(e->id);
@@ -930,10 +933,10 @@ void mui_rt_end(void)
 #if MUI_USE_TIMERS
     mui_rt_timer_cancel_all();
 #endif
-    if (g_engine && g_engine->stop) g_engine->stop(g_engine_user);     /* first, so that no script runs from here on */
+    if (g_rt.engine && g_rt.engine->stop) g_rt.engine->stop(g_rt.engine_user);     /* first, so that no script runs from here on */
 #endif
     mui_rt_nav_reset();
-    while (g_live) mui_rt_unload(g_live);
+    while (g_rt.live) mui_rt_unload(g_rt.live);
 }
 
 static void hook(uint32_t ms, bool end)
@@ -948,7 +951,7 @@ static void hook(uint32_t ms, bool end)
 #endif
     mui_rt_poll();
 #if MUI_USE_SCRIPTS
-    if (g_engine && g_engine->tick) g_engine->tick(g_engine_user, ms);
+    if (g_rt.engine && g_rt.engine->tick) g_rt.engine->tick(g_rt.engine_user, ms);
 #endif
     (void)ms;
 }

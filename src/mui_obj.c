@@ -56,45 +56,52 @@ static mui_style_t g_style = STYLE_LIGHT;
 /* Long presses, swipes, and taps start at the object under the finger. */
 #define GTARGET (MUI_USE_GESTURES || MUI_USE_TOUCH_EXTRAS)
 
-static mui_obj_t *g_popup, *g_focus, *g_press, *g_hover;
-static bool g_layout_dirty, g_down, g_editing;
-static int16_t g_x, g_y, g_press_x, g_press_y;
-
+/* The state of the tree and of its input, in one structure for the reason in mui_asset.c. The
+ * small members come first, where one Cortex-M0 instruction reaches them. */
+static struct ui_state {
+    /* Deleted objects stay linked, marked MUI_F_DEAD, while an event handler runs, because the
+     * handler's callers may still hold pointers to them. They are freed once the outermost
+     * handler returns. */
+    uint8_t depth;                      /* how many handlers are running */
+    bool dead_pending, sweeping;
+    bool layout_dirty, down, editing;
 #if MUI_USE_TOUCH_EXTRAS
-static mui_obj_t *g_source;         /* where the event that is running started */
-static bool g_stopped;
-#endif
-#if GTARGET
-static mui_obj_t *g_gtarget;        /* the object under the finger, which may not take input */
+    bool stopped;
 #endif
 #if MUI_USE_GESTURES
-static bool g_lp_armed, g_long;     /* waiting for a long press, and one has happened */
-static uint32_t g_lp_ms;
-#endif
-#if MUI_USE_GESTURES
-static uint32_t g_press_t;          /* the clock when the press started */
-static mui_gesture_t g_gesture;
+    bool lp_armed, was_long;            /* waiting for a long press, and one has happened */
+    mui_gesture_t gesture;
 #endif
 #if MUI_USE_MULTITOUCH
-static bool g_down2;
-static int16_t g_x2, g_y2;
-static uint16_t g_pinch_d0;
-static mui_pinch_t g_pinch;
-static mui_obj_t *g_pinch_target;
+    bool down2;
 #endif
+    int16_t x, y, press_x, press_y;
+    mui_obj_t *popup, *focus, *press, *hover;
+#if MUI_USE_TOUCH_EXTRAS
+    mui_obj_t *source;                  /* where the event that is running started */
+#endif
+#if GTARGET
+    mui_obj_t *gtarget;                 /* the object under the finger, which may not take input */
+#endif
+#if MUI_USE_GESTURES
+    uint32_t lp_ms;
+    uint32_t press_t;                   /* the clock when the press started */
+#endif
+#if MUI_USE_MULTITOUCH
+    int16_t x2, y2;
+    uint16_t pinch_d0;
+    mui_pinch_t pinch;
+    mui_obj_t *pinch_target;
+#endif
+} g_ui;
 
-/* Deleted objects stay linked, marked MUI_F_DEAD, while an event handler runs,
- * because the handler's callers may still hold pointers to them. They are
- * freed once the outermost handler returns. */
-static uint8_t g_depth;
-static bool g_dead_pending, g_sweeping;
 static void sweep(void);
 
-static void enter(void) { g_depth++; }
+static void enter(void) { g_ui.depth++; }
 
 static void leave(void)
 {
-    if (--g_depth == 0 && g_dead_pending && !g_sweeping) sweep();
+    if (--g_ui.depth == 0 && g_ui.dead_pending && !g_ui.sweeping) sweep();
 }
 
 static mui_obj_t *live(mui_obj_t *o) { return o && !(o->flags & MUI_F_DEAD) ? o : NULL; }
@@ -126,8 +133,8 @@ void mui_style_mui_light(void) { static const mui_style_t s = STYLE_MUI_LIGHT; a
 void mui_style_mui_dark(void) { static const mui_style_t s = STYLE_MUI_DARK; apply_style(&s); }
 #endif
 mui_obj_t *mui_screen(void) { return &g_screen; }
-mui_obj_t *mui_focused(void) { return g_focus; }
-void mui_request_layout(void) { g_layout_dirty = true; }
+mui_obj_t *mui_focused(void) { return g_ui.focus; }
+void mui_request_layout(void) { g_ui.layout_dirty = true; }
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -191,7 +198,7 @@ mui_obj_t *mui_obj_new(mui_obj_t *parent, const mui_class_t *cls, size_t size)
     mui_obj_t **link = &parent->child;
     while (*link) link = &(*link)->next;
     *link = o;
-    g_layout_dirty = true;
+    g_ui.layout_dirty = true;
     return o;
 }
 
@@ -276,7 +283,7 @@ static void set_rect(mui_obj_t *o, mui_rect_t r)
     mui_obj_invalidate(o);
     o->rect = r;
     mui_obj_invalidate(o);
-    g_layout_dirty = true;
+    g_ui.layout_dirty = true;
 }
 
 void mui_obj_set_pos(mui_obj_t *o, int16_t x, int16_t y)
@@ -358,19 +365,19 @@ void mui_obj_set_touch(mui_obj_t *o, mui_touch_t touch)
  * the objects, but their memory stays until the last leave(). */
 static void emit_up(mui_obj_t *o, mui_event_t ev)
 {
-    mui_obj_t *const source = g_source;
-    const bool stopped = g_stopped;
+    mui_obj_t *const source = g_ui.source;
+    const bool stopped = g_ui.stopped;
     enter();
-    g_source = o;
-    g_stopped = false;
-    for (mui_obj_t *p = o; p && !g_stopped; p = p->parent) {
+    g_ui.source = o;
+    g_ui.stopped = false;
+    for (mui_obj_t *p = o; p && !g_ui.stopped; p = p->parent) {
         if (ev == MUI_EV_CLICKED && p != o && p->cls->closed) break;
         if (!p->cb || !live(p)) continue;
         p->cb(p, ev, p->user);
         if (ev != MUI_EV_CLICKED) break;
     }
-    g_source = source;
-    g_stopped = stopped;
+    g_ui.source = source;
+    g_ui.stopped = stopped;
     leave();
 }
 
@@ -379,8 +386,8 @@ void mui_emit(mui_obj_t *o, mui_event_t ev)
     if (live(o) && (o->cb || ev == MUI_EV_CLICKED)) emit_up(o, ev);
 }
 
-mui_obj_t *mui_event_source(void) { return live(g_source); }
-void mui_event_stop(void) { g_stopped = true; }
+mui_obj_t *mui_event_source(void) { return live(g_ui.source); }
+void mui_event_stop(void) { g_ui.stopped = true; }
 #else
 void mui_emit(mui_obj_t *o, mui_event_t ev)
 {
@@ -414,15 +421,15 @@ static void mark_dead(mui_obj_t *o)
     mui_anim_cancel(o);
 #endif
     o->flags = (uint8_t)((o->flags | MUI_F_DEAD) & ~(MUI_F_PRESSED | MUI_F_HOVERED | MUI_F_FOCUSED));
-    if (o == g_popup) g_popup = NULL;
-    if (o == g_focus) { g_focus = NULL; g_editing = false; }
-    if (o == g_press) g_press = NULL;
-    if (o == g_hover) g_hover = NULL;
+    if (o == g_ui.popup) g_ui.popup = NULL;
+    if (o == g_ui.focus) { g_ui.focus = NULL; g_ui.editing = false; }
+    if (o == g_ui.press) g_ui.press = NULL;
+    if (o == g_ui.hover) g_ui.hover = NULL;
 #if GTARGET
-    if (o == g_gtarget) g_gtarget = NULL;
+    if (o == g_ui.gtarget) g_ui.gtarget = NULL;
 #endif
 #if MUI_USE_MULTITOUCH
-    if (o == g_pinch_target) g_pinch_target = NULL;
+    if (o == g_ui.pinch_target) g_ui.pinch_target = NULL;
 #endif
     forget_in(&g_screen, o);
 }
@@ -459,12 +466,12 @@ static void sweep_children(mui_obj_t *parent)
 /* A destroy hook can delete more objects, so repeat until none are left. */
 static void sweep(void)
 {
-    g_sweeping = true;
-    while (g_dead_pending) {
-        g_dead_pending = false;
+    g_ui.sweeping = true;
+    while (g_ui.dead_pending) {
+        g_ui.dead_pending = false;
         sweep_children(&g_screen);
     }
-    g_sweeping = false;
+    g_ui.sweeping = false;
 }
 
 bool mui_obj_valid(const mui_obj_t *o)
@@ -491,9 +498,9 @@ void mui_obj_delete(mui_obj_t *o)
     }
     mui_obj_invalidate(o);
     mark_dead(o);
-    g_dead_pending = true;
-    g_layout_dirty = true;
-    if (g_depth == 0 && !g_sweeping) sweep();
+    g_ui.dead_pending = true;
+    g_ui.layout_dirty = true;
+    if (g_ui.depth == 0 && !g_ui.sweeping) sweep();
 }
 
 /* ----------------------------------------------------------- layout, draw */
@@ -510,9 +517,9 @@ static void layout(mui_obj_t *o)
 
 void mui_tree_layout(void)
 {
-    if (!g_layout_dirty) return;
+    if (!g_ui.layout_dirty) return;
     layout(&g_screen);
-    g_layout_dirty = false;
+    g_ui.layout_dirty = false;
 }
 
 static void draw(mui_obj_t *o, mui_canvas_t *c, int ox, int oy)
@@ -538,7 +545,7 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, int ox, int oy)
         if (!(ch->flags & MUI_F_OVERLAY)) draw(ch, c, r.x, r.y);
     if ((o->flags & MUI_F_FOCUSED) && o->cls->focus && r.w > 4 && r.h > 4) {
         mui_draw_frame(c, r, g_style.text);
-        if (o == g_focus && g_editing)      /* an encoder is adjusting it */
+        if (o == g_ui.focus && g_ui.editing)      /* an encoder is adjusting it */
             mui_draw_frame(c, mui_rect(r.x + 1, r.y + 1, r.w - 2, r.h - 2), g_style.text);
     }
 #if MUI_USE_OPACITY
@@ -569,12 +576,12 @@ void mui_tick(uint32_t ms)
     mui_anim_tick(ms);
 #endif
 #if MUI_USE_GESTURES
-    if (g_lp_armed && g_gtarget) {
-        g_lp_ms += ms;
-        if (g_lp_ms >= MUI_LONG_PRESS_MS) {
-            g_lp_armed = false;
-            g_long = true;
-            emit_up(g_gtarget, MUI_EV_LONG_PRESS);
+    if (g_ui.lp_armed && g_ui.gtarget) {
+        g_ui.lp_ms += ms;
+        if (g_ui.lp_ms >= MUI_LONG_PRESS_MS) {
+            g_ui.lp_armed = false;
+            g_ui.was_long = true;
+            emit_up(g_ui.gtarget, MUI_EV_LONG_PRESS);
         }
     }
 #endif
@@ -589,18 +596,18 @@ void mui_tick(uint32_t ms)
 
 void mui_focus(mui_obj_t *o)
 {
-    if (o == g_focus || (o && (o->flags & MUI_F_DEAD))) return;
-    set_flag(g_focus, MUI_F_FOCUSED, false);
-    g_focus = o;
-    g_editing = false;
+    if (o == g_ui.focus || (o && (o->flags & MUI_F_DEAD))) return;
+    set_flag(g_ui.focus, MUI_F_FOCUSED, false);
+    g_ui.focus = o;
+    g_ui.editing = false;
     set_flag(o, MUI_F_FOCUSED, true);
 }
 
 void mui_popup_set(mui_obj_t *o)
 {
     if (o && (o->flags & MUI_F_DEAD)) return;
-    if (g_popup && g_popup != o) mui_obj_set_hidden(g_popup, true);
-    g_popup = o;
+    if (g_ui.popup && g_ui.popup != o) mui_obj_set_hidden(g_ui.popup, true);
+    g_ui.popup = o;
     if (o) {
         o->flags |= MUI_F_OVERLAY;
         mui_obj_set_hidden(o, false);
@@ -616,7 +623,7 @@ static void walk(mui_obj_t *o, walk_t *w)
     if (o->flags & (MUI_F_GONE | MUI_F_DISABLED)) return;
     if (o->cls->focus) {
         if (!w->first) w->first = o;
-        if (o == g_focus) { w->seen = true; w->prev = w->last; }
+        if (o == g_ui.focus) { w->seen = true; w->prev = w->last; }
         else if (w->seen && !w->next) w->next = o;
         w->last = o;
     }
@@ -626,7 +633,7 @@ static void walk(mui_obj_t *o, walk_t *w)
 static void focus_step(int dir)
 {
     walk_t w = { NULL, NULL, NULL, NULL, false };
-    walk(g_popup ? g_popup : &g_screen, &w);
+    walk(g_ui.popup ? g_ui.popup : &g_screen, &w);
     mui_obj_t *to = dir > 0 ? (w.seen && w.next ? w.next : w.first)
                             : (w.seen && w.prev ? w.prev : w.last);
     mui_focus(to);
@@ -688,7 +695,7 @@ static mui_obj_t *bubble(mui_obj_t *o, const mui_input_t *in)
 
 static mui_obj_t *pick(int x, int y)
 {
-    mui_obj_t *top = g_popup ? g_popup : &g_screen;
+    mui_obj_t *top = g_ui.popup ? g_ui.popup : &g_screen;
 #if MUI_USE_TOUCH_EXTRAS
     bool solid = false;
     return hit(top, 0, 0, x, y, &solid);
@@ -713,48 +720,48 @@ static uint16_t isqrt(uint32_t v)
 /* Updates the pinch from the two points */
 static void pinch_measure(void)
 {
-    int32_t dx = g_x2 - g_x, dy = g_y2 - g_y;
+    int32_t dx = g_ui.x2 - g_ui.x, dy = g_ui.y2 - g_ui.y;
     uint32_t scale;
-    g_pinch.distance = isqrt((uint32_t)(dx * dx + dy * dy));
-    g_pinch.cx = (int16_t)((g_x + g_x2) / 2);
-    g_pinch.cy = (int16_t)((g_y + g_y2) / 2);
-    scale = g_pinch_d0 ? (uint32_t)g_pinch.distance * 256u / g_pinch_d0 : 256u;
-    g_pinch.scale = (uint16_t)(scale > 65535u ? 65535u : scale);
+    g_ui.pinch.distance = isqrt((uint32_t)(dx * dx + dy * dy));
+    g_ui.pinch.cx = (int16_t)((g_ui.x + g_ui.x2) / 2);
+    g_ui.pinch.cy = (int16_t)((g_ui.y + g_ui.y2) / 2);
+    scale = g_ui.pinch_d0 ? (uint32_t)g_ui.pinch.distance * 256u / g_ui.pinch_d0 : 256u;
+    g_ui.pinch.scale = (uint16_t)(scale > 65535u ? 65535u : scale);
 }
 
 static void pinch_update(void)
 {
     pinch_measure();
-    emit_up(g_pinch_target, MUI_EV_PINCH);
+    emit_up(g_ui.pinch_target, MUI_EV_PINCH);
 }
 
 static void pinch_end(void)
 {
-    if (!g_pinch.active) return;
-    g_pinch.active = false;
-    emit_up(g_pinch_target, MUI_EV_PINCH_END);
+    if (!g_ui.pinch.active) return;
+    g_ui.pinch.active = false;
+    emit_up(g_ui.pinch_target, MUI_EV_PINCH_END);
 }
 
-const mui_pinch_t *mui_pinch(void) { return &g_pinch; }
+const mui_pinch_t *mui_pinch(void) { return &g_ui.pinch; }
 #endif
 
 #if MUI_USE_GESTURES
-const mui_gesture_t *mui_gesture(void) { return &g_gesture; }
+const mui_gesture_t *mui_gesture(void) { return &g_ui.gesture; }
 
 /* Sends MUI_EV_SWIPE to o if the press that ended a moment ago was a quick move */
 static void swipe_check(mui_obj_t *o, int x, int y)
 {
-    int dx = x - g_press_x, dy = y - g_press_y;
+    int dx = x - g_ui.press_x, dy = y - g_ui.press_y;
     int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy, major = ax >= ay ? ax : ay;
-    uint32_t dt = mui_ticks() - g_press_t, speed;
+    uint32_t dt = mui_ticks() - g_ui.press_t, speed;
     if (major < MUI_SWIPE_MIN) return;
     speed = dt ? (uint32_t)major * 1000u / dt : 65535u;
     if (speed > 65535u) speed = 65535u;
     if (speed < MUI_SWIPE_SPEED) return;
-    g_gesture.dx = (int16_t)dx;
-    g_gesture.dy = (int16_t)dy;
-    g_gesture.speed = (uint16_t)speed;
-    g_gesture.dir = ax >= ay ? (dx < 0 ? MUI_SWIPE_LEFT : MUI_SWIPE_RIGHT) : (dy < 0 ? MUI_SWIPE_UP : MUI_SWIPE_DOWN);
+    g_ui.gesture.dx = (int16_t)dx;
+    g_ui.gesture.dy = (int16_t)dy;
+    g_ui.gesture.speed = (uint16_t)speed;
+    g_ui.gesture.dir = ax >= ay ? (dx < 0 ? MUI_SWIPE_LEFT : MUI_SWIPE_RIGHT) : (dy < 0 ? MUI_SWIPE_UP : MUI_SWIPE_DOWN);
     emit_up(o, MUI_EV_SWIPE);
 }
 #endif
@@ -762,74 +769,74 @@ static void swipe_check(mui_obj_t *o, int x, int y)
 static void pointer(int16_t x, int16_t y, bool pressed)
 {
     mui_input_t in = { .type = MUI_IN_PRESS, .x = x, .y = y,
-                       .dx = (int16_t)(x - g_x), .dy = (int16_t)(y - g_y) };
-    bool moved = x != g_x || y != g_y;
+                       .dx = (int16_t)(x - g_ui.x), .dy = (int16_t)(y - g_ui.y) };
+    bool moved = x != g_ui.x || y != g_ui.y;
     mui_tree_layout();
-    g_x = x;
-    g_y = y;
+    g_ui.x = x;
+    g_ui.y = y;
 #if MUI_USE_MULTITOUCH
-    if (g_pinch.active && g_down && pressed && moved) pinch_update();
+    if (g_ui.pinch.active && g_ui.down && pressed && moved) pinch_update();
 #endif
 
-    if (pressed && !g_down) {
-        g_down = true;
-        g_press_x = x;
-        g_press_y = y;
+    if (pressed && !g_ui.down) {
+        g_ui.down = true;
+        g_ui.press_x = x;
+        g_ui.press_y = y;
         mui_obj_t *target = pick(x, y);
         if (!target) {          /* press outside a popup only closes it */
             mui_popup_set(NULL);
             return;
         }
-        g_hover = target;
+        g_ui.hover = target;
 #if GTARGET
-        g_gtarget = target;
+        g_ui.gtarget = target;
 #endif
-        g_press = live(bubble(target, &in));    /* the handler may have deleted it */
+        g_ui.press = live(bubble(target, &in));    /* the handler may have deleted it */
 #if MUI_USE_GESTURES
-        g_lp_ms = 0;
-        g_lp_armed = g_gtarget != NULL;
-        g_long = false;
+        g_ui.lp_ms = 0;
+        g_ui.lp_armed = g_ui.gtarget != NULL;
+        g_ui.was_long = false;
 #endif
 #if MUI_USE_GESTURES
-        g_press_t = mui_ticks();
+        g_ui.press_t = mui_ticks();
 #endif
-        if (g_press) {
-            set_flag(g_press, MUI_F_PRESSED, true);
-            if (g_press->cls->focus) mui_focus(g_press);
+        if (g_ui.press) {
+            set_flag(g_ui.press, MUI_F_PRESSED, true);
+            if (g_ui.press->cls->focus) mui_focus(g_ui.press);
         }
-    } else if (pressed && moved && g_press) {
+    } else if (pressed && moved && g_ui.press) {
         in.type = MUI_IN_DRAG;
-        in.travel = mui_clamp16((x > g_press_x ? x - g_press_x : g_press_x - x) +
-                                (y > g_press_y ? y - g_press_y : g_press_y - y), 0, 32767);
+        in.travel = mui_clamp16((x > g_ui.press_x ? x - g_ui.press_x : g_ui.press_x - x) +
+                                (y > g_ui.press_y ? y - g_ui.press_y : g_ui.press_y - y), 0, 32767);
 #if MUI_USE_GESTURES
-        if (in.travel > MUI_TOUCH_SLOP) g_lp_armed = false;
+        if (in.travel > MUI_TOUCH_SLOP) g_ui.lp_armed = false;
 #endif
-        mui_obj_t *taker = live(bubble(g_press, &in));
-        if (g_press && taker && taker != g_press) {     /* e.g. a scroll view takes over */
-            set_flag(g_press, MUI_F_PRESSED, false);
-            g_press = taker;
+        mui_obj_t *taker = live(bubble(g_ui.press, &in));
+        if (g_ui.press && taker && taker != g_ui.press) {     /* e.g. a scroll view takes over */
+            set_flag(g_ui.press, MUI_F_PRESSED, false);
+            g_ui.press = taker;
         }
 #if MUI_USE_TOUCH_EXTRAS
         /* The look follows the finger. A slider keeps the press, so it keeps the look. */
-        else if (g_press && g_press->cls->focus == MUI_FOCUS_CLICK)
-            set_flag(g_press, MUI_F_PRESSED, mui_rect_has(mui_obj_screen_rect(g_press), x, y));
+        else if (g_ui.press && g_ui.press->cls->focus == MUI_FOCUS_CLICK)
+            set_flag(g_ui.press, MUI_F_PRESSED, mui_rect_has(mui_obj_screen_rect(g_ui.press), x, y));
 #endif
-    } else if (!pressed && g_down) {
-        g_down = false;
-        mui_obj_t *o = g_press;
-        g_press = NULL;
+    } else if (!pressed && g_ui.down) {
+        g_ui.down = false;
+        mui_obj_t *o = g_ui.press;
+        g_ui.press = NULL;
 #if GTARGET
 #if MUI_USE_GESTURES || MUI_USE_TOUCH_EXTRAS
-        mui_obj_t *gt = g_gtarget;
+        mui_obj_t *gt = g_ui.gtarget;
 #endif
-        g_gtarget = NULL;
+        g_ui.gtarget = NULL;
 #endif
 #if MUI_USE_MULTITOUCH
         pinch_end();
 #endif
 #if MUI_USE_GESTURES
-        bool was_long = g_long;         /* a long press ends without a click */
-        g_lp_armed = g_long = false;
+        bool was_long = g_ui.was_long;         /* a long press ends without a click */
+        g_ui.lp_armed = g_ui.was_long = false;
 #else
         bool was_long = false;
 #endif
@@ -849,7 +856,7 @@ static void pointer(int16_t x, int16_t y, bool pressed)
         }
 #if MUI_USE_TOUCH_EXTRAS
         /* Nothing used the press, so a tap is a click on what is under the finger. */
-        int tx = x - g_press_x, ty = y - g_press_y;
+        int tx = x - g_ui.press_x, ty = y - g_ui.press_y;
         if (!taken && (tx < 0 ? -tx : tx) + (ty < 0 ? -ty : ty) <= MUI_TOUCH_SLOP && !gt->cls->closed)
             emit_up(gt, MUI_EV_CLICKED);
 #endif
@@ -858,9 +865,9 @@ static void pointer(int16_t x, int16_t y, bool pressed)
 #endif
     } else if (!pressed && moved) {
         mui_obj_t *h = pick(x, y);
-        if (h != g_hover) {
-            if (g_hover && g_hover->cls->focus) set_flag(g_hover, MUI_F_HOVERED, false);
-            g_hover = h;
+        if (h != g_ui.hover) {
+            if (g_ui.hover && g_ui.hover->cls->focus) set_flag(g_ui.hover, MUI_F_HOVERED, false);
+            g_ui.hover = h;
             if (h && h->cls->focus) set_flag(h, MUI_F_HOVERED, true);
         }
     }
@@ -878,44 +885,44 @@ void mui_input_pointer2(int16_t x, int16_t y, bool pressed)
 {
     enter();
     mui_tree_layout();
-    if (pressed && !g_down2) {
-        if (g_down) {
-            g_down2 = true;
-            g_x2 = x;
-            g_y2 = y;
-            if (g_press) { set_flag(g_press, MUI_F_PRESSED, false); g_press = NULL; }  /* no click, no drag */
+    if (pressed && !g_ui.down2) {
+        if (g_ui.down) {
+            g_ui.down2 = true;
+            g_ui.x2 = x;
+            g_ui.y2 = y;
+            if (g_ui.press) { set_flag(g_ui.press, MUI_F_PRESSED, false); g_ui.press = NULL; }  /* no click, no drag */
 #if MUI_USE_GESTURES
-            g_lp_armed = false;
+            g_ui.lp_armed = false;
 #endif
 #if GTARGET
-            g_gtarget = NULL;            /* a pinch is no long press and no swipe */
+            g_ui.gtarget = NULL;            /* a pinch is no long press and no swipe */
 #endif
-            g_pinch_d0 = 1;
+            g_ui.pinch_d0 = 1;
             pinch_measure();
-            g_pinch_d0 = g_pinch.distance ? g_pinch.distance : 1;
-            g_pinch.scale = 256;
-            g_pinch.active = true;
-            g_pinch_target = live(pick(g_pinch.cx, g_pinch.cy));
+            g_ui.pinch_d0 = g_ui.pinch.distance ? g_ui.pinch.distance : 1;
+            g_ui.pinch.scale = 256;
+            g_ui.pinch.active = true;
+            g_ui.pinch_target = live(pick(g_ui.pinch.cx, g_ui.pinch.cy));
         }
-    } else if (pressed && g_down2) {
-        if (x != g_x2 || y != g_y2) {
-            g_x2 = x;
-            g_y2 = y;
-            if (g_pinch.active) pinch_update();
+    } else if (pressed && g_ui.down2) {
+        if (x != g_ui.x2 || y != g_ui.y2) {
+            g_ui.x2 = x;
+            g_ui.y2 = y;
+            if (g_ui.pinch.active) pinch_update();
         }
-    } else if (!pressed && g_down2) {
-        g_down2 = false;
+    } else if (!pressed && g_ui.down2) {
+        g_ui.down2 = false;
         pinch_end();
     }
     leave();
 }
 #endif
 
-bool mui_is_held(const mui_obj_t *o) { return o == g_press; }
+bool mui_is_held(const mui_obj_t *o) { return o == g_ui.press; }
 
 bool mui_hovering(const mui_obj_t *target)
 {
-    for (const mui_obj_t *o = g_hover; o; o = o->parent)
+    for (const mui_obj_t *o = g_ui.hover; o; o = o->parent)
         if (o == target) return true;
     return false;
 }
@@ -935,8 +942,8 @@ void mui_input_key(uint32_t key)
     mui_input_t in = { .type = MUI_IN_KEY, .key = key };
     enter();
     mui_tree_layout();
-    if (key == MUI_KEY_ESC && g_popup) mui_popup_set(NULL);
-    else if (g_focus && key != MUI_KEY_NEXT && key != MUI_KEY_PREV && bubble(g_focus, &in)) { /* handled */ }
+    if (key == MUI_KEY_ESC && g_ui.popup) mui_popup_set(NULL);
+    else if (g_ui.focus && key != MUI_KEY_NEXT && key != MUI_KEY_PREV && bubble(g_ui.focus, &in)) { /* handled */ }
     else if (key == MUI_KEY_NEXT || key == MUI_KEY_DOWN || key == MUI_KEY_RIGHT) focus_step(1);
     else if (key == MUI_KEY_PREV || key == MUI_KEY_UP || key == MUI_KEY_LEFT) focus_step(-1);
     leave();
@@ -945,12 +952,12 @@ void mui_input_key(uint32_t key)
 void mui_input_encoder(int16_t steps, bool button_clicked)
 {
     if (button_clicked) {
-        if (g_focus && g_focus->cls->focus == MUI_FOCUS_ADJUST) {
-            g_editing = !g_editing;
-            mui_obj_invalidate(g_focus);    /* the outline changes */
+        if (g_ui.focus && g_ui.focus->cls->focus == MUI_FOCUS_ADJUST) {
+            g_ui.editing = !g_ui.editing;
+            mui_obj_invalidate(g_ui.focus);    /* the outline changes */
         }
         else mui_input_key(MUI_KEY_ENTER);
     }
-    for (; steps > 0; steps--) mui_input_key(g_editing ? MUI_KEY_RIGHT : MUI_KEY_NEXT);
-    for (; steps < 0; steps++) mui_input_key(g_editing ? MUI_KEY_LEFT : MUI_KEY_PREV);
+    for (; steps > 0; steps--) mui_input_key(g_ui.editing ? MUI_KEY_RIGHT : MUI_KEY_NEXT);
+    for (; steps < 0; steps++) mui_input_key(g_ui.editing ? MUI_KEY_LEFT : MUI_KEY_PREV);
 }
