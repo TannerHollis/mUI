@@ -192,7 +192,7 @@ The library allocates memory at these times:
     those pixels.
 
   If it's too small, the image is skipped and `MUI_ERR_NO_MEMORY` is reported. Studio computes the size for a project: see
-  [Set what your board supports](11-studio.md#set-what-your-board-supports).
+  [Set what your board supports](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/HOW_STUDIO_WORKS.md#set-what-your-board-supports).
 
 Any of these can fail, so the rules for a failure are part of the design:
 

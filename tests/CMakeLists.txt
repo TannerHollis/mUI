@@ -429,7 +429,7 @@ add_test(NAME doc_links COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -D
 # The programs of docs/guide. Each one returns 0 if it does what the text says.
 set(GUIDE_FONT ${CMAKE_CURRENT_BINARY_DIR}/guide_font.c)
 bake(${GUIDE_FONT} font ${FONT} 18 4 guide_font)
-foreach(example ch03_thermostat ch13_level)
+foreach(example ch03_thermostat ch12_level)
     add_executable(guide_${example} ${PROJECT_SOURCE_DIR}/docs/guide/examples/${example}.c)
     target_link_libraries(guide_${example} mui_rgb565)
     if(MSVC)

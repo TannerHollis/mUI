@@ -177,4 +177,4 @@ link](../RUNTIME.md#choose-what-to-link) shows how, and [The two outputs](10-two
 - Start with a transfer that waits, and switch to the interrupt when the picture is right.
 - Set a timeout and an error handler in every product.
 
-Next, [Build, test, and extend](13-build-test-extend.md) is for work on mUI itself.
+Next, [Build, test, and extend](12-build-test-extend.md) is for work on mUI itself.

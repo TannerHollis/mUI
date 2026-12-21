@@ -384,7 +384,7 @@ script memory links to 42,500 B of flash and 2,268 B of RAM, besides its memory 
 1 KB less than at `6295bd8` because the script block now counts with the blocks. At commit `6295bd8`, with
 the five groups and the asset calls off, it is 37,956 B, and 33,316 B without `float` too. With no
 `float` and link-time optimization, it is 31,477 B and 3,164 B.
-[Measure the size](13-build-test-extend.md#measure-the-size) has every variant. The size tests have
+[Measure the size](12-build-test-extend.md#measure-the-size) has every variant. The size tests have
 no budget yet, so they report and don't fail.
 
 Script memory has costs that the source makes visible: every place in a script that reads a `text`

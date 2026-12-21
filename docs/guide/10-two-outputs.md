@@ -326,7 +326,7 @@ Without Studio's outputs, a firmware can still link the runtime and load compile
 one with `mui_rt_load_screen()`, with no scripts.
 [Runtime screens](07-runtime-screens.md#compile-and-load-a-screen) shows how. The size checks
 measure a firmware with the core, the runtime, two tags, and the script VM: 31,477 to 42,276 bytes
-of flash on a Cortex-M0+ at commit `6295bd8`, from [Measure the size](13-build-test-extend.md#measure-the-size).
+of flash on a Cortex-M0+ at commit `6295bd8`, from [Measure the size](12-build-test-extend.md#measure-the-size).
 
 You can change the output during development. Studio's tests run the same screens through the
 runtime and through the exported C code, with the same steps, and compare what they report.
@@ -346,5 +346,6 @@ runtime and through the exported C code, with the same steps, and compare what t
 - `muis` scripts run from a bundle or as exported C, and a script adds copies of templates in
   both.
 
-Next, [mUI Studio](11-studio.md) describes the editor: the window, the canvas, the panels, and the
-commands that build these outputs.
+For the editor itself, see the [Studio user guide](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md).
+
+Next, [Port mUI to your board](11-porting.md) explains how to bring mUI up on your own hardware.

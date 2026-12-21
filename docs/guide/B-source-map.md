@@ -98,22 +98,7 @@ The following tools run on your PC.
 
 ## Studio
 
-Studio has three layers. The following table lists the main files of each one, in `mUI-Studio/src`.
-
-| File | What it does |
-| --- | --- |
-| `core/Document`, `core/Commands`, `core/XmlIO` | The screen that you edit, every change as an undo step, and the file |
-| `core/Schema` | What Studio knows about each tag |
-| `core/Project` | The project file: the display, the memories, the screens, and the resources |
-| `core/Exporter`, `core/MemoryMap` | Builds fonts and images, and places them in the memories |
-| `core/StaticExporter`, `core/TsToC` | The C export of the screens and of the scripts |
-| `core/BundleBuilder` | The bundle |
-| `core/ScriptProgram`, `core/ScriptIntel`, `core/ScriptCheck` | Checks scripts while you type, and completes names |
-| `core/EventTester` | Runs board events in the scripts without a board |
-| `render/Renderer`, `render/Quantizer` | Draws the canvas with the library, and reduces the colors to those of the display |
-| `render/canvas565` | Draws the canvas of an RGB565 project with the library built for RGB565 |
-| `ui/MainWindow` | The window, the menus, and the tabs |
-| `ui/DesignCanvas`, `ui/PropertyGrid`, `ui/ScriptEdit` | The canvas, the property panel, and the script editor |
+The editor is in [its own repository](https://github.com/TannerHollis/mUI-Studio). [Where the code is](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/HOW_STUDIO_WORKS.md#where-the-code-is) lists its files.
 
 ## Tests, examples, and the rest
 
@@ -122,7 +107,6 @@ The following table lists the remaining folders.
 | Path | What it holds |
 | --- | --- |
 | `tests/` | Tests, fuzzers, checksums of reference scenes, and size checks |
-| `mUI-Studio/tests/` | Tests of the editor and of the code that it exports |
 | `sim/main.cpp`, `sim/rt_demo.c` | The simulator and the runtime demo |
 | `examples/baremetal/` | A build for an Arm Cortex-M |
 | `examples/runtime/` | The pages of the runtime demo, and the snippets of the script examples |

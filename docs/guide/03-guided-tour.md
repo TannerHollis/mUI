@@ -13,7 +13,7 @@ screen in Studio. You don't need a board.
 ## Before you start
 
 You need CMake 3.16 or later, Ninja, and a C and C++ compiler. On Windows, Visual Studio with the C++ workload has all three. On Linux, use GCC or Clang.
-[Build the library](13-build-test-extend.md#build-the-library) has the details for each system. Studio also needs Qt 6.5 or later.
+[Build the library](12-build-test-extend.md#build-the-library) has the details for each system. Studio also needs Qt 6.5 or later.
 If you don't have Qt, do the first three stops and skip the last one.
 
 To build everything except Studio, and to run the tests, run the following commands in the folder of the repository. On Windows, run them in a Developer PowerShell
@@ -142,7 +142,7 @@ sample project on Windows, run the following commands in its folder. Linux comma
 out\studio\mui-studio.exe --project examples\thermostat.muiproj
 ```
 
-On Linux, run these commands instead. The window opens under WSL, but nobody has worked through these steps on Linux yet. [Build Studio](13-build-test-extend.md#build-studio)
+On Linux, run these commands instead. The window opens under WSL, but nobody has worked through these steps on Linux yet. [Build Studio](12-build-test-extend.md#build-studio)
 lists what you need:
 
 ```sh
@@ -153,13 +153,11 @@ sh build.sh
 out/studio/mui-studio --project examples/thermostat.muiproj
 ```
 
-![mUI Studio with the toolbox on the left, the thermostat screen on the canvas, and the properties of the Apply button on the right.](images/window-light.png "The thermostat project in Studio")
-
 1. In the **Project Explorer**, double-click the screen **demo**.
 2. On the canvas, click the slider. The **Properties** panel shows its values.
 3. Change **Maximum** to `35`, and press **Enter**. The knob moves, because the canvas draws with the library.
 4. Press **Ctrl+Z** to undo the change.
-5. Press **F7** to build the fonts and images. The **Build Output** panel shows what goes into each memory of the device, which [mUI Studio](11-studio.md) explains.
+5. Press **F7** to build the fonts and images. The **Build Output** panel shows what goes into each memory of the device, which [How Studio works](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/HOW_STUDIO_WORKS.md) explains.
 
 To go further, press **F8** to export the project as C code, or **Shift+F7** to build a bundle. [The two
 outputs](10-two-outputs.md) explains the difference.

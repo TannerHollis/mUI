@@ -12,13 +12,11 @@
 09-screens-and-bundles.md
 # Part IV: The tools
 10-two-outputs.md
-11-studio.md
 # Part V: Your product
-12-porting.md
-13-build-test-extend.md
-14-limits.md
+11-porting.md
+12-build-test-extend.md
+13-limits.md
 # Appendixes
 A-script-reference.md
 B-source-map.md
-C-shortcuts.md
-D-glossary.md
+C-glossary.md

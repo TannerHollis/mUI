@@ -4,7 +4,7 @@ This chapter is for work on mUI itself. It shows how to build each part, what th
 
 > **In this chapter:** You learn the following:
 >
-> - How to build the library and Studio.
+> - How to build the library.
 > - What the tests check, and what to do when a drawing test fails.
 > - How to measure the size of the library.
 > - How to write a widget.
@@ -50,32 +50,7 @@ Studio is in [its own repository](https://github.com/TannerHollis/mUI-Studio). I
 it with your own checkout instead, add `-DFETCHCONTENT_SOURCE_DIR_MUI=<path to mUI>` to the CMake command, which the build scripts take
 from the environment variable `CMAKE_EXTRA`.
 
-You need Qt 6.5 or later with its SVG module. The following table shows what else you need, and what has been tested.
-
-| System | What you need | Tested |
-| --- | --- | --- |
-| Windows | Visual Studio 2022 or later, and Qt for MSVC 64-bit | Built, all tests run, and the program used, with Qt 6.9 |
-| Linux | GCC, CMake, Ninja, and Qt. To open the window, you also need `libxcb-cursor0`. | Built, and all tests run without a window, on Ubuntu 24.04 in WSL, with GCC 13 and Qt 6.9. The window opens there, but nobody has used the program in it. A native Linux desktop is untried. |
-| macOS | | Nobody has built it there yet |
-
-Ubuntu 24.04 packages Qt 6.4, which is too old. The [Studio user guide](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md#before-you-begin) lists the packages to install.
-
-On Windows, run the following command in the folder of Studio:
-
-```powershell
-.\build.bat
-```
-
-The script builds into `out\studio`, runs the tests of Studio, and prints `STUDIO_OK`. If Qt isn't in `C:\Qt\6.9.0\msvc2022_64`, set `QT_DIR` first. The program is
-`out\studio\mui-studio.exe`.
-
-On Linux, run the following command:
-
-```sh
-sh build.sh
-```
-
-This script does the same, and it looks for Qt in `~/Qt/6.9.0/gcc_64` unless you set `QT_DIR`. The program is `out/studio/mui-studio`.
+The [Studio user guide](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md#before-you-begin) lists what you need on each system, and how to build and start it.
 
 ## What the tests check
 
@@ -91,7 +66,8 @@ The following table describes the groups of tests.
 | Script export | That a typed script does the same in the virtual machine and as exported C |
 | Size | The flash and RAM of the library for a Cortex-M0, against a budget |
 | Documentation | That links in these pages work, that the tag tables match the code, and that the examples run |
-| Studio | The editor, the exporters, and that exported code draws the same screen |
+
+Studio has tests of its own, which also check that exported code draws the same screen as the library.
 
 Build the fuzzers with a sanitizer, such as `-fsanitize=address,undefined`, to find the most errors.
 
@@ -173,7 +149,7 @@ A widget is a structure that starts with `mui_obj_t`, and a table of functions, 
 
 ### Worked example: a level meter
 
-The example [`ch13_level.c`](examples/ch13_level.c) makes a bar that changes its color above a limit. Its structure adds two fields:
+The example [`ch12_level.c`](examples/ch12_level.c) makes a bar that changes its color above a limit. Its structure adds two fields:
 
 ```c
 typedef struct {
@@ -268,8 +244,8 @@ The following rules keep the library small and safe:
 
 ## What to remember
 
-- One script builds and tests the library, and another one does the same for Studio.
+- One script builds and tests the library.
 - A golden test that fails means that pixels changed. Look before you update the checksum.
 - A widget is a structure, a class, a constructor, and setters that mark the area.
 
-Next, [Limits](14-limits.md) lists what mUI can't do.
+Next, [Limits](13-limits.md) lists what mUI can't do.

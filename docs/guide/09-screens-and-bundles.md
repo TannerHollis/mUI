@@ -186,7 +186,7 @@ again and makes `mui_rt_navigate()` load screens from the bundle. Pass `NULL` to
 
 For external storage, call `mui_storage_init()` with your driver first. The bundle functions read
 through that driver and wait for each read, so call them from the main loop.
-[Port mUI to your board](12-porting.md) describes the driver.
+[Port mUI to your board](11-porting.md) describes the driver.
 
 To get an entry yourself, call `mui_bundle_find()`. It gives you an `mui_asset_t` and a size:
 

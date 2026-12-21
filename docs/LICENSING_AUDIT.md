@@ -5,6 +5,9 @@ records the state before it, which was GPL-3.0, and the plan. Creating the Studi
 pushing each need the owner's explicit OK at that time. Nothing here is legal advice: the points
 marked **Lawyer** need one.
 
+Changed since the plan was written: the chapter about Studio and the list of its shortcuts moved to the
+Studio repository, under GPL-3.0. The rest of the guide stays here, under Apache-2.0.
+
 The owner has decided the following:
 
 - This repository keeps the core library and the runtime, with their tools, examples, tests, docs,

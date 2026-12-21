@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* A widget of your own: a level meter that draws a bar and turns magenta above
- * a limit. Chapter 13 of the guide explains it. */
+ * a limit. Chapter 12 of the guide explains it. */
 #include <mui/mui.h>
 
 #include <stdio.h>

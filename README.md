@@ -4,16 +4,9 @@
 
 **Draw the screen. Write what it does. Run it in a few kilobytes of RAM.**
 
-A user interface library for microcontrollers in C, with screens that load at run time and a desktop editor.
+A user interface library for microcontrollers in C, with screens that load at run time. A desktop editor, mUI Studio, is available separately.
 
 [Guided tour](docs/guide/03-guided-tour.md) &nbsp;·&nbsp; [Get started](#get-started) &nbsp;·&nbsp; [Guide](docs/guide/README.md) &nbsp;·&nbsp; [Porting](docs/PORTING.md)
-
-<br>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-dark.png">
-  <img src="docs/images/window-light.png" alt="mUI Studio with a thermostat screen on the canvas, a toolbox on the left, and the properties of a button on the right.">
-</picture>
 
 </div>
 
@@ -84,26 +77,26 @@ ctest --test-dir out/build/release
 out/build/release/sim/mui_sim
 ```
 
-The first three commands build everything and run the tests. The last one shows the widgets in a window. The build is tested on Windows and Linux, and nobody has tried it on macOS yet. [Build the library](docs/guide/13-build-test-extend.md#build-the-library) has the details for each system. Then follow the [guided tour](docs/guide/03-guided-tour.md).
+The first three commands build everything and run the tests. The last one shows the widgets in a window. The build is tested on Windows and Linux, and nobody has tried it on macOS yet. [Build the library](docs/guide/12-build-test-extend.md#build-the-library) has the details for each system. Then follow the [guided tour](docs/guide/03-guided-tour.md).
 
 On a board, the library links no `malloc()` by default. Each feature that takes memory is static or uses your allocator, and three profiles set them all at once: Constrained, Standard, and Dynamic. [Memory](docs/guide/04-core.md#memory) compares them.
 
-mUI Studio, the editor, is in [its own repository](https://github.com/TannerHollis/mUI-Studio), and needs Qt 6.5 or later. It builds and passes its tests on Windows and Linux, and its window opens on Linux under WSL. Nobody has tried it on a native Linux desktop yet. See [Build Studio](docs/guide/13-build-test-extend.md#build-studio).
+mUI Studio, the editor, is in [its own repository](https://github.com/TannerHollis/mUI-Studio), and needs Qt 6.5 or later. It builds and passes its tests on Windows and Linux, and its window opens on Linux under WSL. Nobody has tried it on a native Linux desktop yet. See [Build Studio](docs/guide/12-build-test-extend.md#build-studio).
 
 ## Learn more
 
 | If you want to | Read |
 | --- | --- |
 | Understand how mUI works, from a touch to the pixels | [The guide](docs/guide/README.md), or its [PDF](docs/guide/mUI-Guide.pdf) |
-| Bring mUI up on your board | [Port mUI to your board](docs/guide/12-porting.md), and the [porting guide](docs/PORTING.md) |
+| Bring mUI up on your board | [Port mUI to your board](docs/guide/11-porting.md), and the [porting guide](docs/PORTING.md) |
 | Know what it costs in flash and RAM | [Sizes](docs/guide/06-widgets-and-style.md#sizes) |
 | Write screen files and scripts by hand | [Runtime](docs/RUNTIME.md), [tags](docs/RUNTIME_TAGS.md), and [script examples](docs/RUNTIME_EXAMPLES.md) |
 | Use the editor | [Studio user guide](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md) |
-| Build, test, or extend mUI | [Build, test, and extend](docs/guide/13-build-test-extend.md) |
+| Build, test, or extend mUI | [Build, test, and extend](docs/guide/12-build-test-extend.md) |
 | Find your way in the code | [Source map](docs/guide/B-source-map.md) |
 
 > [!IMPORTANT]
-> mUI has never run on a physical board. Its tests run on a PC, and for the Cortex-M0 and the Cortex-M0+ the code is only compiled and measured. Before you put it in a product, read [Limits](docs/guide/14-limits.md) and test it on your hardware.
+> mUI has never run on a physical board. Its tests run on a PC, and for the Cortex-M0 and the Cortex-M0+ the code is only compiled and measured. Before you put it in a product, read [Limits](docs/guide/13-limits.md) and test it on your hardware.
 
 ## License
 
