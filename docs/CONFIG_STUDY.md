@@ -28,7 +28,7 @@ The cost is 240 to 480 bytes of flash in the measured firmwares.
   `mui_rt_tag_slider`. If you forget the second step, the screen fails on the device.
 - **Memory is in three kinds of places.** It is spread over 12 macros, 5 start-up calls, and the
   fields of 3 structures. A firmware with the runtime does it differently from one without.
-- **Many switches save almost nothing.** Twelve of them save less than 350 bytes each.
+- **Many switches save almost nothing.** More than 20 of them save less than 350 bytes each.
 
 ## What other libraries do
 
