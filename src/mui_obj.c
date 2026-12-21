@@ -580,6 +580,9 @@ void mui_tick(uint32_t ms)
 #endif
     tick(&g_screen, ms);
     leave();
+#if MUI_USE_PAGES
+    if (mui_rt_hook) mui_rt_hook(ms, false);        /* after `leave()`, so that a page change frees the old page first */
+#endif
 }
 
 /* ------------------------------------------------------------------ focus */

@@ -5,20 +5,16 @@
 #include <string.h>
 
 #include "load_text.h"
+#include "start.h"
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
 
-static int live;
-static void *count_alloc(size_t n, uint8_t kind, void *c) { (void)kind; (void)c; live++; return malloc(n); }
-static void count_free(void *p, uint8_t kind, void *c) { (void)kind; (void)c; if (p) live--; free(p); }
 static void flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
 {
     (void)c; (void)a; (void)p; (void)len;
     mui_display_flush_done();
 }
-
-static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_dialog };
 
 int main(void)
 {
@@ -28,11 +24,7 @@ int main(void)
     uint8_t *row, *two;
     uint32_t row_size, two_size;
     char why[96];
-    mui_display_t d = { 0 };
-    d.width = 128; d.height = 128; d.band_lines = 8; d.flush = flush;
-    mui_set_allocator(count_alloc, count_free, NULL);
-    CHECK(mui_init(&d));
-    mui_rt_register(tags, sizeof tags / sizeof tags[0]);
+    CHECK(start_display(128, 128, 8, flush, NULL, NULL));
     CHECK(mui_bundle_compile_screen(row_text, sizeof row_text - 1, &row, &row_size, why));
     CHECK(mui_bundle_compile_screen(two_text, sizeof two_text - 1, &two, &two_size, why));
     if (!row || !two) return 1;

@@ -12,14 +12,19 @@
  *     <button id="ok" x="10" y="40" w="80" h="28" onclick="on_ok">OK</button>
  *   </mui>
  *
- * You choose what is in your product. Every tag is a `const mui_rt_tag_t`
- * that you pass to `mui_rt_register()`. A tag that you never mention is never
- * linked, so a firmware that serves only labels and buttons carries only
- * those. Link with section garbage collection to get this. */
+ * Start it with `mui_rt_begin()`, after `mui_begin()`, and call `mui_tick()` once
+ * per loop:
+ *
+ *   const mui_rt_app_t app = { .bundle = app_bundle, .start = "home" };
+ *   if (!mui_begin(&config) || !mui_rt_begin(&app)) for (;;) { }
+ *
+ * Every widget that is in your build has its tag. To make the firmware smaller,
+ * turn off the widgets that your screens don't use, with `MUI_USE_*`. */
 #ifndef MUI_RT_H
 #define MUI_RT_H
 
 #include "mui/mui.h"
+#include "mui/mui_sc.h"
 
 typedef struct mui_rt_doc mui_rt_doc_t;
 
@@ -52,16 +57,17 @@ typedef struct mui_rt_doc mui_rt_doc_t;
 
 typedef enum {
     MUI_RT_OK,
-    MUI_RT_E_TAG,                   /* An element that no registered tag handles. */
+    MUI_RT_E_TAG,                   /* An element whose widget is turned off, or a tag of your own that isn't registered. */
     MUI_RT_E_MEMORY,
-    MUI_RT_E_ATTR,                  /* The tag can't make its widget, for example an image that the resolver doesn't have. */
+    MUI_RT_E_ATTR,                  /* The tag can't make its widget. */
     MUI_RT_E_READ,                  /* The screen is damaged, or isn't a screen of this format. */
-    MUI_RT_E_FEATURE                /* The screen needs a feature that this firmware leaves out: `error.tag` names its switch. */
+    MUI_RT_E_FEATURE,               /* The screen needs a feature that this firmware leaves out: `error.tag` names its switch. */
+    MUI_RT_E_RESOURCE               /* No font or image has the name in `error.tag`. */
 } mui_rt_status_t;
 
 typedef struct {
     mui_rt_status_t status;
-    char tag[24];                   /* The tag's number, as "#12", or the name of a switch. */
+    char tag[24];                   /* The tag's number, as "#12", or the name of a switch, a font, or an image. */
 } mui_rt_error_t;
 
 /* Returns a short description of an error, such as "bad attribute". The string
@@ -132,15 +138,13 @@ typedef struct {
      * member that only this tag has, such as `selected`. Return true if the
      * object is yours and the member exists. Scripts reach it through
      * `mui_rt_prop_get()` and `mui_rt_prop_set_num()`. Keeping the member here
-     * means a firmware that doesn't register the tag doesn't link the widget.
-     * A tag of your own that creates a checkbox, toggle, slider, or progress bar
-     * sets this to the built-in tag's function, or has you register that tag. */
+     * means a firmware that leaves the widget out doesn't link it. */
     bool (*member)(mui_obj_t *obj, const char *name, bool write, int32_t *value);
     /* Optional, for a container. Called for every element that the compiler
      * gives a place, such as a flex item's `grow` or a grid cell's `row`. The
      * first byte of `args` says which container the place is for. If it is this
      * tag's, and `child->parent` is this tag's widget, place the child. Keeping it
-     * here means a firmware that doesn't register the container doesn't link it. */
+     * here means a firmware that leaves the container out doesn't link it. */
     void (*place)(mui_obj_t *child, mui_rt_args_t *args);
 } mui_rt_tag_t;
 
@@ -158,17 +162,20 @@ extern const mui_rt_tag_t mui_rt_tag_mui, mui_rt_tag_panel, mui_rt_tag_label, mu
  * no `open` attribute is closed otherwise. Call it before you load a screen. */
 void mui_rt_set_preview(bool on);
 
-/* Chooses the tags that documents may use, in any order. The table must stay
- * valid. Call it again to replace the table. A tag of your own takes a number
- * from 128 up, and needs a compiler that writes its arguments. */
+/* Adds tags of your own. The built-in tags need no call. The table must stay
+ * valid, and another call replaces it. A tag of your own takes a number from 128
+ * up, and needs a compiler that writes its arguments. One with the number of a
+ * built-in tag replaces that tag. */
 void mui_rt_register(const mui_rt_tag_t *const *tags, uint8_t count);
 
 /* ----------------------------------------------------------------- resources */
 
 /* Looks up a font ('f') or an image ('i') by the name that a document uses,
- * as in `<image src="logo"/>`. Return NULL if you don't have it. */
+ * as in `<image src="logo"/>`. Return NULL if you don't have it: the runtime then
+ * looks in the bundle. */
 typedef const void *(*mui_rt_resolve_t)(char kind, const char *name, void *user);
-/* Sets the resolver. Call it before you load a document. Pass NULL to remove it. */
+/* Sets the resolver, for fonts and images that aren't in the bundle. Call it
+ * before you load a document. Pass NULL to remove it. */
 void mui_rt_set_resolver(mui_rt_resolve_t resolve, void *user);
 
 /* Copies a string into memory that lives as long as the document. Use it in a
@@ -186,103 +193,9 @@ bool mui_rt_own(mui_obj_t *obj);
  * copies nothing. */
 const void *mui_rt_keep_data(const void *data, size_t size);
 
-/* -------------------------------------------------------------- the memory */
-
-/* Each feature whose memory depends on the content, or is large, takes it in
- * one of two ways, which you choose when you build:
- *
- * - `MUI_RT_MEM_STATIC`: a block of `MUI_RT_MEM_<FEATURE>_SIZE` bytes that the
- *   runtime declares. Nothing is allocated, and every byte is placed when you
- *   build.
- * - `MUI_RT_MEM_ALLOC`: your allocator, from `mui_rt_set_heap()`, or `malloc()`
- *   when you build with `MUI_CFG_STDLIB_ALLOC=1`.
- *
- * The features are the screen (`MUI_RT_MEM_SCREEN`: the widgets, the element
- * records, and the template copies of the page that is shown), the image rows
- * (`MUI_RT_MEM_IMAGE`), the display's band buffers (`MUI_RT_MEM_DISPLAY`), the
- * storage buffer (`MUI_RT_MEM_STORAGE`), and the script engine's block
- * (`MUI_RT_MEM_SCRIPT`). Everything else is a fixed array, sized by its own
- * macro.
- *
- * `MUI_RT_MEM_PROFILE` sets all five at once, and a feature's own macro
- * overrides it. A static screen keeps a small free list inside its block,
- * because a page frees and takes memory while it is shown: text that a script
- * writes, rows, and template copies. */
-#define MUI_RT_MEM_STATIC 0
-#define MUI_RT_MEM_ALLOC 1
-
-#define MUI_RT_MEM_CONSTRAINED 0    /* Every feature static: the firmware links no allocator. */
-#define MUI_RT_MEM_STANDARD 1       /* The screen and the image rows from your allocator; the display, storage, and script static. */
-#define MUI_RT_MEM_DYNAMIC 2        /* Every feature from your allocator. */
-#ifndef MUI_RT_MEM_PROFILE
-#define MUI_RT_MEM_PROFILE MUI_RT_MEM_STANDARD
-#endif
-
-#ifndef MUI_RT_MEM_SCREEN
-#define MUI_RT_MEM_SCREEN (MUI_RT_MEM_PROFILE != MUI_RT_MEM_CONSTRAINED)
-#endif
-#ifndef MUI_RT_MEM_IMAGE
-#define MUI_RT_MEM_IMAGE (MUI_RT_MEM_PROFILE != MUI_RT_MEM_CONSTRAINED)
-#endif
-#ifndef MUI_RT_MEM_DISPLAY
-#define MUI_RT_MEM_DISPLAY (MUI_RT_MEM_PROFILE == MUI_RT_MEM_DYNAMIC)
-#endif
-#ifndef MUI_RT_MEM_STORAGE
-#define MUI_RT_MEM_STORAGE (MUI_RT_MEM_PROFILE == MUI_RT_MEM_DYNAMIC)
-#endif
-#ifndef MUI_RT_MEM_SCRIPT
-#define MUI_RT_MEM_SCRIPT (MUI_RT_MEM_PROFILE == MUI_RT_MEM_DYNAMIC)
-#endif
-#define MUI_RT_MEM_ANY_ALLOC (MUI_RT_MEM_SCREEN || MUI_RT_MEM_IMAGE || MUI_RT_MEM_DISPLAY || MUI_RT_MEM_STORAGE || MUI_RT_MEM_SCRIPT)
-
-#ifndef MUI_RT_MEM_SCREEN_SIZE
-#define MUI_RT_MEM_SCREEN_SIZE 4096     /* Bytes of the screen's block: the largest page, with its template copies. */
-#endif
-#ifndef MUI_RT_MEM_IMAGE_SIZE
-#define MUI_RT_MEM_IMAGE_SIZE 640       /* Bytes of the image rows: what the largest compressed or scaled image needs. */
-#endif
-#ifndef MUI_RT_MEM_DISPLAY_SIZE
-#define MUI_RT_MEM_DISPLAY_SIZE 4096    /* Bytes of the band buffers: `band_lines` x `MUI_STRIDE(width)`, twice with double buffering. */
-#endif
-#ifndef MUI_RT_MEM_STORAGE_SIZE
-#define MUI_RT_MEM_STORAGE_SIZE 512     /* Bytes of the storage buffer, in both modes. */
-#endif
-#ifndef MUI_RT_MEM_SCRIPT_SIZE
-#define MUI_RT_MEM_SCRIPT_SIZE 1024     /* Bytes of the script engine's block, when `mui_rt_sc_config_t.memory` is NULL. */
-#endif
-
-/* Sets up the memory before `mui_init()`: it gives the library its allocation
- * functions, and in `display`, the static band buffers and image rows. Call
- * `mui_rt_set_heap()` first if a feature is `MUI_RT_MEM_ALLOC`. Returns false,
- * and reports `MUI_ERR_NO_HEAP`, if a feature needs an allocator and has none:
- * call `mui_rt_set_heap()`, choose `MUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED`,
- * or build with `MUI_CFG_STDLIB_ALLOC=1`. Returns false, and reports
- * `MUI_ERR_NO_MEMORY`, if the display's bands don't fit
- * `MUI_RT_MEM_DISPLAY_SIZE`. */
-bool mui_rt_mem_setup(mui_display_t *display);
-
-/* Starts reading assets from storage, as `mui_storage_init()` does, with a
- * buffer of `MUI_RT_MEM_STORAGE_SIZE` bytes from the storage feature. */
-bool mui_rt_storage_init(const mui_storage_t *drv);
-
-#if MUI_RT_MEM_ANY_ALLOC
-/* Makes your functions, such as an RTOS's heap, the allocator of every feature
- * that is `MUI_RT_MEM_ALLOC`. `ctx` goes to both. For `malloc()` and `free()`,
- * give `mui_rt_malloc` and `mui_rt_free`, or build with
- * `MUI_CFG_STDLIB_ALLOC=1` and call nothing. */
-void mui_rt_set_heap(void *(*alloc)(size_t size, void *ctx), void (*release)(void *ptr, void *ctx), void *ctx);
-void *mui_rt_malloc(size_t size, void *ctx);
-void mui_rt_free(void *ptr, void *ctx);
-#endif
-
-/* The most bytes that the screen held at one time, to size
- * `MUI_RT_MEM_SCREEN_SIZE`: run your largest page, with its template copies,
- * and read it. A static screen counts the headers of its free list, 4 or 8 bytes
- * a block. */
-size_t mui_rt_mem_peak(void);
-
-/* Asks the resolver for a resource. Custom tags use it. Returns NULL if there
- * is no resolver or it has no such name. */
+/* Finds a font ('f') or an image ('i') by name: from the resolver, then from the
+ * bundle of `mui_rt_set_bundle()`. Custom tags use it in `create`. What comes from
+ * the bundle lives as long as the document. Returns NULL if neither has it. */
 const void *mui_rt_resolve(char kind, const char *name);
 
 /* ------------------------------------------------------------------ handlers */
@@ -297,9 +210,68 @@ void mui_rt_set_dispatch(mui_rt_handler_t dispatch, void *user);
 
 typedef struct { const char *name; mui_event_cb_t cb; } mui_rt_handler_entry_t;
 
-/* Installs a simple dispatcher that looks the name up in a table, and calls the
- * matching callback with `obj`, the event, and a NULL `user`. */
+/* Sets the callbacks in C that `onclick="name"` and its siblings call, with `obj`,
+ * the event, and a NULL `user`. With scripts, a function of the script that has the
+ * name comes first. The table must stay valid. */
 void mui_rt_set_handlers(const mui_rt_handler_entry_t *table, uint8_t count);
+/* Calls the callback of the table that has this name. Returns false if none does. */
+bool mui_rt_call_handler(mui_obj_t *obj, mui_event_t event, const char *name);
+
+/* ----------------------------------------------------------------------- log */
+
+/* Receives the errors of the runtime and of the scripts, and the text that scripts
+ * print. Call it with NULL to turn the log off. */
+typedef void (*mui_rt_log_t)(const char *text);
+/* Sets the log function. Call it from the main loop. */
+void mui_rt_set_log(mui_rt_log_t log);
+/* Sends a line to the log function, if there is one. Call it from the main loop. */
+void mui_rt_log(const char *text);
+
+/* ------------------------------------------------------------------ start-up */
+
+#if MUI_USE_PAGES
+struct mui_bundle;                      /* in `mui/mui_bundle.h` */
+
+/* What `mui_rt_begin()` needs. Set `bundle` or `opened`, and leave out what you
+ * don't use. The structure can go away after the call. What it points to must
+ * stay valid. */
+typedef struct {
+    const void *bundle;                 /* The bytes of a bundle, in memory that the CPU can address. */
+    const struct mui_bundle *opened;    /* Or a bundle in external storage, from `mui_bundle_open()`. */
+    const char *start;                  /* The first page, which loads during the call. NULL for none. */
+
+    const mui_rt_handler_entry_t *handlers;     /* As in `mui_rt_set_handlers()`. */
+    uint8_t handler_count;
+    uint8_t tag_count;
+    const mui_rt_tag_t *const *tags;    /* Tags of your own, as in `mui_rt_register()`. */
+    mui_rt_resolve_t resolve;           /* As in `mui_rt_set_resolver()`. It gets `user`. */
+    mui_rt_log_t log;                   /* Says why something failed. */
+
+    /* For the scripts of the bundle. The first four are for `board` functions and
+     * `persist` variables, as in `mui_rt_sc_config_t`. */
+    const mui_sc_board_t *const *boards;
+    size_t board_count;
+    bool (*load)(uint32_t key, void *data, uint32_t size, void *user);
+    void (*save)(uint32_t key, const void *data, uint32_t size, void *user);
+    mui_mem_t script;                   /* The memory of the scripts. Without it, they take what they need from your `alloc`. */
+    uint32_t script_extra;              /* Bytes for arrays whose size is known only at run time. 0 is 256. */
+    uint32_t step_limit;                /* Instructions for one call. 0 is 1,000,000. */
+    void *user;                         /* For `resolve`, `load`, `save`, and `board` functions. */
+} mui_rt_app_t;
+
+/* Starts the runtime: opens the bundle, starts its scripts, and loads the first
+ * page. Call it after `mui_begin()`. After that, `mui_tick()` runs the scripts, the
+ * timers, and the page changes. Returns false, and tells the log why, if the bundle
+ * is damaged, its scripts can't run on this firmware, or the first page doesn't load.
+ * Call it again to start over. A member that you leave out keeps what an earlier
+ * call set, such as the log. */
+bool mui_rt_begin(const mui_rt_app_t *app);
+
+/* Stops the scripts and the timers, unloads every document, and frees what the
+ * runtime took. `mui_rt_begin()` and `mui_deinit()` do this for you. Call it from
+ * the main loop. */
+void mui_rt_end(void);
+#endif
 
 /* ------------------------------------------------------------------- watching */
 
@@ -340,9 +312,11 @@ typedef struct {
     bool (*call)(void *user, const char *function);
     /* Throws away all script state, so the next page starts clean. Optional. */
     void (*reset)(void *user);
-    /* Called from `mui_rt_tick()` with the milliseconds since the last call.
+    /* Called from `mui_tick()` with its milliseconds, after a page change.
      * Optional. An engine that watches values needs it. */
     void (*tick)(void *user, uint32_t ms);
+    /* Called from `mui_rt_end()`: free your memory, and remove the engine. Optional. */
+    void (*stop)(void *user);
 } mui_rt_script_engine_t;
 
 /* Installs the script engine. `mui_rt_sc_start()` calls this for you. Call it from
@@ -362,14 +336,6 @@ bool mui_rt_call_function(const char *name);
  * Page changes call this. Do not call it while a script runs. */
 void mui_rt_reset_scripts(void);
 
-/* Receives the text that scripts log, and the errors that they raise. Call it
- * with NULL to turn the log off. */
-typedef void (*mui_rt_log_t)(const char *text);
-/* Sets the log function. Call it from the main loop. */
-void mui_rt_set_log(mui_rt_log_t log);
-/* Sends a line to the log function, if there is one. Call it from the main loop. */
-void mui_rt_log(const char *text);
-
 /* A function in C that scripts can call by name. It takes one string, and a
  * number converts to its text. It returns a number. Make each one a separate
  * const, so the linker removes the ones that you don't list. */
@@ -385,7 +351,7 @@ void mui_rt_set_natives(const mui_rt_native_t *const *natives, size_t count);
 bool mui_rt_call_native(const char *name, const char *arg, int32_t *result);
 #if MUI_USE_TIMERS
 /* Timers call a script function by name, because not every language has
- * closures. They run from `mui_rt_tick()`. Start one from a script, or from C.
+ * closures. They run from `mui_tick()`. Start one from a script, or from C.
  * `mui_rt_timer_start()` returns an id above 0, or 0 if every slot is busy or
  * the name is too long. A one-shot timer frees its slot when it fires. */
 int mui_rt_timer_start(uint32_t ms, bool repeat, const char *handler);
@@ -393,9 +359,6 @@ int mui_rt_timer_start(uint32_t ms, bool repeat, const char *handler);
 bool mui_rt_timer_cancel(int id);
 /* Stops every timer. */
 void mui_rt_timer_cancel_all(void);
-
-/* Advances the timers. `mui_rt_tick()` does this for you. */
-void mui_rt_timers_run(uint32_t ms);         /* `mui_rt_tick()` calls this. */
 #endif
 
 #endif
@@ -430,9 +393,6 @@ mui_obj_t *mui_rt_part(const mui_obj_t *copy, const char *name);
  * to reach the other parts of the same copy. */
 mui_obj_t *mui_rt_copy_of(const mui_obj_t *obj);
 
-/* For `mui_rt_set_bundle()`. */
-void mui_rt_set_template_source(bool (*source)(const char *, mui_asset_t *, uint32_t *));
-
 /* Returns true if `doc` is loaded and not yet unloaded. */
 bool mui_rt_doc_live(const mui_rt_doc_t *doc);
 
@@ -452,7 +412,7 @@ bool mui_rt_set_items(mui_obj_t *obj, const char *items);
 
 /* The `text` of a widget other than a label or a button. A tag whose widget has
  * text passes one of these, in static memory, to `mui_rt_use_text()` when it
- * creates the widget, so that only a firmware that registers the tag links it.
+ * creates the widget, so that a firmware that leaves the widget out doesn't link it.
  * Call it from the main loop. `next` starts as NULL and belongs to the library. */
 typedef struct mui_rt_text {
     bool (*is)(const mui_obj_t *o);
@@ -474,11 +434,6 @@ bool mui_rt_take_items(mui_obj_t *obj, void (*set)(mui_obj_t *o, const char *con
  * if `obj` isn't in a document. */
 bool mui_rt_on(mui_obj_t *obj, mui_event_t ev, const char *function);
 
-/* Call this once per loop with the milliseconds since the previous call, next
- * to `mui_tick()`. It runs the script timers, and then it applies a pending page
- * change. */
-void mui_rt_tick(uint32_t ms);
-
 #if MUI_USE_PAGES
 /* ------------------------------------------------------------------- pages */
 
@@ -492,7 +447,7 @@ void mui_rt_set_pages(mui_rt_page_t pages, void *user);
 /* Sets the object that the pages load into. The default is `mui_screen()`. */
 void mui_rt_set_page_parent(mui_obj_t *parent);
 
-/* Asks to show a page. The change happens in the next `mui_rt_tick()` or
+/* Asks to show a page. The change happens in the next `mui_tick()` or
  * `mui_rt_poll()`, so an event handler or a script can call this on its own
  * page. The old page unloads, its timers stop, and it goes on the back stack.
  * If the new page fails to load, the old one stays. Returns false if there is
@@ -502,7 +457,7 @@ bool mui_rt_navigate(const char *name);
 /* Asks to return to the previous page. Returns false if there is none. */
 bool mui_rt_back(void);
 
-/* Applies a pending page change now. `mui_rt_tick()` calls this. */
+/* Applies a pending page change now. `mui_tick()` does this for you. */
 void mui_rt_poll(void);
 
 /* Returns the document of the page that shows now, or NULL. */
@@ -566,7 +521,8 @@ mui_obj_t *mui_rt_find_any(const char *id);
  * long as its document. */
 const char *mui_rt_id(const mui_obj_t *obj);
 
-/* Deletes the document's widgets and frees what the runtime allocated for it.
+/* Deletes the document's widgets and frees what the runtime allocated for it. It
+ * does nothing for a document that is already unloaded, or NULL.
  * Do not call it from one of the document's own event handlers. */
 void mui_rt_unload(mui_rt_doc_t *doc);
 

@@ -49,7 +49,7 @@ if (mui_bundle_open(&ui, &file)) mui_rt_set_bundle(&ui);
 ```
 
 In storage that isn't memory-mapped, the runtime reads the file through the
-`mui_storage_t` driver that you give to `mui_storage_init()`: one read function.
+`mui_storage_t` driver that you give to `mui_begin()`: one read function.
 
 The CRC covers the header after it and the table, not the data. Bytecode has
 its own CRC, and fonts and images have one that `mui_asset_verify()` checks. A
@@ -240,8 +240,8 @@ the tag's hook, until the tag reads past it. The compiler
 are the two halves of one format, so change both together, and bump
 `MUI_BUNDLE_VERSION` and the format byte.
 
-The attribute schema (`rt/src/mui_rt_schema.c`, `mui/mui_rt_schema.h`) and the
-markup parser (`rt/src/mui_xml.c`) are for the computer: Studio, the compiler,
+The attribute schema (`rt/tools/mui_rt_schema.c`, `mui/mui_rt_schema.h`) and the
+markup parser (`rt/tools/mui_xml.c`) are for the computer: Studio, the compiler,
 and the tools use them, and a firmware doesn't link them. The schema lists every
 tag and attribute, with its type, range, and default.
 

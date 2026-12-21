@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "mui_sc.h"
+#include "mui/mui_sc.h"
 #include "mui_sc_xml.h"
 
 #define SCREENS 64

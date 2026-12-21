@@ -7,6 +7,7 @@
 
 #include <mui/mui_rt_sc.h>
 #include <mui/mui_rt_assets.h>
+#include "start.h"
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
@@ -98,7 +99,7 @@ static void click(const char *id)
     mui_obj_t *o = mui_rt_page() ? mui_rt_find(mui_rt_page(), id) : NULL;
     CHECK(o && o->cb);
     if (o && o->cb) o->cb(o, MUI_EV_CLICKED, o->user);
-    mui_rt_tick(1);
+    mui_tick(1);
 }
 
 static const char *text(const char *id)
@@ -118,7 +119,7 @@ static void tap(const char *id)
     mui_rect_t r = mui_obj_screen_rect(o);
     mui_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), true);
     mui_input_pointer((int16_t)(r.x + 2), (int16_t)(r.y + 2), false);
-    mui_rt_tick(1);
+    mui_tick(1);
 }
 
 static void play(const mui_bundle_t *bundle)
@@ -141,7 +142,7 @@ static void play(const mui_bundle_t *bundle)
     CHECK(mui_sc_call(mui_rt_sc_vm(), "peek", "i", NULL, &got) == MUI_SC_OK && got.i == 0x1234);
 
     CHECK(mui_rt_navigate("home"));
-    mui_rt_tick(1);
+    mui_tick(1);
     click("ok");
     CHECK(!strcmp(text("status"), "once") && beeps == 1);
     click("ok");
@@ -162,13 +163,13 @@ static void play(const mui_bundle_t *bundle)
     CHECK(first && first->next && del && del->cb);
     logged[0] = 0;
     if (del && del->cb) del->cb(del, MUI_EV_CLICKED, del->user);      /* the copy's own button */
-    mui_rt_tick(1);
+    mui_tick(1);
     CHECK(!strcmp(logged, "Kept;") || (printf("%s\n", logged), 0));
     CHECK(list && list->child && !list->child->next);          /* one of two is left */
 
     logged[0] = 0;
     click("wait");
-    for (int i = 0; i < 60; i++) mui_rt_tick(1);
+    for (int i = 0; i < 60; i++) mui_tick(1);
     CHECK(!strcmp(logged, "later;1;") || (printf("%s\n", logged), 0));
     CHECK(!strcmp(text("status"), "ticked"));
 
@@ -181,12 +182,12 @@ static void play(const mui_bundle_t *bundle)
     const char *s;
     mui_obj_t *level = mui_rt_find(mui_rt_page(), "level"), *meter = mui_rt_find(mui_rt_page(), "meter");
     CHECK(level && meter);
-    mui_rt_tick(1);
+    mui_tick(1);
     mui_rt_prop_get(meter, "value", &n, &s);
     CHECK(!strcmp(text("echo"), "low") && n == 1);
     mui_rt_prop_set_num(level, "value", 80);
     mui_rt_changed(level);                                 /* as the runtime says when the user drags it */
-    mui_rt_tick(1);
+    mui_tick(1);
     mui_rt_prop_get(meter, "value", &n, &s);
     CHECK(!strcmp(text("echo"), "high") && n == 41);
     click("more");
@@ -198,7 +199,7 @@ static void play(const mui_bundle_t *bundle)
 
 #if MUI_USE_TOUCH_EXTRAS
     CHECK(mui_rt_navigate("taps"));
-    mui_rt_tick(1);
+    mui_tick(1);
     mui_refresh();
     logged[0] = 0;
     tap("in");
@@ -220,12 +221,8 @@ static void play(const mui_bundle_t *bundle)
 
 int main(void)
 {
-    mui_display_t d = { 0 };
-    d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
-    CHECK(mui_init(&d));
-    static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_column,
-        &mui_rt_tag_slider, &mui_rt_tag_progress };
-    mui_rt_register(tags, 6);
+    static const mui_storage_t storage = { read_async, NULL, NULL, NULL, 0 };
+    CHECK(start_display(128, 64, 8, flush, NULL, &storage));
     mui_rt_set_log(log_line);
 
     static const mui_sc_element_t elements[] = {
@@ -310,8 +307,6 @@ int main(void)
     CHECK(mui_bundle_screen(&memory_bundle, "other") == 2 && mui_bundle_screen(&memory_bundle, "absent") == 0);
     play(&memory_bundle);
 
-    static const mui_storage_t storage = { read_async, NULL, NULL, NULL, 0 };
-    CHECK(mui_storage_init(&storage, NULL, 512));
     mui_asset_t external = MUI_ASSET_EXT(0);
     CHECK(mui_bundle_open(&external_bundle, &external));
     play(&external_bundle);

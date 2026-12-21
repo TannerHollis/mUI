@@ -41,7 +41,7 @@ white space reduced to single spaces. Every element accepts these attributes:
 | `x`, `y`, `w`, `h` | Position and size, relative to the parent. A number, or a percentage of the parent, such as `50%`. |
 | `hidden`, `disabled` | Booleans. A bare attribute means true. |
 | `opacity` | 0 to 255. |
-| `font` | A font name, which your resolver turns into a font. |
+| `font` | The name of a font in the bundle, or one that your resolver knows. |
 | `bg`, `color` | Background and text color, as `#rgb`, `#rrggbb`, or a name such as `red`. |
 | `radius`, `border`, `border-color`, `shadow` | Shape. They need `MUI_CFG_OBJ_STYLE`, and `MUI_CFG_BORDER` and `MUI_CFG_SHADOW` for the last two. |
 | `onclick`, `onchange`, `onsubmit` | The name of a handler. |
@@ -52,24 +52,62 @@ as `row` and `grid`. Each tag has more attributes, such as `min` and `max` on a 
 [tags and attributes reference](RUNTIME_TAGS.md) lists them all. To add a tag of
 your own, see [Add your own tag](#add-your-own-tag).
 
-## Choose what to link
+## Start the runtime
 
-You decide which tags a document may use. Each tag is a separate `const` object
-that the linker keeps only if you reference it:
+Fill in two structures. `mui_begin()` starts the library with the display and the
+memory, and `mui_rt_begin()` opens a [bundle](SCREEN_BUNDLE_DESIGN.md), starts its
+scripts, and loads the first page:
 
 ```c
-static const mui_rt_tag_t *const tags[] = {
-    &mui_rt_tag_mui, &mui_rt_tag_label, &mui_rt_tag_button,
-};
-mui_rt_register(tags, 3);
+#include <mui/mui_rt.h>
+#include "app_bundle.h"             /* your screens, scripts, fonts, and images */
+
+static uint32_t screen_ram[2048], script_ram[256];
+static uint8_t bands[MUI_BAND_BYTES(240, 16)];
+
+int main(void)
+{
+    const mui_config_t config = {
+        .width = 240, .height = 320, .flush = lcd_flush,
+        .memory.screen = MUI_MEM(screen_ram),
+        .memory.bands = MUI_MEM(bands),
+    };
+    const mui_rt_app_t app = {
+        .bundle = app_bundle, .start = "home",
+        .script = MUI_MEM(script_ram),
+        .log = uart_puts,
+    };
+    if (!mui_begin(&config) || !mui_rt_begin(&app)) for (;;) { }
+    for (;;) {
+        mui_tick(ms_since_last_call());     /* animations, timers, scripts, and page changes */
+        mui_refresh();
+    }
+}
 ```
 
+If `mui_rt_begin()` returns false, the log says why: the bundle is damaged, a
+`board` function is missing, or the first page doesn't load. You can call it again,
+for example after an update of the bundle. It ends what ran before.
+`mui_deinit()` and the next `mui_begin()` end the runtime too.
+
+For a bundle in external storage, give `mui_begin()` the `storage` driver, open the
+bundle with `mui_bundle_open()`, and set `opened` in place of `bundle`.
+
+`mui_rt.h` has the calls that `mui_rt_begin()` makes for you, such as
+`mui_rt_set_bundle()` and `mui_rt_navigate()`. Use them if your program starts in
+another order.
+
+## Choose what to link
+
+Every widget in your build has its tag, so there is no list to register. To make
+the firmware smaller, turn off the widgets and features that your screens don't
+use. Define their switches as 0, for example `-DMUI_USE_CHART=0`. A switch that needs
+one that is off turns off too.
+
 Build with `-ffunction-sections -fdata-sections` and link with `--gc-sections`,
-or use link-time optimization. A product that serves only labels and buttons
-then carries only those widgets and only that part of the runtime. The more tags you leave out, the smaller the firmware. Features
-such as ids, handlers, style attributes, and percentages have switches in
-`mui_rt.h`: `MUI_RT_IDS`, `MUI_RT_HANDLERS`, `MUI_RT_STYLE_ATTRS`, and
-`MUI_RT_PERCENT`. [Choose what the firmware includes](RUNTIME_TARGET.md) lists them all, with what each costs. A screen that needs one that you left out fails to load with `MUI_RT_E_FEATURE`.
+or use link-time optimization. [Choose what the firmware includes](RUNTIME_TARGET.md)
+lists every switch, with what each costs. A screen that needs one that you left out
+fails to load with `MUI_RT_E_FEATURE`, or with `MUI_RT_E_TAG` for a widget.
 
 ## Load a screen
 
@@ -94,7 +132,7 @@ mui_rt_doc_t *doc = mui_rt_load_screen(mui_screen(), &asset, sizeof home_screen,
 ```
 
 A failed load returns NULL, removes everything it built, and fills in `error`
-with the problem and where it is: a tag that isn't registered is `#` and its
+with the problem and where it is: a tag whose widget is off is `#` and its
 number, for example `#2` for `<label>`. The compiler finds the rest on your
 computer and reports the line: bad markup, an element that it doesn't know, and
 a value that can't work, such as a slider whose `max` isn't above `min`. A
@@ -114,13 +152,21 @@ static const mui_rt_handler_entry_t handlers[] = { { "on_ok", on_ok } };
 mui_rt_set_handlers(handlers, 1);
 ```
 
+With `mui_rt_begin()`, set `handlers` and `handler_count` instead. With scripts, a
+handler that the script defines comes first, and the table gets the names that the
+script lacks.
+
 For something more dynamic, such as a script engine, call
 `mui_rt_set_dispatch()`. The runtime then passes you the handler name and the
 object for every event, and you decide what to run.
 
 ## Resources
 
-Documents refer to fonts and images by name. You supply them with a resolver:
+Documents refer to fonts and images by name. The runtime finds them in the
+bundle, in internal memory or in external storage. A document whose font or image
+isn't there fails to load with `MUI_RT_E_RESOURCE`, and `error.tag` has the name.
+
+To supply them from somewhere else, set a resolver. The runtime asks it first:
 
 ```c
 static const void *resolve(char kind, const char *name, void *user) { /* ... */ }
@@ -128,84 +174,39 @@ mui_rt_set_resolver(resolve, NULL);
 ```
 
 `kind` is `'f'` for a font or `'i'` for an image. Return a `mui_font_t` or a
-`mui_image_t`, or NULL.
+`mui_image_t`, or NULL to look in the bundle.
 
 ## Memory
 
-Five features take memory whose size depends on the content, or that is large.
-Each takes it in one of two ways, which you choose when you build:
+The memory that depends on your screens and scripts comes from you, in the two
+structures of [Start the runtime](#start-the-runtime). For each purpose, give a
+buffer, or leave it out and give `alloc` and `free`:
 
-- **`MUI_RT_MEM_STATIC`**: a block of `MUI_RT_MEM_<FEATURE>_SIZE` bytes that the
-  runtime declares. Nothing is allocated, and every byte is placed when you
-  build.
-- **`MUI_RT_MEM_ALLOC`**: your allocator, which you give with
-  `mui_rt_set_heap()`. On a PC, the library is built with
-  `MUI_CFG_STDLIB_ALLOC=1`, and `malloc()` is used if you give none.
+| Purpose | Where you set it | What it holds |
+| --- | --- | --- |
+| Screen | `memory.screen` of `mui_config_t` | The widgets, element records, and template copies of the page that is shown |
+| Bands | `memory.bands` | The lines being drawn |
+| Image rows | `memory.images` | The rows of a compressed or scaled image while it draws |
+| Storage | `memory.storage` | What is read ahead from external storage |
+| Scripts | `script` of `mui_rt_app_t` | The variables and the stack of the scripts |
 
-| Feature | Macro | What it holds | Size when static (default) |
-| --- | --- | --- | --- |
-| Screen | `MUI_RT_MEM_SCREEN` | The widgets, element records, and template copies of the page that is shown | `MUI_RT_MEM_SCREEN_SIZE` (4096) |
-| Image rows | `MUI_RT_MEM_IMAGE` | The rows of a compressed or scaled image while it draws | `MUI_RT_MEM_IMAGE_SIZE` (640) |
-| Display | `MUI_RT_MEM_DISPLAY` | The band buffers | `MUI_RT_MEM_DISPLAY_SIZE` (4096) |
-| Storage | `MUI_RT_MEM_STORAGE` | The buffer that assets in storage read through | `MUI_RT_MEM_STORAGE_SIZE` (512), in both modes |
-| Script | `MUI_RT_MEM_SCRIPT` | The script engine's block, if `mui_rt_sc_config_t.memory` is NULL | `MUI_RT_MEM_SCRIPT_SIZE` (1024) |
+You can mix the two, for example fixed bands with screens from the heap of your
+RTOS. With no `alloc`, the library allocates nothing, and the firmware links no
+allocator.
 
-### Choose a profile
+A screen that runs out of memory fails to load with `MUI_RT_E_MEMORY`, and gives
+back everything that it took. Then the page before it comes back.
 
-`MUI_RT_MEM_PROFILE` sets the five at once. Define a feature's own macro to
-override its profile, for example `MUI_RT_MEM_IMAGE=MUI_RT_MEM_STATIC`.
+**Size the screen** for your largest page, with the template copies that its
+scripts make. Pages swap one at a time, so the memory never holds two. After your
+largest page loads, `mui_mem_peak()` gives the most that the screen held.
 
-| `MUI_RT_MEM_PROFILE` | Screen and image rows | Display, storage, and script | Choose it when |
-| --- | --- | --- | --- |
-| `MUI_RT_MEM_STANDARD`, the default | Allocated | Static | Your board has a heap. |
-| `MUI_RT_MEM_CONSTRAINED` | Static | Static | Your board has no heap, or you want the RAM fixed when you build. The firmware links no allocator. |
-| `MUI_RT_MEM_DYNAMIC` | Allocated | Allocated | A large board, or a PC, that sizes everything as it runs. |
-
-`MUI_RT_MEM_STANDARD` is the default because it puts each feature where its
-size is known. The display, storage, and script blocks are the same size from
-start to end, so static memory costs nothing over a heap and can't fragment or
-run out later. Screens differ from page to page, so a heap shares their memory
-with the rest of the product, and nobody has to size the largest page by hand.
-
-### Set up the memory
-
-Call `mui_rt_mem_setup()` before `mui_init()`, and `mui_rt_storage_init()` in
-place of `mui_storage_init()`:
-
-```c
-mui_rt_set_heap(my_alloc, my_free, NULL);   /* if a feature allocates: your RTOS's heap */
-mui_rt_mem_setup(&display);                 /* the static bands and image rows go into display */
-mui_init(&display);
-mui_rt_storage_init(&storage);
-```
-
-With a feature in `MUI_RT_MEM_ALLOC` and no allocator, `mui_rt_mem_setup()`
-returns false and reports `MUI_ERR_NO_HEAP`. To fix it, call `mui_rt_set_heap()`,
-choose `MUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED`, or build with
-`MUI_CFG_STDLIB_ALLOC=1`. For `malloc()` itself, give `mui_rt_malloc` and
-`mui_rt_free`.
-
-In every mode, a screen that runs out fails to load with `MUI_RT_E_MEMORY`, and
-gives back everything that it took. A static screen keeps a small free list
-inside its block, with a header of 4 bytes on each allocation, because a page
-frees and takes memory while it is shown: the text that a script writes, the
-rows of a list, and template copies. It is the runtime's own, not an allocator
-that you call.
-
-On a Cortex-M0+, the scripted test firmware costs this much in each profile.
-Static RAM leaves out the blocks, which the last column lists:
-
-| Profile | Flash | Static RAM | Blocks |
-| --- | --- | --- | --- |
-| `CONSTRAINED` | 42,432 | 2,248 | Screen 4,096, image rows 640, display 4,096, script 1,024 |
-| `STANDARD`, with your functions | 42,500 (+68) | 2,268 (+20) | Display 4,096, script 1,024, and your heap |
-| `DYNAMIC`, with your functions | 42,488 (+56) | 2,268 (+20) | Your heap |
-| `STANDARD`, with `malloc()` | 43,122 (+690) | 2,676 (+428) | Display 4,096, script 1,024, and the C library's heap |
-
-Size the screen for your largest page, with the template copies that its
-scripts make. Pages swap one at a time, so it never holds two. Studio's build
-report gives the size for a project. On the board, call `mui_rt_mem_peak()`
-after your largest page loads: it gives the most that the screen held.
+**Size the scripts** with `mui_rt_sc_memory_size()`, or leave `script` out to
+allocate exactly that. The compiler finds the deepest stack that the scripts can
+reach and stores it in the bundle. It can't know the size of an array such as
+`int v[n]`, or of an array that the firmware passes with an event. A bundle with one
+of these gets 256 bytes more, or `script_extra` if you set it. If your buffer is
+smaller than what the scripts can need, the log says how many bytes they need.
 
 Everything else is a fixed array, sized by its macro: the timers, the
 animations, the page history, the script engine's state, and the caches.
@@ -294,9 +295,8 @@ this one. A scroll bar takes a `scrollview` there, and the two then follow each
 other. In a chart, `,` separates values and `|` separates series, for example
 `values="1,2,3|4,5,6"`.
 
-Register the tag of each element that your documents use, such as
-`mui_rt_tag_listbox`. A firmware that doesn't register a tag doesn't link its
-widget.
+If your documents don't use a control, turn off its switch, such as
+`MUI_USE_LISTBOX=0`, and the firmware doesn't link the widget.
 
 ### Themes
 
@@ -340,30 +340,26 @@ The language is in [Script language reference](RUNTIME_LANGUAGE.md).
 
 ### Build the engine
 
-In your own build, compile `rt/sc/mui_rt_sc.c` and `rt/sc/mui_sc_vm.c`, and add
-`rt/include` and `rt/sc` to the include path. With CMake, call
-`mui_add_rt_sc()`. Then start the scripts of a bundle with a block of memory:
+The engine is part of the runtime: compile `src/*.c`, `src/widgets/*.c`, and
+`rt/src/*.c`, with `include` and `rt/include` on the include path. With CMake, call
+`mui_add_rt()`. The compilers in `rt/sc` and `rt/tools` run on your computer, so
+leave them out of the firmware.
 
-```c
-static uint32_t memory[256];
-int main(void)
-{
-    /* ... mui_init(), mui_rt_register(), mui_bundle_open(), mui_rt_set_bundle() ... */
-    mui_rt_sc_config_t config = { .memory = memory, .memory_size = sizeof memory };
-    mui_rt_sc_start(&bundle, &config);
-    mui_rt_navigate("home");
-}
-```
+`mui_rt_begin()` starts the scripts of the bundle. To give them `board` functions
+and storage for `persist` variables, set `boards`, `board_count`, `load`, and `save`
+in `mui_rt_app_t`.
 
 Scripts and handlers run in the main context, the one place that calls the
-library, when it calls `mui_rt_sc_start()`, `mui_rt_tick()`, or the input functions.
-Don't call into the engine from an interrupt.
-`rt/include/mui/mui_rt_sc.h` is the reference for the C side.
+library, when it calls `mui_rt_begin()`, `mui_tick()`, or the input functions.
+Don't call into the engine from an interrupt. To raise events, pass
+`mui_rt_sc_vm()` to the functions of your board file: see
+`rt/include/mui/mui_rt_sc.h`.
+
+To build without scripts, define `MUI_USE_SCRIPTS=0`.
 
 ### Build without float
 
-If your scripts use no `float`, define `MUI_SC_FLOAT=0` when you compile
-`mui_sc_vm.c`. On a Cortex-M0+, this saves about 5 kB of flash, because nothing
+If your scripts use no `float`, define `MUI_USE_FLOAT=0`. On a Cortex-M0+, this saves about 5 kB of flash, because nothing
 else in the firmware needs the floating-point routines.
 
 Tell the compiler too, so that a script with a `float` fails on your computer and
@@ -379,17 +375,14 @@ The image records that it needs `float`. A VM without it refuses such an image:
 
 ### Leave out parts of the language
 
-Five groups of the language are switches of the VM and the engine. All default
-to 1. Define one as 0 when you compile `mui_sc_vm.c` and `mui_rt_sc.c`, and the
-firmware leaves the code out:
+Three groups of the language are switches. All default to 1. Define one as 0, and
+the firmware leaves the code out:
 
 | Switch | What it leaves out | Flash saved |
 | --- | --- | --- |
-| `MUI_SC_STRINGS` | `print`, `format`, `parse_int()`, `strlen()`, `strcmp()`, `strcpy()`, `strcat()` | about 1.7 kB |
-| `MUI_SC_TEMPLATES` | `template()`, copies of a template, and their parts | about 1 kB |
-| `MUI_SC_ATTACH` | `e->on()` and `e->off()` | about 0.3 kB |
-| `MUI_SC_LISTS` | `e->items()` and the points of a chart | about 0.2 kB |
-| `MUI_SC_ARRAYS` | Indexing arrays and copying structs | about 0.2 kB |
+| `MUI_USE_STRINGS` | `print`, `format`, `parse_int()`, `strlen()`, `strcmp()`, `strcpy()`, `strcat()` | about 1.7 kB |
+| `MUI_USE_TEMPLATES` | `template()`, copies of a template, and their parts | about 1 kB |
+| `MUI_USE_ASSETS` | `asset()` and the functions that read one | about 0.6 kB |
 
 Like `float`, the image records what it needs. A firmware that lacks a group
 refuses such an image: `mui_rt_sc_start()` returns `MUI_SC_E_FEATURE` and logs
@@ -460,7 +453,7 @@ static const void *pages(const char *name, size_t *len, void *user)
 
 mui_rt_set_pages(pages, NULL);
 mui_rt_navigate("home");
-for (;;) { mui_tick(ms); mui_rt_tick(ms); mui_refresh(); }
+for (;;) { mui_tick(ms); mui_refresh(); }
 ```
 
 ```c
@@ -471,28 +464,28 @@ void close(button *self) { back(); }
 For a button that only changes the page, skip the script: write
 `<button goto="settings">` or `<button back>`.
 
-`navigate()` and `back()` take effect in the next `mui_rt_tick()`, so a handler
+`navigate()` and `back()` take effect in the next `mui_tick()`, so a handler
 can call them on its own page. The old page unloads and its timers stop, and
 then the new page loads, so the memory holds one page at a time. The last
 `MUI_RT_NAV_DEPTH` pages stay on the back stack. If the new page fails to
 load, the old page loads again, and the error goes to the log. A screen's
 variables that aren't `static` or `persist` start again each time it loads.
-Turn pages off with `MUI_RT_PAGES`.
+Turn pages off with `MUI_USE_PAGES=0`.
 
 ### Timers, board functions, and the log
 
-A timer names the function that it calls. Call `mui_rt_tick()` once per loop
-with the milliseconds since the last call, next to `mui_tick()`. This is the
-same call that applies page changes. A page change stops the timers.
+A timer names the function that it calls. Timers run in `mui_tick()`, which you
+call once per loop with the milliseconds since the last call. The same call
+applies page changes. A page change stops the timers.
 
-**How often to call `mui_rt_tick()`.** A timer fires at most once per call, and
+**How often to call `mui_tick()`.** A timer fires at most once per call, and
 it doesn't catch up. When a timer fires, its wait starts again at the full
-period, and the time that passed beyond the period is lost. Call `mui_rt_tick()`
+period, and the time that passed beyond the period is lost. Call `mui_tick()`
 at least twice as often as your shortest timer period, and more often if you
 need the time to be exact.
 
 For example, a script calls `every(1000, tick)`, and the loop calls
-`mui_rt_tick(2500)` because a slow redraw delayed it:
+`mui_tick(2500)` because a slow redraw delayed it:
 
 - The timer fires once, not twice. It misses one period.
 - The next wait is 1,000 ms from that call. The 500 ms beyond the second period
@@ -515,12 +508,13 @@ void on_dim(button *self) { backlight(20); }
 mui_rt_set_log(uart_puts);              /* Optional. Script errors and print() go here. */
 ```
 
-Turn the timers off with `MUI_RT_TIMERS`.
+Turn the timers off with `MUI_USE_TIMERS=0`.
 
 ### Add another engine
 
 To use a different language, fill in a `mui_rt_script_engine_t` with `unload`,
-`call` (for timers), `reset` (for pages), and `tick`, register it with
+`call` (for timers), `reset` (for pages), `tick`, and `stop` (for `mui_rt_end()`),
+register it with
 `mui_rt_set_script_engine()`, and call `mui_rt_set_dispatch()` to receive
 events. The runtime never gives the engine script text: the bundle holds the
 compiled scripts, and the engine starts a page's script when the page shows. The functions `mui_rt_find_any()`,
@@ -548,7 +542,8 @@ static const mui_bundle_tag_t own[] = { { "gauge", 130, "value:i caption:s", fal
 mui_bundle_set_tags(own, 1);
 ```
 
-Register `&tag_gauge` with the built-in tags. The compiler writes the attributes
+Give `mui_rt_begin()` a list of your own tags in `tags` and `tag_count`, or call
+`mui_rt_register()`. The built-in tags stay. The compiler writes the attributes
 that the list names, and the attributes that every element has, such as `x`,
 `id`, and `bg`. A read past the arguments gives 0, or an empty string, so a
 `create` that reads one too many gets a default and never reads outside the
@@ -610,9 +605,8 @@ void load() {
 In C, `mui_rt_asset()` gives the handle of a name, and `mui_rt_asset_at()` says
 where the asset is, to read with `mui_asset_read()`. A script can pass a handle
 to a `board` function. `mui_rt_asset_verify()` checks a whole asset against its
-CRC. The declarations are in `mui/mui_rt_assets.h`. Build
-`rt/src/mui_rt_assets.c` with the runtime. To leave the calls out of the
-`muis` engine, define `MUI_SC_ASSETS=0`.
+CRC. The declarations are in `mui/mui_rt_assets.h`. To leave
+the calls out, define `MUI_USE_ASSETS=0`.
 
 In the plain C export, you write `muis_asset_find()`, `muis_asset_size()`, and
 `muis_asset_read()`, which `muis_scripts.h` declares.
@@ -654,5 +648,5 @@ and saves the screen.
   The strings of one element fit in 288 bytes.
 - The tests include a mutation fuzzer that loads thousands of damaged
   documents under the sanitizers.
-- Scripts run in the main context, and timers run from `mui_rt_tick()`. The
+- Scripts run in the main context, and timers run from `mui_tick()`. The
   runtime starts no threads.

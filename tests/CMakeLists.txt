@@ -177,7 +177,7 @@ if(MUI_CLANG AND MUI_LLVM_SIZE)
     # The same library with every modern feature turned off, to keep the small build small.
     set(MUI_M0_LEAN_BUDGET 30000 CACHE STRING "Largest allowed flash use, in bytes, for the lean Cortex-M0 build")
     set(lean "")
-    foreach(F AA STYLES SHADOW OPACITY ANIM FLICK GESTURES MULTITOUCH TOUCH_EXTRAS IMG_SCALE IMG_NINE
+    foreach(F AA STYLES SHADOW OPACITY ANIM FLICK GESTURES MULTITOUCH TOUCH_EXTRAS IMG_SCALE IMG_NINE PAGES
               FLEX TEXTAREA ARC SPINNER ROLLER CHART DIALOG TABVIEW KEYBOARD)
         list(APPEND lean -DMUI_USE_${F}=0)
     endforeach()
@@ -201,10 +201,9 @@ endforeach()
 
 
 # The examples of docs/RUNTIME_EXAMPLES.md: each file in examples/runtime/snippets runs.
-mui_add_rt_sc(mui_rt_sc_examples mui_rt_rgb565)
 add_executable(test_rt_examples test_rt_examples.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c
     ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c)
-target_link_libraries(test_rt_examples mui_rt_sc_examples)
+target_link_libraries(test_rt_examples mui_rt_rgb565)
 target_compile_definitions(test_rt_examples PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
 add_test(NAME rt_examples COMMAND test_rt_examples)
 
@@ -214,17 +213,16 @@ check_ipo_supported(RESULT ipo_supported LANGUAGES C)
 if(ipo_supported)
     mui_add_library(mui_lto RGB565)
     mui_add_rt(mui_rt_lto mui_lto)
-    mui_add_rt_sc(mui_rt_sc_lto mui_rt_lto)
     add_executable(test_rt_lto test_rt_examples.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c
         ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c)
-    target_link_libraries(test_rt_lto mui_rt_sc_lto)
+    target_link_libraries(test_rt_lto mui_rt_lto)
     target_compile_definitions(test_rt_lto PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
-    set_property(TARGET mui_lto mui_rt_lto mui_rt_sc_lto test_rt_lto PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
+    set_property(TARGET mui_lto mui_rt_lto test_rt_lto PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
     add_test(NAME rt_lto COMMAND test_rt_lto)
 endif()
 
 # The table that describes the language names only what the compiler knows.
-add_executable(test_rt_lang test_rt_lang.c ${PROJECT_SOURCE_DIR}/rt/src/mui_rt_lang.c)
+add_executable(test_rt_lang test_rt_lang.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_rt_lang.c)
 target_include_directories(test_rt_lang PRIVATE ${PROJECT_SOURCE_DIR}/rt/include)
 target_compile_definitions(test_rt_lang PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
 if(MSVC)
@@ -234,9 +232,9 @@ add_test(NAME rt_lang COMMAND test_rt_lang)
 
 # A VM without `float`, and the compiler option that goes with it.
 add_executable(test_sc_nofloat test_sc_nofloat.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c
-    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_vm.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_emit.c
-    ${PROJECT_SOURCE_DIR}/rt/src/mui_rt_target_tables.c)
-target_include_directories(test_sc_nofloat PRIVATE ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/rt/sc ${PROJECT_SOURCE_DIR}/rt/include)
+    ${PROJECT_SOURCE_DIR}/rt/src/mui_sc_vm.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_emit.c
+    ${PROJECT_SOURCE_DIR}/rt/tools/mui_rt_target_tables.c)
+target_include_directories(test_sc_nofloat PRIVATE ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/rt/src ${PROJECT_SOURCE_DIR}/rt/sc ${PROJECT_SOURCE_DIR}/rt/include)
 target_compile_definitions(test_sc_nofloat PRIVATE MUI_USE_FLOAT=0)
 if(MSVC)
     target_compile_definitions(test_sc_nofloat PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -247,45 +245,38 @@ add_test(NAME sc_nofloat COMMAND test_sc_nofloat)
 foreach(FMT MONO1 RGB565)
     string(TOLOWER ${FMT} fmt)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
-    add_executable(test_bundle_${fmt} test_bundle.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c
-        ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen_write.c)
+    add_executable(test_bundle_${fmt} test_bundle.c)
     target_link_libraries(test_bundle_${fmt} mui_rt_${fmt})
     if(MSVC)
         target_compile_definitions(test_bundle_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
     add_test(NAME bundle_${fmt} COMMAND test_bundle_${fmt})
-    add_executable(test_rt_screen_${fmt} test_rt_screen.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen_write.c
-        ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c ${dir}/test_font_all.c)
+    add_executable(test_rt_screen_${fmt} test_rt_screen.c ${dir}/test_font_all.c)
     target_link_libraries(test_rt_screen_${fmt} mui_rt_${fmt})
     if(MSVC)
         target_compile_definitions(test_rt_screen_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
     add_test(NAME rt_screen_${fmt} COMMAND test_rt_screen_${fmt})
-    add_executable(test_rt_template_${fmt} test_rt_template.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen_write.c
-        ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c)
+    add_executable(test_rt_template_${fmt} test_rt_template.c)
     target_link_libraries(test_rt_template_${fmt} mui_rt_${fmt})
     if(MSVC)
         target_compile_definitions(test_rt_template_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
     add_test(NAME rt_template_${fmt} COMMAND test_rt_template_${fmt})
-    add_executable(test_rt_sc_${fmt} test_rt_sc.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c
-        ${PROJECT_SOURCE_DIR}/rt/sc/mui_rt_sc.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_vm.c)
-    target_include_directories(test_rt_sc_${fmt} PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
+    add_executable(test_rt_sc_${fmt} test_rt_sc.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c)
     target_link_libraries(test_rt_sc_${fmt} mui_rt_${fmt})
     if(MSVC)
         target_compile_definitions(test_rt_sc_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
     add_test(NAME rt_sc_${fmt} COMMAND test_rt_sc_${fmt})
-    add_executable(test_rt_assets_${fmt} test_rt_assets.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c
-        ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_vm.c)
-    target_include_directories(test_rt_assets_${fmt} PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
+    add_executable(test_rt_assets_${fmt} test_rt_assets.c
+        ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c)
     target_link_libraries(test_rt_assets_${fmt} mui_rt_${fmt})
     if(MSVC)
         target_compile_definitions(test_rt_assets_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif()
     add_test(NAME rt_assets_${fmt} COMMAND test_rt_assets_${fmt})
-    add_executable(test_rt_theme_${fmt} test_rt_theme.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen_write.c
-        ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c)
+    add_executable(test_rt_theme_${fmt} test_rt_theme.c)
     target_link_libraries(test_rt_theme_${fmt} mui_rt_${fmt})
     if(MSVC)
         target_compile_definitions(test_rt_theme_${fmt} PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -293,36 +284,23 @@ foreach(FMT MONO1 RGB565)
     add_test(NAME rt_theme_${fmt} COMMAND test_rt_theme_${fmt})
 endforeach()
 
+# `mui_rt_begin()` with buffers, with an allocator, and with both, and with what goes
+# wrong. As in a firmware, the core has no malloc().
+foreach(FMT MONO1 RGB565)
+    string(TOLOWER ${FMT} fmt)
+    set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
+    file(GLOB MUI_RT_SOURCES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/rt/src/*.c)
+    add_executable(test_rt_begin_${fmt} test_rt_begin.c ${MUI_CORE_SOURCES} ${MUI_RT_SOURCES} ${dir}/test_font_all.c
+        ${dir}/test_image_all.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c)
+    target_include_directories(test_rt_begin_${fmt} PRIVATE ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/rt/include)
+    target_compile_definitions(test_rt_begin_${fmt} PRIVATE MUI_FORMAT=MUI_FMT_${FMT})
+    add_test(NAME rt_begin_${fmt} COMMAND test_rt_begin_${fmt})
+endforeach()
+
 # A firmware that leaves features out refuses a screen that needs them. The test runs
 # with every feature, and with all of the optional ones off.
-# The memory of each feature, in each profile and in mixes that send the
-# library's kinds to different places: each build has its own copy of
-# mui_rt_mem.c, which takes the place of the library's.
-set(mem_builds
-    "constrained|MUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED"
-    "standard|MUI_RT_MEM_PROFILE=MUI_RT_MEM_STANDARD"
-    "dynamic|MUI_RT_MEM_PROFILE=MUI_RT_MEM_DYNAMIC"
-    "static_screen|MUI_RT_MEM_PROFILE=MUI_RT_MEM_DYNAMIC,MUI_RT_MEM_SCREEN=MUI_RT_MEM_STATIC"
-    "alloc_image|MUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED,MUI_RT_MEM_IMAGE=MUI_RT_MEM_ALLOC,MUI_RT_MEM_STORAGE=MUI_RT_MEM_ALLOC"
-    "no_heap|MUI_RT_MEM_PROFILE=MUI_RT_MEM_STANDARD")
-foreach(build ${mem_builds})
-    string(REPLACE "|" ";" parts "${build}")
-    string(REPLACE "," ";" parts "${parts}")
-    list(GET parts 0 m)
-    list(REMOVE_AT parts 0)
-    add_executable(test_rt_mem_${m} test_rt_mem.c ${PROJECT_SOURCE_DIR}/rt/src/mui_rt_mem.c
-        ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
-    target_link_libraries(test_rt_mem_${m} mui_rt_rgb565)
-    target_compile_definitions(test_rt_mem_${m} PRIVATE ${parts} MUI_RT_MEM_SCREEN_SIZE=16384)
-    add_test(NAME rt_mem_${m} COMMAND test_rt_mem_${m})
-endforeach()
-# A board with no malloc(): the library's MUI_CFG_STDLIB_ALLOC=1 is taken away
-# again, after the definitions, for this test's own files
-target_compile_options(test_rt_mem_no_heap PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/U,-U>MUI_CFG_STDLIB_ALLOC)
-
 add_executable(test_rt_feature_full test_rt_feature.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
 target_link_libraries(test_rt_feature_full mui_rt_rgb565)
-target_include_directories(test_rt_feature_full PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
 target_compile_definitions(test_rt_feature_full PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}" $<$<C_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
 add_test(NAME rt_feature_full COMMAND test_rt_feature_full)
 set(bare MUI_USE_STYLES=0 MUI_USE_SHADOW=0 MUI_USE_OPACITY=0 MUI_USE_TOUCH_EXTRAS=0 MUI_USE_PAGES=0 MUI_USE_FLEX=0 MUI_USE_GRID=0)
@@ -331,35 +309,37 @@ target_compile_definitions(mui_bare PUBLIC ${bare})
 mui_add_rt(mui_rt_bare mui_bare)
 add_executable(test_rt_feature_bare test_rt_feature.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c)
 target_link_libraries(test_rt_feature_bare mui_rt_bare)
-target_include_directories(test_rt_feature_bare PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
 target_compile_definitions(test_rt_feature_bare PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}" $<$<C_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
 add_test(NAME rt_feature_bare COMMAND test_rt_feature_bare)
 
 # Scripts that need timers, animation, or bindings are refused when the firmware leaves them out.
-mui_add_rt_sc(mui_rt_sc_full mui_rt_rgb565)
 add_executable(test_rt_sc_feature_full test_rt_sc_feature.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c
     ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c)
-target_link_libraries(test_rt_sc_feature_full mui_rt_sc_full)
+target_link_libraries(test_rt_sc_feature_full mui_rt_rgb565)
 target_compile_definitions(test_rt_sc_feature_full PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
 add_test(NAME rt_sc_feature_full COMMAND test_rt_sc_feature_full)
 mui_add_library(mui_part RGB565)
 target_compile_definitions(mui_part PUBLIC MUI_USE_ANIM=0)
 mui_add_rt(mui_rt_part mui_part)
 target_compile_definitions(mui_rt_part PUBLIC MUI_USE_TIMERS=0 MUI_USE_ASSETS=0 MUI_USE_STRINGS=0 MUI_USE_TEMPLATES=0)
-mui_add_rt_sc(mui_rt_sc_part mui_rt_part)
 add_executable(test_rt_sc_feature_part test_rt_sc_feature.c ${CMAKE_CURRENT_BINARY_DIR}/rgb565/test_font_all.c
     ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c)
-target_link_libraries(test_rt_sc_feature_part mui_rt_sc_part)
+target_link_libraries(test_rt_sc_feature_part mui_rt_part)
 target_compile_definitions(test_rt_sc_feature_part PRIVATE MUI_ROOT="${PROJECT_SOURCE_DIR}")
 add_test(NAME rt_sc_feature_part COMMAND test_rt_sc_feature_part)
 
 # The attribute tables in docs/RUNTIME_TAGS.md come from the schema table.
-add_executable(mui_rt_schema_md ${PROJECT_SOURCE_DIR}/rt/tools/mui_rt_schema_md.c ${PROJECT_SOURCE_DIR}/rt/src/mui_rt_schema.c)
+add_executable(mui_rt_schema_md ${PROJECT_SOURCE_DIR}/rt/tools/mui_rt_schema_md.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_rt_schema.c)
 target_include_directories(mui_rt_schema_md PRIVATE ${PROJECT_SOURCE_DIR}/rt/include)
 add_test(NAME schema_doc COMMAND mui_rt_schema_md ${PROJECT_SOURCE_DIR}/docs/RUNTIME_TAGS.md)
 
 # The documents on docs/RUNTIME_EXAMPLES.md are the files in examples/runtime/snippets.
 add_test(NAME examples_doc COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_snippets.cmake)
+
+# The bundle of tests/arm_rt, which is C so that a firmware can link it, is what the tools make now.
+add_executable(test_arm_app arm_rt/make_app.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c)
+target_link_libraries(test_arm_app PRIVATE mui_rt_rgb565)
+add_test(NAME arm_app COMMAND test_arm_app ${CMAKE_CURRENT_SOURCE_DIR}/arm_rt/app.h)
 
 # The size of a Cortex-M0+ firmware with the runtime and the script engine,
 # with arm-none-eabi-gcc. Set MUI_ARM_GCC if the compiler isn't on the PATH.
@@ -371,75 +351,42 @@ set(MUI_SC_RAM_BUDGET 0 CACHE STRING "Largest allowed RAM use, in bytes, for the
 set(MUI_SC_LEAN_FLASH_BUDGET 0 CACHE STRING "Largest allowed flash use, in bytes, for the lean muis firmware")
 set(MUI_SC_LEAN_RAM_BUDGET 0 CACHE STRING "Largest allowed RAM use, in bytes, for the lean muis firmware")
 if(MUI_ARM_GCC AND MUI_ARM_SIZE)
-    set(sc_files "rt/sc/mui_rt_sc.c$<SEMICOLON>rt/sc/mui_sc_vm.c")
-    add_test(NAME size_muis_m0 COMMAND ${CMAKE_COMMAND}
-        -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_m0 -DFLASH_BUDGET=${MUI_SC_FLASH_BUDGET}
-        -DRAM_BUDGET=${MUI_SC_RAM_BUDGET} -DENGINE=muis "-DENGINE_FILES=${sc_files}"
-        -DENGINE_INC=rt/sc -DFIRMWARE=tests/arm_sc/main.c
-        -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
-    # The same firmware in the other memory profiles: size_muis_m0 is the default,
-    # Standard, with the firmware's own functions; then Constrained, Dynamic, and
-    # Standard with malloc().
-    foreach(mode constrained dynamic malloc)
-        if(mode STREQUAL "constrained")
-            set(defs "-DMUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED")
-        elseif(mode STREQUAL "dynamic")
-            set(defs "-DMUI_RT_MEM_PROFILE=MUI_RT_MEM_DYNAMIC")
-        else()
-            set(defs "-DMUI_CFG_STDLIB_ALLOC=1")
-        endif()
-        add_test(NAME size_muis_${mode}_m0 COMMAND ${CMAKE_COMMAND}
-            -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_${mode}_m0 -DFLASH_BUDGET=0 -DRAM_BUDGET=0 -DENGINE=muis-${mode}
-            "-DENGINE_DEFS=${defs}" "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc -DFIRMWARE=tests/arm_sc/main.c
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+    # tests/arm_rt with two widgets, as a small product has: <name>|<definitions>|<LTO>. The first gives
+    # the library buffers. `heap` gives it an allocator.
+    set(small "")
+    foreach(W IMAGE PANEL SEPARATOR PROGRESS SLIDER TOGGLE CHECKBOX RADIO TEXTFIELD TEXTAREA KEYBOARD LISTBOX COMBOBOX ROLLER
+              SCROLLVIEW SCROLLBAR GRID FLEX TABVIEW DIALOG TOOLTIP ARC SPINNER CHART)
+        list(APPEND small -DMUI_USE_${W}=0)
     endforeach()
-    # The same firmware with the optional features off.
-    set(lean "-DMUI_USE_ASSETS=0$<SEMICOLON>-DMUI_USE_STYLES=0$<SEMICOLON>-DMUI_USE_TOUCH_EXTRAS=0")
-    add_test(NAME size_muis_lean_m0 COMMAND ${CMAKE_COMMAND}
-        -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_lean_m0 -DFLASH_BUDGET=${MUI_SC_LEAN_FLASH_BUDGET}
-        -DRAM_BUDGET=${MUI_SC_LEAN_RAM_BUDGET} -DENGINE=muis-lean "-DENGINE_DEFS=${lean}"
-        "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc -DFIRMWARE=tests/arm_sc/main.c
-        -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
-    # Full without the groups of the language that a small script doesn't use, and with them and `float` gone.
-    set(groups_off -DMUI_USE_STRINGS=0$<SEMICOLON>-DMUI_USE_TEMPLATES=0$<SEMICOLON>-DMUI_USE_ASSETS=0)
-    add_test(NAME size_muis_groups_off_m0 COMMAND ${CMAKE_COMMAND}
-        -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_groups_off_m0 -DFLASH_BUDGET=0 -DRAM_BUDGET=0
-        -DENGINE=muis-groups-off "-DENGINE_DEFS=${groups_off}" "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc
-        -DFIRMWARE=tests/arm_sc/main.c -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
-    add_test(NAME size_muis_groups_off_nofloat_m0 COMMAND ${CMAKE_COMMAND}
-        -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_groups_off_nofloat_m0 -DFLASH_BUDGET=0 -DRAM_BUDGET=0
-        -DENGINE=muis-groups-off-nofloat "-DENGINE_DEFS=${groups_off}$<SEMICOLON>-DMUI_USE_FLOAT=0" "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc
-        -DFIRMWARE=tests/arm_sc/main.c -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
-    # Full and lean without `float`.
-    add_test(NAME size_muis_nofloat_m0 COMMAND ${CMAKE_COMMAND}
-        -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_nofloat_m0 -DFLASH_BUDGET=0 -DRAM_BUDGET=0
-        -DENGINE=muis-nofloat -DENGINE_DEFS=-DMUI_USE_FLOAT=0 "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc
-        -DFIRMWARE=tests/arm_sc/main.c -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
-    add_test(NAME size_muis_lean_nofloat_m0 COMMAND ${CMAKE_COMMAND}
-        -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_lean_nofloat_m0 -DFLASH_BUDGET=0 -DRAM_BUDGET=0
-        -DENGINE=muis-lean-nofloat "-DENGINE_DEFS=${lean}$<SEMICOLON>-DMUI_USE_FLOAT=0" "-DENGINE_FILES=${sc_files}"
-        -DENGINE_INC=rt/sc -DFIRMWARE=tests/arm_sc/main.c -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
-    # Full, and full without `float`, with link-time optimization.
-    add_test(NAME size_muis_lto_m0 COMMAND ${CMAKE_COMMAND}
-        -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_lto_m0 -DFLASH_BUDGET=0 -DRAM_BUDGET=0 -DLTO=ON
-        -DENGINE=muis-lto "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc -DFIRMWARE=tests/arm_sc/main.c
-        -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
-    add_test(NAME size_muis_lto_nofloat_m0 COMMAND ${CMAKE_COMMAND}
-        -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
-        -DWORK=${CMAKE_CURRENT_BINARY_DIR}/muis_lto_nofloat_m0 -DFLASH_BUDGET=0 -DRAM_BUDGET=0 -DLTO=ON
-        -DENGINE=muis-lto-nofloat -DENGINE_DEFS=-DMUI_USE_FLOAT=0 "-DENGINE_FILES=${sc_files}" -DENGINE_INC=rt/sc
-        -DFIRMWARE=tests/arm_sc/main.c -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+    set(lean "ASSETS=0,STYLES=0,TOUCH_EXTRAS=0")
+    set(groups_off "STRINGS=0,TEMPLATES=0,ASSETS=0")
+    foreach(build "muis||" "muis_heap|HEAP|" "muis_lean|${lean}|" "muis_groups_off|${groups_off}|"
+            "muis_groups_off_nofloat|${groups_off},FLOAT=0|" "muis_nofloat|FLOAT=0|" "muis_lean_nofloat|${lean},FLOAT=0|"
+            "muis_lto||ON" "muis_lto_nofloat|FLOAT=0|ON")
+        string(REPLACE "|" ";" parts "${build}")
+        list(GET parts 0 name)
+        list(GET parts 1 defs)
+        list(GET parts 2 lto)
+        string(REPLACE "," ";" defs "${defs}")
+        list(TRANSFORM defs PREPEND "-DMUI_USE_")
+        string(REPLACE "-DMUI_USE_HEAP" "-DMUI_ARM_HEAP=1" defs "${defs}")
+        set(flash_budget 0)
+        set(ram_budget 0)
+        if(name STREQUAL "muis")
+            set(flash_budget ${MUI_SC_FLASH_BUDGET})
+            set(ram_budget ${MUI_SC_RAM_BUDGET})
+        elseif(name STREQUAL "muis_lean")
+            set(flash_budget ${MUI_SC_LEAN_FLASH_BUDGET})
+            set(ram_budget ${MUI_SC_LEAN_RAM_BUDGET})
+        endif()
+        add_test(NAME size_${name}_m0 COMMAND ${CMAKE_COMMAND}
+            -DGCC=${MUI_ARM_GCC} -DSIZE_TOOL=${MUI_ARM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/${name}_m0 -DFLASH_BUDGET=${flash_budget} -DRAM_BUDGET=${ram_budget}
+            -DNAME=${name} "-DDEFS=${small};${defs}" -DLTO=${lto} -P ${CMAKE_CURRENT_SOURCE_DIR}/size_engine_m0.cmake)
+    endforeach()
 
-    # The switch matrix: every switch and tag of rt/src/mui_rt_target_tables.c off alone, all off, and random sets,
-    # each built with -Werror into tests/arm_all. A switch that another needs turns it off too.
+    # The switch matrix: every switch and tag of rt/tools/mui_rt_target_tables.c off alone, all off, and random sets,
+    # each built with -Werror into tests/arm_rt. A switch that another needs turns it off too.
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_FOUND)
         string(REGEX REPLACE "gcc(\\.exe)?$" "" MUI_ARM_PREFIX "${MUI_ARM_GCC}")
@@ -485,8 +432,8 @@ add_test(NAME doc_links_selftest COMMAND ${CMAKE_COMMAND} -DWORK=${CMAKE_CURRENT
          -P ${CMAKE_CURRENT_SOURCE_DIR}/check_links_selftest.cmake)
 
 # The typed script language: its compiler and its VM, which need nothing else from mUI.
-add_executable(test_sc test_sc.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_vm.c
-    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c ${PROJECT_SOURCE_DIR}/rt/src/mui_xml.c)
+add_executable(test_sc test_sc.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/src/mui_sc_vm.c
+    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_xml.c)
 target_include_directories(test_sc PRIVATE ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/rt/sc ${PROJECT_SOURCE_DIR}/rt/include)
 if(MSVC)
     target_compile_definitions(test_sc PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -510,8 +457,8 @@ add_custom_command(OUTPUT ${BOARD_API}/board_api.c ${BOARD_API}/board_api.h
     COMMAND mui_board_api ${CMAKE_CURRENT_SOURCE_DIR}/board.muis ${BOARD_API}
     DEPENDS mui_board_api ${CMAKE_CURRENT_SOURCE_DIR}/board.muis)
 add_executable(test_board_api test_board_api.c ${BOARD_API}/board_api.c
-    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_vm.c)
-target_include_directories(test_board_api PRIVATE ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/rt/sc ${BOARD_API})
+    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/src/mui_sc_vm.c)
+target_include_directories(test_board_api PRIVATE ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/rt/include ${BOARD_API})
 target_compile_definitions(test_board_api PRIVATE BOARD_FILE="${CMAKE_CURRENT_SOURCE_DIR}/board.muis")
 if(MSVC)
     target_compile_definitions(test_board_api PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -530,8 +477,8 @@ add_custom_command(OUTPUT ${SC_C}/board_api.c ${SC_C}/board_api.h
     COMMAND ${CMAKE_COMMAND} -E make_directory ${SC_C}
     COMMAND mui_board_api ${SC_IN}/board.muis ${SC_C}
     DEPENDS mui_board_api ${SC_IN}/board.muis)
-add_executable(test_sc_export test_sc_export.c ${SC_C}/muis_scripts.c ${SC_C}/board_api.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_vm.c
-    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c ${PROJECT_SOURCE_DIR}/rt/src/mui_xml.c)
+add_executable(test_sc_export test_sc_export.c ${SC_C}/muis_scripts.c ${SC_C}/board_api.c ${PROJECT_SOURCE_DIR}/rt/src/mui_sc_vm.c
+    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_xml.c)
 target_include_directories(test_sc_export PRIVATE ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/rt/sc ${PROJECT_SOURCE_DIR}/rt/include ${SC_C})
 target_compile_definitions(test_sc_export PRIVATE SOURCE_DIR="${SC_IN}")
 if(MSVC)
@@ -546,21 +493,18 @@ add_test(NAME generated_license COMMAND ${CMAKE_COMMAND} -DWORK=${CMAKE_CURRENT_
          -DBAKE=$<TARGET_FILE:mui_bake> -DFONT=${FONT} -DPNG=${PNG}
          -P ${CMAKE_CURRENT_SOURCE_DIR}/check_generated.cmake)
 
-# Tests that load screen text compile it first, as a build does.
-foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
-    string(TOLOWER ${FMT} fmt)
-    foreach(name test_rt_${fmt} fuzz_rt_${fmt} test_rt_sc_${fmt} test_rt_theme_${fmt} test_rt_examples test_rt_lto test_rt_feature_full test_rt_feature_bare test_rt_sc_feature_full test_rt_sc_feature_part test_rt_mem_constrained test_rt_mem_standard test_rt_mem_dynamic test_rt_mem_static_screen test_rt_mem_alloc_image test_rt_mem_no_heap)
-        if(TARGET ${name} AND (NOT name MATCHES "^test_rt_(examples|lto|feature_full|feature_bare|sc_feature_full|sc_feature_part|mem_[a-z_]+)$" OR FMT STREQUAL "RGB565"))
-            get_target_property(have ${name} SOURCES)
-            foreach(writer mui_screen_write.c mui_bundle_write.c)
-                if(NOT have MATCHES "${writer}")
-                    target_sources(${name} PRIVATE ${PROJECT_SOURCE_DIR}/rt/tools/${writer})
-                    list(APPEND have ${writer})
-                endif()
-            endforeach()
-            if(MSVC)
-                target_compile_definitions(${name} PRIVATE _CRT_SECURE_NO_WARNINGS)
-            endif()
+# The compilers of screens and of bundles run on a PC, so the runtime's library lacks
+# them. Every test that uses the runtime can compile its screens.
+get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(name ${targets})
+    if(name MATCHES "^(test_rt|fuzz_rt|test_bundle|test_arm_app)" AND NOT name STREQUAL "test_rt_lang")
+        target_sources(${name} PRIVATE ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen_write.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c
+            ${PROJECT_SOURCE_DIR}/rt/tools/mui_xml.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_rt_target_tables.c)
+        if(name MATCHES "^test_rt_(mono1|gray4|gray8|rgb565|rgb888|argb8888)$")
+            target_sources(${name} PRIVATE ${PROJECT_SOURCE_DIR}/rt/tools/mui_rt_schema.c)
         endif()
-    endforeach()
+        if(MSVC)
+            target_compile_definitions(${name} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        endif()
+    endif()
 endforeach()

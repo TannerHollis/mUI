@@ -7,8 +7,8 @@ the record of the decision. For the reference, see
 
 ## What is built
 
-The compiler and the VM are in `rt/sc`. The public header `rt/sc/mui_sc.h` has
-both APIs. Neither one depends on the rest of the runtime or on the screen markup.
+The compiler is in `rt/sc`, for your computer, and the VM is in `rt/src`. The public
+header `rt/include/mui/mui_sc.h` has both APIs. Neither one depends on the rest of the runtime or on the screen markup.
 
 | Built | Not built yet |
 |---|---|

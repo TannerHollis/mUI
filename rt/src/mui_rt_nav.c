@@ -2,15 +2,9 @@
 /* Pages: named documents that a script or the firmware can switch between. */
 #include <string.h>
 
-#include "mui/mui_rt.h"
+#include "mui_rt_internal.h"
 
 #if MUI_USE_PAGES
-
-#if MUI_USE_SCRIPTS
-#define NAV_LOG(text) mui_rt_log(text)
-#else
-#define NAV_LOG(text) ((void)(text))
-#endif
 
 typedef enum { NAV_NONE, NAV_GO, NAV_BACK } nav_op_t;
 
@@ -23,16 +17,10 @@ static char g_stack[MUI_MAX_BACK][MUI_MAX_PAGE_NAME];
 static uint8_t g_depth;
 static nav_op_t g_op;
 static char g_target[MUI_MAX_PAGE_NAME];
-/* Another place to look before `g_pages`, such as a bundle. With no parent, it says whether it has the page. */
-static bool (*g_source)(const char *, mui_obj_t *, mui_rt_doc_t **, mui_rt_error_t *);
+static const mui_rt_source_t *g_source;         /* a bundle, which comes before `g_pages` */
+void mui_rt_nav_set_source(const mui_rt_source_t *source) { g_source = source; }
 
-void mui_rt_nav_set_source(bool (*source)(const char *, mui_obj_t *, mui_rt_doc_t **, mui_rt_error_t *));
-void mui_rt_nav_set_source(bool (*source)(const char *, mui_obj_t *, mui_rt_doc_t **, mui_rt_error_t *)) { g_source = source; }
-
-/* Told the name of the page that is now shown. A script engine sets it. */
 static void (*g_shown)(const char *);
-
-void mui_rt_nav_set_shown(void (*shown)(const char *));
 void mui_rt_nav_set_shown(void (*shown)(const char *)) { g_shown = shown; }
 
 void mui_rt_set_pages(mui_rt_page_t pages, void *user)
@@ -52,6 +40,7 @@ bool mui_rt_navigate(const char *name)
     if (!n || n >= MUI_MAX_PAGE_NAME) return false;
     memcpy(g_target, name, n + 1);
     g_op = NAV_GO;
+    mui_rt_attach();
     return true;
 }
 
@@ -66,11 +55,11 @@ bool mui_rt_back(void)
 static mui_rt_doc_t *load_page(const char *name)
 {
     mui_rt_error_t err;
-    bool sourced = g_source && g_source(name, NULL, NULL, NULL);
+    bool sourced = g_source && g_source->page(name, NULL, NULL, NULL);
     size_t len = 0;
     const void *screen = !sourced && g_pages ? g_pages(name, &len, g_pages_user) : NULL;
     if (!screen && !sourced) {
-        NAV_LOG("no such page");
+        mui_rt_log("no such page");
         return NULL;
     }
 #if MUI_USE_SCRIPTS
@@ -81,12 +70,12 @@ static mui_rt_doc_t *load_page(const char *name)
 #endif
     mui_obj_t *parent = g_parent ? g_parent : mui_screen();
     mui_rt_doc_t *doc = NULL;
-    if (sourced) g_source(name, parent, &doc, &err);
+    if (sourced) g_source->page(name, parent, &doc, &err);
     else {
         const mui_asset_t asset = MUI_ASSET_MEM(screen);
         doc = mui_rt_load_screen(parent, &asset, (uint32_t)len, &err);
     }
-    if (!doc) NAV_LOG(mui_rt_error_text(&err));
+    if (!doc) mui_rt_log_about(name, mui_rt_error_text(&err), err.tag);
     return doc;
 }
 
@@ -96,8 +85,8 @@ static mui_rt_doc_t *load_page(const char *name)
 static bool show(const char *name)
 {
     size_t len = 0;
-    if (!(g_source && g_source(name, NULL, NULL, NULL)) && !(g_pages && g_pages(name, &len, g_pages_user))) {
-        NAV_LOG("no such page");        /* the old page stays as it is */
+    if (!(g_source && g_source->page(name, NULL, NULL, NULL)) && !(g_pages && g_pages(name, &len, g_pages_user))) {
+        mui_rt_log("no such page");        /* the old page stays as it is */
         return false;
     }
     mui_rt_doc_t *old = mui_rt_page();
@@ -118,6 +107,15 @@ static bool show(const char *name)
     memcpy(g_name, name, strlen(name) + 1);
     if (g_shown) g_shown(g_name);
     return true;
+}
+
+/* `mui_rt_end()` unloads the page */
+void mui_rt_nav_reset(void)
+{
+    g_current = NULL;
+    g_name[0] = 0;
+    g_depth = 0;
+    g_op = NAV_NONE;
 }
 
 void mui_rt_poll(void)

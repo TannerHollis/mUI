@@ -23,7 +23,6 @@ extern const uint8_t sim_font[];
 #define H 320
 
 static uint8_t panel[W * H * 2];
-static uint32_t script_memory[1024];
 static const char *pages_dir = PAGES_DIR;
 
 static void flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint32_t len)
@@ -66,41 +65,31 @@ static void save(uint32_t key, const void *data, uint32_t size, void *user)
     if (i == g_nsaved) g_nsaved++;
 }
 
-/* Compiles the pages and the template into a bundle, and starts the scripts */
+static void on_log(const char *text) { printf("log: %s\n", text); }
+
+/* Compiles the pages and the template into a bundle, and starts the runtime */
 static bool start_app(void)
 {
     static const char *const screens[] = { "home", "settings" };
     static const char *const templates[] = { "item" }, *const names[] = { "Item" };
-    static mui_bundle_t bundle;
     uint32_t size = 0;
     const uint8_t *file = example_bundle(pages_dir, screens, 2, templates, names, 1, "board void beep(int on);", &size);
     if (!file) return false;
-    const mui_asset_t asset = MUI_ASSET_MEM(file);
-    if (!mui_bundle_open(&bundle, &asset) || !mui_rt_set_bundle(&bundle)) return false;
-    mui_rt_sc_config_t config;
-    memset(&config, 0, sizeof config);
-    config.memory = script_memory;
-    config.memory_size = sizeof script_memory;
-    config.boards = boards;
-    config.board_count = 1;
-    config.load = load;
-    config.save = save;
-    const mui_sc_status_t status = mui_rt_sc_start(&bundle, &config);
-    if (status != MUI_SC_OK) fprintf(stderr, "scripts: %s\n", mui_sc_status_text(status));
-    return status == MUI_SC_OK;
+    mui_rt_app_t app;
+    memset(&app, 0, sizeof app);
+    app.bundle = file;
+    app.start = "home";
+    app.boards = boards;
+    app.board_count = 1;
+    app.load = load;
+    app.save = save;
+    app.log = on_log;
+    return mui_rt_begin(&app);
 }
-
-static void on_log(const char *text) { printf("log: %s\n", text); }
-
-static const mui_rt_tag_t *const tags[] = {
-    &mui_rt_tag_mui, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_slider, &mui_rt_tag_progress,
-    &mui_rt_tag_toggle, &mui_rt_tag_row, &mui_rt_tag_column, &mui_rt_tag_grid,
-};
 
 static void frame(uint32_t ms)
 {
     mui_tick(ms);
-    mui_rt_tick(ms);
     mui_refresh();
 }
 
@@ -116,17 +105,15 @@ int main(int argc, char **argv)
     }
 
     static const mui_font_t font = MUI_FONT_MEM(sim_font);
-    mui_display_t d = { 0 };
-    d.width = W; d.height = H; d.band_lines = 16; d.flush = flush;
-    if (!mui_init(&d)) return 1;
+    mui_config_t c;
+    memset(&c, 0, sizeof c);
+    c.width = W; c.height = H; c.flush = flush;
+    c.font = &font;
+    c.alloc = malloc; c.free = free;
+    if (!mui_begin(&c)) return 1;
     mui_style_dark();
-    mui_style()->font = &font;
-    mui_rt_register(tags, sizeof tags / sizeof tags[0]);
-    mui_rt_set_log(on_log);
-    if (!start_app()) return 1;
-    mui_rt_navigate("home");
+    if (!start_app()) { fprintf(stderr, "can't start %s\n", pages_dir); return 1; }
     frame(0);
-    if (!mui_rt_page()) { fprintf(stderr, "can't load %s/home.screen\n", pages_dir); return 1; }
 
     SDL_SetMainReady();
     SDL_Window *window = NULL;
@@ -175,7 +162,7 @@ int main(int argc, char **argv)
         SDL_FreeSurface(s);
         printf("saved %s\n", shot);
     }
-    mui_rt_sc_stop();
+    mui_deinit();
     if (window) SDL_Quit();
     return 0;
 }

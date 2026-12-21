@@ -6,7 +6,8 @@ Each row has the feature's switch, what it needs, what it costs, and what it
 does. This tool writes these files from the rows:
 
   include/mui/mui_features.h        the defaults, and what turns on what
-  rt/src/mui_rt_target_tables.c     the tags and the switches, between its markers
+  rt/src/mui_rt_tag_list.c          the runtime's tags, by number
+  rt/tools/mui_rt_target_tables.c   the tags and the switches, between its markers
 
 To add a feature, add a row and run the tool. A test runs it with `--check`,
 which fails if a file is out of date.
@@ -198,6 +199,22 @@ def target_rows():
     return "".join(out)
 
 
+def tag_list():
+    """The tag of each number, so that every widget of a build has its tag with no call."""
+    out = [HEADER + """/* The built-in tags. One whose widget is off is NULL. */
+#include "mui_rt_internal.h"
+
+const mui_rt_tag_t *const mui_rt_tags[MUI_RT_TAG_COUNT] = {
+    [MUI_RT_TAG_MUI] = &mui_rt_tag_mui,
+"""]
+    for f in FEATURES:
+        if f.tags:
+            out.append("#if MUI_USE_%s\n" % f.name)
+            out += ["    [MUI_RT_TAG_%s] = &mui_rt_tag_%s,\n" % (t.upper(), t) for t in f.tags.split()]
+            out.append("#endif\n")
+    return "".join(out) + "};\n"
+
+
 BEGIN, END = "/* begin gen_features.py */\n", "/* end gen_features.py */\n"
 
 
@@ -210,9 +227,10 @@ def main():
     check = sys.argv[1:] == ["--check"]
     if sys.argv[1:] and not check:
         sys.exit(__doc__)
-    tables = read("rt/src/mui_rt_target_tables.c").replace("\r\n", "\n")
+    tables = read("rt/tools/mui_rt_target_tables.c").replace("\r\n", "\n")
     a, b = tables.index(BEGIN) + len(BEGIN), tables.index(END)
-    files = {"include/mui/mui_features.h": features_h(), "rt/src/mui_rt_target_tables.c": tables[:a] + target_rows() + tables[b:]}
+    files = {"include/mui/mui_features.h": features_h(), "rt/src/mui_rt_tag_list.c": tag_list(),
+             "rt/tools/mui_rt_target_tables.c": tables[:a] + target_rows() + tables[b:]}
     stale = 0
     for path, new in files.items():
         old = read(path) if os.path.exists(os.path.join(ROOT, path)) else ""

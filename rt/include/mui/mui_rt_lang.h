@@ -6,7 +6,7 @@
  * `MUI_RT_SCHEMA_MEMBER`.
  *
  * The table is plain C data with no dependencies. To use it, add `rt/include`
- * to your include path and compile `rt/src/mui_rt_lang.c`. A test checks the
+ * to your include path and compile `rt/tools/mui_rt_lang.c`. A test checks the
  * table against the engine, so the two can't drift apart. Set `MUI_RT_LANG` to
  * 0 to leave the table out. */
 #ifndef MUI_RT_LANG_H

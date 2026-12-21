@@ -4,7 +4,7 @@
 #ifndef MUI_SC_XML_H
 #define MUI_SC_XML_H
 
-#include "mui_sc.h"
+#include "mui/mui_sc.h"
 
 #ifdef __cplusplus
 extern "C" {

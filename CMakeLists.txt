@@ -46,13 +46,18 @@ endfunction()
 
 mui_add_library(mui ${MUI_FORMAT})
 
-# The runtime layer: builds widgets from screens at run time, on top of the core.
+# The runtime layer: builds widgets from screens at run time, on top of the core,
+# and runs their scripts. The compilers (rt/sc and rt/tools) are host tools, and
+# aren't part of it.
 # Link it only into products that load screens.
 function(mui_add_rt name core)
     file(GLOB MUI_RT_SOURCES CONFIGURE_DEPENDS ${mui_SOURCE_DIR}/rt/src/*.c)
     add_library(${name} STATIC ${MUI_RT_SOURCES})
     target_include_directories(${name} PUBLIC ${mui_SOURCE_DIR}/rt/include)
     target_link_libraries(${name} PUBLIC ${core})
+    if(WIN32)
+        target_compile_definitions(${name} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    endif()
     if(MSVC)
         target_compile_options(${name} PRIVATE /W4 /WX)
     else()
@@ -63,22 +68,6 @@ mui_add_rt(mui_rt mui)
 if(NOT MUI_TOP)
     set_target_properties(mui mui_rt PROPERTIES EXCLUDE_FROM_ALL ON)
 endif()
-
-# The script engine for the runtime runs `muis` scripts that a PC compiled.
-# The compiler (rt/sc/mui_sc_compile.c) is a host tool and isn't part of it.
-function(mui_add_rt_sc name rt)
-    add_library(${name} STATIC ${mui_SOURCE_DIR}/rt/sc/mui_rt_sc.c ${mui_SOURCE_DIR}/rt/sc/mui_sc_vm.c)
-    target_include_directories(${name} PUBLIC ${mui_SOURCE_DIR}/rt/include ${mui_SOURCE_DIR}/rt/sc)
-    target_link_libraries(${name} PUBLIC ${rt})
-    if(WIN32)
-        target_compile_definitions(${name} PRIVATE _CRT_SECURE_NO_WARNINGS)
-    endif()
-    if(MSVC)
-        target_compile_options(${name} PRIVATE /W4 /WX)
-    else()
-        target_compile_options(${name} PRIVATE -Wall -Wextra -Werror)
-    endif()
-endfunction()
 
 # The tools run on the build machine; turn them off when cross compiling and
 # bake assets with a separate host build.
@@ -92,13 +81,13 @@ if(MUI_BUILD_TOOLS)
     # The runtime's tools: mui_screen compiles a screen, mui_sc_export turns
     # scripts into C, and mui_board_api writes the C API of a board file.
     add_executable(mui_screen ${mui_SOURCE_DIR}/rt/tools/mui_screen.c ${mui_SOURCE_DIR}/rt/tools/mui_screen_write.c
-        ${mui_SOURCE_DIR}/rt/src/mui_xml.c ${mui_SOURCE_DIR}/rt/src/mui_rt_target_tables.c)
+        ${mui_SOURCE_DIR}/rt/tools/mui_xml.c ${mui_SOURCE_DIR}/rt/tools/mui_rt_target_tables.c)
     target_include_directories(mui_screen PRIVATE ${mui_SOURCE_DIR}/include ${mui_SOURCE_DIR}/rt/include)
     add_executable(mui_sc_export ${mui_SOURCE_DIR}/rt/tools/mui_sc_export.c ${mui_SOURCE_DIR}/rt/sc/mui_sc_compile.c
-        ${mui_SOURCE_DIR}/rt/sc/mui_sc_emit.c ${mui_SOURCE_DIR}/rt/sc/mui_sc_xml.c ${mui_SOURCE_DIR}/rt/src/mui_xml.c)
+        ${mui_SOURCE_DIR}/rt/sc/mui_sc_emit.c ${mui_SOURCE_DIR}/rt/sc/mui_sc_xml.c ${mui_SOURCE_DIR}/rt/tools/mui_xml.c)
     target_include_directories(mui_sc_export PRIVATE ${mui_SOURCE_DIR}/include ${mui_SOURCE_DIR}/rt/sc ${mui_SOURCE_DIR}/rt/include)
     add_executable(mui_board_api ${mui_SOURCE_DIR}/rt/tools/mui_board_api.c ${mui_SOURCE_DIR}/rt/sc/mui_sc_compile.c)
-    target_include_directories(mui_board_api PRIVATE ${mui_SOURCE_DIR}/include ${mui_SOURCE_DIR}/rt/sc)
+    target_include_directories(mui_board_api PRIVATE ${mui_SOURCE_DIR}/include ${mui_SOURCE_DIR}/rt/include)
     if(MSVC)
         foreach(tool mui_screen mui_sc_export mui_board_api)
             target_compile_definitions(${tool} PRIVATE _CRT_SECURE_NO_WARNINGS)

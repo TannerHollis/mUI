@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Builds the firmware of tests/arm_all with switches turned off, alone and together.
+"""Builds the firmware of tests/arm_rt with switches turned off, alone and together.
 
-Each build compiles the library, the runtime, and the muis engine with
-`-Wall -Wextra -Werror`, links `tests/arm_all/main.c` for a Cortex-M0+, and
+Each build compiles the library and the runtime, with its muis engine, with
+`-Wall -Wextra -Werror`, links `tests/arm_rt/main.c` for a Cortex-M0+, and
 reports the flash and RAM. A build that fails is a bug, unless the switch is one
 that the muis engine needs and the build has the engine.
 
 The switches, their dependencies, and the tags come from the tables in
-`rt/src/mui_rt_target_tables.c`, so the tool never has a list of its own.
+`rt/tools/mui_rt_target_tables.c`, so the tool never has a list of its own.
 
 `singles --save` writes the sizes to `tools/feature_sizes.txt`, which
 `tools/gen_features.py` puts in the tables.
@@ -32,7 +32,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 
 def read_tables():
-    text = open(os.path.join(ROOT, "rt", "src", "mui_rt_target_tables.c"), encoding="utf-8").read()
+    text = open(os.path.join(ROOT, "rt", "tools", "mui_rt_target_tables.c"), encoding="utf-8").read()
     tags, switches = [], []
     for m in re.finditer(r'^\s*\{ "([^"]*)", "(mui_rt_tag_\w+)", "([^"]*)", "([^"]*)", (\d+)(?:, [\w |]+)* \},', text, re.M):
         tags.append(dict(name=m[1], symbol=m[2], macro=m[3], requires=m[4], flash=int(m[5])))
@@ -43,7 +43,7 @@ def read_tables():
 
 def read_presets():
     """The presets of the tables: name, its two strings, the engine flag, and the rest of the row as written."""
-    text = open(os.path.join(ROOT, "rt", "src", "mui_rt_target_tables.c"), encoding="utf-8").read()
+    text = open(os.path.join(ROOT, "rt", "tools", "mui_rt_target_tables.c"), encoding="utf-8").read()
     block = text[text.index("g_presets[] = {"):]
     block = block[:block.index("\n};")]
     presets = []
@@ -99,13 +99,9 @@ def build(args, name, defines, engine, extra=()):
     work = os.path.join(args.work, name)
     os.makedirs(work, exist_ok=True)
     files = sorted(glob.glob(ROOT + "/src/*.c") + glob.glob(ROOT + "/src/widgets/*.c") + glob.glob(ROOT + "/rt/src/*.c"))
-    if engine:
-        files += [ROOT + "/rt/sc/mui_rt_sc.c", ROOT + "/rt/sc/mui_sc_vm.c"]
-    files += [ROOT + "/tests/arm_all/main.c"]
+    files += [ROOT + "/tests/arm_rt/main.c"]
     flags = ["-mcpu=cortex-m0plus", "-mthumb", "-Os", "-std=gnu11", "-ffunction-sections", "-fdata-sections",
-             "-Wall", "-Wextra", "-Werror", "-I" + ROOT + "/include", "-I" + ROOT + "/rt/include", "-I" + ROOT + "/rt/sc",
-             "-DMUI_ARM_ENGINE=%d" % (1 if engine else 0), "-DMUI_CFG_STDLIB_ALLOC=0",
-             "-DMUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED", "-DMUI_RT_MEM_SCREEN_SIZE=8192"] + ["-D%s=0" % d for d in sorted(defines)] + list(extra)
+             "-Wall", "-Wextra", "-Werror", "-I" + ROOT + "/include", "-I" + ROOT + "/rt/include"] + ["-D%s=0" % d for d in sorted(defines if engine else close_off(set(defines) | {"MUI_USE_SCRIPTS"}, macros(*read_tables())))] + list(extra)
     objs = []
     for i, src in enumerate(files):
         obj = os.path.join(work, "%d.o" % i)
@@ -131,9 +127,9 @@ def build(args, name, defines, engine, extra=()):
 
 
 def pool_size(prefix, elf):
-    """The bytes of the features' static blocks and the firmware's heap, which the RAM leaves out."""
+    """The bytes of the buffers that the firmware gives the library, which the RAM leaves out."""
     out = subprocess.run([prefix + "nm", "-S", elf], capture_output=True, text=True).stdout
-    return sum(int(m.group(1), 16) for m in re.finditer(r"^[0-9a-f]+ ([0-9a-f]+) [bBdD] g_mui_(?:pool|work|screen|image|display|storage|script)$", out, re.M))
+    return sum(int(m.group(1), 16) for m in re.finditer(r"^[0-9a-f]+ ([0-9a-f]+) [bBdD] g_mui_\w+$", out, re.M))
 
 
 def presets(args, table):
@@ -166,17 +162,14 @@ LIMIT_NEEDS = {}
 
 def limits(args):
     """Builds the firmware with each limit whose cost is static 8 above its default, and checks its bytes for each unit."""
-    text = open(os.path.join(ROOT, "rt", "src", "mui_rt_target_tables.c"), encoding="utf-8").read()
+    text = open(os.path.join(ROOT, "rt", "tools", "mui_rt_target_tables.c"), encoding="utf-8").read()
     rows = re.findall(r'^\s*\{ "(MUI_\w+)", "\w+", "[^"]*", (\d+), \w+, "[^"]*", MUI_RT_COST_STATIC, (\d+) \},', text, re.M)
     headers = "".join(open(os.path.join(ROOT, h), encoding="utf-8").read() for h in
-                      ("include/mui/mui_config.h", "rt/include/mui/mui_rt.h", "rt/sc/mui_sc.h"))
+                      ("include/mui/mui_config.h", "rt/include/mui/mui_rt.h", "rt/include/mui/mui_sc.h"))
     jobs, skipped = [], []
     for macro, value, each in rows:
         if "#ifndef " + macro not in headers:
             skipped.append((macro, "fixed in its header: part of the script image"))
-            continue
-        if macro.startswith("MUI_RT_MEM_"):
-            skipped.append((macro, "a feature's block, which the size tools report apart"))
             continue
         need = LIMIT_NEEDS.get(macro, [])
         jobs.append((macro, int(each), need, ["-D%s=%d" % (macro, int(value) + 8)] + need))
@@ -205,7 +198,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("mode", choices=["singles", "random", "all-off", "presets", "limits"])
     ap.add_argument("--gcc-prefix", default=os.environ.get("MUI_ARM_GCC_PREFIX"))
-    ap.add_argument("--no-engine", action="store_true", help="build without the muis engine")
+    ap.add_argument("--no-engine", action="store_true", help="build without the muis engine, with MUI_USE_SCRIPTS=0")
     ap.add_argument("--count", type=int, default=20)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)

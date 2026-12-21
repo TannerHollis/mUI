@@ -5,7 +5,7 @@
  * before then.
  *
  * The header has no dependencies, so a C++ program can include it and compile
- * `src/mui_rt_target.c` (the masks) and `src/mui_rt_target_tables.c` (the tables) into its
+ * `rt/src/mui_rt_target.c` (the masks) and `rt/tools/mui_rt_target_tables.c` (the tables) into its
  * own build. */
 #ifndef MUI_RT_TARGET_H
 #define MUI_RT_TARGET_H
@@ -65,7 +65,7 @@ extern "C" {
 const char *mui_rt_need_name(unsigned bit);
 
 /* The features that this build of the runtime has: a mask of `MUI_RT_NEED_*`.
- * Compile `src/mui_rt_target.c` with the switches of your firmware to get
+ * Compile `rt/src/mui_rt_target.c` with the switches of your firmware to get
  * the answer for it. */
 uint32_t mui_rt_have_mask(void);
 
@@ -113,7 +113,7 @@ typedef struct {
 #define MUI_RT_COST_NONE 0          /* Nowhere on the board: a limit of the compiler, a size that the firmware gives, or one that costs nothing. */
 #define MUI_RT_COST_STATIC 1        /* Static RAM, always, used or not. `size_matrix.py limits` measures it. */
 #define MUI_RT_COST_STACK 2         /* The stack, while a load, a layout, or a script call runs. */
-#define MUI_RT_COST_MEMORY 3        /* The screen's memory, `MUI_RT_MEM_SCREEN`, in each element that uses it. */
+#define MUI_RT_COST_MEMORY 3        /* The screen's memory, in each element that uses it. */
 
 typedef struct {
     const char *macro;              /* The macro that sets it, such as "MUI_MAX_TIMERS", or "" for a value that the firmware gives at run time or a fixed one. */
@@ -136,16 +136,6 @@ typedef struct {
     uint32_t ram;                   /* Bytes of static RAM of the same firmware, without its pool. */
 } mui_rt_target_preset_t;
 
-/* A memory profile: the mode of each feature, `MUI_RT_MEM_STATIC` or
- * `MUI_RT_MEM_ALLOC`, that `MUI_RT_MEM_PROFILE` sets. A firmware's own
- * `MUI_RT_MEM_<FEATURE>` macro overrides one. */
-typedef struct {
-    const char *name;               /* "Constrained", "Standard", or "Dynamic". */
-    const char *macro;              /* The value of `MUI_RT_MEM_PROFILE`, such as "MUI_RT_MEM_STANDARD". */
-    const char *about;              /* Who it is for, in plain words. */
-    uint8_t screen, image, display, storage, script;
-} mui_rt_target_mem_profile_t;
-
 /* The tags that a firmware can register. Returns the table, and sets `*count`.
  * Any context may call it. */
 const mui_rt_target_tag_t *mui_rt_target_tags(unsigned *count);
@@ -161,8 +151,6 @@ const mui_rt_target_limit_t *mui_rt_target_limits(unsigned *count);
 /* The presets, from the smallest to the largest. Returns the table, and sets
  * `*count`. Any context may call it. */
 const mui_rt_target_preset_t *mui_rt_target_presets(unsigned *count);
-/* Returns the memory profiles, the default first. */
-const mui_rt_target_mem_profile_t *mui_rt_target_mem_profiles(unsigned *count);
 
 #ifdef __cplusplus
 }

@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include <mui/mui_bundle.h>
+#include "start.h"
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
@@ -26,11 +27,8 @@ static void flush(void *ctx, const mui_rect_t *area, const uint8_t *pixels, uint
 
 static void start(void)
 {
-    mui_display_t d = { 0 };
-    d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
-    CHECK(mui_init(&d));
-    static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &mui_rt_tag_label, &mui_rt_tag_button };
-    mui_rt_register(tags, 3);
+    static const mui_storage_t drv = { read_async, NULL, NULL, NULL, 0 };
+    CHECK(start_display(128, 64, 8, flush, NULL, &drv));
 }
 
 static const char home_text[] = "<mui><button id=\"go\" goto=\"settings\">Go</button></mui>";
@@ -86,8 +84,6 @@ int main(void)
     navigate(&mem);
 
     /* the table and the screens in external storage */
-    mui_storage_t drv = { read_async, NULL, NULL, NULL, 0 };
-    CHECK(mui_storage_init(&drv, NULL, 512));
     memcpy(flash + 16, img.table, img.table_size);
     memcpy(flash + 256, img.section[0], img.section_size[0]);
     mui_bundle_t ext = { MUI_ASSET_EXT(16), { MUI_ASSET_EXT(256), { img.section[1], 0 } } };

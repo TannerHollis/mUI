@@ -8,18 +8,16 @@
 
 #include <mui/mui_rt.h>
 #include "load_text.h"
+#include "start.h"
 
 extern const uint8_t test_font[];
 static const mui_font_t font_mem = MUI_FONT_MEM(test_font);
 
 #define W 120
 #define H 90
-static int live;
 static uint32_t rng;
 static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
 
-static void *count_alloc(size_t n, uint8_t kind, void *c) { (void)kind; (void)c; live++; return malloc(n); }
-static void count_free(void *p, uint8_t kind, void *c) { (void)kind; (void)c; if (p) live--; free(p); }
 static void flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
 {
     (void)c; (void)a; (void)p; (void)len;
@@ -27,11 +25,6 @@ static void flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
 }
 static void any(mui_obj_t *o, mui_event_t e, void *u) { (void)o; (void)e; (void)u; }
 static const mui_rt_handler_entry_t handlers[] = { { "h", any } };
-
-static const mui_rt_tag_t *const tags[] = {
-    &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_checkbox,
-    &mui_rt_tag_toggle, &mui_rt_tag_slider, &mui_rt_tag_progress, &mui_rt_tag_separator, &mui_rt_tag_textfield,
-};
 
 static const char seed_doc[] =
     "<?screen version=\"1.0\"?><mui><panel id=\"a\" x=\"5\" y=\"5\" w=\"50%\" h=\"40\" bg=\"#123\" radius=\"4\" border=\"2\" shadow=\"3\">"
@@ -45,13 +38,8 @@ int main(int argc, char **argv)
 {
     uint32_t seed = argc > 1 ? (uint32_t)atoi(argv[1]) : 1;
     int iters = argc > 2 ? atoi(argv[2]) : 5000;
-    mui_display_t d = { 0 };
     rng = seed * 2654435761u + 12345u;
-    mui_set_allocator(count_alloc, count_free, NULL);
-    d.width = W; d.height = H; d.band_lines = 16; d.flush = flush;
-    if (!mui_init(&d)) return 1;
-    mui_style()->font = &font_mem;
-    mui_rt_register(tags, sizeof tags / sizeof tags[0]);
+    if (!start_display(W, H, 16, flush, &font_mem, NULL)) return 1;
     mui_rt_set_handlers(handlers, 1);
     int base = live, loaded = 0;
 

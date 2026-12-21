@@ -3,9 +3,7 @@
  * functions that scripts call in C, and a log. */
 #include <string.h>
 
-#include "mui/mui_rt.h"
-
-#if MUI_USE_SCRIPTS
+#include "mui_rt_internal.h"
 
 /* ---------------------------------------------------------------------- log */
 
@@ -17,6 +15,24 @@ void mui_rt_log(const char *text)
 {
     if (g_log && text) g_log(text);
 }
+
+/* The runtime builds its few short texts itself, so that the firmware needs no `printf()` */
+char *mui_rt_add_text(char *to, const char *text, size_t max)
+{
+    while (max-- && *text) *to++ = *text++;
+    *to = 0;
+    return to;
+}
+
+void mui_rt_log_about(const char *about, const char *what, const char *detail)
+{
+    char text[128], *p = mui_rt_add_text(text, about, 31);
+    if (what) p = mui_rt_add_text(mui_rt_add_text(p, ": ", 2), what, 63);
+    if (detail && *detail) mui_rt_add_text(mui_rt_add_text(p, ": ", 2), detail, 24);
+    mui_rt_log(text);
+}
+
+#if MUI_USE_SCRIPTS
 
 /* ------------------------------------------------------------------- natives */
 

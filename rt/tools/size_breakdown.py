@@ -7,40 +7,43 @@ One command does all of it:
 
   python rt/tools/size_breakdown.py --gcc-prefix PATH/arm-none-eabi- --out DIR
 
-The prefix may come from MUI_ARM_GCC_PREFIX. The tool builds `tests/arm_sc`
-(the scripted firmware of the size tests) four times, and `tests/arm_all`
-(every tag registered) once for each switch turned off alone. It writes
+The prefix may come from MUI_ARM_GCC_PREFIX. The tool builds
+`tests/arm_rt` with two widgets four times, and with every widget once for each
+switch turned off alone. It writes
 `DIR/breakdown.md`. Every build uses `-Os`, `-ffunction-sections`,
 `-fdata-sections`, and `--gc-sections`. Nothing is estimated.
 """
 import argparse, collections, concurrent.futures as cf, glob, os, re, subprocess, sys, tempfile
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.insert(0, os.path.join(ROOT, "rt", "tools"))
+import size_matrix  # noqa: E402
+
 LEAN = ["MUI_USE_ASSETS", "MUI_USE_STYLES", "MUI_USE_SHADOW", "MUI_USE_TOUCH_EXTRAS"]
 
 
-def sources(engine=True):
-    files = sorted(glob.glob(ROOT + "/src/*.c") + glob.glob(ROOT + "/src/widgets/*.c") + glob.glob(ROOT + "/rt/src/*.c"))
-    files = [f for f in files if not f.endswith(("mui_rt_target_tables.c", "mui_rt_schema.c", "mui_rt_lang.c", "mui_xml.c"))]
-    if engine:
-        files += [ROOT + "/rt/sc/mui_rt_sc.c", ROOT + "/rt/sc/mui_sc_vm.c"]
-    return files
+def sources():
+    return sorted(glob.glob(ROOT + "/src/*.c") + glob.glob(ROOT + "/src/widgets/*.c") + glob.glob(ROOT + "/rt/src/*.c"))
+
+
+def small():
+    """The widgets that the small firmware leaves out: all but the label and the button."""
+    return {t["macro"]: 0 for t in size_matrix.read_tables()[0] if t["macro"] and t["name"] not in ("label", "button")}
 
 
 def gcc_flags(defs, extra=()):
     return (["-mcpu=cortex-m0plus", "-mthumb", "-Os", "-std=gnu11", "-ffunction-sections", "-fdata-sections", "-w",
-             "-I" + ROOT + "/include", "-I" + ROOT + "/rt/include", "-I" + ROOT + "/rt/sc", "-DMUI_CFG_STDLIB_ALLOC=0",
-             "-DMUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED"] +
+             "-I" + ROOT + "/include", "-I" + ROOT + "/rt/include", "-I" + ROOT + "/rt/src"] +
             ["-D%s=%s" % (k, v) for k, v in defs.items()] + list(extra))
 
 
-def build(work, name, firmware, defs, prefix, engine=True, replace=None):
+def build(work, name, defs, prefix, replace=None):
     """Builds one firmware. Returns (flash, ram, text, map path, elf path) or an error string."""
     d = os.path.join(work, name)
     os.makedirs(d, exist_ok=True)
     flags = gcc_flags(defs)
     objs = []
-    for src in sources(engine) + [ROOT + "/" + firmware]:
+    for src in sources() + [ROOT + "/tests/arm_rt/main.c"]:
         if replace and os.path.basename(src) in replace:
             src = replace[os.path.basename(src)]
         obj = os.path.join(d, os.path.basename(src) + ".o")
@@ -56,11 +59,10 @@ def build(work, name, firmware, defs, prefix, engine=True, replace=None):
         return "link: " + (undefined[0] if undefined else p.stderr.strip()[:100])
     size = subprocess.run([prefix + "size", elf], capture_output=True, text=True).stdout.splitlines()[1].split()
     text, data, bss = (int(v) for v in size[:3])
-    # The features' static blocks (`g_mui_screen` and the others) and the
-    # firmware's heap (`g_mui_pool`) are the memory that the library takes: the
-    # implementer sizes them, so the RAM and the bss leave them out.
+    # The buffers that the firmware gives the library (`g_mui_*`): the program sizes
+    # them, so the RAM and the bss leave them out.
     out = subprocess.run([prefix + "nm", "-S", elf], capture_output=True, text=True).stdout
-    pool = sum(int(m.group(1), 16) for m in re.finditer(r"^[0-9a-f]+ ([0-9a-f]+) [bBdD] g_mui_(?:pool|work|screen|image|display|storage|script)$", out, re.M))
+    pool = sum(int(m.group(1), 16) for m in re.finditer(r"^[0-9a-f]+ ([0-9a-f]+) [bBdD] g_mui_\w+$", out, re.M))
     return dict(flash=text + data, ram=data + bss - pool, text=text, data=data, bss=bss - pool, pool=pool, map=mp, elf=elf)
 
 
@@ -118,7 +120,7 @@ def symbols(elf, prefix, limit=40):
     rows = []
     for line in out.splitlines():
         p = line.split(None, 3)
-        if len(p) == 4 and p[2] in "tTrRdDbB" and p[3] not in ("g_mui_pool", "g_mui_work", "g_mui_screen", "g_mui_image", "g_mui_display", "g_mui_storage", "g_mui_script"):     # the firmware's buffers aren't the library's
+        if len(p) == 4 and p[2] in "tTrRdDbB" and not p[3].startswith("g_mui_"):     # the firmware's buffers aren't the library's
             rows.append((int(p[1], 16), p[3], p[2]))
     rows.sort(reverse=True)
     return rows[:limit], rows
@@ -132,44 +134,11 @@ def layer(obj):
     if obj in ("mui_sc_vm", "mui_rt_sc"):
         return "muis"
     if obj in ("mui_rt", "mui_rt_bundle", "mui_rt_assets", "mui_rt_nav", "mui_rt_props", "mui_rt_tags", "mui_rt_widgets",
-               "mui_rt_script", "mui_rt_target", "mui_rt_mem"):
+               "mui_rt_script", "mui_rt_target", "mui_rt_begin", "mui_rt_tag_list"):
         return "runtime"
     if obj == "main":
         return "firmware"
     return "core"
-
-
-def booleans():
-    """Every switch that is 1 by default, found in the config headers: a define
-    under its own `#ifndef`, so that a constant such as `MUI_RT_PLACE_GRID` isn't one."""
-    seen = []
-    for header in ("/include/mui/mui_config.h", "/rt/include/mui/mui_rt.h", "/rt/sc/mui_sc.h"):
-        for m in re.finditer(r"^#ifndef (MUI_(?:CFG|USE|RT|SC)_[A-Z0-9_]+)\s*\n#define \1 1\b", open(ROOT + header).read(), re.M):
-            # every build uses the pool, with `MUI_CFG_STDLIB_ALLOC` at 0
-            if m[1] not in seen and m[1] != "MUI_CFG_STDLIB_ALLOC" and not re.search(r"_(MAX|DEPTH|STACK|SIZE|MS|ID|TEXT|PERSIST|FIXED_[WH])$", m[1]):
-                seen.append(m[1])
-    return seen
-
-
-def requires():
-    """What each switch needs, from the tables of the runtime."""
-    text = open(ROOT + "/rt/src/mui_rt_target_tables.c", encoding="utf-8").read()
-    need = {}
-    for m in re.finditer(r'^\s*\{ "(MUI_\w+)", "\w+", "([^"]*)",', text, re.M):
-        need[m[1]] = m[2]
-    for m in re.finditer(r'^\s*\{ "[\w]+", "mui_rt_tag_\w+", "(MUI_\w+)", "([^"]*)", \d+(?:, \w+)* \},', text, re.M):
-        if m[2]:
-            need[m[1]] = m[2]
-    return need
-
-
-def close(off, need):
-    off = set(off)
-    while True:
-        more = {m for m, r in need.items() if r and r in off} - off
-        if not more:
-            return off
-        off |= more
 
 
 SIZEOF = [  # (what, file or None for the public headers, expression)
@@ -184,7 +153,7 @@ SIZEOF = [  # (what, file or None for the public headers, expression)
     ("An element with handlers, on top of the element", "rt/src/mui_rt.c", "handler_blk_t"),
     ("A style record (`bg`, `color`, ...)", "rt/src/mui_rt.c", "style_blk_t"),
     ("A timer", "rt/src/mui_rt_script.c", "timer_t_"), ("An animation slot", "src/mui_anim.c", "slot_t"),
-    ("The VM (`struct mui_sc_vm`)", "rt/sc/mui_sc_vm.c", "struct mui_sc_vm"),
+    ("The VM (`struct mui_sc_vm`)", "rt/src/mui_sc_vm.c", "struct mui_sc_vm"),
 ]
 
 TEXTS = [  # (what, file, regex of a function, its replacement)
@@ -194,7 +163,8 @@ TEXTS = [  # (what, file, regex of a function, its replacement)
      "const char *mui_rt_error_text(const mui_rt_error_t *e) { (void)e; return \"\"; }\n"),
     ("The names of the switches in a load error (`mui_rt_need_name()`)", "mui_rt_target.c", r"const char \*mui_rt_need_name\(unsigned bit\)\n\{.*?\n\}\n",
      "const char *mui_rt_need_name(unsigned bit) { (void)bit; return \"\"; }\n"),
-    ("The log text of the engine (`report()` and the start check)", "mui_rt_sc.c", r"mui_rt_log\(text\)", "(void)(text)"),
+    ("The log text of the runtime and the engine (`mui_rt_log_about()`)", "mui_rt_script.c", r"void mui_rt_log_about\([^)]*\)\n\{.*?\n\}\n",
+     "void mui_rt_log_about(const char *about, const char *what, const char *detail) { (void)about; (void)what; (void)detail; }\n"),
 ]
 
 
@@ -229,9 +199,9 @@ def text_experiments(work, prefix, base_flash):
         copy = os.path.join(work, "x_" + name)
         open(copy, "w", encoding="utf-8").write(new.replace("#include \"", "#include \"", 1))
         copies[name] = copy
-        r = build(work, "x_" + re.sub(r"\W", "_", name), "tests/arm_sc/main.c", {}, prefix, replace={name: copy})
+        r = build(work, "x_" + re.sub(r"\W", "_", name), small(), prefix, replace={name: copy})
         rows.append((what, n(base_flash - r["flash"]) if isinstance(r, dict) else r, ""))
-    r = build(work, "x_all", "tests/arm_sc/main.c", {}, prefix, replace=copies)
+    r = build(work, "x_all", small(), prefix, replace=copies)
     rows.append(("All four together", n(base_flash - r["flash"]) if isinstance(r, dict) else r, ""))
     return rows
 
@@ -262,17 +232,16 @@ def main():
     totals = {"full": {}, "lean": lean, "full, no float": nofloat, "lean, no float": {**lean, **nofloat}}
     md = []
     with cf.ThreadPoolExecutor(args.jobs) as ex:
-        built = dict(zip(totals, ex.map(lambda kv: build(work, "t_" + re.sub(r"\W", "_", kv[0]), "tests/arm_sc/main.c", kv[1], P),
+        built = dict(zip(totals, ex.map(lambda kv: build(work, "t_" + re.sub(r"\W", "_", kv[0]), {**small(), **kv[1]}, P),
                                         totals.items())))
-        bools = booleans()
-        need = requires()
+        need = size_matrix.macros(*size_matrix.read_tables())
+        bools = list(need)
         jobs = {"base": set()}
         for m in bools:
-            jobs[m] = close({m}, need)
-        singles = dict(zip(jobs, ex.map(lambda kv: build(work, "s_" + kv[0], "tests/arm_all/main.c",
-                                                         {k: 0 for k in kv[1]}, P), jobs.items())))
-        noeng = dict(zip(jobs, ex.map(lambda kv: build(work, "n_" + kv[0], "tests/arm_all/main.c",
-                                                       {**{k: 0 for k in kv[1]}, "MUI_ARM_ENGINE": 0}, P, engine=False), jobs.items())))
+            jobs[m] = size_matrix.close_off({m}, need)
+        singles = dict(zip(jobs, ex.map(lambda kv: build(work, "s_" + kv[0], {k: 0 for k in kv[1]}, P), jobs.items())))
+        noeng = dict(zip(jobs, ex.map(lambda kv: build(work, "n_" + kv[0],
+                                                       {k: 0 for k in size_matrix.close_off(kv[1] | {"MUI_USE_SCRIPTS"}, need)}, P), jobs.items())))
     for name, r in built.items():
         if isinstance(r, str):
             sys.exit("%s: %s" % (name, r))
@@ -309,10 +278,10 @@ def main():
         else:
             rows.append((m, "", "", "", "does not build: " + a))
             continue
-        off = sorted(close({m}, need) - {m})
+        off = sorted(size_matrix.close_off({m}, need) - {m})
         rows.append((m, n(f), n(r), ", ".join(off), how))
     rows.sort(key=lambda r: -int(r[1].replace(",", "") or 0))
-    md.append("## Switches, one at a time\n\nThe firmware is `tests/arm_all` (every tag registered, with the engine; %s B of "
+    md.append("## Switches, one at a time\n\nThe firmware is `tests/arm_rt` (every widget, with the engine; %s B of "
               "flash, %s B of RAM). Flash and RAM are what turning the switch off saves. \"Also off\" lists the switches "
               "that need it.\n\n" % (n(base["flash"]), n(base["ram"])) +
               table(["Switch", "Flash saved", "RAM saved", "Also off", "Note"], rows))

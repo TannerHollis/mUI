@@ -4,7 +4,7 @@
  * never keeps its own copy of the list.
  *
  * The table is plain C data with no dependencies, so a C++ program can include
- * this header and compile `src/mui_rt_schema.c` into its own build. Add that
+ * this header and compile `rt/tools/mui_rt_schema.c` into its own build. Add that
  * file and `rt/include` to your include path. The table lists every tag,
  * whether or not your firmware registers it. */
 #ifndef MUI_RT_SCHEMA_H

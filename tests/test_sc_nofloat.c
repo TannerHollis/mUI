@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "mui_sc.h"
+#include "mui/mui_sc.h"
 #include "mui_sc_bc.h"
 #include "mui/mui_rt_target.h"
 

@@ -19,21 +19,20 @@ tags and attributes, see [Tags and attributes reference](RUNTIME_TAGS.md).
 Each document is a screen file. A build step on your computer compiles the
 screens and their scripts into a bundle, which mUI Studio does when you export.
 `examples/runtime/bundle.h` shows the steps in code. The firmware then starts
-the scripts and shows the first screen:
+the runtime with the bundle, and shows the first screen:
 
 ```c
-mui_rt_register(tags, tag_count);             /* the tags that your documents use */
-mui_bundle_open(&bundle, &file);
-mui_rt_set_bundle(&bundle);
-mui_rt_sc_start(&bundle, &config);            /* the scripts and their memory */
-mui_rt_navigate("label-button");              /* the screen to show first */
+const mui_rt_app_t app = { .bundle = app_bundle, .start = "label-button" };
+if (!mui_begin(&config) || !mui_rt_begin(&app)) for (;;) { }
 
 for (;;) {                                    /* the main loop */
-    mui_tick(ms);                             /* animations */
-    mui_rt_tick(ms);                          /* timers, screen changes, and bindings */
+    mui_tick(ms);                             /* animations, timers, screen changes, and bindings */
     mui_refresh();                            /* drawing */
 }
 ```
+
+`config` has the display and the memory: see
+[Start the runtime](RUNTIME.md#start-the-runtime).
 
 Each example says where it works. **Runtime and export** means that it works in
 the runtime and in the C that Studio exports. **Runtime only** means that the
@@ -127,7 +126,7 @@ What you see:
 ## Run code later with `every` and `after`
 
 `every(ms, function)` calls a function again and again. `after(ms, function)`
-calls it once. The time passes in `mui_rt_tick()`, and a timer runs at most
+calls it once. The time passes in `mui_tick()`, and a timer runs at most
 once per call, so call it often.
 
 Works in: runtime and export.

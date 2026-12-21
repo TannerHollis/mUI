@@ -8,6 +8,7 @@
 #include "load_text.h"
 #include <mui/mui_xml.h>
 #include <mui/mui_rt_schema.h>
+#include "start.h"
 
 extern const uint8_t test_font[];
 static const mui_font_t font_mem = MUI_FONT_MEM(test_font);
@@ -125,10 +126,7 @@ static void test_parser(void)
 #define W 160
 #define H 120
 static uint8_t panel[MUI_STRIDE(W) * H];
-static int live;
 
-static void *count_alloc(size_t n, uint8_t kind, void *c) { (void)kind; (void)c; live++; return malloc(n); }
-static void count_free(void *p, uint8_t kind, void *c) { (void)kind; (void)c; if (p) live--; free(p); }
 
 static void flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
 {
@@ -151,24 +149,11 @@ static void on_pick(mui_obj_t *o, mui_event_t ev, void *u)
 }
 static const mui_rt_handler_entry_t handlers[] = { { "on_ok", on_ok }, { "on_chg", on_chg }, { "on_pick", on_pick } };
 
-static const mui_rt_tag_t *const all_tags[] = {
-    &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_checkbox,
-    &mui_rt_tag_toggle, &mui_rt_tag_slider, &mui_rt_tag_progress, &mui_rt_tag_separator,
-    &mui_rt_tag_textfield, &mui_rt_tag_row, &mui_rt_tag_column, &mui_rt_tag_grid,
-    &mui_rt_tag_tabview, &mui_rt_tag_tab, &mui_rt_tag_keyboard, &mui_rt_tag_dialog,
-    &mui_rt_tag_scrollview, &mui_rt_tag_listbox, &mui_rt_tag_combobox, &mui_rt_tag_roller, &mui_rt_tag_radio,
-    &mui_rt_tag_textarea, &mui_rt_tag_arc, &mui_rt_tag_spinner, &mui_rt_tag_scrollbar, &mui_rt_tag_tooltip,
-    &mui_rt_tag_chart,
-};
-
 static void start(void)
 {
-    mui_display_t d = { 0 };
-    d.width = W; d.height = H; d.band_lines = 16; d.flush = flush;
-    CHECK(mui_init(&d));
-    mui_rt_register(all_tags, sizeof all_tags / sizeof all_tags[0]);
+    CHECK(start_display(W, H, 16, flush, &font_mem, NULL));
+    mui_rt_register(NULL, 0);
     mui_rt_set_handlers(handlers, 3);
-    mui_style()->font = &font_mem;
 }
 
 static const char app[] =
@@ -202,7 +187,6 @@ static void check_app(const mui_rt_doc_t *doc)
 static void test_runtime(void)
 {
     mui_rt_error_t err;
-    mui_set_allocator(count_alloc, count_free, NULL);
     start();
     mui_rt_doc_t *doc = load_text(mui_screen(), app, sizeof app - 1, &err);
     CHECK(err.status == MUI_RT_OK);
@@ -277,19 +261,13 @@ static void test_runtime_errors(void)
         if (!strstr(why, bad[i].why)) printf("compile error %u: %s\n", (unsigned)i, why);
         CHECK(strstr(why, bad[i].why) != NULL);
     }
-    /* a tag that the firmware doesn't register: the error names its number */
-    static const mui_rt_tag_t *const root_only[] = { &mui_rt_tag_mui };
-    mui_rt_register(root_only, 1);
-    CHECK(!load_text(mui_screen(), "<mui><label>x</label></mui>", strlen("<mui><label>x</label></mui>"), &err) &&
-          err.status == MUI_RT_E_TAG && !strcmp(err.tag, "#2"));
-    mui_rt_register(all_tags, sizeof all_tags / sizeof all_tags[0]);
+    /* a font or an image that nobody has: the error names it */
+    static const char no_font[] = "<mui><label font=\"Large\">x</label></mui>", no_image[] = "<mui><image src=\"logo\"/></mui>";
+    CHECK(!load_text(mui_screen(), no_font, sizeof no_font - 1, &err) && err.status == MUI_RT_E_RESOURCE && !strcmp(err.tag, "Large"));
+    CHECK(!load_text(mui_screen(), no_image, sizeof no_image - 1, &err) && err.status == MUI_RT_E_RESOURCE && !strcmp(err.tag, "logo"));
     CHECK(mui_rt_error_text(&err)[0] != 0);
     CHECK(live == before);              /* a failed load frees everything */
     CHECK(!load_text(NULL, "<mui/>", strlen("<mui/>"), &err));
-
-    /* nothing registered: every tag is unknown */
-    mui_rt_register(NULL, 0);
-    CHECK(!load_text(mui_screen(), "<mui/>", strlen("<mui/>"), &err) && err.status == MUI_RT_E_TAG);
     mui_deinit();
 }
 
@@ -318,7 +296,7 @@ static void test_own_tag(void)
         { "gauge", 130, "value:i caption:s on:b level:u tint:c", true },
         { "broken", 131, "value:q", false },
     };
-    static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &tag_gauge };
+    static const mui_rt_tag_t *const tags[] = { &tag_gauge };
     static const char doc[] = "<mui><gauge id=\"g\" value=\"-7\" caption=\"fuel\" on=\"\" tint=\"#102030\"> half  full </gauge></mui>";
     uint8_t *screen = NULL;
     uint32_t size = 0;
@@ -328,7 +306,9 @@ static void test_own_tag(void)
     mui_bundle_set_tags(own, 2);
     CHECK(!mui_bundle_compile_screen("<mui><broken/></mui>", 20, &screen, &size, why) && strstr(why, "argument list"));
     start();
-    mui_rt_register(tags, 2);
+    /* a tag that the firmware doesn't have: the error names its number */
+    CHECK(!load_text(mui_screen(), doc, sizeof doc - 1, &err) && err.status == MUI_RT_E_TAG && !strcmp(err.tag, "#130"));
+    mui_rt_register(tags, 1);
     mui_rt_doc_t *d = load_text(mui_screen(), doc, sizeof doc - 1, &err);
     CHECK(d != NULL);
     CHECK(!strcmp(g_gauge, "-7 fuel 1 0 102030"));
@@ -355,7 +335,6 @@ static void test_classes(void)
         "<button id=\"c\" class=\"pill\" radius=\"12\">C</button>"
         "<label id=\"d\" class=\"round\">D</label>"
         "</mui>";
-    mui_set_allocator(count_alloc, count_free, NULL);
     start();
     mui_rt_doc_t *doc = load_text(mui_screen(), sheet, sizeof sheet - 1, &err);
     CHECK(doc && err.status == MUI_RT_OK);
@@ -391,7 +370,6 @@ static void test_ranges(void)
         "<progress id=\"p\" value=\"300\"/><progress id=\"q\" value=\"-5\"/>"
         "<row id=\"r\" gap=\"256\" padding=\"-3\"/>"
         "</mui>";
-    mui_set_allocator(count_alloc, count_free, NULL);
     start();
     mui_rt_doc_t *doc = load_text(mui_screen(), doc_text, sizeof doc_text - 1, &err);
     CHECK(doc && err.status == MUI_RT_OK);
@@ -421,10 +399,9 @@ static void test_style_inherits(void)
     mui_rt_error_t err;
     static const char doc_text[] =
         "<mui>"
-        "<panel id=\"p\" bg=\"#ff0000\" color=\"#00ff00\" radius=\"5\" font=\"big\">"
+        "<panel id=\"p\" bg=\"#ff0000\" color=\"#00ff00\" radius=\"5\">"
         "<button id=\"b\">B</button><label id=\"l\" color=\"#0000ff\">L</label><panel><label id=\"deep\">D</label></panel>"
         "</panel></mui>";
-    mui_set_allocator(count_alloc, count_free, NULL);
     start();
     mui_rt_doc_t *doc = load_text(mui_screen(), doc_text, sizeof doc_text - 1, &err);
     CHECK(doc && err.status == MUI_RT_OK);
@@ -456,7 +433,6 @@ static void test_panel_none(void)
         "<panel id=\"a\" bg=\"none\" x=\"10\" y=\"20\" w=\"60\" h=\"40\"><button id=\"b\" x=\"5\" y=\"6\">B</button></panel>"
         "<panel id=\"c\" bg=\"#ff0000\"/><panel id=\"d\"/><panel id=\"e\" class=\"g\"/><label id=\"l\" bg=\"none\">L</label>"
         "</mui>";
-    mui_set_allocator(count_alloc, count_free, NULL);
     start();
     mui_rt_doc_t *doc = load_text(mui_screen(), doc_text, sizeof doc_text - 1, &err);
     CHECK(doc && err.status == MUI_RT_OK);
@@ -495,7 +471,6 @@ static void test_layout(void)
         "  <slider id=\"s2\" row=\"1\" col=\"1\" w=\"5\" h=\"5\" cell=\"fill\"/>"
         "</grid>"
         "</mui>";
-    mui_set_allocator(count_alloc, count_free, NULL);
     start();
     mui_rt_doc_t *doc = load_text(mui_screen(), page, sizeof page - 1, &err);
     CHECK(doc && err.status == MUI_RT_OK);
@@ -535,7 +510,6 @@ static void test_widget_tags(void)
         "<dialog id=\"closed\" title=\"T\" message=\"M\" buttons=\"No,Yes\" onchoice=\"on_pick\"/>"
         "<dialog id=\"d\" open=\"true\" title=\"Save?\" message=\"Sure\" buttons=\"Cancel,Save\" onchoice=\"on_pick\"/>"
         "</mui>";
-    mui_set_allocator(count_alloc, count_free, NULL);
     start();
     mui_rt_doc_t *doc = load_text(mui_screen(), page, sizeof page - 1, &err);
     CHECK(doc && err.status == MUI_RT_OK);
@@ -674,7 +648,6 @@ static void test_attached(void)
 /* Every member in the table works on its widget, so a tool can trust the table */
 static void test_schema(void)
 {
-    mui_set_allocator(count_alloc, count_free, NULL);
     start();
     CHECK(mui_rt_schema_count() > 40 && !mui_rt_schema_at(mui_rt_schema_count()));
     for (size_t i = 0; i < mui_rt_schema_count(); i++) {

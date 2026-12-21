@@ -8,7 +8,7 @@ This page lists the tags and attributes that a document uses, and the table that
 plain C table. The runtime tests check the table against the widgets, so you
 can trust it. A tool such as mUI Studio reads this table and doesn't keep its
 own list. To use it, add `rt/include` to your include path and compile
-`rt/src/mui_rt_schema.c`. Then call `mui_rt_schema_count()` and
+`rt/tools/mui_rt_schema.c`. Then call `mui_rt_schema_count()` and
 `mui_rt_schema_at()`. A row with the tag `*` applies to every tag.
 
 Each row has a `kind`:
@@ -415,8 +415,8 @@ parent. A percentage of `opacity` is a percentage of 255.
 
 ## Tabs, dialogs, and the keyboard
 
-Three more tags need their widget, `MUI_USE_TABVIEW`, `MUI_USE_DIALOG`, or
-`MUI_USE_KEYBOARD`, and your firmware registers them with `mui_rt_register()`.
+Three more tags have the switches `MUI_USE_TABVIEW`, `MUI_USE_DIALOG`, and
+`MUI_USE_KEYBOARD`.
 
 ```html
 <tabview id="tabs" w="200" h="120" selected="1" onchange="on_tab">

@@ -7,6 +7,7 @@
 
 #include <mui/mui_bundle.h>
 #include "load_text.h"
+#include "start.h"
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
@@ -35,11 +36,7 @@ static void expect(const mui_style_t *want, mui_rt_doc_t *doc, const char *how, 
 
 int main(void)
 {
-    mui_display_t d = { 0 };
-    d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
-    CHECK(mui_init(&d));
-    static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &mui_rt_tag_label };
-    mui_rt_register(tags, 2);
+    CHECK(start_display(128, 64, 8, flush, NULL, NULL));
 
     for (size_t i = 0; i < sizeof themes / sizeof themes[0]; i++) {
         const char *name = themes[i].name;
@@ -71,7 +68,7 @@ int main(void)
         CHECK(mui_bundle_open(&bundle, &file) && mui_rt_set_bundle(&bundle));
         other();
         CHECK(mui_rt_navigate("home"));
-        mui_rt_tick(1);
+        mui_tick(1);
         expect(&want, mui_rt_page(), "bundle", name);
         mui_bundle_free(&img);
         free(screen);
@@ -102,9 +99,6 @@ int main(void)
     }
 
 #if MUI_USE_LISTBOX && MUI_USE_SCROLLVIEW
-    static const mui_rt_tag_t *const more[] = { &mui_rt_tag_mui, &mui_rt_tag_label, &mui_rt_tag_scrollview,
-        &mui_rt_tag_listbox };
-    mui_rt_register(more, 4);
     static const char widgets[] = "<mui><listbox id=\"list\" w=\"60\" h=\"40\" items=\"One|Two|Three\" selected=\"1\"/>"
         "<listbox id=\"none\"/><scrollview id=\"view\" y=\"40\" w=\"60\" h=\"20\"><label id=\"in\" y=\"30\" text=\"low\"/>"
         "</scrollview></mui>";
@@ -134,9 +128,6 @@ int main(void)
 #endif
 
 #if MUI_USE_COMBOBOX && MUI_USE_ROLLER && MUI_USE_RADIO && MUI_USE_ARC && MUI_USE_SPINNER
-    static const mui_rt_tag_t *const rest[] = { &mui_rt_tag_mui, &mui_rt_tag_combobox, &mui_rt_tag_roller,
-        &mui_rt_tag_radio, &mui_rt_tag_arc, &mui_rt_tag_spinner };
-    mui_rt_register(rest, 6);
     static const char controls[] = "<mui><combobox id=\"c\" items=\"a|b\" selected=\"1\"/><roller id=\"r\" items=\"a|b|c\"/>"
         "<radio id=\"x\" text=\"X\" group=\"2\" checked=\"true\"/><radio id=\"y\" text=\"Y\" group=\"2\"/>"
         "<arc id=\"a\" min=\"10\" max=\"20\" value=\"15\"/><spinner id=\"s\"/></mui>";
@@ -173,8 +164,6 @@ int main(void)
         "<label id=\"c\" touch=\"auto\"/></mui>";
     static const char *const ids[] = { "a", "b", "c" };
     static const uint8_t modes[] = { MUI_TOUCH_BLOCK, MUI_TOUCH_PASS, MUI_TOUCH_AUTO };
-    static const mui_rt_tag_t *const two[] = { &mui_rt_tag_mui, &mui_rt_tag_label };
-    mui_rt_register(two, 2);
     uint8_t *touched = NULL;
     uint32_t touched_size = 0;
     char cause[96];

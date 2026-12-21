@@ -96,6 +96,7 @@ void mui_set_clock(uint32_t (*now_ms)(void));
 #define MUI_MEM_IMAGE 1             /* Rows that an image takes while it draws. */
 #define MUI_MEM_DISPLAY 2           /* The band buffers. */
 #define MUI_MEM_STORAGE 3           /* The storage buffer. */
+#define MUI_MEM_SCRIPT 4            /* The runtime's variables and stack of the scripts. */
 
 /* Sets the allocator, such as the heap of your RTOS. Both functions get the
  * kind of the memory (`MUI_MEM_*`) and `ctx`. Call this before `mui_init()`,
@@ -935,9 +936,15 @@ void mui_input_key(uint32_t key);
 /* Reports a rotary encoder. `steps` is positive for clockwise turns. */
 void mui_input_encoder(int16_t steps, bool button_clicked);
 
-/* Advances animations and timers. Call it once per loop with the milliseconds
- * since the previous call. */
+/* Advances animations and timers, and, in a program with the runtime, its scripts
+ * and page changes. Call it once per loop with the milliseconds since the previous
+ * call. */
 void mui_tick(uint32_t ms);
+#if MUI_USE_PAGES
+/* For the runtime, which sets it: its part of `mui_tick()`. `end` is true at the
+ * start of `mui_deinit()`. */
+extern void (*mui_rt_hook)(uint32_t ms, bool end);
+#endif
 
 /* ------------------------------------------------------------------ animation */
 

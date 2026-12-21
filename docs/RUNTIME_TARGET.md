@@ -95,8 +95,8 @@ and exits with 1. A name that isn't in the tables exits with 2.
 
 ## Read the tables
 
-`mui_rt_target.h` declares five tables of plain data. They have no dependencies, so
-a C or C++ program can compile `rt/src/mui_rt_target_tables.c` into its own build.
+`mui_rt_target.h` declares four tables of plain data. They have no dependencies, so
+a C or C++ program can compile `rt/tools/mui_rt_target_tables.c` into its own build.
 
 ```c
 unsigned count;
@@ -104,16 +104,14 @@ const mui_rt_target_tag_t *tags = mui_rt_target_tags(&count);
 const mui_rt_target_switch_t *switches = mui_rt_target_switches(&count);
 const mui_rt_target_limit_t *limits = mui_rt_target_limits(&count);
 const mui_rt_target_preset_t *presets = mui_rt_target_presets(&count);
-const mui_rt_target_mem_profile_t *profiles = mui_rt_target_mem_profiles(&count);
 ```
 
 | Function | What it does | Called from |
 | --- | --- | --- |
-| `mui_rt_target_tags()` | Returns the tags, with the C name to register, the switch that builds the widget, the switch that it needs, and the screen need bits of its children. | Any context. |
+| `mui_rt_target_tags()` | Returns the tags, with the C name of its tag, the switch that builds the widget, the switch that it needs, and the screen need bits of its children. | Any context. |
 | `mui_rt_target_switches()` | Returns the switches, with the switch that each needs, what it enables, what it saves, and its screen need bits and script bits. | Any context. |
 | `mui_rt_target_limits()` | Returns the limits: the macro that sets each, or none for a value that the firmware gives at run time; its default; what happens past it; where a tool can check it (`MUI_RT_CHECK_*`: at run time only, in a screen, in a script, or across the project); and the RAM that one more unit takes (`cost` and `each`). See [Shrink the limits](#shrink-the-limits). | Any context. |
 | `mui_rt_target_presets()` | Returns the presets Minimal, Standard, and Full: the switches that each turns off, whether it has the engine, and the measured flash and RAM. See [Presets](#presets). | Any context. |
-| `mui_rt_target_mem_profiles()` | Returns the memory profiles, the default first, and which features each allocates. See [Choose a profile](RUNTIME.md#choose-a-profile). | Any context. |
 | `mui_rt_have_mask()` | Returns the `MUI_RT_NEED_*` flags that this build of the runtime has. | Any context. |
 | `mui_rt_need_name()` | Returns the name of the switch for one `MUI_RT_NEED_*` bit. | Any context. |
 
@@ -133,7 +131,7 @@ bytes from `each`, measured on a Cortex-M0+:
 | --- | --- |
 | `MUI_RT_COST_STATIC` | Static RAM, always. |
 | `MUI_RT_COST_STACK` | The stack, while a load, a layout, or a script call runs. |
-| `MUI_RT_COST_MEMORY` | The screen's memory, `MUI_RT_MEM_SCREEN`, in each element that uses it. |
+| `MUI_RT_COST_MEMORY` | The screen's memory, in each element that uses it. |
 | `MUI_RT_COST_NONE` | Nowhere on the board: a limit of the compiler, or a size that the firmware gives. |
 
 | Limit | Default | Bytes each | Where |
@@ -149,7 +147,6 @@ bytes from `each`, measured on a Cortex-M0+:
 | `MUI_RT_PAGE_NAME` | 24 | 6 | Static |
 | `MUI_SC_STACK` | 48 | 4 | Static |
 | `MUI_SC_ID` | 32 | 3 | Static, fixed: it is part of the script image |
-| `MUI_RT_MEM_SCREEN_SIZE`, `_DISPLAY_SIZE`, `_IMAGE_SIZE`, `_SCRIPT_SIZE`, `_STORAGE_SIZE` | 4096, 4096, 640, 1024, 512 | 1 | Static, when the feature is `MUI_RT_MEM_STATIC`; storage always |
 | `MUI_SC_DEPTH` | 16 | 16 | Stack |
 | `MUI_RT_DEPTH_MAX` | 16 | 12 | Stack |
 | `MUI_CFG_GRID_MAX` | 8 | 4 | Stack |
@@ -165,18 +162,8 @@ the table. The stack and memory costs come from the sizes of the arrays.
 
 ## Generate the files
 
-A generated registration list has one entry for each chosen tag, under the switch
-that builds its widget. `tests/arm_all/main.c` is the model:
-
-```c
-static const mui_rt_tag_t *const tags[] = {
-    &mui_rt_tag_mui,
-#if MUI_USE_LABEL
-    &mui_rt_tag_label,
-#endif
-    /* ... */
-};
-```
+A firmware needs no list of tags: every widget of the build has its tag, from
+`rt/src/mui_rt_tag_list.c`.
 
 A generated config header sets each unchosen switch to 0 and leaves the rest at
 their defaults. Define the switches before you include `mui/mui.h`, as in a
@@ -194,7 +181,7 @@ with the switches that need it: `<image>` includes `MUI_CFG_IMG_NINE`,
 code with another tag. The numbers are for a Cortex-M0+, `-Os`, GCC 13.3, with the
 text and number members that the tag brings.
 
-| Element | Registration name | Switch | Needs | Flash saved |
+| Element | Name in C | Switch | Needs | Flash saved |
 | --- | --- | --- | --- | --- |
 | `<mui>` | `mui_rt_tag_mui` | none |  | shared |
 | `<label>` | `mui_rt_tag_label` | `MUI_USE_LABEL` |  | 2,216 |
@@ -291,7 +278,7 @@ stay at their defaults in the tables.
 | `MUI_RT_WATCH` | `MUI_RT_HANDLERS` | The build stops with an error. |
 | `MUI_RT_STYLE_ATTRS` | `MUI_CFG_OBJ_STYLE` | The build stops with an error. |
 | `MUI_RT_TIMERS` | `MUI_RT_SCRIPTS` | The build stops with an error. |
-| The muis engine | `MUI_RT_SCRIPTS`, `MUI_RT_HANDLERS`, `MUI_RT_IDS`, `MUI_RT_PAGES` | The build of `mui_rt_sc.c` stops with an error. |
+| The muis engine | `MUI_RT_SCRIPTS`, `MUI_RT_HANDLERS`, `MUI_RT_IDS`, `MUI_RT_PAGES` | The scripts turn off. |
 
 The tables name these in the `Needs` column. A document that uses `border`,
 `shadow`, or `bg="none"` also needs `MUI_RT_STYLE_ATTRS`, so a firmware without it
@@ -305,17 +292,16 @@ can apply it as it is.
 
 | Preset | For | Engine | Flash | RAM |
 | --- | --- | --- | --- | --- |
-| Minimal | Screens of labels, buttons, panels, images, rows, and simple controls, handled in C. No scripts, pages, themes, or animation. | No | 18,472 | 492 |
-| Standard | Most products: scripts with whole numbers, pages, and the common widgets. It leaves out `float`, shadows, nine-patch and scaled images, flick scrolling, and the arc, chart, keyboard, roller, scrollbar, spinner, textarea, and tooltip widgets. | Yes | 50,204 | 2,280 |
-| Full | Every widget and feature. | Yes | 72,464 | 2,296 |
+| Minimal | Screens of labels, buttons, panels, images, rows, and simple controls, handled in C. No scripts, pages, themes, or animation. | No | 23,953 | 572 |
+| Standard | Most products: scripts with whole numbers, pages, and the common widgets. It leaves out `float`, shadows, nine-patch and scaled images, flick scrolling, and the arc, chart, keyboard, roller, scrollbar, spinner, textarea, and tooltip widgets. | Yes | 55,489 | 2,392 |
+| Full | Every widget and feature. | Yes | 77,236 | 2,408 |
 
-The sizes are bytes of `tests/arm_all` for a Cortex-M0+ at `-Os`, built with
-`MUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED`, without the features' blocks. RAM is
-static RAM; add the blocks that your project needs: the screen's, as
-[The screen's memory](RUNTIME_SIZE_BREAKDOWN.md#the-screens-memory) describes,
-and the display, image, storage, and script blocks. To measure them again
+The sizes are bytes of `tests/arm_rt` for a Cortex-M0+ at `-Os`, without
+the memory that the program gives. RAM is static RAM; add your buffers: the
+screen's, as [The screen's memory](RUNTIME_SIZE_BREAKDOWN.md#the-screens-memory)
+describes, and those for the bands, the image rows, the storage, and the scripts. To measure them again
 after a change, run the next command and paste its rows into
-`rt/src/mui_rt_target_tables.c`:
+`rt/tools/mui_rt_target_tables.c`:
 
 ```powershell
 python rt/tools/size_matrix.py --gcc-prefix PATH/arm-none-eabi- presets --table
@@ -327,7 +313,7 @@ preset with the engine keeps the switches that the engine needs.
 
 ## Test the switches
 
-`rt/tools/size_matrix.py` reads the tables and builds `tests/arm_all` for a
+`rt/tools/size_matrix.py` reads the tables and builds `tests/arm_rt` for a
 Cortex-M0+ with `-Wall -Wextra -Werror` for the runtime. It has three modes to
 test, and `presets` to measure the [presets](#presets):
 

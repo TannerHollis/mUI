@@ -15,12 +15,12 @@ target_link_libraries(mui_sim PRIVATE mui_simlib SDL2-static)
 # The runtime demo serves examples/runtime. It compiles the screens and their
 # scripts when it starts, as a build step on a PC would.
 mui_add_rt(mui_simrt mui_simlib)
-mui_add_rt_sc(mui_simsc mui_simrt)
 add_executable(mui_rt_demo rt_demo.c ${dir}/sim_font.c
     ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen_write.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_bundle_write.c
+    ${PROJECT_SOURCE_DIR}/rt/tools/mui_xml.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_rt_target_tables.c
     ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c)
 if(MSVC)
     target_compile_definitions(mui_rt_demo PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 target_compile_definitions(mui_rt_demo PRIVATE PAGES_DIR="${PROJECT_SOURCE_DIR}/examples/runtime")
-target_link_libraries(mui_rt_demo PRIVATE mui_simsc SDL2-static)
+target_link_libraries(mui_rt_demo PRIVATE mui_simrt SDL2-static)

@@ -9,8 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "mui_sc.h"
-#include "mui_sc_bc.h"
+#include "mui/mui_sc.h"
+#include "../src/mui_sc_bc.h"
 
 #define MAX_DIAGS   50
 #define MAX_NESTING 100
@@ -75,6 +75,7 @@ typedef struct {
 
 typedef struct { uint8_t *p; size_t n, cap; } buf_t;
 typedef struct { uint32_t key, addr, size; } persist_t;
+typedef struct { uint32_t from, to; } call_t;       /* one function of `fn` calls another */
 
 typedef struct {
     mui_sc_result_t *out;
@@ -99,6 +100,9 @@ typedef struct {
     size_t nfn, fn_cap, nev, ev_cap;
     persist_t *persist;
     size_t npersist, persist_cap;
+    call_t *calls;
+    size_t ncall, call_cap;
+    bool stack_grows;           /* arrays take stack that only the running program knows */
 
     buf_t code, init, names, *cur;
     uint32_t globals, frame, frame_max;
@@ -1151,6 +1155,11 @@ static val_t call(comp_t *c, const tok_t *name)
     } else {
         op(c, OP_CALL);
         u16(c, f->index);
+        if (c->f) {                     /* a `bind` calls from an empty frame */
+            GROW(c, c->calls, c->call_cap, c->ncall + 1);
+            c->calls[c->ncall].from = (uint32_t)(c->f - c->fn);
+            c->calls[c->ncall++].to = (uint32_t)(f - c->fn);
+        }
     }
     return value(f->ret);
 }
@@ -1897,6 +1906,7 @@ static void declare(comp_t *c, const tok_t *name, type_t t, bool is_static, bool
             if (is(c, "[")) fail(c, name, "an array of arrays needs two constant sizes");
             if (base == T_STRUCT) fail(c, name, "an array of structs needs a constant size");
             gop(c, MUI_SC_NEEDS_ARRAYS, OP_ALLOCA);
+            c->stack_grows = true;
             u8(c, element_size(base));
             uint32_t slot = take_frame(c, name, 8);
             op(c, OP_STREF);
@@ -2681,6 +2691,32 @@ static void append(comp_t *c, buf_t *b, const buf_t *from)
     if (from->n) put(c, b, from->p, from->n);
 }
 
+/* The stack size for the image: the largest sum of the frames of a chain of
+ * `MUI_MAX_CALL_DEPTH` calls, which bounds recursion too */
+static uint32_t stack_size(comp_t *c)
+{
+    const size_t n = c->nfn ? c->nfn : 1;
+    uint32_t *deep = (uint32_t *)calloc(2 * n, sizeof *deep), most = 0;
+    if (!deep) longjmp(c->fatal, 1);
+    for (int depth = 0; depth < MUI_MAX_CALL_DEPTH; depth++) {
+        uint32_t *was = deep + (depth & 1 ? 0 : n), *now = deep + (depth & 1 ? n : 0);
+        for (size_t i = 0; i < c->nfn; i++) now[i] = c->fn[i].board ? 0 : c->fn[i].frame;
+        for (size_t i = 0; i < c->ncall; i++) {
+            const call_t *k = &c->calls[i];
+            const uint32_t sum = c->fn[k->from].frame + was[k->to];
+            if (sum > now[k->from]) now[k->from] = sum;
+        }
+        for (size_t i = 0; i < c->nfn; i++)
+            if (now[i] > most) most = now[i];
+    }
+    free(deep);
+    bool grows = c->stack_grows;
+    for (size_t i = 0; i < c->nev; i++)             /* the firmware's data goes under the frames */
+        for (int k = 0; k < c->ev[i].nparams; k++)
+            grows = grows || c->ev[i].params[k].array || c->ev[i].params[k].base == T_PTR;
+    return most | (grows ? MUI_SC_STACK_GROWS : 0);
+}
+
 static void write_image(comp_t *c)
 {
     uint32_t nf = 1, nb = 0, ns = 0;
@@ -2778,6 +2814,7 @@ static void write_image(comp_t *c)
         le32(img + 24, (uint32_t)resident);
         le32(img + 32, (uint32_t)c->pool[0].n);
         le16(img + 36, ns);
+        le32(img + 40, stack_size(c));
         p = img + MUI_SC_HEADER;
         memcpy(p, funcs, (size_t)nf * MUI_SC_FUNC);
         p += (size_t)nf * MUI_SC_FUNC;
@@ -2822,6 +2859,7 @@ static void release(comp_t *c)
     free(c->element_names);
     free(c->template_names);
     free(c->persist);
+    free(c->calls);
     free(c->code.p);
     free(c->init.p);
     free(c->names.p);
@@ -2997,7 +3035,7 @@ static void write_api(comp_t *c, buf_t *h, buf_t *s)
 {
     print(c, h, "/* SPDX-License-Identifier: Apache-2.0 */\n"
                 "/* Made from the board file. Don't edit it. */\n#ifndef BOARD_API_H\n#define BOARD_API_H\n\n"
-                "#include \"mui_sc.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n/* You write these. */\n");
+                "#include \"mui/mui_sc.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n/* You write these. */\n");
     c_structs(c, h);
     print(c, s, "/* SPDX-License-Identifier: Apache-2.0 */\n"
                 "/* Made from the board file. Don't edit it. */\n#include \"board_api.h\"\n\n");

@@ -5,7 +5,8 @@
  * The compiler (`mui_sc_compile.c`) is portable C that uses `malloc()`. A PC tool
  * or a board can link it. The VM (`mui_sc_vm.c`) allocates nothing: you give it
  * one block of memory. Of the rest of mUI, both need only
- * `mui/mui_config.h`, for the features and the limits. */
+ * `mui/mui_config.h`, for the features and the limits. The VM is in `rt/src`, with
+ * the runtime, and the compiler is in `rt/sc`. */
 #ifndef MUI_SC_H
 #define MUI_SC_H
 
@@ -316,10 +317,16 @@ struct mui_sc_vm {
 
 /* The bytes at the start of an image that must be in memory, from its first
  * `MUI_SC_HEADER_SIZE` bytes. Returns 0 if they aren't the start of an image. */
-#define MUI_SC_HEADER_SIZE 40
+#define MUI_SC_HEADER_SIZE 44
 uint32_t mui_sc_resident_size(const uint8_t *header);
 /* The bytes of the largest screen's code, from the first part of an image. */
 uint32_t mui_sc_code_buffer_size(const uint8_t *resident);
+
+/* The bytes to give to `mui_sc_init()`, from the first `MUI_SC_HEADER_SIZE` bytes of an
+ * image: the variables, and the deepest stack that the compiler found. A script that has
+ * arrays whose size is known only at run time gets `extra` more bytes, or 256 if it is 0.
+ * Returns 0 if they aren't the start of an image. */
+uint32_t mui_sc_memory_size(const uint8_t *header, uint32_t extra);
 
 /* The part of a whole image that holds one screen's code, to store on its own:
  * screen 0 gives the first part, which has everything else. Returns false if

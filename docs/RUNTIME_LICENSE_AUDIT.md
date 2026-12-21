@@ -25,7 +25,7 @@ repository of its own under GPL-3.0.
 Every source file in `rt/` was written in this repository, and the history
 shows each one added from scratch:
 
-- The XML parser, `rt/src/mui_xml.c`, added in 611a01e. It's a state machine
+- The XML parser, `rt/tools/mui_xml.c`, added in 611a01e. It's a state machine
   written for the runtime and copies no other parser.
 - The script compiler and VM, `rt/sc/`, added in 47994c8 as a new language
   (muis), before TinyScript was removed. They share no code with TinyScript.
@@ -36,15 +36,15 @@ shows each one added from scratch:
   - The djb2 hash, in `mui_xml.c`.
 
   These algorithms are public and carry no license.
-- The generated tables, `rt/src/mui_rt_schema.c` and
-  `rt/src/mui_rt_target_tables.c`, are written here. The size numbers in
+- The generated tables, `rt/tools/mui_rt_schema.c` and
+  `rt/tools/mui_rt_target_tables.c`, are written here. The size numbers in
   `mui_rt_target_tables.c` were measured here.
 - The test image, `resources/test_image.png`, which some runtime tests link
   after the build bakes it. `tools/make_test_image.py` draws it (827f62c).
 - The test data (`tests/*.muis`, `tests/sc_export/*`) and the examples
   (`examples/runtime/*.screen`, `bundle.h`) were written here.
 
-- The number formatting in `rt/sc/mui_sc_vm.c` is short digit loops written here.
+- The number formatting in `rt/src/mui_sc_vm.c` is short digit loops written here.
 
 Before the move, a search of `rt/`, the runtime tests, and `examples/runtime`
 found no copyright line, license header, or "adapted from" note. Now each source
@@ -59,12 +59,12 @@ name Studio as one tool that reads the runtime's tables.
 | Tool or library | Sources | Used by |
 | --- | --- | --- |
 | Runtime library | `rt/src/*.c`, `rt/include/mui/*` | The firmware |
-| Script engine | `rt/sc/mui_rt_sc.c`, `rt/sc/mui_sc_vm.c` | The firmware |
-| `mui_screen`, the screen compiler | `rt/tools/mui_screen.c`, `mui_screen_write.c`, `rt/src/mui_xml.c`, `rt/src/mui_rt_target_tables.c` | You, on a computer |
+| Script engine | `rt/src/mui_rt_sc.c`, `rt/src/mui_sc_vm.c` | The firmware |
+| `mui_screen`, the screen compiler | `rt/tools/mui_screen.c`, `mui_screen_write.c`, `rt/tools/mui_xml.c`, `rt/tools/mui_rt_target_tables.c` | You, on a computer |
 | `mui_bundle_write` | `rt/tools/mui_bundle_write.c` (a library with `mui_bundle.h`) | Tools that write a bundle |
-| `mui_sc_export`, the muis compiler | `rt/tools/mui_sc_export.c`, `rt/sc/mui_sc_compile.c`, `mui_sc_emit.c`, `mui_sc_xml.c`, `rt/src/mui_xml.c` | You, on a computer |
+| `mui_sc_export`, the muis compiler | `rt/tools/mui_sc_export.c`, `rt/sc/mui_sc_compile.c`, `mui_sc_emit.c`, `mui_sc_xml.c`, `rt/tools/mui_xml.c` | You, on a computer |
 | `mui_board_api` | `rt/tools/mui_board_api.c`, `rt/sc/mui_sc_compile.c` | You, to make a board's C API |
-| `mui_rt_schema_md` | `rt/tools/mui_rt_schema_md.c`, `rt/src/mui_rt_schema.c` | The docs check only |
+| `mui_rt_schema_md` | `rt/tools/mui_rt_schema_md.c`, `rt/tools/mui_rt_schema.c` | The docs check only |
 | `size_matrix.py`, `size_breakdown.py` | `rt/tools/` | Measuring sizes, not needed to build |
 
 The host tools need only the C standard library and the core headers in

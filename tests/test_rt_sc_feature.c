@@ -9,6 +9,7 @@
 #include <mui/mui_rt_sc.h>
 
 #include "../examples/runtime/bundle.h"
+#include "start.h"
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
@@ -34,12 +35,10 @@ static const struct { const char *snippet; bool have; const char *name; } cases[
 
 int main(void)
 {
-    mui_display_t d = { 0 };
     static uint32_t memory[2048];
     static mui_bundle_t bundle;
     char dir[512];
-    d.width = 128; d.height = 64; d.band_lines = 8; d.flush = flush;
-    mui_init(&d);
+    CHECK(start_display(128, 64, 8, flush, NULL, NULL));
     mui_rt_set_log(keep_log);
     snprintf(dir, sizeof dir, "%s/examples/runtime/snippets", MUI_ROOT);
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {

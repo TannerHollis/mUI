@@ -94,6 +94,9 @@ bool mui_init(const mui_display_t *display)
 
 void mui_deinit(void)
 {
+#if MUI_USE_PAGES
+    if (mui_rt_hook) mui_rt_hook(0, true);
+#endif
     mui_display_wait();
     mui_2d_sync();
     mui_image_work(NULL, 0);

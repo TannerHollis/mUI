@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include <mui/mui_bundle.h>
+#include "start.h"
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
@@ -50,7 +51,6 @@ static uint32_t load_hash(const uint8_t *bin, uint32_t size, bool external, mui_
  * memory and from storage: the rows and the numbers stream past the window */
 static void two_ways(void)
 {
-    static const mui_storage_t storage = { read_async, NULL, NULL, NULL, 0 };
     char text[4096];
     size_t n = (size_t)snprintf(text, sizeof text, "<mui><label w=\"120\" wrap=\"words\" align=\"center\">");
     for (int i = 0; i < 300; i++) text[n++] = (char)('a' + i % 26);
@@ -67,7 +67,6 @@ static void two_ways(void)
     CHECK(mui_bundle_compile_screen(text, n, &bin, &size, why));
     if (!bin) { printf("%s\n", why); return; }
     CHECK(size + 64 <= sizeof flash);
-    CHECK(mui_storage_init(&storage, NULL, 512));
     const uint32_t in_place = load_hash(bin, size, false, &e);
     CHECK(in_place != 0);
     CHECK(load_hash(bin, size, true, &e) == in_place);
@@ -208,26 +207,20 @@ static void bundle(void)
     free(n);
 }
 
-/* Pages in a heap that holds one page and a half: navigation frees the old page before
+/* Pages in a buffer that holds one page and a half: navigation frees the old page before
  * it loads the next, and a page that doesn't fit leaves the old one */
-/* A heap of a fixed size, which counts the bytes that it gives */
-static size_t g_budget, g_spent;
-static void *budget_alloc(size_t n, void *c)
+static uint32_t g_room[8192];
+static uint8_t g_bands[MUI_BAND_BYTES(128, 8)];
+static void start_in(uint32_t bytes)
 {
-    (void)c;
-    if (n > g_budget - g_spent) return NULL;
-    size_t *p = (size_t *)malloc(sizeof(size_t) * 2 + n);
-    if (!p) return NULL;
-    p[0] = n;
-    g_spent += n;
-    return p + 2;
-}
-static void budget_free(void *q, void *c)
-{
-    (void)c;
-    size_t *p = (size_t *)q - 2;
-    g_spent -= p[0];
-    free(p);
+    mui_config_t c;
+    memset(&c, 0, sizeof c);
+    c.width = 128; c.height = 128; c.flush = flush;
+    c.memory.screen.ptr = g_room;
+    c.memory.screen.size = bytes;
+    c.memory.bands.ptr = g_bands;
+    c.memory.bands.size = sizeof g_bands;
+    CHECK(mui_begin(&c));
 }
 
 static void pooled_pages(void)
@@ -252,23 +245,16 @@ static void pooled_pages(void)
     mui_bundle_t b;
     CHECK(mui_bundle_write(items, 3, NULL, &img));
     mui_asset_t file = MUI_ASSET_MEM(img.file);
-    mui_display_t d = { 0 };
-    d.width = 128; d.height = 128; d.band_lines = 8; d.flush = flush;
     /* measure one page with all the memory */
-    g_budget = (size_t)-1;
-    mui_rt_set_heap(budget_alloc, budget_free, NULL);
-    CHECK(mui_rt_mem_setup(&d) && mui_init(&d));
-    const size_t base = g_spent;
+    start_in(sizeof g_room);
+    const size_t base = mui_mem_used();
     CHECK(mui_bundle_open(&b, &file) && mui_rt_set_bundle(&b));
     CHECK(mui_rt_navigate("a"));
     mui_rt_poll();
-    const size_t one = g_spent;
-    mui_rt_unload(mui_rt_page());
-    mui_deinit();
+    const size_t one = mui_mem_used();
     /* room for one page and a half */
-    g_budget = base + (one - base) * 3 / 2;
-    d.bands[0] = d.bands[1] = NULL;
-    CHECK(mui_rt_mem_setup(&d) && mui_init(&d));
+    start_in((uint32_t)(base + (one - base) * 3 / 2));
+    CHECK(!mui_rt_page());              /* the new start ended the runtime, and kept the bundle */
     for (int i = 0; i < 4; i++) {
         CHECK(mui_rt_navigate(i % 2 ? "b" : "a"));
         mui_rt_poll();
@@ -280,21 +266,14 @@ static void pooled_pages(void)
     mui_rt_unload(mui_rt_page());
     CHECK(mui_rt_set_bundle(NULL));
     mui_deinit();
-    mui_rt_set_heap(NULL, NULL, NULL);          /* malloc() again, for the tests after */
-    mui_rt_mem_setup(NULL);
     mui_bundle_free(&img);
     for (int k = 0; k < 3; k++) free(bin[k]);
 }
 
 int main(void)
 {
-    mui_display_t d = { 0 };
-    d.width = 128; d.height = 128; d.band_lines = 8; d.flush = flush;
-    CHECK(mui_init(&d));
-    static const mui_rt_tag_t *const tags[] = { &mui_rt_tag_mui, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button,
-                                                &mui_rt_tag_checkbox, &mui_rt_tag_slider, &mui_rt_tag_listbox,
-                                                &mui_rt_tag_chart, &mui_rt_tag_dialog };
-    mui_rt_register(tags, 9);
+    static const mui_storage_t storage = { read_async, NULL, NULL, NULL, 0 };
+    CHECK(start_display(128, 128, 8, flush, NULL, &storage));
     two_ways();
     damage();
     fuzz();

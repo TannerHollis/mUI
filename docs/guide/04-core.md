@@ -174,7 +174,7 @@ runtime measured it. The RAM leaves out the blocks themselves: in `CONSTRAINED`,
 | `STANDARD`, with `malloc()` | 43,122 bytes | 2,676 bytes |
 
 `malloc()` costs about 620 bytes of flash and 410 bytes of RAM more, for the C library's allocator and its tables. For when to choose
-each, see [Choose a profile](../RUNTIME.md#choose-a-profile) and [Memory profiles](../RUNTIME_SIZE_BREAKDOWN.md#memory-profiles).
+each, see [Memory](../RUNTIME.md#memory) and [Memory from buffers or an allocator](../RUNTIME_SIZE_BREAKDOWN.md#memory-from-buffers-or-an-allocator).
 
 The library allocates memory at these times:
 

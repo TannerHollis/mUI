@@ -4,7 +4,8 @@
  *   header     MUI_SC_HEADER bytes: "MUSC", version, needs, u16 functions, u16 boards,
  *              u16 persists, u32 globals size, u32 code size, u32 names size,
  *              u32 resident size, u32 CRC-32 of bytes 32 to the resident size,
- *              u32 root literal size, u16 screens, u16 0
+ *              u32 root literal size, u16 screens, u16 more needs and 0,
+ *              u32 stack size, with `MUI_SC_STACK_GROWS`
  *   functions  16 bytes each: u32 name, u32 signature, u32 code offset,
  *              u16 frame size, u8 argument cells, u8 screen
  *   boards     8 bytes each: u32 name, u32 signature
@@ -26,7 +27,9 @@
 #ifndef MUI_SC_BC_H
 #define MUI_SC_BC_H
 
-#define MUI_SC_VERSION 10
+#include <stdint.h>
+
+#define MUI_SC_VERSION 11
 #define MUI_SC_NEEDS_FLOAT 1u   /* header bytes 5 and 38: what the firmware must have, as these bits */
 #define MUI_SC_NEEDS_TIMERS 2u  /* `after`, `every`, `cancel`: `MUI_USE_TIMERS` */
 #define MUI_SC_NEEDS_ANIM 4u    /* `animate`: `MUI_USE_ANIM` */
@@ -44,7 +47,12 @@
                              "?", "?" }
 /* What an image needs: bits 0 to 7 are in byte 5, and bits 8 to 15 are in byte 38. */
 #define MUI_SC_NEEDS_OF(image) ((unsigned)((image)[5] | ((image)[38] << 8)))
-#define MUI_SC_HEADER 40
+#define MUI_SC_HEADER 44
+/* The stack size at byte 40: the most bytes of the frames of any chain of calls that
+ * the VM allows. The top bit says that arrays take more, whose sizes only the running
+ * program knows. */
+#define MUI_SC_STACK_GROWS 0x80000000u
+#define MUI_SC_STACK_MASK 0x0FFFFFFFu
 #define MUI_SC_SCREEN 20
 #define MUI_SC_FUNC   16
 #define MUI_SC_BOARD  8
@@ -138,5 +146,8 @@ enum { FMT_INT, FMT_CHAR, FMT_FLOAT, FMT_FIXED };
 /* The properties of an element, in the order of the operand of `OP_EGET` */
 enum { PR_X, PR_Y, PR_W, PR_H, PR_HIDDEN, PR_ENABLED, PR_OPACITY, PR_CHECKED, PR_VALUE, PR_SELECTED, PR_CHOICE, PR_TEXT, PR_COUNT };
 #define MUI_SC_PROP_NAMES { "x", "y", "w", "h", "hidden", "enabled", "opacity", "checked", "value", "selected", "choice", "text" }
+
+/* Where the table of screens starts in an image, from its header */
+uint32_t mui_sc_screens_offset(const uint8_t *header);
 
 #endif

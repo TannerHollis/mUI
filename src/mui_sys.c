@@ -81,3 +81,7 @@ bool mui_timed_out(uint32_t start, uint32_t timeout_ms)
 static uint32_t g_ticks;
 uint32_t mui_ticks(void) { return g_ticks; }
 void mui_time_add(uint32_t ms) { g_ticks += ms; }
+
+#if MUI_USE_PAGES
+void (*mui_rt_hook)(uint32_t ms, bool end);
+#endif

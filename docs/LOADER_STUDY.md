@@ -25,6 +25,9 @@ The user chose both steps, and both are built, with the rule of
 [static memory](#design-rule-static-memory) on top. The rest of this page is the
 study as it was written, before either step.
 
+The firmware was `tests/arm_sc`, which `tests/arm_rt` has replaced since, with
+input and more of the library linked, so its sizes don't compare with this table.
+
 | Stage | `tests/arm_sc` flash | RAM |
 | --- | --- | --- |
 | Before the study | 48,474 B | 3,644 B |
@@ -55,17 +58,17 @@ for the screen.
   from the bundle. The loader reads a resource in place from memory that the
   processor maps, or streams it from storage through a fixed buffer. It never
   copies a whole resource, such as a script's text or an image, into RAM.
-- **Each large block is static or allocated, as you choose.** The screen (the
+- **Each large block is your buffer or allocated, as you choose.** The screen (the
   element tree and its state: ids, handlers, styles, kept text, list rows, and
   widget buffers), the image rows, the display's band buffers, the storage
-  buffer, and the script block each take a static block or your allocator; see
+  buffer, and the script memory each take your buffer or your allocator; see
   [Memory](RUNTIME.md#memory).
 - **Everything else is fixed or yours.** The loader, the engine, timers, pages,
   animations, and style tables are fixed arrays, sized by their macros.
 - **Running out is an error, not a crash.** The allocation fails,
   `MUI_ERR_NO_MEMORY` goes to the error handler, and the load fails with
   `MUI_RT_E_MEMORY` and gives back all that it took.
-- **The firmware links no `malloc()`** with `MUI_RT_MEM_PROFILE=MUI_RT_MEM_CONSTRAINED`.
+- **The firmware links no `malloc()`** unless you give it as `alloc`.
 
 How it's built:
 
@@ -73,7 +76,7 @@ How it's built:
 | --- | --- |
 | The loader | Stack only, freed when the load ends: a window of `MUI_RT_WINDOW` (288) bytes, frames of 12 B for `MUI_RT_DEPTH_MAX` (16) levels, and about 64 B of locals. That is about 550 B. A screen in mapped memory doesn't use the window. |
 | A page change | Unloads the old page, then loads the new one, so the screen's memory holds one page at a time. |
-| A static screen | First fit, with a header of 4 B on each block (8 B on a 64-bit host). It merges free neighbors, so a page that loads and unloads leaves the block as it was. `mui_rt_mem_peak()` gives the peak, static or allocated. |
+| The screen's buffer | First fit, with a header of 4 B on each block (8 B on a 64-bit host). It merges free neighbors, so a page that loads and unloads leaves the block as it was. `mui_mem_peak()` gives the peak. |
 
 Measured on `tests/arm_sc`: the window costs 208 B of flash and 4 B of RAM. A
 static block in place of `malloc()` saves 466 B of flash and 396 B of RAM, because the
@@ -297,7 +300,7 @@ says so.
 ### What moves to Studio and the C export
 
 - The screen writer, `rt/tools/mui_screen_write.c`, becomes the resolver: tag
-  numbers, typed arguments from the schema (`rt/src/mui_rt_schema.c`), classes,
+  numbers, typed arguments from the schema (`rt/tools/mui_rt_schema.c`), classes,
   style inheritance, percent sizes, and text trimming. Studio, `sim/`, the
   `mui_screen` tool, and the bundle writer all call it, so they all change
   together.

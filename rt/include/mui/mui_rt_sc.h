@@ -3,14 +3,13 @@
  * `onclick="name"` and its siblings call script functions, and scripts read and
  * write the elements of the current screen.
  *
- * Add `rt/sc` to your include path, and build `rt/sc/mui_rt_sc.c` and
- * `rt/sc/mui_sc_vm.c`. `muis` is the only script language.
- * It needs `MUI_USE_SCRIPTS`. */
+ * `mui_rt_begin()` starts it for you. Use this header to start it yourself, or to
+ * raise events with `mui_rt_sc_vm()`. It needs `MUI_USE_SCRIPTS`. */
 #ifndef MUI_RT_SC_H
 #define MUI_RT_SC_H
 
 #include "mui/mui_bundle.h"
-#include "mui_sc.h"
+#include "mui/mui_sc.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -18,14 +17,13 @@ extern "C" {
 
 /* Set every field that you don't use to 0. */
 typedef struct {
-    /* The variables of the scripts, and, for a bundle in external storage, the
-     * copy of the image's first part and the code of one screen. It must stay
-     * valid, and start on a multiple of 4 bytes. Leave it NULL to use the script
-     * feature's memory, `MUI_RT_MEM_SCRIPT`: its static block, or
-     * `memory_size` bytes from your allocator (`MUI_RT_MEM_SCRIPT_SIZE` if 0),
-     * which `mui_rt_sc_stop()` frees. */
+    /* The variables and the stack of the scripts, and, for a bundle in external
+     * storage, the copy of the image's first part and the code of one screen. It
+     * must stay valid. Leave it NULL to allocate `mui_rt_sc_memory_size()` bytes of
+     * the kind `MUI_MEM_SCRIPT`, which `mui_rt_sc_stop()` frees. */
     void *memory;
     size_t memory_size;
+    uint32_t extra;                         /* As in `mui_rt_sc_memory_size()`. */
     const mui_sc_board_t *const *boards;    /* `board_api_table` from `mui_board_api`. */
     size_t board_count;
     /* For `persist` variables, as in `mui_sc_hooks_t`. */
@@ -45,7 +43,15 @@ typedef struct {
  * that the bundle has no script. */
 mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_config_t *config);
 
-/* Disconnects the engine. Call it from the main loop. */
+/* The bytes of memory that the scripts of a bundle need: their variables, and the
+ * deepest stack that the compiler found. The compiler can't know the size of an
+ * array such as `int v[n]`, or of an array that the firmware passes with an event.
+ * Scripts with one of these get `extra` more bytes for them, or 256 if it is 0.
+ * Returns 0 if the bundle has no script, or a damaged one. It reads from storage, so
+ * call it from the main loop. */
+uint32_t mui_rt_sc_memory_size(const mui_bundle_t *bundle, uint32_t extra);
+
+/* Disconnects the engine, and frees its memory. Call it from the main loop. */
 void mui_rt_sc_stop(void);
 
 /* The VM, to pass to the `board_raise_<name>()` functions. NULL before

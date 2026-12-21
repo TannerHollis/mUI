@@ -12,9 +12,12 @@ what to remove. Nothing here is estimated: each number comes from a build.
   scripted screen from a bundle, two tags: `label` and `button`, 1 KB of script
   memory, and a pool of 4 KB), and `tests/arm_all/main.c` for the switches (every
   tag registered, and a pool of 8 KB)
-- Memory: the tables are from builds before the memory profiles, with one pool
-  for everything; see [Memory profiles](#memory-profiles) for each profile now.
-  No firmware links `malloc()` or `free()` but the one that measures it
+- Since then: `tests/arm_rt` replaced both firmwares, with input and one call to
+  start, and the names of the switches changed. The tables from here to
+  [Memory from buffers or an allocator](#memory-from-buffers-or-an-allocator) are of
+  that commit. For the sizes now, see
+  [the script language reference](RUNTIME_LANGUAGE.md#leave-out-what-you-dont-use)
+  and [the presets](RUNTIME_TARGET.md#presets)
 
 The board loads format 2 of the compiled screen: operations that the compiler
 resolved on your computer. For what that saved at each step, see
@@ -362,17 +365,15 @@ costs 72 + 12 + 20 = 104 B, and its text is kept by the document.
 
 ### The screen's memory
 
-Every block of a static screen costs its size rounded up to 4 bytes, and 4 bytes
+Every block in `memory.screen` costs its size rounded up to 4 bytes, and 4 bytes
 of header: `block(n)` = 4 + `n` rounded up to 4. On a 64-bit host it is 8 + `n`
-rounded up to 8. A static display and storage buffer have blocks of their own,
-so size `MUI_RT_MEM_SCREEN_SIZE` for the largest page. With everything from one
-heap, add the display and the storage buffer:
+rounded up to 8. The buffer holds the page only, so size it for the largest one. If
+the bands and the storage buffer come from the same heap, add them:
 
-- **The display:** `block(stride × band_lines)`, where `stride` is the bytes of
+- **The bands:** `block(stride × band_lines)`, where `stride` is the bytes of
   one line (`MUI_STRIDE(width)`). Twice that with `double_buffer`. None with a
   `framebuffer`.
-- **The storage buffer:** `block(buf_size)`, with `buf_size` rounded down to 8, if
-  you call `mui_storage_init()`.
+- **The storage buffer:** `block(512)`, if you set `storage`.
 - **The page:** `block(24)` for the document and `block(48)` for its root. Then,
   for each element, including those that its templates and scripts add at run
   time:
@@ -410,34 +411,30 @@ the page of `arm_sc` is a document and its root (28 + 52), a `label` with an
 `id` and its text "Hi" (76 + 20 + 8), and a `button` with its text and one
 handler (60 + 8 + 28): 280 B. With the display from the same heap, it needs
 2,332 B. Studio's build report gives this size for a project. To check it on the
-board, load your largest page and read `mui_rt_mem_peak()`.
+board, load your largest page and read `mui_mem_peak()`.
 
-### Memory profiles
+### Memory from buffers or an allocator
 
-Each feature takes its memory statically or from your allocator; see
-[Memory](RUNTIME.md#memory). Only the code of the chosen modes compiles in
-`rt/src/mui_rt_mem.c`. `tests/arm_sc`, built in each profile by
-`size_muis_constrained_m0`, `size_muis_m0`, `size_muis_dynamic_m0`, and
-`size_muis_malloc_m0`. Static RAM leaves out the blocks, which the size tools
-report apart by name (`g_mui_screen`, `g_mui_image`, `g_mui_display`,
-`g_mui_storage`, `g_mui_script`, and the test's heap, `g_mui_pool`):
+Each purpose takes a buffer of yours, or your allocator; see
+[Memory](RUNTIME.md#memory). `tests/arm_rt` with a label and a button, built both
+ways. The size tools report the buffers apart from the RAM, by name (`g_mui_*`):
 
-| Profile | Flash (B) | Static RAM (B) | Blocks (B) | What the difference is |
-| --- | --- | --- | --- | --- |
-| `CONSTRAINED` | 42,432 | 2,248 | 9,856 | The screen's free list, about 200 B, and the setup that places the bands and the image rows. No allocator links. |
-| `STANDARD`, your functions | 42,500 | 2,268 | 9,216 | +68 B and +20 B: the calls to your allocator, the runtime's header on each screen block, and the function pointers, with the test's allocator, which is the smallest possible. A real heap adds its own code. |
-| `DYNAMIC`, your functions | 42,488 | 2,268 | 4,096 | +56 B: as `STANDARD`, with the script block taken at `mui_rt_sc_start()` and the bands by `mui_init()`. |
-| `STANDARD`, `malloc()` | 43,122 | 2,676 | 5,120 | +690 B and +428 B: newlib-nano's `malloc()`, `free()`, and `_sbrk()`, with their state. The heap is the linker's, and isn't counted. |
+| Memory | Flash (B) | Static RAM (B) | Test |
+| --- | --- | --- | --- |
+| Buffers | 46,836 | 2,204 | `size_muis_m0` |
+| An allocator, with one buffer of 8 KB as its heap | 46,876 | 2,208 | `size_muis_heap_m0` |
 
-`arm_sc` doesn't read from storage, so its storage block links out. The script
-block moved out of the static RAM in this commit: it was the firmware's array,
-and it is now `g_mui_script`, which the tools report with the blocks. That is
-why the RAM is 1,020 B lower than before.
+With every widget, starting from the two structures costs 1,924 B of flash and 56 B
+of RAM more than the calls that they replace (`tests/arm_all` had 75,312 B, and
+`tests/arm_rt` has 77,236 B):
 
-A screen from your allocator takes 4 bytes more on each block than the formula's
-`n`, for the runtime's header, plus the heap's own header.
-`mui_rt_mem_peak()` counts the bytes asked for in a heap, and the blocks with
-their headers in a static screen.
+| Part | Flash (B) |
+| --- | --- |
+| `mui_begin()`, with a storage driver, a font cache, and the screen's free list | about 550 |
+| `mui_rt_begin()` and `mui_rt_end()`, with the log of what went wrong | about 550 |
+| Fonts and images by name, from the bundle | about 250 |
+| The memory of the scripts, from the script image | about 300 |
+| C handlers beside scripts, and the runtime's part of `mui_tick()` | about 200 |
 
 ## Ideas that need work
 
@@ -446,7 +443,7 @@ These are not switches today. Each is tagged C.
 | Idea | Flash saved | Effort | What you give up |
 | --- | --- | --- | --- |
 | Error and log text behind a switch | 0.8 kB (see Text) | Small | Readable errors |
-| No `malloc()` | Done: 466 B of flash and 396 B of RAM in `tests/arm_sc`, with `CONSTRAINED`; see [Memory profiles](#memory-profiles) | | Nothing |
+| No `malloc()` | Done: 466 B of flash and 396 B of RAM in `tests/arm_sc`, with buffers; see [Memory from buffers or an allocator](#memory-from-buffers-or-an-allocator) | | Nothing |
 | Trusted image: skip the structure checks in `mui_sc_init()` | 0.3 to 0.5 kB | Small | A corrupt image can run |
 | Shorter `run()`: merge the load and store opcodes, call helpers for the checks | 0.3 to 0.6 kB | Large: changes the bytecode | Nothing, but every test and golden file changes |
 | A screen format that Studio resolves: typed fields instead of attribute names ([the loader study](LOADER_STUDY.md)) | Done: 4,012 B in `tests/arm_sc` | | Old screens and bundles, and your own tags must be ported |

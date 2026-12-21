@@ -12,6 +12,7 @@
 #include <mui/mui_rt_sc.h>
 
 #include "../examples/runtime/bundle.h"
+#include "start.h"
 
 extern const uint8_t test_font[];
 static const mui_font_t font_mem = MUI_FONT_MEM(test_font);
@@ -24,11 +25,6 @@ static void flush(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t len)
     (void)c; (void)a; (void)p; (void)len;
     mui_display_flush_done();
 }
-
-static const mui_rt_tag_t *const tags[] = {
-    &mui_rt_tag_mui, &mui_rt_tag_dialog, &mui_rt_tag_listbox, &mui_rt_tag_chart, &mui_rt_tag_panel, &mui_rt_tag_label, &mui_rt_tag_button, &mui_rt_tag_toggle,
-    &mui_rt_tag_slider, &mui_rt_tag_progress, &mui_rt_tag_column,
-};
 
 /* ---------------------------------------------------------------- the firmware */
 
@@ -77,16 +73,13 @@ static void on_log(const char *text)
 static void start(const char *name, const char *next)
 {
     static uint8_t *file;
-    static mui_bundle_t bundle;
-    static uint32_t memory[2048];
     static const char *const templates[] = { "row" }, *const names[] = { "Row" };
     const bool rows = !strcmp(name, "rows");
     const char *screens[2] = { name, next };
     char dir[512];
     uint32_t size = 0;
 
-    if (mui_rt_page()) mui_rt_unload(mui_rt_page());
-    mui_rt_sc_stop();
+    mui_rt_end();
     free(file);
     saved = 0;
     log_text[0] = 0;
@@ -95,19 +88,16 @@ static void start(const char *name, const char *next)
                           !strcmp(name, "call-native") ? "board int backlight(int percent);" : NULL, &size);
     CHECK(file != NULL);
     if (!file) exit(1);
-    const mui_asset_t asset = MUI_ASSET_MEM(file);
-    CHECK(mui_bundle_open(&bundle, &asset) && mui_rt_set_bundle(&bundle));
-    mui_rt_sc_config_t config;
-    memset(&config, 0, sizeof config);
-    config.memory = memory;
-    config.memory_size = sizeof memory;
-    config.boards = boards;
-    config.board_count = 1;
-    config.load = load;
-    config.save = save;
-    CHECK(mui_rt_sc_start(&bundle, &config) == MUI_SC_OK);
-    CHECK(mui_rt_navigate(name));
-    mui_rt_tick(0);
+    mui_rt_app_t app;
+    memset(&app, 0, sizeof app);
+    app.bundle = file;
+    app.start = name;
+    app.boards = boards;
+    app.board_count = 1;
+    app.load = load;
+    app.save = save;
+    app.log = on_log;
+    CHECK(mui_rt_begin(&app));
     CHECK(mui_rt_page() != NULL);
 }
 
@@ -141,13 +131,13 @@ static void example_store_counter(void)
 {
     start("store-counter", "store-counter-other");
     tap(el("count"));
-    mui_rt_tick(0);
+    mui_tick(0);
     CHECK(mui_progress_value(el("shown")) == 10 && saved == 1);
     tap(el("next"));                                                      /* goto the other page */
-    mui_rt_tick(0);
+    mui_tick(0);
     CHECK(el("shown") == NULL && el("return") != NULL);
     tap(el("return"));                                                    /* back */
-    mui_rt_tick(0);
+    mui_tick(0);
     CHECK(mui_progress_value(el("shown")) == 10);                         /* the count was saved */
 }
 
@@ -161,7 +151,7 @@ static void example_slider_bind(void)
     r = mui_obj_screen_rect(level);
     mui_input_pointer((int16_t)(r.x + r.w * 3 / 4), (int16_t)(r.y + r.h / 2), true);
     mui_input_pointer((int16_t)(r.x + r.w * 3 / 4), (int16_t)(r.y + r.h / 2), false);
-    mui_rt_tick(0);
+    mui_tick(0);
     CHECK(mui_slider_value(level) > 60);
     CHECK(mui_progress_value(el("bar")) == mui_slider_value(level));
     {
@@ -175,13 +165,13 @@ static void example_timers(void)
 {
     start("timers", NULL);
     tap(el("start"));
-    mui_rt_tick(1000);
+    mui_tick(1000);
     CHECK(label_is("clock", "1"));
-    mui_rt_tick(1000);
-    mui_rt_tick(1000);
+    mui_tick(1000);
+    mui_tick(1000);
     CHECK(label_is("clock", "3"));
     CHECK(label_is("note", ""));
-    mui_rt_tick(500);                                                     /* 3,500 ms: after() fired */
+    mui_tick(500);                                                     /* 3,500 ms: after() fired */
     CHECK(label_is("note", "Done"));
     CHECK(label_is("clock", "3"));
 }
@@ -191,7 +181,7 @@ static void example_rows(void)
     start("rows", NULL);
     tap(el("add"));
     tap(el("add"));
-    mui_rt_tick(0);
+    mui_tick(0);
     mui_obj_t *list = el("list"), *first = list ? list->child : NULL;
     CHECK(first && first->next && !strcmp(mui_button_text(first->next), "Row 2 (tap to delete)"));
     if (!first || !first->next) return;
@@ -221,10 +211,10 @@ static void example_animate_pages(void)
     mui_tick(200);
     CHECK(el("box")->rect.x == 100);
     tap(el("next"));
-    mui_rt_tick(0);
+    mui_tick(0);
     CHECK(el("box") == NULL && el("return") != NULL);                     /* the other page */
     tap(el("return"));
-    mui_rt_tick(0);
+    mui_tick(0);
     CHECK(el("box") != NULL && el("box")->rect.x == 10);                  /* a page starts again */
 }
 
@@ -250,9 +240,9 @@ static void example_open_close(void)
     start("open-close", "open-close-next");
     CHECK(label_is("note", "Visit 1, left 0"));                          /* `on_open` ran */
     tap(el("note")->next);                                                /* a button with no id */
-    mui_rt_tick(0);
+    mui_tick(0);
     tap(el("return"));
-    mui_rt_tick(0);
+    mui_tick(0);
     CHECK(label_is("note", "Visit 2, left 1"));                          /* and `on_close` */
 }
 
@@ -284,7 +274,7 @@ static void example_dialog_choice(void)
     CHECK(label_is("seen", "-1"));                                        /* before an answer */
     mui_obj_t *who = el("out")->next;
     tap(el("ask")->child->next->next);                                    /* "Yes", after the title and "No" */
-    mui_rt_tick(0);
+    mui_tick(0);
     CHECK(label_is("out", "1"));
     tap(who);
     CHECK(label_is("out", "no id"));                                       /* event_source() was NULL */
@@ -318,12 +308,7 @@ static void example_script_type(void)
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
-    mui_display_t d = { 0 };
-
-    d.width = 160; d.height = 120; d.band_lines = 16; d.flush = flush;
-    CHECK(mui_init(&d));
-    mui_style()->font = &font_mem;
-    mui_rt_register(tags, sizeof tags / sizeof tags[0]);
+    CHECK(start_display(160, 120, 16, flush, &font_mem, NULL));
     mui_rt_set_log(on_log);
 
     example_label_button();

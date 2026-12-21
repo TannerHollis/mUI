@@ -34,7 +34,7 @@ enum { MUI_SECTION_SCREENS, MUI_SECTION_SCRIPTS, MUI_SECTION_FONTS, MUI_SECTION_
 /* A bundle is one file by default: the header, the table, and then the sections.
  * `mui_bundle_open()` fills this from the file. For a bundle that you split into
  * one file for each section, you write it yourself, as the generated code does. */
-typedef struct {
+typedef struct mui_bundle {
     mui_asset_t table;                          /* The header and the table. */
     mui_asset_t section[MUI_BUNDLE_SECTIONS];   /* Where each block is. Leave an empty one 0. */
 } mui_bundle_t;
@@ -74,7 +74,9 @@ uint32_t mui_bundle_crc(uint32_t crc, const void *data, uint32_t len);
 uint8_t mui_bundle_screen(const mui_bundle_t *bundle, const char *name);
 
 #if MUI_USE_PAGES
-/* Makes `mui_rt_navigate()` load screens from the bundle. A name that isn't in
+/* Makes `mui_rt_navigate()` load screens from the bundle, and `mui_rt_add()` its
+ * templates. Screens find their fonts and images in it too, by name.
+ * `mui_rt_begin()` calls this for you. A screen that isn't in
  * it still goes to the function of `mui_rt_set_pages()`. `bundle` must stay
  * valid. NULL removes it. Returns false if `mui_bundle_check()` fails. Call it
  * from the main loop. */
@@ -110,7 +112,7 @@ typedef struct {
  * runs, for a `MUI_BUNDLE_SCREEN` or `MUI_BUNDLE_TEMPLATE` item. It finds each
  * tag's number, reads each attribute into its type, applies the `<style>` rules
  * and the classes, and trims the text, so the device parses no text. The writer
- * is in `rt/tools/mui_screen_write.c`, with `rt/src/mui_xml.c`. Returns false,
+ * is in `rt/tools/mui_screen_write.c`, with `rt/tools/mui_xml.c`. Returns false,
  * with `error` and the line, for an unknown element, a `<script>` that isn't
  * `type="muis"`, a slider or an arc whose `max` isn't above `min`, bad markup, or
  * too little memory, and for what the profile of `mui_bundle_set_profile()`

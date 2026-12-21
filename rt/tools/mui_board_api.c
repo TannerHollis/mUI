@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "mui_sc.h"
+#include "mui/mui_sc.h"
 
 static bool write_text(const char *dir, const char *name, const char *text)
 {

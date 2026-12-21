@@ -2,7 +2,7 @@
 /* Reads a bundle. It keeps no copy of the table: it reads one record at a time. */
 #include <string.h>
 
-#include "mui/mui_bundle.h"
+#include "mui_rt_internal.h"
 
 #define HEADER 36
 #define ENTRY  16
@@ -130,20 +130,18 @@ static bool load_from_bundle(const char *name, mui_obj_t *parent, mui_rt_doc_t *
     return true;
 }
 
-static bool template_from_bundle(const char *name, mui_asset_t *asset, uint32_t *size)
+static bool find_in_bundle(const char *name, uint8_t kind, mui_asset_t *asset, uint32_t *size)
 {
-    return g_bundle && mui_bundle_find(g_bundle, name, MUI_BUNDLE_TEMPLATE, asset, size);
+    return mui_bundle_find(g_bundle, name, kind, asset, size);
 }
-
-/* In mui_rt_nav.c. A firmware that never sets a bundle links none of this file. */
-void mui_rt_nav_set_source(bool (*source)(const char *, mui_obj_t *, mui_rt_doc_t **, mui_rt_error_t *));
 
 bool mui_rt_set_bundle(const mui_bundle_t *bundle)
 {
     if (bundle && !mui_bundle_check(bundle)) return false;
     g_bundle = bundle;
-    mui_rt_nav_set_source(bundle ? load_from_bundle : NULL);
-    mui_rt_set_template_source(bundle ? template_from_bundle : NULL);
+    static const mui_rt_source_t source = { load_from_bundle, find_in_bundle };
+    mui_rt_nav_set_source(bundle ? &source : NULL);
+    mui_rt_set_source(bundle ? &source : NULL);
     return true;
 }
 

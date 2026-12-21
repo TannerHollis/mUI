@@ -3,14 +3,12 @@
 #include <string.h>
 
 #include "mui_sc_bc.h"
+#include "mui_rt_internal.h"
 
 #include "mui/mui_rt_sc.h"
 #include "mui/mui_rt_assets.h"
 
 #if MUI_USE_SCRIPTS && MUI_USE_PAGES
-
-/* In mui_rt_nav.c */
-void mui_rt_nav_set_shown(void (*shown)(const char *name));
 
 static mui_sc_vm_t g_vm;
 static bool g_on;
@@ -23,30 +21,19 @@ static uint32_t g_runs;            /* `g_vm.runs` when the bindings last ran */
 
 #define BIND_PASSES 4               /* Rounds of bindings in one tick, for one that reads what another writes. */
 
-/* This file builds its few short texts itself, so that the firmware needs no
- * `printf()`. `add_text()` copies at most `max` bytes and returns the new end. */
-static char *add_text(char *to, const char *text, size_t max)
-{
-    while (max-- && *text) *to++ = *text++;
-    *to = 0;
-    return to;
-}
-
 static char *add_number(char *to, uint32_t n)
 {
     char digits[11], *d = digits + sizeof digits - 1;
     *d = 0;
     do *--d = (char)('0' + n % 10u); while ((n /= 10u) != 0);
-    return add_text(to, d, sizeof digits);
+    return mui_rt_add_text(to, d, sizeof digits);
 }
 
 static void report(const char *what, mui_sc_status_t status)
 {
-    char text[128], *p = add_text(text, what, 32);
-    p = add_text(p, ": ", 2);
-    p = add_text(p, mui_sc_status_text(status), 64);
-    if (g_vm.fault_line) add_number(add_text(p, ", line ", 7), g_vm.fault_line);
-    mui_rt_log(text);
+    char line[20];
+    add_number(mui_rt_add_text(line, "line ", 5), g_vm.fault_line);
+    mui_rt_log_about(what, mui_sc_status_text(status), g_vm.fault_line ? line : NULL);
 }
 
 #define SELF "~self"                /* names `g_target` when it has no `id` */
@@ -73,8 +60,8 @@ static bool run(const char *name, const mui_obj_t *obj)
 
 static void dispatch(mui_obj_t *obj, mui_event_t event, const char *name, void *user)
 {
-    (void)event;
     (void)user;
+    if (!mui_sc_signature(&g_vm, name) && mui_rt_call_handler(obj, event, name)) return;     /* it is in C */
     mui_obj_t *const before = g_target;     /* a handler's writes can raise another event */
     g_target = obj;
     run(name, obj);
@@ -210,8 +197,8 @@ static bool sys(unsigned what, const int32_t *numbers, const char *const *texts,
         if ((uint32_t)numbers[0] > 255 || numbers[1] < -1 || numbers[1] > 0xFFFF) return false;
         const bool write = what == MUI_SC_SYS_POINT_SET;
         int32_t value = write ? numbers[2] : 0;
-        char *p = add_number(add_text(point, numbers[1] < 0 ? "+" : "#", 1), (uint32_t)numbers[0]);
-        if (numbers[1] >= 0) add_number(add_text(p, ".", 1), (uint32_t)numbers[1]);
+        char *p = add_number(mui_rt_add_text(point, numbers[1] < 0 ? "+" : "#", 1), (uint32_t)numbers[0]);
+        if (numbers[1] >= 0) add_number(mui_rt_add_text(p, ".", 1), (uint32_t)numbers[1]);
         if (!mui_rt_member(o, point, write, &value)) return false;
         *result = write ? 1 : value;
         return true;
@@ -265,7 +252,7 @@ static const void *screen_code(unsigned screen, uint32_t size, void *user)
     char name[16];                  /* "@" and any 32-bit number, so that GCC can prove that it fits */
     mui_asset_t a;
     uint32_t n;
-    add_number(add_text(name, "@", 1), screen & 255u);
+    add_number(mui_rt_add_text(name, "@", 1), screen & 255u);
     if (!mui_bundle_find(g_bundle, name, MUI_BUNDLE_SCRIPT, &a, &n) || n != size) return NULL;
     if (a.mem) return a.mem;
     if (size > g_code_size) return NULL;
@@ -334,7 +321,9 @@ static void touch(mui_obj_t *o)
     g_dirty = true;
 }
 
-static const mui_rt_script_engine_t k_engine = { engine_unload, engine_call, engine_reset, engine_tick };
+static void engine_stop(void *user) { (void)user; mui_rt_sc_stop(); }
+
+static const mui_rt_script_engine_t k_engine = { engine_unload, engine_call, engine_reset, engine_tick, engine_stop };
 
 static void shown(const char *name)
 {
@@ -343,25 +332,77 @@ static void shown(const char *name)
     if (status != MUI_SC_OK) report(name, status);
 }
 
-/* The script feature's block, for a start with no memory of its own */
-#if MUI_RT_MEM_SCRIPT
-void *mui_rt_mem_take(size_t n);
-void mui_rt_mem_give(void *p);
-static uint8_t *g_taken;                /* the block taken from your allocator, or NULL */
-static void script_release(void)
+/* ------------------------------------------------------------------ memory */
+
+#define UP4(n) (((n) + 3u) & ~3u)
+#define MOST 0x0FFFFFFFu            /* no part of a right image is this large, and a sum of a few still fits */
+
+static void *g_taken;               /* the memory that the engine allocated, or NULL */
+
+static uint32_t rd32(const uint8_t *p)
 {
-    mui_rt_mem_give(g_taken);
-    g_taken = NULL;
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
-#else
-static uint64_t g_mui_script[(MUI_RT_MEM_SCRIPT_SIZE + 7u) / 8u];  /* the size tools report it apart */
-static void script_release(void) {}
-#endif
+
+/* What an image needs: for the variables and the stack, and, in external storage, for
+ * the first part of the image and for the code of one screen. False if it's damaged. */
+typedef struct { uint32_t run, resident, code; } need_t;
+static bool image_needs(const mui_asset_t *image, uint32_t size, uint32_t extra, need_t *n)
+{
+    uint8_t h[MUI_SC_HEADER_SIZE];
+    memset(n, 0, sizeof *n);
+    if (size < sizeof h) return false;
+    mui_asset_read(image, 0, h, sizeof h);
+    n->run = mui_sc_memory_size(h, extra);
+    const uint32_t resident = mui_sc_resident_size(h);
+    if (!n->run || n->run > MOST || !resident || resident > size || size > MOST) return false;
+    if (image->mem) return true;
+    n->resident = resident;
+    uint32_t at = mui_sc_screens_offset(h);
+    for (unsigned left = h[36] | ((unsigned)h[37] << 8); left; left--, at += MUI_SC_SCREEN) {
+        uint8_t e[MUI_SC_SCREEN];
+        if (at > resident || resident - at < sizeof e) return false;
+        mui_asset_read(image, at, e, sizeof e);
+        const uint32_t code = rd32(e + 8), literals = rd32(e + 12);
+        if (code > MOST || literals > MOST) return false;
+        if (code + literals > n->code) n->code = code + literals;
+    }
+    return true;
+}
+
+static uint32_t total(const need_t *n) { return UP4(n->run) + UP4(n->resident) + UP4(n->code); }
+
+uint32_t mui_rt_sc_memory_size(const mui_bundle_t *bundle, uint32_t extra)
+{
+    mui_asset_t image;
+    uint32_t size;
+    need_t n;
+    return mui_bundle_find(bundle, "main", MUI_BUNDLE_SCRIPT, &image, &size) && image_needs(&image, size, extra, &n) ? total(&n) : 0;
+}
+
+static void say_needs(uint32_t bytes)
+{
+    char number[24];
+    mui_rt_add_text(add_number(number, bytes), " bytes", 6);
+    mui_rt_log_about("the scripts need memory", number, NULL);
+}
+
+static mui_sc_status_t start(const mui_bundle_t *bundle, const mui_rt_sc_config_t *config);
 
 mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_config_t *config)
 {
-    uint32_t size;
     mui_rt_sc_stop();
+    const mui_sc_status_t status = start(bundle, config);
+    if (status != MUI_SC_OK) {
+        mui_free_as(MUI_MEM_SCRIPT, g_taken);
+        g_taken = NULL;
+    }
+    return status;
+}
+
+static mui_sc_status_t start(const mui_bundle_t *bundle, const mui_rt_sc_config_t *config)
+{
+    uint32_t size;
     if (!mui_bundle_find(bundle, "main", MUI_BUNDLE_SCRIPT, &g_image, &size)) return MUI_SC_E_NAME;
 
     mui_sc_hooks_t hooks;
@@ -385,37 +426,31 @@ mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_conf
     g_code = NULL;
     g_code_size = 0;
     const uint8_t *image = g_image.mem;
+    need_t n;
+    if (!image_needs(&g_image, size, config->extra, &n)) return MUI_SC_E_IMAGE;
     uint8_t *memory = (uint8_t *)config->memory;
     size_t left = config->memory_size;
-    if (!memory) {                      /* the script feature's block */
-        script_release();
-#if MUI_RT_MEM_SCRIPT
-        if (!left) left = MUI_RT_MEM_SCRIPT_SIZE;
-        memory = g_taken = (uint8_t *)mui_rt_mem_take(left);
-        if (!memory) return MUI_SC_E_MEMORY;
-#else
-        memory = (uint8_t *)g_mui_script;
-        left = sizeof g_mui_script;
-#endif
+    if (memory) {
+        const size_t skip = (size_t)(0u - (uintptr_t)memory) & 3u;
+        left = left > skip ? left - skip : 0;
+        memory += skip;
+        if (left < total(&n)) say_needs(total(&n));     /* it can still be enough: a script may never go that deep */
+    } else {
+        left = total(&n);
+        memory = (uint8_t *)(g_taken = mui_malloc_as(MUI_MEM_SCRIPT, left));
+        if (!memory) {
+            say_needs(total(&n));
+            return MUI_SC_E_MEMORY;
+        }
     }
     if (!image) {       /* external storage: copy the first part, and make room for one screen's code */
-        uint8_t header[MUI_SC_HEADER_SIZE];
-        if (size < sizeof header) return MUI_SC_E_IMAGE;
-        mui_asset_read(&g_image, 0, header, sizeof header);
-        uint32_t resident = mui_sc_resident_size(header);
-        if (!resident || resident > size) return MUI_SC_E_IMAGE;
-        size_t first = ((size_t)resident + 3u) & ~(size_t)3u;
-        if (first > left) return MUI_SC_E_MEMORY;
-        mui_asset_read(&g_image, 0, memory, resident);
+        if (left < UP4(n.resident) + UP4(n.code)) return MUI_SC_E_MEMORY;
+        mui_asset_read(&g_image, 0, memory, n.resident);
         image = memory;
-        memory += first;
-        left -= first;
-        g_code_size = mui_sc_code_buffer_size(image);
-        size_t code = ((size_t)g_code_size + 3u) & ~(size_t)3u;
-        if (code > left) return MUI_SC_E_MEMORY;
-        g_code = memory;
-        memory += code;
-        left -= code;
+        g_code = memory + UP4(n.resident);
+        g_code_size = n.code;
+        memory = g_code + UP4(n.code);
+        left -= UP4(n.resident) + UP4(n.code);
     }
 
     mui_sc_status_t status = mui_sc_init(&g_vm, image, size, memory, left, config->boards, config->board_count, &hooks);
@@ -448,9 +483,7 @@ mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_conf
         const unsigned missing = MUI_SC_NEEDS_OF(image) & ~have & ~MUI_SC_NEEDS_FLOAT;
         for (unsigned bit = 1; missing && bit < MUI_SC_NEEDS_COUNT; bit++)
             if (missing >> bit & 1u) {
-                char text[64], *p = add_text(text, "the scripts need ", 17);
-                add_text(p, names[bit], 30);
-                mui_rt_log(text);
+                mui_rt_log_about("the scripts need", names[bit], NULL);
                 return MUI_SC_E_FEATURE;
             }
     }
@@ -466,9 +499,10 @@ mui_sc_status_t mui_rt_sc_start(const mui_bundle_t *bundle, const mui_rt_sc_conf
 
 void mui_rt_sc_stop(void)
 {
-    script_release();                   /* also after a start that failed */
     if (!g_on) return;
     g_on = false;
+    mui_free_as(MUI_MEM_SCRIPT, g_taken);
+    g_taken = NULL;
     mui_rt_set_script_engine(NULL, NULL);
     mui_rt_set_dispatch(NULL, NULL);
     mui_rt_set_watch(NULL);
@@ -477,6 +511,4 @@ void mui_rt_sc_stop(void)
 
 mui_sc_vm_t *mui_rt_sc_vm(void) { return g_on ? &g_vm : NULL; }
 
-#else
-#error "the muis engine needs MUI_USE_SCRIPTS"
 #endif

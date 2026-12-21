@@ -12,8 +12,8 @@
 
 #include <mui/mui_bundle.h>
 #include <mui/mui_xml.h>
-#include "mui_sc.h"
-#include "mui_sc_xml.h"
+#include "mui/mui_sc.h"
+#include "../../rt/sc/mui_sc_xml.h"
 
 #define EXAMPLE_FILES 16
 

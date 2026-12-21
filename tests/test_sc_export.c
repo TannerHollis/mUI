@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "mui_sc.h"
+#include "mui/mui_sc.h"
 #include "mui_sc_xml.h"
 #include "muis_scripts.h"
 #include "board_api.h"     /* the VM's glue, generated: both headers in one file */
