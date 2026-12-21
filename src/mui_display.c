@@ -5,11 +5,7 @@
 /* ------------------------------------------------------------------ state */
 
 static struct {
-    mui_display_t drv;
-    uint8_t *buf[2];
-    uint32_t buf_size;
-    mui_rect_t dirty[MUI_MAX_DIRTY]; /* collected for the next frame */
-    mui_rect_t frame[MUI_MAX_DIRTY]; /* being drawn */
+    /* The small members come first, where one Cortex-M0 instruction reaches them */
     uint8_t ndirty, nframe, area;
     int16_t line;                       /* next row within the current area */
     uint8_t next_buf;
@@ -19,6 +15,11 @@ static struct {
 #if MUI_USE_SCAN
     bool scan;                          /* the video code asks for lines */
 #endif
+    uint8_t *buf[2];
+    uint32_t buf_size;
+    mui_display_t drv;
+    mui_rect_t dirty[MUI_MAX_DIRTY];    /* collected for the next frame */
+    mui_rect_t frame[MUI_MAX_DIRTY];    /* being drawn */
 } d;
 
 static volatile bool g_flushing, g_flush_failed;

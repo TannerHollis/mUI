@@ -291,28 +291,29 @@ typedef struct {
 } mui_sc_hooks_t;
 
 struct mui_sc_vm {
-    const uint8_t *image, *code, *funcs, *boards_tab, *persists, *screens_tab, *names;
-    const uint8_t *screen_code;     /* of the screen that is loaded, or NULL */
-    uint32_t lit_size, screen_code_size, screen_lit_size, image_size;
-    uint16_t nscreens;
-    bool running;
-    const mui_sc_board_t *const *boards;
-    size_t board_count;
-    mui_sc_hooks_t hooks;
-    uint8_t *mem;               /* globals, then the frames of running functions */
-    uint32_t mem_size, globals, top, code_size;
-    uint16_t nfuncs, nboards, npersists;
-    int32_t stack[MUI_MAX_VALUES];
+    /* Keep the small members first and the arrays last. One Cortex-M0 instruction reaches a byte in the
+     * first 32 bytes, a `uint16_t` in the first 64, and a word in the first 128. */
     uint16_t sp;
     uint8_t depth;
     uint8_t screen;             /* The screen that `mui_sc_enter()` chose, or 0. */
-    char self_id[MUI_MAX_SCRIPT_ID];    /* The `id` of `mui_sc_element()` for one that the image doesn't name. */
-    char copy_id[2][MUI_MAX_SCRIPT_ID]; /* The `id` of a copy or its part, while a call uses it. */
+    bool running;
     uint8_t copy_next;
+    uint16_t fault_line;        /* The source line of the last trap, or 0. */
+    uint16_t nscreens, nfuncs, nboards, npersists;
     mui_sc_status_t status;
+    uint8_t *mem;               /* globals, then the frames of running functions */
+    uint32_t mem_size, globals, top, code_size;
+    const uint8_t *image, *code, *funcs, *boards_tab, *persists, *screens_tab, *names;
+    const uint8_t *screen_code;     /* of the screen that is loaded, or NULL */
+    uint32_t lit_size, screen_code_size, screen_lit_size, image_size;
+    const mui_sc_board_t *const *boards;
+    size_t board_count;
     uint32_t runs;              /* Counts the functions that C started, so a host sees that one ran. */
     uint32_t fault_at;          /* The code offset of the last trap. */
-    uint16_t fault_line;        /* The source line of the last trap, or 0. */
+    mui_sc_hooks_t hooks;
+    char self_id[MUI_MAX_SCRIPT_ID];    /* The `id` of `mui_sc_element()` for one that the image doesn't name. */
+    char copy_id[2][MUI_MAX_SCRIPT_ID]; /* The `id` of a copy or its part, while a call uses it. */
+    int32_t stack[MUI_MAX_VALUES];
 };
 
 /* The bytes at the start of an image that must be in memory, from its first

@@ -629,22 +629,24 @@ typedef struct {
 struct mui_obj {
     const mui_class_t *cls;
     mui_obj_t *parent, *child, *next;
-    mui_event_cb_t cb;
-    void *user;
-    mui_rect_t rect;            /* Relative to the parent. */
+    /* Keep these bytes in the first 32 of the structure. A Cortex-M0 reads a byte there with one
+     * instruction, and needs more code for one that is further away. */
     uint8_t flags;
-    uint8_t row, col, row_span, col_span, align;        /* Grid placement. */
 #if MUI_USE_TOUCH_EXTRAS
     uint8_t touch;              /* A `mui_touch_t`, and `MUI_TOUCH_EMPTY`. */
-#endif
-#if MUI_USE_STYLES
-    const mui_style_t *style;
 #endif
 #if MUI_USE_OPACITY
     uint8_t fade;               /* 255 minus the opacity, so that 0 is opaque. */
 #endif
 #if MUI_USE_ANIM
     uint8_t blend;              /* 0 to 255: how far the hover color has faded in. */
+#endif
+    uint8_t row, col, row_span, col_span, align;        /* Grid placement. */
+    mui_rect_t rect;            /* Relative to the parent. */
+    mui_event_cb_t cb;
+    void *user;
+#if MUI_USE_STYLES
+    const mui_style_t *style;
 #endif
 };
 
