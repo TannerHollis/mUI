@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="660" height="300" viewBox="0 0 660 300" font-family="Segoe UI, sans-serif">
   <title>The layout of a bundle</title>
   <desc>A bundle in one file is a 36-byte header, a table of 16-byte entries, and five sections: screens, scripts, fonts, images, and data. A split bundle writes the header and table as one file and each section as its own file.</desc>

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Out-of-memory test. It builds a screen with every widget, sets the widgets
  * up, sends input, draws, and deletes, while one allocation fails: the first,
  * then the second, and so on until a run needs fewer allocations than that. A

@@ -19,8 +19,8 @@ If you want to change something, start in the file that the following table name
 | A tag or an attribute | `rt/src/mui_rt_tags.c` or `rt/src/mui_rt_widgets.c`, and `rt/src/mui_rt_schema.c` |
 | A property that scripts read or write | `rt/src/mui_rt_props.c` |
 | The typed script language | `rt/sc/mui_sc_compile.c`, and `rt/sc/mui_sc_vm.c` if it needs a new instruction |
-| What the C export writes | `studio/src/core/StaticExporter.cpp` |
-| The toolbox or the property groups of Studio | `studio/src/core/Schema.cpp` |
+| What the C export writes | `mUI-Studio/src/core/StaticExporter.cpp` |
+| The toolbox or the property groups of Studio | `mUI-Studio/src/core/Schema.cpp` |
 
 ## Public headers
 
@@ -98,7 +98,7 @@ The following tools run on your PC.
 
 ## Studio
 
-Studio has three layers. The following table lists the main files of each one, in `studio/src`.
+Studio has three layers. The following table lists the main files of each one, in `mUI-Studio/src`.
 
 | File | What it does |
 | --- | --- |
@@ -122,7 +122,7 @@ The following table lists the remaining folders.
 | Path | What it holds |
 | --- | --- |
 | `tests/` | Tests, fuzzers, checksums of reference scenes, and size checks |
-| `studio/tests/` | Tests of the editor and of the code that it exports |
+| `mUI-Studio/tests/` | Tests of the editor and of the code that it exports |
 | `sim/main.cpp`, `sim/rt_demo.c` | The simulator and the runtime demo |
 | `examples/baremetal/` | A build for an Arm Cortex-M |
 | `examples/runtime/` | The pages of the runtime demo, and the snippets of the script examples |

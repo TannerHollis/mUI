@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* A busy screen, for the test and the benchmark of line-by-line drawing. */
 #include <mui/mui.h>
 

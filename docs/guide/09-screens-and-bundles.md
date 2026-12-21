@@ -70,7 +70,7 @@ Keep the following properties in mind:
 
 ### Worked example: the size of a compiled screen
 
-The screen is `studio/tests/muis/main.screen`: three buttons, a label, a slider, and a script of 8
+The screen is `mUI-Studio/tests/muis/main.screen`: three buttons, a label, a slider, and a script of 8
 lines. Its markup has 662 bytes, and its compiled screen has 233 bytes, measured with the
 `mui_screen` tool at commit `02596e9`. The script isn't in the 233 bytes: it goes into the bundle
 as compiled code.
@@ -366,7 +366,7 @@ The compiler and the VM apply these rules:
   event that the firmware raises, both run, and the global one runs first.
 - A page change stops every timer, including a timer that the global script started.
 
-The firmware test `studio/tests/muis/bundle_harness.c` shows the first two rows of the table. The
+The firmware test `mUI-Studio/tests/muis/bundle_harness.c` shows the first two rows of the table. The
 global variable `presses` is 1 after one click on the `main` screen. On the `second` screen, the
 handler reports `1000 + visits + presses`, and the test reads 1002 and then 1003: `visits`
 started at 0 on that screen, and `presses` kept its value from the other screen.

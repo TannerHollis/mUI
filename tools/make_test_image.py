@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Draws resources/test_image.png, the image that the tests bake.
 
 The image is made here, from math alone, so it has no outside source. It is an

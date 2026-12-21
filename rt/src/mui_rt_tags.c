@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The tags that the runtime provides. Each is a separate object, so the linker
  * keeps only the ones that your firmware registers. Each `create` reads the
  * arguments that `rt/tools/mui_screen_write.c` writes for its tag, in order. */

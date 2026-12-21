@@ -1,2 +1,0 @@
-board void report(int value);
-event void alarm_raised(int code);

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The table in mui_rt_lang.c describes `muis` for editors. Every word in it must
  * be one that the compiler reads, so the two can't drift apart. */
 #include <stdio.h>

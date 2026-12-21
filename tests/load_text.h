@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Loads screen text in a test as a build and a device do: the PC compiles it,
  * and the runtime loads the compiled screen. */
 #ifndef LOAD_TEXT_H

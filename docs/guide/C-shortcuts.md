@@ -2,9 +2,9 @@
 
 This appendix lists the keys and the mouse actions of mUI Studio, grouped by the
 part of the window that they work in. It is taken from the source code: the menu commands from
-`studio/src/ui/MainWindow.cpp`, the canvas from `DesignCanvas.cpp`, and the script editor from
+`mUI-Studio/src/ui/MainWindow.cpp`, the canvas from `DesignCanvas.cpp`, and the script editor from
 `ScriptEdit.cpp`, `ScriptAssist.cpp`, and `ScriptFindBar.cpp`. For what each command does, see
-the [mUI Studio user guide](../../studio/docs/GUIDE.md), and for how Studio works, see
+the [mUI Studio user guide](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md), and for how Studio works, see
 [mUI Studio](11-studio.md). The keys were checked on Windows only. On macOS, Qt uses **Command** where
 a table says **Ctrl**.
 

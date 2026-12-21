@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The `theme` of `<mui>`, loaded each way that a screen can be: alone, and as a
  * page of a bundle. */
 #include <stdio.h>

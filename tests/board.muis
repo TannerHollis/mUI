@@ -15,3 +15,4 @@ event void  key_pressed(int code, char symbol, bool held);
 event void  tick(void);
 event void  measured(const Reading *one, int count);
 event void  batch(const Reading rows[], const char note[]);
+// SPDX-License-Identifier: Apache-2.0

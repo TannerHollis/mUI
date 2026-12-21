@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The runtime: it turns a compiled screen into a live widget tree, and serves it.
  *
  * The document is the application. Its elements are widgets, its attributes

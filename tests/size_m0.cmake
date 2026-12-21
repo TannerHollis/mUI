@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Compiles the library for a Cortex-M0 with clang, and fails if the code is
 # bigger than the budget. Run with -P and these variables:
 #   CLANG, SIZE_TOOL, ROOT, WORK, BUDGET

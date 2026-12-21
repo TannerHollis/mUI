@@ -6,7 +6,7 @@ for your firmware.
 
 This chapter explains how Studio works inside and why it is built that way. Read it if you want
 to understand what you see in the window, or if you want to change the program. For the steps
-of each task, see the [mUI Studio user guide](../../studio/docs/GUIDE.md), which this chapter
+of each task, see the [mUI Studio user guide](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md), which this chapter
 doesn't repeat.
 
 > **In this chapter:** You learn the following:
@@ -35,9 +35,9 @@ tools. Nothing that Studio exports has run on a physical board: the tests run on
 
 The following picture shows the window with the thermostat example open.
 
-![The Studio window in the light theme, with the toolbox and the Project Explorer on the left, the canvas in the center, and the Document Outline and the Properties panel on the right](../../studio/docs/images/window-light.png "The Studio window in the light theme")
+![The Studio window in the light theme, with the toolbox and the Project Explorer on the left, the canvas in the center, and the Document Outline and the Properties panel on the right](images/window-light.png "The Studio window in the light theme")
 
-Each part of the window is one class in `studio/src/ui/`. The following table lists them.
+Each part of the window is one class in `mUI-Studio/src/ui/`. The following table lists them.
 
 | Part | Class | What it does |
 | --- | --- | --- |
@@ -56,13 +56,13 @@ place is smaller than 640 by 400, bigger than its screen, or has its top edge of
 and opens centered at 80% of the first screen, and at least 1280 by 800 where that fits.
 
 The panels don't connect to a screen directly. They connect to one `Session` object
-(`studio/src/core/Session.h`), which holds the screen that is on show and the selection in it.
+(`mUI-Studio/src/core/Session.h`), which holds the screen that is on show and the selection in it.
 When you choose another tab, the session points at another document and every panel reads it
 again. That is why a panel needs no code for switching screens.
 
 The same window in the dark theme looks like this.
 
-![The Studio window in the dark theme, with a slider selected on the canvas](../../studio/docs/images/window-dark.png "The Studio window in the dark theme")
+![The Studio window in the dark theme, with a slider selected on the canvas](images/window-dark.png "The Studio window in the dark theme")
 
 > **Tip:** Every menu command is also in the command palette. Press **Ctrl+Shift+P** and type
 > part of its name.
@@ -71,7 +71,7 @@ The same window in the dark theme looks like this.
 
 Studio has no drawing code of its own for widgets. The Studio build compiles the mUI library
 and the runtime from `src/` and `rt/` into a static library, `studio_mui`, and the canvas calls
-it. The class that does this is `Renderer` in `studio/src/render/Renderer.cpp`.
+it. The class that does this is `Renderer` in `mUI-Studio/src/render/Renderer.cpp`.
 
 The following figure shows the path from the document to the picture.
 
@@ -103,11 +103,11 @@ The canvas is the same code as the device, with these differences that you need 
 - **Color depth.** `studio_mui` is built for 32-bit color (`MUI_CFG_FORMAT=MUI_FMT_ARGB8888`). For
   an RGB565 display, a second build of the library, the shared library `studio_canvas565`, draws
   the canvas in RGB565, so it blends as the device does, pixel for pixel. For the other formats,
-  `Quantizer` (`studio/src/render/Quantizer.cpp`) reduces the finished 32-bit frame to the colors of
+  `Quantizer` (`mUI-Studio/src/render/Quantizer.cpp`) reduces the finished 32-bit frame to the colors of
   that format, so a blended pixel can differ by one step. The status bar shows **preview** when
   this applies. The Studio tests compare the canvas and the device for RGB565 and for 1-bit
   displays. For the details, see
-  [Canvas and device differences](../../studio/EXPORT.md#canvas-and-device-differences).
+  [Canvas and device differences](https://github.com/TannerHollis/mUI-Studio/blob/main/EXPORT.md#canvas-and-device-differences).
 - **Dialogs.** The renderer calls `mui_rt_set_preview(true)`, so every dialog is drawn open. On a
   device, a dialog is closed until something opens it.
 - **Scripts.** The renderer sets no script engine, so the scripts of a screen don't run on the
@@ -121,7 +121,7 @@ The canvas is the same code as the device, with these differences that you need 
 
 ## The document model
 
-A screen in memory is a `Document` (`studio/src/core/Document.h`). It owns a tree of `Node`
+A screen in memory is a `Document` (`mUI-Studio/src/core/Document.h`). It owns a tree of `Node`
 objects and one undo history.
 
 ### Nodes
@@ -134,14 +134,14 @@ The model mirrors the file one to one. It keeps comments and the order of attrib
 a file doesn't reshuffle it. The model knows nothing about widgets. A `slider` is a node with
 the tag `slider` and some attributes, and only the schema and the renderer give that a meaning.
 
-`XmlIO` (`studio/src/core/XmlIO.cpp`) reads and writes the tree as the screen's markup in the
+`XmlIO` (`mUI-Studio/src/core/XmlIO.cpp`) reads and writes the tree as the screen's markup in the
 project file. The display settings of the project give the size and color format of the canvas,
 so every screen of a project has the same size.
 
 ### Commands, undo, and redo
 
 No panel changes a node directly. Every edit is a command object that Studio pushes on the undo
-stack of the document. The commands are in `studio/src/core/Commands.h`:
+stack of the document. The commands are in `mUI-Studio/src/core/Commands.h`:
 
 | Command | What it does |
 | --- | --- |
@@ -204,7 +204,7 @@ has two halves, and the split matters.
 tag, the attributes with their types, defaults, and ranges, the members that a script can
 read or write, the events that the tag sends, and the properties that a style rule can set.
 
-**Studio's half** is `studio/src/core/Schema.cpp`. For each tag, it holds what only an editor
+**Studio's half** is `mUI-Studio/src/core/Schema.cpp`. For each tag, it holds what only an editor
 needs: the title and group in the toolbox, the size of a new element, the label and group of
 each property in the panel, and the help text.
 
@@ -235,8 +235,8 @@ because the container places it. It gets the properties that the layout reads in
 ## Projects
 
 A project is one file with the extension `.muiproj`, and it holds every screen. The class is `Project`
-in `studio/src/core/Project.h`. The file holds XML-like text, and Studio reads it with the same reader as a
-screen. The following file is the thermostat example, `studio/examples/thermostat.muiproj`, with
+in `mUI-Studio/src/core/Project.h`. The file holds XML-like text, and Studio reads it with the same reader as a
+screen. The following file is the thermostat example, `mUI-Studio/examples/thermostat.muiproj`, with
 the body of its screen left out:
 
 ```xml
@@ -275,7 +275,7 @@ identifiers. A change to the project is also an undo step: `Project::edit()` rec
 state of the project before and after the change, and undo puts the old state back.
 
 For the steps to create a project, see
-[Create a project](../../studio/docs/GUIDE.md#create-a-project).
+[Create a project](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md#create-a-project).
 
 ### The assets folder
 
@@ -290,7 +290,7 @@ in the same folder share it, and **Save Project As** copies it.
 - A resource of an older project can point to a file anywhere, as the thermostat example does. It
   keeps working.
 
-For the steps, see [Add fonts and images](../../studio/docs/GUIDE.md#add-fonts-and-images).
+For the steps, see [Add fonts and images](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md#add-fonts-and-images).
 
 ## How fonts and images are baked
 
@@ -315,12 +315,12 @@ any of them bakes again.
 
 **Build Resources** bakes every resource, packs the resources of each memory into one `.bin`
 file for that memory, and writes `assets.h` with the addresses. For the steps, see
-[Add fonts and images](../../studio/docs/GUIDE.md#add-fonts-and-images). For the file formats,
+[Add fonts and images](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md#add-fonts-and-images). For the file formats,
 see [Rendering](05-rendering.md) and the [asset reference](../ASSETS.md).
 
 ## Arranging tools
 
-The geometry of arranging is in `studio/src/core/Arrange.h`, apart from the window. Its
+The geometry of arranging is in `mUI-Studio/src/core/Arrange.h`, apart from the window. Its
 functions take rectangles and return rectangles: where a dragged element snaps, how a set
 aligns, how three elements spread out. They use no widgets and no document, so the tests run
 them without a window.
@@ -338,8 +338,8 @@ Two rules explain most of what the tools do:
   as `justify`, or the `cell` of a grid child.
 
 For every command and its shortcut, see
-[Arrange elements](../../studio/docs/GUIDE.md#arrange-elements) and
-[Snap and guides](../../studio/docs/GUIDE.md#snap-and-guides).
+[Arrange elements](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md#arrange-elements) and
+[Snap and guides](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md#snap-and-guides).
 
 ## The script editor
 
@@ -349,7 +349,7 @@ editor is the class `ScriptEdit`, a plain text editor with line numbers, automat
 indent, bracket pairs, find and replace, and three kinds of help: colors, completion, and
 problems.
 
-![The script editor in a tab of the screen strip, with the script of the thermostat screen](../../studio/docs/images/script-editor.png "The script editor with the script of the thermostat screen")
+![The script editor in a tab of the screen strip, with the script of the thermostat screen](images/script-editor.png "The script editor with the script of the thermostat screen")
 
 The scripts are in `muis`: the `<script type="muis">` elements of the screens, the global script
 `global.muis`, and the board declarations `board.muis`. A project that still has a script of
@@ -388,15 +388,15 @@ The editor also knows your screen. The ids of the elements are colored, completi
 and after a dot it offers the members of that element's tag.
 
 For the languages, see [The script language](08-script-language.md). For the steps in the
-editor, see [Write a script](../../studio/docs/GUIDE.md#write-a-script) and
-[Write the global script](../../studio/docs/GUIDE.md#write-the-global-script).
+editor, see [Write a script](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md#write-a-script) and
+[Write the global script](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md#write-the-global-script).
 
 ## Testing board events
 
 A script can react to events that your firmware raises, such as a new
 sensor value. **Project > Test Board Events** lets you raise such an event on the PC.
 
-The class behind it is `EventTester` (`studio/src/core/EventTester.h`). It does the following:
+The class behind it is `EventTester` (`mUI-Studio/src/core/EventTester.h`). It does the following:
 
 1. It compiles the scripts of the project with the compiler in `rt/sc`.
 2. It starts the virtual machine `rt/sc/mui_sc_vm.c`, the same one that a device runs, on a copy
@@ -417,7 +417,7 @@ What is not real is the board:
 > reads the saved files, so save before you test.
 
 For the steps, see
-[Test your board events](../../studio/docs/GUIDE.md#test-your-board-events).
+[Test your board events](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md#test-your-board-events).
 
 ## Themes of the program and the style of the screens
 
@@ -428,7 +428,7 @@ Studio has two settings with similar names, and they are not related:
 | Theme | **View > Theme** | The colors of the Studio window: **Follow System**, **Dark**, **Light**, **mUI Dark**, or **mUI Light**. | In Studio's settings on your PC. |
 | Screen style | **Project > Project Properties**, **Display** tab | The mUI style that your screens are drawn with: dark, light, black and white, mUI light, or mUI dark. | In the project file, as `style` on `display`. |
 
-The theme is code in `studio/src/ui/Theme.cpp` and `ThemeManager.cpp`. It never changes a
+The theme is code in `mUI-Studio/src/ui/Theme.cpp` and `ThemeManager.cpp`. It never changes a
 project, and two people can work on one project with different themes.
 
 The screen style is one of the library's style presets. The renderer calls the matching
@@ -462,7 +462,7 @@ firmware's real settings, click **Match my firmware…** and choose its config h
 options, or a report of its `MUI_*` settings. Studio only reads the file. You can also limit the number
 of screens and the elements on a screen. A project that you never set is **Full**.
 
-![The Target tab of Project Properties, with a preset, a checklist of widgets and features with the flash that each saves, the memory profile with a static or allocated choice for five features, and the limits with the RAM of each](../../studio/docs/images/target-tab.png "The Target tab")
+![The Target tab of Project Properties, with a preset, a checklist of widgets and features with the flash that each saves, the memory profile with a static or allocated choice for five features, and the limits with the RAM of each](images/target-tab.png "The Target tab")
 
 Studio then keeps the project inside the profile:
 
@@ -493,25 +493,25 @@ firmware's list of tags: it keeps you inside what you chose, and you register th
 **Scripts can use float** box on the **Display** tab is the same setting as float in the profile.
 A script that uses a script feature that the profile turns off, such as strings or arrays, is an
 error in the editor and in the builds. For the
-details, see [the target profile](../../studio/docs/TARGET_PROFILE.md) and
-[Set what your board supports](../../studio/docs/GUIDE.md#set-what-your-board-supports).
+details, see [the target profile](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/TARGET_PROFILE.md) and
+[Set what your board supports](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md#set-what-your-board-supports).
 
 To choose between them, and for what each one costs on the device, see
 [The two outputs](10-two-outputs.md).
 
 ## How Studio is built and tested
 
-Studio needs Qt 6.5 or later. To build and test it, run `studio\build.bat` on Windows, or
-`studio/build.sh` on Linux. [Build Studio](13-build-test-extend.md#build-studio) says what each one
+Studio needs Qt 6.5 or later. To build and test it, run `build.bat` on Windows, or
+`mUI-Studio/build.sh` on Linux. [Build Studio](13-build-test-extend.md#build-studio) says what each one
 needs, and what has been tested. Both scripts do three things:
 
-1. They configure `studio/CMakeLists.txt` into `out/studio`, with Ninja.
+1. They configure `mUI-Studio/CMakeLists.txt` into `out/studio`, with Ninja.
 2. They build everything.
 3. They run the tests with `ctest`, and print `STUDIO_OK` if all of them pass.
 
-`studio/CMakeLists.txt` doesn't depend on the other CMake projects of the repository. It
-compiles the library and the runtime itself, so Studio always draws with the sources next to
-it. To build Studio against another checkout of mUI, set the CMake variable `MUI_ROOT`.
+The build downloads a fixed version of mUI with CMake's `FetchContent`, and compiles the library and
+the runtime from it, so Studio always draws with that version. To build Studio with a checkout of
+your own, set the CMake variable `FETCHCONTENT_SOURCE_DIR_MUI` to its folder.
 
 The build makes the following targets:
 
@@ -520,13 +520,13 @@ The build makes the following targets:
 | `studio_mui` | The library, the runtime, and the compiler and virtual machine of `muis`, for 32-bit color. |
 | `studio_canvas565` | A second build of the library and the runtime for RGB565, as a shared library, which draws the canvas of an RGB565 project. |
 | `studio_bake` | The baker, `mui_bake`. |
-| `studio_core` | Everything in `studio/src/core/` and `studio/src/render/`: the model, the exporters, and the renderer. No window. |
-| `mui-studio` | The program: `studio_core` and `studio/src/ui/`. |
+| `studio_core` | Everything in `mUI-Studio/src/core/` and `mUI-Studio/src/render/`: the model, the exporters, and the renderer. No window. |
+| `mui-studio` | The program: `studio_core` and `mUI-Studio/src/ui/`. |
 | `studio_export_c`, `studio_tsc` | Command-line tools that the tests use to export a project without the window. |
 
 Most tests link `studio_core` only, so they need no window.
 
-The tests in `studio/tests/` are of three kinds:
+The tests in `mUI-Studio/tests/` are of three kinds:
 
 - **Unit tests** (`test_core.cpp`, `test_project.cpp`, `test_sc.cpp`, `test_undo.cpp`,
   `test_bundle.cpp`, `test_docs.cpp`) check the model, the round trip of the file, undo, the project
@@ -538,14 +538,14 @@ The tests in `studio/tests/` are of three kinds:
 - **The window test** (`tests/window/test_window.cpp`) drives the real main window on Qt's
   offscreen platform, so no window shows.
 
-One more test, `test_docs.cpp`, checks the links in `studio/docs/GUIDE.md` and
-`studio/EXPORT.md`.
+One more test, `test_docs.cpp`, checks the links in `mUI-Studio/docs/GUIDE.md` and
+`mUI-Studio/EXPORT.md`.
 
 > **Limitation:** All of these tests run on a PC. They show that the exported code compiles and
 > draws the same pixels as the canvas on a PC. They don't show that it runs on a board.
 
 For the steps and for problems with the build, see
-[Build and start Studio](../../studio/docs/GUIDE.md#build-and-start-studio). For the tests of
+[Build and start Studio](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md#build-and-start-studio). For the tests of
 the library itself, see [Build, test, and extend](13-build-test-extend.md).
 
 ## Files saved under the old name
@@ -573,30 +573,30 @@ with that extension.
 
 ## Where the code is
 
-The following table lists the folders and files of `studio/` that this chapter names.
+The following table lists the folders and files of `mUI-Studio/` that this chapter names.
 
 | Folder or file | What it holds |
 | --- | --- |
-| `studio/build.bat`, `studio/build.sh` | The build scripts for Windows and Linux: configure, build, and test. |
-| `studio/CMakeLists.txt` | The targets and the tests. |
-| `studio/src/core/Document.h`, `XmlIO.cpp` | The model of one screen, and reading and writing it. |
-| `studio/src/core/Commands.h` | The undo commands, and the `Edit` functions that push them. |
-| `studio/src/core/Session.h` | The open screen and the selection, shared by the panels. |
-| `studio/src/core/Schema.cpp` | Studio's half of the schema: tags, labels, groups, and help. |
-| `studio/src/core/Project.h` | The project file: display, memories, screens, resources. |
-| `studio/src/core/Arrange.h` | The geometry of snapping, aligning, and distributing. |
-| `studio/src/core/ScriptSyntax.cpp` | The colors of the script editor. |
-| `studio/src/core/ScriptIntel.cpp` | Completion, call hints, and help for a word. |
-| `studio/src/core/ScriptCheck.cpp` | The problems that the editor underlines. |
-| `studio/src/core/EventTester.cpp` | The board event test. |
-| `studio/src/core/Exporter.cpp`, `MemoryMap.cpp` | **Build Resources**, and the memory map before a build. |
-| `studio/src/core/StaticExporter.cpp` | **Export C Code**. |
-| `studio/src/core/BundleBuilder.cpp` | **Build Bundle**. |
-| `studio/src/render/` | `Renderer`, which draws a document with the real library, and `Quantizer`, which reduces the colors. |
-| `studio/src/ui/` | The window: `MainWindow`, `DesignCanvas`, and one class for each panel and dialog. |
-| `studio/tools/` | The command-line exporters for the tests, and the program that makes the icon. |
-| `studio/tests/` | The tests and their fixture projects. |
-| `studio/docs/GUIDE.md` | The user guide, with the steps for every task. |
+| `mUI-Studio/build.bat`, `mUI-Studio/build.sh` | The build scripts for Windows and Linux: configure, build, and test. |
+| `mUI-Studio/CMakeLists.txt` | The targets and the tests. |
+| `mUI-Studio/src/core/Document.h`, `XmlIO.cpp` | The model of one screen, and reading and writing it. |
+| `mUI-Studio/src/core/Commands.h` | The undo commands, and the `Edit` functions that push them. |
+| `mUI-Studio/src/core/Session.h` | The open screen and the selection, shared by the panels. |
+| `mUI-Studio/src/core/Schema.cpp` | Studio's half of the schema: tags, labels, groups, and help. |
+| `mUI-Studio/src/core/Project.h` | The project file: display, memories, screens, resources. |
+| `mUI-Studio/src/core/Arrange.h` | The geometry of snapping, aligning, and distributing. |
+| `mUI-Studio/src/core/ScriptSyntax.cpp` | The colors of the script editor. |
+| `mUI-Studio/src/core/ScriptIntel.cpp` | Completion, call hints, and help for a word. |
+| `mUI-Studio/src/core/ScriptCheck.cpp` | The problems that the editor underlines. |
+| `mUI-Studio/src/core/EventTester.cpp` | The board event test. |
+| `mUI-Studio/src/core/Exporter.cpp`, `MemoryMap.cpp` | **Build Resources**, and the memory map before a build. |
+| `mUI-Studio/src/core/StaticExporter.cpp` | **Export C Code**. |
+| `mUI-Studio/src/core/BundleBuilder.cpp` | **Build Bundle**. |
+| `mUI-Studio/src/render/` | `Renderer`, which draws a document with the real library, and `Quantizer`, which reduces the colors. |
+| `mUI-Studio/src/ui/` | The window: `MainWindow`, `DesignCanvas`, and one class for each panel and dialog. |
+| `mUI-Studio/tools/` | The command-line exporters for the tests, and the program that makes the icon. |
+| `mUI-Studio/tests/` | The tests and their fixture projects. |
+| `mUI-Studio/docs/GUIDE.md` | The user guide, with the steps for every task. |
 | `rt/src/mui_rt_schema.c` | The runtime's half of the schema. |
 | `rt/sc/` | The compiler and virtual machine of the typed script language. |
 | `tools/mui_bake.c` | The baker for fonts and images. |

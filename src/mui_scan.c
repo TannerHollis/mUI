@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Drawing lines on request, for video output that keeps no framebuffer. */
 #include "mui_internal.h"
 

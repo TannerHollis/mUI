@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Object tree, drawing order, input routing and focus */
 #include "mui_internal.h"
 

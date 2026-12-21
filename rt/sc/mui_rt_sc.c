@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Joins the script VM to the runtime: handlers, elements, and screens. */
 #include <string.h>
 

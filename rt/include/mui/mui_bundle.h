@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* A bundle: the screens of a project, their scripts, and other assets, found by
  * name, in memory or in external storage, with no filesystem.
  * `docs/SCREEN_BUNDLE_DESIGN.md` has the format. */

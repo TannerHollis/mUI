@@ -131,28 +131,29 @@ void on_inc(button *self) {
 
 ## Stop 4: A screen in Studio
 
-Studio edits the same kind of screen with the mouse. To build it and open the sample project on Windows, run the following commands. Linux commands follow.
+Studio edits the same kind of screen with the mouse. It's in [a repository of its own](https://github.com/TannerHollis/mUI-Studio), so clone that first. To build it and open the
+sample project on Windows, run the following commands in its folder. Linux commands follow.
 
 ```powershell
-studio\build.bat
+.\build.bat
 ```
 
 ```powershell
-out\studio\mui-studio.exe --project studio\examples\thermostat.muiproj
+out\studio\mui-studio.exe --project examples\thermostat.muiproj
 ```
 
 On Linux, run these commands instead. The window opens under WSL, but nobody has worked through these steps on Linux yet. [Build Studio](13-build-test-extend.md#build-studio)
 lists what you need:
 
 ```sh
-sh studio/build.sh
+sh build.sh
 ```
 
 ```sh
-out/studio/mui-studio --project studio/examples/thermostat.muiproj
+out/studio/mui-studio --project examples/thermostat.muiproj
 ```
 
-![mUI Studio with the toolbox on the left, the thermostat screen on the canvas, and the properties of the Apply button on the right.](../../studio/docs/images/window-light.png "The thermostat project in Studio")
+![mUI Studio with the toolbox on the left, the thermostat screen on the canvas, and the properties of the Apply button on the right.](images/window-light.png "The thermostat project in Studio")
 
 1. In the **Project Explorer**, double-click the screen **demo**.
 2. On the canvas, click the slider. The **Properties** panel shows its values.

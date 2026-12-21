@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* mUI: a small user interface library for microcontrollers.
  *
  * The library is written in C99, uses integer math only, and draws the screen

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Compiled screens: each one builds what its markup says, and damaged data is
  * refused without a leak. */
 #include <stdio.h>

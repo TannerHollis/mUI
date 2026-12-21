@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Fails if the examples page and the example files differ. Each file in
 # examples/runtime/snippets must appear in docs/RUNTIME_EXAMPLES.md, in a block
 # that starts with `<!-- snippet:NAME -->` and a ```html fence, and the text must

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Host tool: turns TTF fonts and PNG images into mUI assets, and packs assets
  * into one image for external flash.
  *

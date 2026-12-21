@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include "../mui_internal.h"
 
 #if MUI_USE_CHART

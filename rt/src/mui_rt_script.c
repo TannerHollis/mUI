@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Services for script engines that don't belong to one language: timers,
  * functions that scripts call in C, and a log. */
 #include <string.h>

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* A VM that is built with `MUI_SC_FLOAT=0`, and the compiler's `no_float`
  * option that goes with it. */
 #include <stdio.h>

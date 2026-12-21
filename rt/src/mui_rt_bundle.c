@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Reads a bundle. It keeps no copy of the table: it reads one record at a time. */
 #include <string.h>
 

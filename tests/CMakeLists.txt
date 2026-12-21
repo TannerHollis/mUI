@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # One library and one test binary for each pixel format.
 
 # sized(<dir> <name>) writes <dir>/<name>_all.c: the baked file plus <name>_size.
@@ -112,6 +113,7 @@ endforeach()
 # once for each widget, so it is off by default: -DMUI_BUILD_MATRIX=ON
 option(MUI_BUILD_MATRIX "Build the library once with each widget turned off" OFF)
 if(MUI_BUILD_MATRIX)
+    file(GLOB MUI_SOURCES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/src/*.c ${PROJECT_SOURCE_DIR}/src/widgets/*.c)
     foreach(W NONE LABEL BUTTON IMAGE PANEL SEPARATOR PROGRESS SLIDER TOGGLE CHECKBOX RADIO
               TEXTFIELD LISTBOX COMBOBOX SCROLLBAR TOOLTIP GRID SCROLLVIEW FLEX TEXTAREA ARC SPINNER ROLLER CHART DIALOG TABVIEW KEYBOARD)
         add_library(mui_no_${W} STATIC ${MUI_SOURCES})
@@ -418,6 +420,8 @@ endif()
 
 # Every relative link in the README, in docs/, and in docs/guide/ points at a
 # file that exists, and every #anchor matches a heading.
+add_test(NAME spdx COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_spdx.cmake)
+
 # Studio checks its own pages with the same script.
 add_test(NAME doc_links COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DFILES=README.md,docs,docs/guide
          -P ${CMAKE_CURRENT_SOURCE_DIR}/check_links.cmake)

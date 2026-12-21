@@ -64,9 +64,9 @@ The script language is newer than the rest. Its design page still lists [open qu
 Studio has these limits:
 
 - For a display other than RGB565 or 32-bit, the canvas can differ from the device by a small step in blended pixels, because it draws in 32-bit color and then reduces the colors. See
-  [Canvas and device differences](../../studio/EXPORT.md#canvas-and-device-differences).
+  [Canvas and device differences](https://github.com/TannerHollis/mUI-Studio/blob/main/EXPORT.md#canvas-and-device-differences).
 - The C export can't do everything that the runtime can, because it has no screen loader on the device. See
-  [Export a project as C code](../../studio/EXPORT.md).
+  [Export a project as C code](https://github.com/TannerHollis/mUI-Studio/blob/main/EXPORT.md).
 - A test of board events doesn't run timers, and it doesn't change the screen.
 
 ## What has been checked

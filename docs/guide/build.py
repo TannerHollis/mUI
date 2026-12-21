@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Build the mUI guide: the Markdown files in this folder become one HTML file and one PDF.
 
     python3 docs/guide/build.py           # writes mUI-Guide.html and mUI-Guide.pdf

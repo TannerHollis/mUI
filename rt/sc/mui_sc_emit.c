@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The C export. It compiles the source to an image, and then writes each function
  * of the image as a C function: every value of the VM's stack becomes a local
  * variable, so a C compiler can put them in registers. The export therefore does

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The bytecode image, shared by the compiler and the VM. All numbers are little-endian.
  *
  *   header     MUI_SC_HEADER bytes: "MUSC", version, needs, u16 functions, u16 boards,

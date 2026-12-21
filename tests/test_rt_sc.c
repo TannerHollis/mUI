@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Compiled scripts in the runtime: a bundle with two screens and its script,
  * run from memory and from external storage. */
 #include <stdio.h>

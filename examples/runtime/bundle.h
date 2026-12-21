@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Builds a bundle in RAM from screen files, as Studio's export or a build step
  * does on a PC: each screen and template is compiled, and the `muis` scripts in
  * their `<script>` elements become the script image. The demo and the tests use

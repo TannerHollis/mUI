@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The bundle: writing one, finding entries in memory and in external storage,
  * and navigation that loads its screens. */
 #include <stdio.h>

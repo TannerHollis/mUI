@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The compiler: a lexer, then one pass that checks types and writes bytecode as
  * it parses, after a first look at every function's signature. All state is in
  * `comp_t`, so it is reentrant. After an error it skips to the next statement and

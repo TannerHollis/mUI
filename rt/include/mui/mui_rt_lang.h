@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* A table that describes `muis`, the script language: its keywords, built-in
  * functions, element methods, and events. A tool such as mUI Studio reads it
  * to offer completion and help, and doesn't keep its own list. The members of

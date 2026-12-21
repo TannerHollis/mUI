@@ -56,7 +56,7 @@ The guide explains ideas and shows examples. It doesn't repeat the full tables. 
 | Each step of a port, and each feature in C | [Porting guide](../PORTING.md) |
 | Every tag and attribute | [Tags and attributes](../RUNTIME_TAGS.md) |
 | Every script function | [Script language reference](../RUNTIME_LANGUAGE.md) |
-| Every panel and command of the editor | [Studio user guide](../../studio/docs/GUIDE.md) |
+| Every panel and command of the editor | [Studio user guide](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md) |
 
 ## Conventions
 
@@ -86,7 +86,7 @@ set point, and a label that shows the value. The following picture shows it at t
 
 ![The word Temperature, a slider in the middle of its range, and the number 23.](images/03-thermostat.png "The sample screen")
 
-Studio comes with a larger thermostat as a sample project, `studio/examples/thermostat.muiproj`. The [guided
+Studio comes with a larger thermostat as a sample project, `mUI-Studio/examples/thermostat.muiproj`. The [guided
 tour](03-guided-tour.md) uses both.
 
 ## Run the examples

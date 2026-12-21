@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The look of the PDF. The colors are those of the mUI icon: blue, magenta, and cream. */
 :root { --ink: #1f2a2e; --soft: #586e75; --line: #d9dcd6; --blue: #1f76b4; --deep: #073642; --pink: #b82a6e; --paper: #faf8f1; }
 

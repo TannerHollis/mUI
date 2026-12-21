@@ -66,7 +66,7 @@ The following table shows where each part is, and roughly how many lines of C or
 | `src/widgets` | One file for each of the 26 widgets | 2,900 |
 | `rt` | The runtime, the script compiler and VM, and their tools | 10,400 |
 | `tools` | `mui_bake`, the asset converter | 600 |
-| `studio/src` | The editor and its exporters | 19,500 |
+| `mUI-Studio/src` | The editor and its exporters | 19,500 |
 
 The [source map](B-source-map.md) describes every file.
 

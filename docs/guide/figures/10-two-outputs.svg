@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="660" height="240" viewBox="0 0 660 240" font-family="Segoe UI, sans-serif">
   <title>One project, two outputs</title>
   <desc>A mUI Studio project fans out into two outputs: C code that needs only the core, and a screen bundle that the runtime loads with compiled scripts.</desc>

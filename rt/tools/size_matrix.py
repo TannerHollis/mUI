@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Builds the firmware of tests/arm_all with switches turned off, alone and together.
 
 Each build compiles the library, the runtime, and the muis engine with

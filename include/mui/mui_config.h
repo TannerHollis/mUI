@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Compile-time configuration.
  *
  * Override any value with -D on the compiler command line, or set

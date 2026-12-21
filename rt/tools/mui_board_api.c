@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* `mui_board_api board.muis outdir` writes `board_api.h` and `board_api.c`. */
 #include <stdio.h>
 #include <stdlib.h>

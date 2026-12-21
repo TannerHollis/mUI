@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Compiles a screen on the host, for `mui_rt_load_screen()`.
  *
  *     mui_screen [options] <name.screen> <screen.bin>

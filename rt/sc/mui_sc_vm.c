@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The VM. It checks every access to memory, every jump, and every stack move, so
  * a wrong image can't read or write outside the image and the memory block. */
 #include <string.h>

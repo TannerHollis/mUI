@@ -46,6 +46,10 @@ The following table lists the options that you can pass to CMake with `-D`.
 
 ## Build Studio
 
+Studio is in [its own repository](https://github.com/TannerHollis/mUI-Studio). Its build downloads a fixed version of mUI. To build
+it with your own checkout instead, add `-DFETCHCONTENT_SOURCE_DIR_MUI=<path to mUI>` to the CMake command, which the build scripts take
+from the environment variable `CMAKE_EXTRA`.
+
 You need Qt 6.5 or later with its SVG module. The following table shows what else you need, and what has been tested.
 
 | System | What you need | Tested |
@@ -54,12 +58,12 @@ You need Qt 6.5 or later with its SVG module. The following table shows what els
 | Linux | GCC, CMake, Ninja, and Qt. To open the window, you also need `libxcb-cursor0`. | Built, and all tests run without a window, on Ubuntu 24.04 in WSL, with GCC 13 and Qt 6.9. The window opens there, but nobody has used the program in it. A native Linux desktop is untried. |
 | macOS | | Nobody has built it there yet |
 
-Ubuntu 24.04 packages Qt 6.4, which is too old. The [Studio user guide](../../studio/docs/GUIDE.md#before-you-begin) lists the packages to install.
+Ubuntu 24.04 packages Qt 6.4, which is too old. The [Studio user guide](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md#before-you-begin) lists the packages to install.
 
-On Windows, run the following command:
+On Windows, run the following command in the folder of Studio:
 
 ```powershell
-studio\build.bat
+.\build.bat
 ```
 
 The script builds into `out\studio`, runs the tests of Studio, and prints `STUDIO_OK`. If Qt isn't in `C:\Qt\6.9.0\msvc2022_64`, set `QT_DIR` first. The program is
@@ -68,7 +72,7 @@ The script builds into `out\studio`, runs the tests of Studio, and prints `STUDI
 On Linux, run the following command:
 
 ```sh
-sh studio/build.sh
+sh build.sh
 ```
 
 This script does the same, and it looks for Qt in `~/Qt/6.9.0/gcc_64` unless you set `QT_DIR`. The program is `out/studio/mui-studio`.
@@ -161,7 +165,7 @@ one needs, and what each one costs in flash. [Shrink the limits](../RUNTIME_TARG
 gives the RAM that each unit of a limit takes. The page also shows how to fail the build on your PC
 instead of the load on the device. After **Build Bundle** or **Export C Code**, Studio's build log
 lists the tags and switches that your project uses:
-[See what the firmware needs](../../studio/docs/GUIDE.md#see-what-the-firmware-needs).
+[See what the firmware needs](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md#see-what-the-firmware-needs).
 
 ## Write a widget
 
@@ -251,7 +255,7 @@ To make a widget part of mUI, do the following:
 7. Run the tests with `MUI_BUILD_MATRIX` on.
 
 To make the widget available in screens, add a tag in `rt/src/mui_rt_widgets.c` and its row in `rt/src/mui_rt_schema.c`. The toolbox of Studio and the groups of its
-**Properties** panel are in `studio/src/core/Schema.cpp`.
+**Properties** panel are in `mUI-Studio/src/core/Schema.cpp`.
 
 ## Rules for changes
 

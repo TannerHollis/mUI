@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The memory of each feature, static or from your allocator, as the
  * `MUI_RT_MEM_*` macros choose. The library asks for memory with a kind
  * (`MUI_MEM_SCREEN`, `_IMAGE`, `_DISPLAY`, or `_STORAGE`), and the two functions

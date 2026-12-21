@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Runtime demo. It serves the pages in a folder, with their scripts, in an SDL
  * window:
  *

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Builds widgets from the operations of a compiled screen, and owns what a
  * document allocates. `rt/tools/mui_screen_write.c` writes the operations. */
 #include <string.h>

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Builds and uses the C that `mui_board_api` makes from `board.muis`. */
 #include <stdio.h>
 #include <string.h>

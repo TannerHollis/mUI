@@ -1,4 +1,0 @@
-int presses;
-int total() { return 100; }
-persist int boots;
-void shared() { boots++; report(boots); }

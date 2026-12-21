@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Templates: copies of one compiled element, each with its own part names. */
 #include <stdio.h>
 #include <stdlib.h>

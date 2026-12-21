@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Desktop simulator. It behaves like a small MCU port:
 //  - the panel only receives bands through an "interrupt driven" flush
 //  - large assets live in a fake external flash read by a fake DMA

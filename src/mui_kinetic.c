@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Flick scrolling. A widget feeds this module its drag distances, and asks it
  * how far to move on each tick after the finger lifts. Speeds are in pixels per
  * second, kept with 8 fractional bits so that slow speeds still decay. */

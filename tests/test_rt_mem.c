@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The memory of each feature, built once for each profile and for mixes that
  * send the library's kinds to different places. Each build compiles its own
  * `rt/src/mui_rt_mem.c` with the `MUI_RT_MEM_*` macros, in place of the

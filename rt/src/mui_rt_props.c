@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Reads and writes widget properties by name, for script engines. Each engine
  * binds these two functions once, instead of knowing every widget. */
 #include <string.h>

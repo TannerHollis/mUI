@@ -27,7 +27,7 @@ A project has three kinds of script source:
 - **The scripts of each screen**: `<script type="muis">` elements in the screen. A screen can
   have several, and they share one scope.
 
-The following screen is `studio/tests/muis/main.screen`, shortened by two buttons:
+The following screen is `mUI-Studio/tests/muis/main.screen`, shortened by two buttons:
 
 ```screen
 <mui>

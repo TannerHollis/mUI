@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Lists the elements of a screen's markup for the script compiler. It is for tools
  * that compile scripts, such as Studio. It needs `mui_xml.c` and `malloc()`. */
 #ifndef MUI_SC_XML_H

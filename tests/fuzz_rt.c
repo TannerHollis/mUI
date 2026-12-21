@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Mutates a screen's text at random, compiles it, and loads it. Nothing may crash, overrun a
  * buffer, or leak, whatever the bytes are. Build with a sanitizer for the most
  * value. Usage: fuzz_rt [seed] [iterations] */
