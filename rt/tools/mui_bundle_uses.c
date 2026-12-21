@@ -69,18 +69,24 @@ static bool add_bundle(mui_bundle_uses_t *u, const uint8_t *p, uint32_t size, ui
     if (size < BUNDLE_HEAD || p[4] != MUI_BUNDLE_VERSION || p[5] != MUI_BUNDLE_SECTIONS || rd32(p + 12) != size ||
         rd16(p + 6) > (size - BUNDLE_HEAD) / BUNDLE_ENTRY)
         return bad(error, "the bundle is damaged, or is for another version");
+    bool part = false, whole = false;   /* of the scripts */
     for (uint32_t i = 0; i < rd16(p + 6); i++) {
         const uint8_t *e = p + BUNDLE_HEAD + i * BUNDLE_ENTRY;
         const uint32_t start = e[13] < MUI_BUNDLE_SECTIONS ? rd32(p + 16 + 4 * e[13]) : size, len = rd32(e + 8);
         if (start > size || rd32(e + 4) > size - start || len > size - start - rd32(e + 4)) return bad(error, "the bundle is damaged");
         const uint8_t *data = p + start + rd32(e + 4);
         if ((e[12] == MUI_BUNDLE_SCREEN || e[12] == MUI_BUNDLE_TEMPLATE) && !add_screen(u, data, len, error)) return false;
-        if (e[12] == MUI_BUNDLE_SCRIPT && !add_script(u, data, len, extra, error)) return false;
+        if (e[12] == MUI_BUNDLE_SCRIPT) {       /* the code of one screen has no head: the first part lists what it needs */
+            if (len < 4 || memcmp(data, "MUSC", 4)) part = true;
+            else if (!add_script(u, data, len, extra, error)) return false;
+            else whole = true;
+        }
         if (e[12] == MUI_BUNDLE_IMAGE) {
             const uint32_t take = image_memory(data, len);
             if (take > u->image_memory) u->image_memory = take;
         }
     }
+    if (part && !whole) return bad(error, "the bundle has scripts without their first part");
     return true;
 }
 

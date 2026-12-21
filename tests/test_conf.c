@@ -90,6 +90,36 @@ static void lists(void)
     mui_sc_result_free(&r);
 }
 
+/* A bundle as the tools write it: the first part of the scripts, and the code of each screen */
+static void split(void)
+{
+    static const char code[] = "void f() { print(1.5); }";
+    const mui_sc_source_t units[2] = { { .text = "", .len = 0 },
+                                       { .text = code, .len = sizeof code - 1, .screen = 1, .screen_name = "home" } };
+    const mui_sc_input_t in = { .units = units, .unit_count = 2 };
+    mui_sc_result_t r;
+    const uint8_t *first, *home;
+    uint32_t first_size, home_size;
+    CHECK(mui_sc_compile(&in, &r));
+    CHECK(mui_sc_part(r.image, r.size, 0, &first, &first_size) && mui_sc_part(r.image, r.size, 1, &home, &home_size));
+    const mui_bundle_item_t items[] = {
+        { "main", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS, first, first_size, 0 },
+        { "@1", MUI_BUNDLE_SCRIPT, MUI_SECTION_SCRIPTS, home, home_size, 0 },
+    };
+    mui_bundle_image_t img;
+    mui_bundle_uses_t u = { 0 };
+    char error[96];
+    CHECK(mui_bundle_write(items, 2, NULL, &img) && mui_bundle_uses(&u, img.file, img.file_size, 0, error));
+    CHECK(u.scripts == 1 && u.script_memory == mui_sc_memory_size(r.image, 0));
+    char *t = mui_bundle_conf(&u);
+    CHECK(has(t, "MUI_USE_FLOAT") && has(t, "MUI_USE_STRINGS") && !has(t, "MUI_USE_TIMERS"));
+    free(t);
+    mui_bundle_free(&img);
+    CHECK(mui_bundle_write(items + 1, 1, NULL, &img) && !mui_bundle_uses(&u, img.file, img.file_size, 0, error) && error[0]);
+    mui_bundle_free(&img);
+    mui_sc_result_free(&r);
+}
+
 extern const uint8_t test_rle[], test_pal4[];
 extern const size_t test_rle_size, test_pal4_size;
 static const uint8_t *storage_data;
@@ -141,6 +171,7 @@ int main(void)
 {
     images();
     lists();
+    split();
     printf("conf lists: %d failures\n", failures);
     return failures != 0;
 }
