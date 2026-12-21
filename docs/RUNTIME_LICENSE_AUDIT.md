@@ -1,12 +1,13 @@
 # Runtime license audit
 
-This note checks whether the runtime (`rt/`), its tests, and its examples can
-move from GPL-3.0 to Apache-2.0. It's phase 1 of the relicensing: an audit
-only. No license text or file header changes here.
+The runtime (`rt/`), its tests, and its examples are under Apache-2.0. Before
+that, they were under GPL-3.0. This note records the check that came before the
+move: where the code came from, and what the tools write into your project.
 
 In short, nothing in `rt/`, the runtime tests, or `examples/runtime` comes from
 another project. The two outside components, TinyScript and Elk, were removed before
-this audit. The runtime and its host tools build without `studio/`.
+this audit. The runtime and its host tools build without mUI Studio, which has a
+repository of its own under GPL-3.0.
 
 ## What came from another project
 
@@ -45,12 +46,13 @@ shows each one added from scratch:
 
 - The number formatting in `rt/sc/mui_sc_vm.c` is short digit loops written here.
 
-A search of `rt/`, the runtime tests, and `examples/runtime` finds no
-copyright line, license header, or "adapted from" note.
+Before the move, a search of `rt/`, the runtime tests, and `examples/runtime`
+found no copyright line, license header, or "adapted from" note. Now each source
+file names Apache-2.0 in an `SPDX-License-Identifier` line.
 
 ## What you need to build bundles
 
-You need none of `studio/` to build the runtime or a bundle. No file in `rt/`
+You don't need mUI Studio to build the runtime or a bundle. No file in `rt/`
 includes a Studio header, and no build rule names a Studio file. Some comments
 name Studio as one tool that reads the runtime's tables.
 
@@ -74,17 +76,17 @@ The host tools need only the C standard library and the core headers in
 The tools write files that become part of your firmware, so their license
 matters:
 
-- `mui_sc_export` writes `muis_scripts.h` and a C file of the compiled
-  scripts. The header's comments describe the API, for example
-  "Made from the scripts. Don't edit it."
-- `mui_screen` writes a C array of the compiled screen, headed "A compiled
-  screen, made by mui_screen."
-- The screen and bundle formats hold your own screens, scripts, fonts, and
-  images.
+- `mui_sc_export` writes `muis_scripts.h` and `muis_scripts.c`.
+- `mui_board_api` writes `board_api.h` and `board_api.c`.
+- `mui_screen` writes a compiled screen as a C array, or as a binary file.
+- `mui_bake` writes a font or an image as a C array, and `mui_bake pack` writes
+  a header of addresses.
 
-None of this output carries a copyright or license line today. The owner
-decided that generated output is Apache-2.0: phase 2 adds one
-`SPDX-License-Identifier: Apache-2.0` line to each generated header. See
+Generated output is under Apache-2.0. The first line of each generated C file
+and header is `/* SPDX-License-Identifier: Apache-2.0 */`. Baked fonts and images
+are the exception: the data keeps the license of the font or image that it came
+from, and the first line of the file says so. Binary files have no license line.
+The `generated_license` test checks these lines. For the decision, see
 [the licensing audit](LICENSING_AUDIT.md).
 
 ## Notes

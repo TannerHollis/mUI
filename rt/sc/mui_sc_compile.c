@@ -2996,10 +2996,12 @@ static void long_name(comp_t *c, const tok_t *name)
 
 static void write_api(comp_t *c, buf_t *h, buf_t *s)
 {
-    print(c, h, "/* Made from the board file. Don't edit it. */\n#ifndef BOARD_API_H\n#define BOARD_API_H\n\n"
+    print(c, h, "/* SPDX-License-Identifier: Apache-2.0 */\n"
+                "/* Made from the board file. Don't edit it. */\n#ifndef BOARD_API_H\n#define BOARD_API_H\n\n"
                 "#include \"mui_sc.h\"\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n/* You write these. */\n");
     c_structs(c, h);
-    print(c, s, "/* Made from the board file. Don't edit it. */\n#include \"board_api.h\"\n\n");
+    print(c, s, "/* SPDX-License-Identifier: Apache-2.0 */\n"
+                "/* Made from the board file. Don't edit it. */\n#include \"board_api.h\"\n\n");
     size_t count = 0;
     for (size_t i = 0; i < c->nfn; i++) {
         const func_t *f = &c->fn[i];

@@ -518,6 +518,13 @@ if(MSVC)
 endif()
 add_test(NAME sc_export COMMAND test_sc_export)
 
+# The first line of each file that a tool writes says which license it has.
+add_test(NAME generated_license COMMAND ${CMAKE_COMMAND} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/generated_license
+         -DTESTS=${CMAKE_CURRENT_SOURCE_DIR} -DEXAMPLES=${PROJECT_SOURCE_DIR}/examples/runtime
+         -DSCREEN=$<TARGET_FILE:mui_screen> -DEXPORT=$<TARGET_FILE:mui_sc_export> -DBOARD=$<TARGET_FILE:mui_board_api>
+         -DBAKE=$<TARGET_FILE:mui_bake> -DFONT=${FONT} -DPNG=${PNG}
+         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_generated.cmake)
+
 # Tests that load screen text compile it first, as a build does.
 foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
     string(TOLOWER ${FMT} fmt)
