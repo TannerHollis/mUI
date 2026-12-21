@@ -36,9 +36,7 @@ must not offer them as a widget.
 
 A test reads the runtime's source and checks that every attribute it reads is in
 the table, so the table can't fall behind the code. A member can
-be read-only or write-only. A script reads a button's `text`, a progress
-`value`, and `opacity` only if `MUI_RT_PROPS_EXTRA` is 1, which is the default.
-The lean size check sets it to 0.
+be read-only or write-only.
 
 
 ## The attributes of each tag
@@ -60,7 +58,7 @@ between -32768 and 32767 first, so `x="40000"` is 32767. A negative `w` or `h` m
 an empty element. The `value` of a
 `slider` is also kept between `min` and `max`. The rows of kind **sends** list the events that a tag sends. The
 attribute `onchange` or `onsubmit` runs only when its tag sends that event.
-`onclick` works on every tag when `MUI_CFG_CLICK_UP` is on: it runs for a tap on
+`onclick` works on every tag when `MUI_USE_TOUCH_EXTRAS` is on: it runs for a tap on
 the element and for a click on an element inside it. A `goto` or `back` is a click
 handler, so the same applies to it.
 
@@ -87,12 +85,7 @@ places them relative to its corner, lays them out, passes its style and
 opacity down, and sends gestures to its callback. It never receives clicks,
 with or without a box. Use it to group elements, as in `<panel bg="none">`, or
 from a class, as in `.group { bg: none }`. It works on `panel` only. On every
-other tag, `none` is not a color and the runtime ignores it. The core switch
-`MUI_CFG_PANEL_NONE` (1 by default) controls it. If you set it to 0, as the
-lean and packed size checks do, the runtime ignores `bg="none"` on a panel
-too, with no log text, in the same way as for any other value that is not a
-color. The switch costs 98 B of flash in the core and one byte of RAM in each
-panel, and the runtime part costs a few bytes more.
+other tag, `none` is not a color and the runtime ignores it.
 
 **What a tag draws.** The attributes `bg`, `color`, `radius`, `border`,
 `border-color`, and `shadow` change the style of the element, and each widget

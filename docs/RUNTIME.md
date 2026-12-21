@@ -14,9 +14,9 @@ it.
 - [Script language reference](RUNTIME_LANGUAGE.md): keywords, functions, methods, and events.
 - [Tags and attributes reference](RUNTIME_TAGS.md): every tag and attribute, layout, tab views, dialogs, and the table that tools read.
 - [Script examples](RUNTIME_EXAMPLES.md): short documents that show how to use the script, from a label and a button to timers, bindings, and `persist`.
-- [Choose what the firmware includes](RUNTIME_TARGET.md): every tag and switch with its dependencies and flash cost, and the errors when a document needs one that you left out.
+- [Choose your features](guide/11-choose-your-features.md), in the guide: every widget and feature that you can leave out, with what it saves.
+- [Choose what the firmware includes](RUNTIME_TARGET.md): the errors when a document needs something that you left out, the tools that check it, the limits, and the presets.
 - [Size breakdown](RUNTIME_SIZE_BREAKDOWN.md): what the runtime costs on a Cortex-M0+, by layer, file, symbol, and switch, and how to measure it again.
-- [Study: a smaller screen loader](LOADER_STUDY.md): why the board loads screens that the compiler resolved, and what each step saved.
 - [The subset for a static export](RUNTIME_EXPORT.md): what the C export of Studio supports.
 
 ## Write a document
@@ -43,7 +43,7 @@ white space reduced to single spaces. Every element accepts these attributes:
 | `opacity` | 0 to 255. |
 | `font` | The name of a font in the bundle, or one that your resolver knows. |
 | `bg`, `color` | Background and text color, as `#rgb`, `#rrggbb`, or a name such as `red`. |
-| `radius`, `border`, `border-color`, `shadow` | Shape. They need `MUI_CFG_OBJ_STYLE`, and `MUI_CFG_BORDER` and `MUI_CFG_SHADOW` for the last two. |
+| `radius`, `border`, `border-color`, `shadow` | Shape. |
 | `onclick`, `onchange`, `onsubmit` | The name of a handler. |
 
 The outer tag is `mui`, an invisible container that fills its parent. The others
@@ -101,13 +101,14 @@ another order.
 
 Every widget in your build has its tag, so there is no list to register. To make
 the firmware smaller, turn off the widgets and features that your screens don't
-use. Define their switches as 0, for example `-DMUI_USE_CHART=0`. A switch that needs
-one that is off turns off too.
+use, for example with `-DMUI_USE_CHART=0`. To let a tool choose from your screens and
+scripts, run `mui_screen --conf`. For both, see
+[Choose your features](guide/11-choose-your-features.md).
 
 Build with `-ffunction-sections -fdata-sections` and link with `--gc-sections`,
-or use link-time optimization. [Choose what the firmware includes](RUNTIME_TARGET.md)
-lists every switch, with what each costs. A screen that needs one that you left out
-fails to load with `MUI_RT_E_FEATURE`, or with `MUI_RT_E_TAG` for a widget.
+or use link-time optimization. A screen that needs something that you left out
+fails to load with `MUI_RT_E_FEATURE`, or with `MUI_RT_E_TAG` for a widget: see
+[Choose what the firmware includes](RUNTIME_TARGET.md).
 
 ## Load a screen
 
@@ -152,7 +153,7 @@ static const mui_rt_handler_entry_t handlers[] = { { "on_ok", on_ok } };
 mui_rt_set_handlers(handlers, 1);
 ```
 
-With `mui_rt_begin()`, set `handlers` and `handler_count` instead. With scripts, a
+With `mui_rt_begin()`, set `handlers` and `handler_count` in `mui_rt_app_t` instead. With scripts, a
 handler that the script defines comes first, and the table gets the names that the
 script lacks.
 
@@ -178,48 +179,38 @@ mui_rt_set_resolver(resolve, NULL);
 
 ## Memory
 
-The memory that depends on your screens and scripts comes from you, in the two
-structures of [Start the runtime](#start-the-runtime). For each purpose, give a
-buffer, or leave it out and give `alloc` and `free`:
+You give the memory for the screens and the display to `mui_begin()`, and the memory for
+the scripts to `mui_rt_begin()`: each as a buffer, or from your `alloc`. For the purposes,
+the sizes, and what happens when memory runs out, see [Memory](guide/12-memory.md) in the
+guide. This section has what is special to the runtime.
 
-| Purpose | Where you set it | What it holds |
-| --- | --- | --- |
-| Screen | `memory.screen` of `mui_config_t` | The widgets, element records, and template copies of the page that is shown |
-| Bands | `memory.bands` | The lines being drawn |
-| Image rows | `memory.images` | The rows of a compressed or scaled image while it draws |
-| Storage | `memory.storage` | What is read ahead from external storage |
-| Scripts | `script` of `mui_rt_app_t` | The variables and the stack of the scripts |
+**The screen** holds one page at a time, with the template copies that its scripts make.
+The old page unloads before the new one loads, so size the buffer for your largest page.
+Texts and lists change while a page is shown, so the buffer reuses what they free. Each
+block in it has a header of 4 bytes. A page that doesn't fit fails to load with
+`MUI_RT_E_MEMORY`, gives back everything that it took, and the page before it comes back.
+[The screen's memory](RUNTIME_SIZE_BREAKDOWN.md#the-screens-memory) lists what each
+element takes.
 
-You can mix the two, for example fixed bands with screens from the heap of your
-RTOS. With no `alloc`, the library allocates nothing, and the firmware links no
-allocator.
-
-A screen that runs out of memory fails to load with `MUI_RT_E_MEMORY`, and gives
-back everything that it took. Then the page before it comes back.
-
-**Size the screen** for your largest page, with the template copies that its
-scripts make. Pages swap one at a time, so the memory never holds two. After your
-largest page loads, `mui_mem_peak()` gives the most that the screen held.
-
-**Size the scripts** with `mui_rt_sc_memory_size()`, or leave `script` out to
-allocate exactly that. The compiler finds the deepest stack that the scripts can
-reach and stores it in the bundle. It can't know the size of an array such as
+**The scripts** need what `mui_rt_sc_memory_size()` returns, and `mui_screen --conf`
+prints the same number for a bundle. The compiler finds the deepest stack that the scripts
+can reach and stores it in the bundle. It can't know the size of an array such as
 `int v[n]`, or of an array that the firmware passes with an event. A bundle with one
 of these gets 256 bytes more, or `script_extra` if you set it. If your buffer is
 smaller than what the scripts can need, the log says how many bytes they need.
 
 Everything else is a fixed array, sized by its macro: the timers, the
 animations, the page history, the script engine's state, and the caches.
-[The limits](RUNTIME_TARGET.md#read-the-tables) list each with its RAM, so a
+[The limits](RUNTIME_TARGET.md#shrink-the-limits) list each with its RAM, so a
 small board can shrink them.
 
 A load reads a screen where it is. From memory that the processor maps, such as
 internal flash, it reads the operations in place and copies nothing. From
-external storage, it reads each operation through a window of `MUI_RT_WINDOW`
+external storage, it reads each operation through a window of `MUI_MAX_WINDOW`
 bytes (288) on the stack, and copies a list's rows straight into the element's
-memory. A load takes about `MUI_RT_WINDOW` + 12 &times; `MUI_RT_DEPTH_MAX` + 64
+memory. A load takes about `MUI_MAX_WINDOW` + 12 &times; `MUI_MAX_DEPTH` + 64
 bytes of stack, about 550 B, and frees it when it ends. A screen that nests
-deeper than `MUI_RT_DEPTH_MAX` (16) fails with `MUI_RT_E_MEMORY` and the tag
+deeper than `MUI_MAX_DEPTH` (16) fails with `MUI_RT_E_MEMORY` and the tag
 `depth`. The compiler puts every string of an operation in its first 288 bytes,
 and refuses an element whose strings are longer.
 
@@ -251,7 +242,7 @@ attribute on the element beats a class rule, a class rule beats a tag rule, and
 a later rule beats an earlier one. A rule that the parser can't read is skipped.
 The compiler applies the rules on your computer, so the board gets each
 element's own values and has no code for rules or classes. A screen with rules
-needs only what the values need, such as `MUI_RT_STYLE_ATTRS`.
+needs only what the values need, such as `MUI_USE_STYLES`.
 
 ### Clicks and touches
 
@@ -259,19 +250,19 @@ A click goes to the element that you tap, and then to each parent that has an
 `onclick`. So one handler on a `column` hears the taps on everything inside it.
 A `dialog` keeps the clicks of its children. `goto` and `back` stop the click,
 so the innermost one wins. In a `muis` handler, `event_source()` returns the
-element where the click started, and `event_stop()` ends it. See
-`MUI_CFG_CLICK_UP`.
+element where the click started, and `event_stop()` ends it. With
+`MUI_USE_TOUCH_EXTRAS=0`, only a widget that takes clicks, such as a button, gets one.
 
 Elements that only show something, such as a label or a progress bar, let a
 touch reach what is under them, unless they have a handler. `touch="block"` or
 `touch="pass"` overrides that for one element, and `touch="auto"` is the
-default. See `MUI_CFG_TOUCH_THROUGH`.
+default. This needs `MUI_USE_TOUCH_EXTRAS` too.
 
 ### Lists and scroll views
 
 `<listbox items="One|Two|Three" selected="0" onchange="picked"/>` shows rows
 that the user scrolls and picks. `|` separates the items, up to
-`MUI_RT_ITEMS_MAX`. A script reads and writes `selected`, where -1 means none.
+`MUI_MAX_ITEMS`. A script reads and writes `selected`, where -1 means none.
 
 `<scrollview>` holds elements that the user drags. Place them with `x` and `y`,
 or put a `row` or a `column` inside.
@@ -307,7 +298,7 @@ that the runtime doesn't know, keeps the current style. So a theme stays when
 you go to a page that doesn't name one. It works for a single compiled screen
 and for a bundle.
 
-`MUI_RT_THEME=0` leaves it out. The documents still load.
+A `theme` needs `MUI_USE_STYLES`.
 
 ## Script a document
 
@@ -331,8 +322,8 @@ code need no escapes:
 </mui>
 ```
 
-The only script language is `muis`. A `<script>` with no `type`, or with
-`type="tinyscript"`, fails the build. A tool on your computer compiles the
+The only script language is `muis`. A `<script>` with no `type`, or with another one,
+fails the build. A tool on your computer compiles the
 scripts of all screens into one image, which goes into the bundle. The device
 never reads script text.
 
@@ -375,8 +366,7 @@ The image records that it needs `float`. A VM without it refuses such an image:
 
 ### Leave out parts of the language
 
-Three groups of the language are switches. All default to 1. Define one as 0, and
-the firmware leaves the code out:
+Three groups of the language are switches. All are on until you turn them off:
 
 | Switch | What it leaves out | Flash saved |
 | --- | --- | --- |
@@ -387,8 +377,8 @@ the firmware leaves the code out:
 Like `float`, the image records what it needs. A firmware that lacks a group
 refuses such an image: `mui_rt_sc_start()` returns `MUI_SC_E_FEATURE` and logs
 the switch. Tell the compiler too, with the `without` field of `mui_sc_input_t`,
-so that the first use is an error on your computer. [Choose what the firmware
-includes](RUNTIME_TARGET.md) lists the numbers for every switch.
+so that the first use is an error on your computer: see
+[Check screens and scripts against a firmware](RUNTIME_TARGET.md#check-screens-and-scripts-against-a-firmware).
 
 ### Use link-time optimization
 
@@ -467,7 +457,7 @@ For a button that only changes the page, skip the script: write
 `navigate()` and `back()` take effect in the next `mui_tick()`, so a handler
 can call them on its own page. The old page unloads and its timers stop, and
 then the new page loads, so the memory holds one page at a time. The last
-`MUI_RT_NAV_DEPTH` pages stay on the back stack. If the new page fails to
+`MUI_MAX_BACK` pages stay on the back stack. If the new page fails to
 load, the old page loads again, and the error goes to the log. A screen's
 variables that aren't `static` or `persist` start again each time it loads.
 Turn pages off with `MUI_USE_PAGES=0`.
@@ -644,7 +634,7 @@ and saves the screen.
   have fixed sizes that you set with `MUI_XML_BUF_MAX`, `MUI_XML_ATTR_MAX`,
   `MUI_XML_DEPTH_MAX`, and `MUI_XML_TEXT_MAX`.
 - A load reads a screen from external storage through a window of
-  `MUI_RT_WINDOW` bytes, and elements nest at most `MUI_RT_DEPTH_MAX` deep.
+  `MUI_MAX_WINDOW` bytes, and elements nest at most `MUI_MAX_DEPTH` deep.
   The strings of one element fit in 288 bytes.
 - The tests include a mutation fuzzer that loads thousands of damaged
   documents under the sanitizers.

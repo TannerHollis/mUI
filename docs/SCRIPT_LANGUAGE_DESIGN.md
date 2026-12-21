@@ -1,71 +1,186 @@
-# A typed script language and a screen bundle
+# The design of the script language
 
-**Status: built.** `muis` is the only script language, and TinyScript is
-removed. The sections that compare the two, and the plan in stages, are kept as
-the record of the decision. For the reference, see
-[Script language reference](RUNTIME_LANGUAGE.md).
+`muis` is the language of the scripts in a screen. It is typed and has the syntax of C.
+This page explains its rules and the choices behind them. For the functions and methods
+that a script can call, see [Script language reference](RUNTIME_LANGUAGE.md).
 
-## What is built
+## How scripts run
 
-The compiler is in `rt/sc`, for your computer, and the VM is in `rt/src`. The public
-header `rt/include/mui/mui_sc.h` has both APIs. Neither one depends on the rest of the runtime or on the screen markup.
+A compiler on your computer turns the scripts of a project into bytecode, and a small VM
+on the board runs it. The board never reads script text.
 
-| Built | Not built yet |
+| Part | Where | Runs on |
+|---|---|---|
+| The compiler | `rt/sc` | Your computer |
+| The VM and its binding to the runtime | `rt/src/mui_sc_vm.c`, `rt/src/mui_rt_sc.c` | The board |
+| The C export, `mui_sc_emit_c()` | `rt/sc/mui_sc_emit.c` | Your computer |
+
+The reasons for this split:
+
+- **Small.** The parser and the type checker of a language with structs and pointers are
+  large, so they stay off the board.
+- **Early errors.** A wrong type, `id`, or member fails the build, with its line.
+- **Change a screen without new firmware.** Bytecode is data in the bundle.
+- **No VM if you don't need one.** The C export translates the same bytecode to C, so both
+  behave the same, except that the C has no step limit.
+
+The VM allocates nothing. The compiler finds the deepest stack that the scripts can
+reach, so the memory that they need is known when you build. See
+[Memory](guide/12-memory.md) for how to give it, and
+[Size breakdown](RUNTIME_SIZE_BREAKDOWN.md) for what the VM costs.
+
+`mui/mui_sc.h` declares the compiler and the VM. Neither depends on the rest of the
+runtime. `mui_sc_symbols()` lists the names of a source for completion in an editor.
+
+## The language
+
+### Example
+
+```c
+struct Reading {
+    int   minute;
+    float celsius;
+};
+
+persist int limit = 30;                  // survives power-off
+static int count = 0;                    // lasts while the program runs
+static Reading history[16];
+
+void add_reading(Reading *r) {
+    history[count % len(history)] = *r;
+    count += 1;
+}
+
+float average(const float values[]) {    // the length travels with the array
+    float sum = 0.0;
+    for (int i = 0; i < len(values); i++) sum += values[i];
+    return len(values) ? sum / len(values) : 0.0;
+}
+
+void on_save(button *self) {             // <button onclick="on_save">
+    char text[24];
+    format(text, "%d readings", count);
+    status->text = text;                 // `status` is the element with id="status"
+    status->hidden = false;
+}
+```
+
+### Syntax
+
+The syntax is C: statements end with `;`, blocks use braces, and comments are
+`//` and `/* */`. It has `if`, `else`, `while`, `for`, `do`, `switch`,
+`break`, `continue`, `return`, the C operators, and `?:`.
+
+### Types
+
+| Type | Meaning |
 |---|---|
-| `int`, `float`, `bool`, `char`, `struct`, pointers | |
-| One-dimensional arrays: fixed, parameters with `len()`, and local arrays sized at run time. Arrays of arrays with two constant sizes | Arrays of arrays with three or more sizes, sized at run time, or in a struct |
-| String literals, `strlen`, `strcmp`, `strcpy`, `strcat`, `format`, `parse_int` | |
-| Functions, `if`, `switch`, `while`, `for`, `do`, `break`, `continue`, `return`, `?:` | |
-| `static`, `persist`, `const` | |
-| `board` functions, matched by name and signature when the image loads, and `mui_board_api`, which writes the C for them | |
-| `print()`, and a check of functions against `event` declarations | |
-| All errors of a source, with line, column, and length, and `mui_sc_symbols()` for editor completion | |
-| The C export, `mui_sc_emit_c()`, which translates the bytecode, so it behaves as the VM does but has no step limit | |
-| Element members by `id`, and handlers that take the element | |
-| Timers, navigation, `find()`, element casts, `NULL`, the element methods, and `bind` | |
+| `int` | A 32-bit signed integer. |
+| `float` | A 32-bit IEEE number. `MUI_USE_FLOAT=0` removes it for a part with no room for floating point in software. |
+| `bool`, `char` | One byte each. `char` is unsigned. |
+| `void` | A function with no result. |
+| `struct Name` | A struct of your own. The name alone is also a type. |
+| `T name[N]` | An array. |
+| `T *` | A pointer to a variable, a field, or an array element. |
+| `label *`, `button *`, `slider *`, and so on | A pointer to an element. There is one type for each tag, and `element *` for any of them. |
 
-The VM, linked alone for a Cortex-M0+ (GCC 13, `-Os`, `newlib-nano`), adds
-about 11.7 KB of flash with `float`, soft-float code included, and about
-6.7 KB with `MUI_SC_FLOAT=0`. That is measured without the binding to elements,
-which is still to come, so the estimate of 8 to 12 KB below is likely too low
-when `float` is on. The VM allocates nothing. You give it one block for the
-variables, and the `mui_sc_vm_t` itself takes 328 B.
+The compiler checks the types. The only implicit conversions are `char` to `int` and
+`int` to `float`. To convert a `float` to an `int`, write `(int)x`.
 
-This page proposes two changes to the runtime:
+### Variables that last
 
-- A typed, C-like script language that replaces TinyScript.
-- A *screen bundle* that holds every screen of a project and that the runtime
-  reads from any storage, with no filesystem.
-
-The two changes don't depend on each other. You can build the bundle first.
-
-## Summary of the recommendation
-
-| Topic | Recommendation |
+| Declaration | Keeps its value |
 |---|---|
-| Execution | A host tool compiles to bytecode, and a small VM on the device runs it. The same compiler front end writes the C export. |
-| Board interface | One declaration file. A tool generates the C header and glue from it. |
-| Persistence | `static` keeps its C meaning. `persist` adds power-off storage. |
-| Screens | A bundle with a screen table, read through `mui_asset_read()`. |
-| Layout format | Screen markup is the source that you and Studio edit. The build compiles it, and the board loads only compiled screens. |
+| `int x` at the top of a screen's script | Until the screen loads again |
+| `static int x` | While the program runs, as in C |
+| `persist int x` | When the power is off, too |
 
-### Elements today
+`static` and `persist` are separate words so that each write to flash is a choice. For
+`persist`, you write two functions, `load` and `save`, that keep bytes under a key. The VM
+saves a changed value after the handler returns, not at each assignment. Your
+`load` returns false if it has no value of that size under the key, for example because an
+update changed the variable's type. The variable then gets its initial value. You can't save
+a pointer.
 
-The compiler doesn't read screen markup. You give it a list of `{id, tag, screen}`, which
-`mui_sc_elements_from_xml()` in `rt/sc/mui_sc_xml.h` makes for one screen.
+### Structs
+
+A struct holds numbers, `bool`, `char`, one-dimensional arrays of them, and
+other structs that are declared before it. `=` copies a whole struct. A struct
+starts as zeros: there are no initializer lists, and a function doesn't take or
+return one by value. Pass a pointer, or a `const` array.
+
+### Pointers
+
+Pointers support `&`, `*`, `->`, `==`, `!=`, and `NULL`. There is no pointer arithmetic,
+no `[]` on a pointer, and no cast from one pointer type to another. Where C code would
+move a pointer, use an array and an index.
+
+A pointer lives only in a local variable or a parameter, and a function doesn't return
+one. So a pointer can't outlive what it points to. A `NULL` pointer stops the function
+that uses it: see [Safety](#safety).
+
+### Strings
+
+A string is a `char` array that ends with a zero byte, as in C. A string
+literal is read-only. The library functions know the size of the destination,
+so they can't write past it: `strcpy`, `strcat`, and `format` cut the text and
+keep the final zero. The others are `strlen`, `strcmp`, and `parse_int`.
+
+`parse_int(s)` returns the number that `s` starts with. It skips spaces and
+tabs, reads a sign and digits, and stops at the first other character. It
+returns 0 if there are no digits, and the largest or smallest `int` if the
+number doesn't fit.
+
+### Arrays of arrays
+
+```c
+int grid[2][3] = { { 1, 2, 3 }, { 4 } };
+char names[3][8] = { "one", "two" };
+
+int sum(const int g[][3]) {
+    int s = 0;
+    for (int i = 0; i < len(g); i++)
+        for (int k = 0; k < len(g[i]); k++) s += g[i][k];
+    return s;
+}
+```
+
+Both sizes are constants. `len(grid)` returns the rows, and `len(grid[0])` the
+values in a row. A row, such as `names[1]`, is an array, so it works with the
+string functions. A parameter names the size of a row, and the rows must match.
+
+A row holds at most 65,535 bytes. `board` and `event` functions don't take
+arrays of arrays, and a struct field has one size at most.
+
+### Arrays of variable length
+
+Three forms cover the need:
+
+- **Array parameters.** `int sum(const int a[])` accepts any length, and
+  `len(a)` returns it.
+- **Local arrays sized at run time.** `int a[n];` takes room from the VM stack
+  and frees it when the block ends.
+- **Board functions.** An array argument reaches C as a pointer and a length.
+
+`static` and `persist` arrays need a constant size. There is no `malloc`.
+
+### Elements
+
+Each `id` in the screen is a constant of the matching type, so the compiler
+reports a wrong member, such as `status->value` on a label.
 
 - A screen's scripts use its ids as names. The root script can't, and gets
   elements as parameters.
 - The members are `x`, `y`, `w`, `h`, `hidden`, `enabled`, `opacity`,
-  `checked`, `value`, `selected`, and `text`. A wrong member for the tag is a
-  compile error. `.` and `->` are the same.
+  `checked`, `value`, `selected`, and `text`. `.` and `->` are the same.
 - A text that a script reads or writes holds at most 63 bytes. Each place that
   reads one takes 64 B of variable memory.
-- A handler takes nothing, or the element: `void on_ok(button *self)`. You
-  can't keep an element in a variable.
-- The runtime binding, `mui_rt_sc.h`, gives the VM the elements of the current
-  screen and calls the handlers. See
-  [Run the scripts](SCREEN_BUNDLE_DESIGN.md#run-the-scripts).
+- A handler takes nothing, or the element: `void on_ok(button *self)`.
+- You can keep an element in a local variable: `label *s = status;`.
+
+The compiler doesn't read screen markup. You give it a list of ids and tags, which
+`mui_sc_elements_from_xml()` in `rt/sc/mui_sc_xml.h` makes from a screen. For the scripts
+of a bundle, see [Run the scripts](SCREEN_BUNDLE_DESIGN.md#run-the-scripts).
 
 ### Timers, navigation, and elements
 
@@ -81,7 +196,7 @@ The compiler doesn't read screen markup. You give it a list of `{id, tag, screen
 | `event_source()` | The element where the current click or change started, or `NULL` if it has no `id`, or if a timer or the firmware called you. |
 | `event_stop()` | Keeps the current click from going to the parents. |
 
-An element can be compared only with `NULL`. A cast such as `(slider *)e` gives
+You can compare an element only with `NULL`. A cast such as `(slider *)e` gives
 `NULL` if `e` doesn't have the member that sets a slider apart, `value`. So the
 cast doesn't tell a slider from a progress bar.
 
@@ -92,7 +207,7 @@ that the root script started. Start a timer again on the page that needs it.
 In the C export, these calls go to one function that you write,
 `muis_system()`. The header lists what it receives.
 
-### Format text and add elements
+### Format text
 
 `format(dst, "...", values)` writes into the `char` array `dst`, and cuts the
 text to fit. The format is a literal, which the compiler checks against the
@@ -156,174 +271,18 @@ get 4 rounds in one tick.
 The design doesn't track which values each binding reads. It runs all of them,
 so keep the expressions cheap. In the C export, call `muis_bind()`.
 
-### Structs and pointers, as built
-
-A struct holds numbers, `bool`, `char`, one-dimensional arrays of them, and
-other structs that are declared before it. `=` copies a whole struct. A struct
-starts as zeros: there are no initializer lists, and a function doesn't take or
-return one by value. Pass a pointer, or a `const` array.
-
-A pointer lives only in a local variable or a parameter, and a function doesn't
-return one. So a pointer can't outlive what it points at, and the compiler
-needs no further rule. This is narrower than [Pointers](#pointers) below. There
-is no `[]` on a pointer. A `NULL` pointer traps when you use it.
-
-An element can be kept in a local variable too: `label *s = status;`.
-
-### Structs across the board interface
-
-A `board` or `event` function takes `const Reading *r`, `Reading *out`,
-`const Reading rows[]`, and `Reading out[]`. Declare the struct in the board
-file. A pointer to a number isn't allowed there.
-
-`mui_board_api` writes `board_Reading_t` for each struct, with a line that stops
-your build if your compiler's sizes or offsets differ from the VM's. A `board`
-function gets `NULL` if the script passes `NULL`.
-
-The layout is part of the function's signature. If it changes, `mui_sc_init()`
-returns `MUI_SC_E_BOARD` until you rebuild the firmware. The image doesn't list
-events, so an outdated `board_raise_<name>()` returns `false` when you call it.
-
-The data of an event is copied into the VM's memory for the call. It must fit
-beside the variables, and changes that the script makes to it are lost. Events
-also take arrays of numbers. Without the generated header, call `mui_sc_event()`.
-In the C export, call `muis_event()`.
-
-## The language
-
-### Example
-
-```c
-struct Reading {
-    int   minute;
-    float celsius;
-};
-
-persist int limit = 30;                  // survives power-off
-static int count = 0;                    // lasts while the program runs
-static Reading history[16];
-
-void add_reading(Reading *r) {
-    history[count % len(history)] = *r;
-    count += 1;
-}
-
-float average(const float values[]) {    // the length travels with the array
-    float sum = 0.0;
-    for (int i = 0; i < len(values); i++) sum += values[i];
-    return len(values) ? sum / len(values) : 0.0;
-}
-
-void on_save(button *self) {             // <button onclick="on_save">
-    char text[24];
-    format(text, "%d readings", count);
-    status->text = text;                 // `status` is the element with id="status"
-    status->hidden = false;
-}
-```
-
-### Syntax
-
-The syntax is C: statements end with `;`, blocks use braces, and comments are
-`//` and `/* */`. It has `if`, `else`, `while`, `for`, `do`, `switch`,
-`break`, `continue`, `return`, the C operators, and `?:`.
-
-### Types
-
-| Type | Meaning |
-|---|---|
-| `int` | 32-bit signed integer. |
-| `float` | 32-bit IEEE number. A switch removes it for a part with no room for soft-float code. |
-| `bool`, `char` | One byte each. `char` is unsigned. |
-| `void` | A function with no result. |
-| `struct Name` | A custom struct. The name alone is also a type. |
-| `T name[N]` | An array. |
-| `T *` | A reference to a variable, a field, or an array element. |
-| `label *`, `button *`, `slider *`, and so on | A reference to an element. There is one type for each tag, and `element *` for any of them. |
-
-Types are checked when the tool compiles. There are no implicit conversions
-except `char` to `int` and `int` to `float`. To convert a `float` to an `int`,
-write `(int)x`.
-
-### Pointers
-
-Pointers support `&`, `*`, `->`, `[]`, `==`, `!=`, and `NULL`. There is no
-pointer arithmetic, and no cast from one pointer type to another. Use an array
-and an index where C code would move a pointer.
-
-One rule keeps a pointer from outliving its target: a pointer to a local
-variable can go down the call chain as an argument, but you can't store it in a
-`static` or a `persist` variable, put it in a struct that outlives the
-function, or return it. The compiler enforces the rule.
-
-### Strings
-
-A string is a `char` array that ends with a zero byte, as in C. A string
-literal is read-only. The library functions know the size of the destination,
-so they can't write past it: `strcpy`, `strcat`, and `format` cut the text and
-keep the final zero. The others are `strlen`, `strcmp`, and `parse_int`.
-
-`parse_int(s)` returns the number that `s` starts with. It skips spaces and
-tabs, reads a sign and digits, and stops at the first other character. It
-returns 0 if there are no digits, and the largest or smallest `int` if the
-number doesn't fit.
-
-### Arrays of arrays
-
-```c
-int grid[2][3] = { { 1, 2, 3 }, { 4 } };
-char names[3][8] = { "one", "two" };
-
-int sum(const int g[][3]) {
-    int s = 0;
-    for (int i = 0; i < len(g); i++)
-        for (int k = 0; k < len(g[i]); k++) s += g[i][k];
-    return s;
-}
-```
-
-Both sizes are constants. `len(grid)` returns the rows, and `len(grid[0])` the
-values in a row. A row, such as `names[1]`, is an array, so it works with the
-string functions. A parameter names the size of a row, and the rows must match.
-
-A row holds at most 65,535 bytes. `board` and `event` functions don't take
-arrays of arrays, and a struct field has one size at most.
-
-### Arrays of variable length
-
-Three forms cover the need:
-
-- **Array parameters.** `int sum(const int a[])` accepts any length, and
-  `len(a)` returns it.
-- **Local arrays sized at run time.** `int a[n];` takes room from the VM stack
-  and frees it when the block ends.
-- **Board functions.** An array argument reaches C as a pointer and a length.
-
-`static` and `persist` arrays need a constant size. There is no `malloc`.
-
-### Elements
-
-Each `id` in the screen is a constant of the matching type, so the compiler
-reports a wrong member, such as `status->value` on a label. Members and methods
-are the ones in [Tags and attributes reference](RUNTIME_TAGS.md), with types.
-`find("id")` returns an `element *` or `NULL`. To narrow it, write
-`(slider *)find("level")`, which is `NULL` if the element isn't a slider.
-`bind` stays as a statement, and the compiler finds what the expression reads,
-so the device doesn't have to track it at run time.
-
 ### What the language leaves out
 
-The preprocessor and headers, `union`, bit fields, `typedef`, `enum` (a
-candidate for later), function pointers, `goto`, variadic functions that you
-write, `unsigned` and the other integer widths, `double`, pointer arithmetic,
-casts between pointer types, `sizeof`, and heap allocation. Where a function
-name is an argument, as in `after(500, tick)`, the compiler checks its
+The preprocessor and headers, `union`, bit fields, `typedef`, `enum`, function pointers,
+`goto`, variadic functions that you write, `unsigned` and the other integer widths,
+`double`, pointer arithmetic, casts between pointer types, `sizeof`, and heap allocation.
+Where a function name is an argument, as in `after(500, tick)`, the compiler checks its
 signature.
 
 ## The board interface
 
-You declare both directions in one file, for example `board.muis`. Studio edits
-the same file through a form.
+You declare the functions between scripts and firmware in one file, for example
+`board.muis`:
 
 ```c
 struct Reading { int minute; float celsius; };
@@ -338,203 +297,68 @@ event void  temperature_changed(float celsius);
 event void  frame_received(const char data[]);
 ```
 
-The tool writes `board_api.h` and `board_api.c`:
+`mui_board_api` writes `board_api.h` and `board_api.c` from it. The header has the C type
+of each struct, such as `board_Reading_t`, and declares two groups of functions:
 
-```c
-typedef struct { int32_t minute; float celsius; } board_reading_t;
+- `board_<name>()`, such as `board_adc_read()`, which you write.
+- `board_raise_<name>()`, such as `board_raise_temperature_changed()`, which you call to
+  raise an event.
 
-int32_t board_adc_read(int32_t channel);                        /* you write */
-void    board_store_log(const board_reading_t *rows, size_t rows_len);
-void    board_serial_number(char *out, size_t out_size);
+An array reaches C as a pointer and a length. A `board` or `event` function also takes
+`const Reading *r`, `Reading *out`, `const Reading rows[]`, and `Reading out[]`. A pointer
+to a number isn't allowed there.
 
-bool    board_raise_temperature_changed(float celsius);         /* you call */
-bool    board_raise_frame_received(const char *data, size_t data_len);
-```
-
-Rules:
+The rules:
 
 - A `const` array is read-only. Without `const`, the function may write it, up
   to the length.
-- A pointer that the script passes is valid only during the call. Don't keep
-  it.
+- A pointer that the script passes is valid only during the call. Don't keep it. It is
+  `NULL` if the script passes `NULL`.
 - Call the `raise` functions from the main context. To signal from an
   interrupt, set a flag and raise the event from your loop. An event that the
   current screen doesn't define returns `false`.
-- The header and the bytecode carry a hash of the declarations. The loader
-  refuses bytecode that was compiled against a different board file, so a
-  mismatch fails at load and not in a call.
-- For the simulator and Studio, the tool can write stub functions that log the
-  call.
+- The data of an event is copied into the VM's memory for the call. It must fit
+  beside the variables, and changes that the script makes to it are lost.
+- Don't call `mui_deinit()` or `mui_rt_end()` from a `board` function: the script that
+  called it is still running.
 
-This replaces `mui_rt_native_t`, which passes one string and returns one
-number.
+The names and the signatures must match. A signature includes the layout of each struct.
+If a `board` function is missing or differs, the scripts don't start, and
+`mui_rt_begin()` returns false. The image doesn't list events, so an outdated
+`board_raise_<name>()` returns `false` when you call it. The header also stops your build
+if your compiler lays out a struct differently from the VM.
 
-## Execution
-
-### Measured today
-
-These are object sizes for Cortex-M0+ (GCC 13, `-Os`) before the linker drops
-unused code, so read them as upper bounds. The test firmware with TinyScript is
-45,242 B of flash and 5,072 B of RAM, measured after linking.
-
-| Part | Flash | Static RAM |
-|---|---|---|
-| `rt/ts/tinyscript.c` (the interpreter) | 5.6 KB | 0.6 KB |
-| `rt/ts/mui_rt_ts.c` (the binding to elements) | 4.7 KB | 0.7 KB |
-
-The script memory that you give the engine comes on top. The test firmware
-gives it 2 KB.
-
-### The three options
-
-**Every number in this table is an estimate.** Nothing is built or measured.
-
-| | (a) Interpret source on the device | (b) Compile on the host, run bytecode | (c) Export to C only |
-|---|---|---|---|
-| Flash for the engine | 20 to 30 KB: lexer, parser, type checker, evaluator, element binding | 8 to 12 KB: VM, checks, element binding | 0 KB |
-| RAM | 4 to 8 KB: source, symbols, types, values | 1 to 3 KB: stack and globals, sizes known when you compile | Only your variables |
-| Flash for each screen | The source text | Bytecode, likely 30 to 60% of the source | Machine code |
-| Change a screen without new firmware | Yes | Yes, if the board file is unchanged | No |
-| Speed | Slow | About 30 to 100 times slower than C | C speed |
-| Type errors appear | On the device | When you build | When you build |
-
-### Recommendation
-
-Use **(b)**, and write the compiler front end so that it also serves **(c)**.
-
-- A typed language with structs and pointers is much more work to parse and
-  check than TinyScript. On a part of this class, that code doesn't belong on
-  the device.
-- The estimated VM is about the size of TinyScript and its binding, so the
-  firmware should not grow much.
-- A firmware that never changes screens in the field uses the export and pays
-  nothing for a VM.
-
-**About not shipping a compiler.** The compiler runs on your PC, inside Studio
-and as a command-line tool, and the device never compiles anything. This fits
-the earlier concern only if the concern was the device. If you meant that
-nobody who makes screens should need a compile step, then (b) and (c) don't
-fit, and (a) is the only option, at about twice the flash. See the open
-questions.
+In the C export, call `muis_event()` to raise an event.
 
 ## Safety
 
 The VM checks every access. A failed check is a *trap*: the VM stops the
-current handler, logs the file and line, and returns to the main loop. The
+current handler, logs the line, and returns to the main loop. The
 screen keeps running, and later events still work. Variables that the handler
 already changed stay changed.
 
 | Fault | Result |
 |---|---|
-| `NULL` or a removed element | Trap. An element reference is an index and a generation number, not an address, so a new element can't be mistaken for an old one. |
-| Array index out of range | Trap. Every pointer carries its bounds. |
-| Local array too large, or negative | Trap before anything is written. |
-| Recursion too deep | Trap when the stack is full. |
-| Loop that never ends | Trap after a step limit for each handler, which you set. |
-| Division by zero | Trap. |
+| `NULL` or a removed element | Trap |
+| Array index out of range | Trap |
+| Local array too large, or negative | Trap, before anything is written |
+| Recursion too deep | Trap |
+| Loop that never ends | Trap after a number of steps for each handler, which you set in `step_limit` |
+| Division by zero | Trap |
 | Integer overflow | Wraps. A `float` too large for an `int` stops at the limit. |
-| String longer than its destination | Cut, with the final zero kept. |
-| Damaged bytecode | The loader checks a CRC, and the VM checks every jump and slot. |
+| String longer than its destination | Cut, with the final zero kept |
+| Damaged bytecode | The engine checks a CRC, and the VM checks every jump and slot. |
 
 The bytecode checks protect against damage and compiler errors. They aren't a
 security boundary against bytecode that someone wrote to attack the device.
 
-In the C export, the tool writes the same index and `NULL` checks, with a
-switch that turns them off. A board function is your C code, and nothing checks
-it.
-
-## static and persistence
-
-In C, `static` lasts while the program runs. `store` in TinyScript survives
-power-off through your firmware hooks. You asked for `static` to replace
-`store`, so choose one:
-
-| Option | Meaning | For | Against |
-|---|---|---|---|
-| A. `static` is persistent | Every `static` is saved. | Matches your words. One keyword. | Differs from C. Every counter wears the flash. |
-| B. `static` and `persist` | `static` as in C. `persist` is also saved. | No surprise for a C programmer. Writes are visible in the code. | One more keyword. |
-| C. A list in the board file | The board file names the saved variables. | The firmware owner controls flash use. | The meaning is far from the variable. |
-
-The recommendation is **B**.
-
-In every option:
-
-- A variable in a screen keeps its value when you leave the screen and come
-  back. The compiler knows the size of all of them, so their RAM is fixed.
-- Your hooks store bytes under a key:
-  `load(key, buffer, size)` and `save(key, buffer, size)`. Structs and arrays
-  work. Pointers and element references can't be saved.
-- The VM saves a changed value after the handler returns, not at each
-  assignment. You decide how to limit flash wear.
-- If the type of a saved variable changes, the VM uses the initial value.
-
-## Screens
-
-### How a screen reaches the board
-
-The build compiles each screen, and the board loads the compiled form from
-internal flash or from external storage, a record at a time. You don't need a
-filesystem.
-
-### The bundle
-
-A host tool packs the project into one image that you write to any flash:
-
-| Part | Contents |
-|---|---|
-| Header | Magic, version, board hash, screen count, size, CRC |
-| Screen table | For each screen: name, offset, size, and kind |
-| Screen data | One entry for each screen |
-
-```c
-static const mui_asset_t screens = MUI_ASSET_EXT(0x100000);
-mui_rt_set_bundle(&screens);    /* proposed */
-mui_rt_navigate("home");
-```
-
-The runtime searches the table with a small buffer on the stack and keeps no
-copy of it in RAM. It loads an entry with the loaders that exist today, so a
-screen streams in pieces. `goto`, `back`, and `navigate` don't change.
-`mui_rt_set_pages()` stays for screens that you generate yourself. The estimated
-cost is 0.4 to 0.7 KB of flash. Fonts and images can join the bundle later.
-
-## What breaks
-
-| Area | Effect |
-|---|---|
-| Documents | Every `<script type="tinyscript">` needs a rewrite. Automatic conversion isn't reliable, because TinyScript has no types. The layout markup doesn't change. |
-| `store` | Replaced by `persist`. Saved values don't carry over unless you write a migration. |
-| Handlers | `onclick="f"` stays. The signature of `f` becomes `void f(button *self)`, or no parameter. |
-| Natives | `mui_rt_native_t` goes. Board declarations replace it. |
-| Studio | The script editor, completion, checks, parser, and C generator for TinyScript (`Script*` and `Ts*` in `src/core` of the mUI Studio repository) need replacements. It needs a form for the board file. |
-| Export subset | [The subset for a static export](RUNTIME_EXPORT.md) gets much simpler, because one compiler defines both. |
-| Tests and budgets | The `rt_ts_*` tests and the TinyScript size checks need new versions, with new budgets. |
-
-## Stages
-
-Each stage is useful by itself, and TinyScript keeps working until stage 5.
-
-1. **The bundle.** Screen table, `mui_rt_set_bundle()`, and a pack tool. Screens and
-   TinyScript stay as they are.
-2. **The board file.** The declaration format and the C generator.
-3. **The compiler and the C export.** The language runs through your C
-   compiler and in the simulator. This tests the design before a VM exists.
-4. **The VM.** Behind its own switch, next to TinyScript. Measure flash and RAM
-   before you go on.
-5. **Remove TinyScript**, after the examples and Studio use the new language.
-6. **Optional:** the binary layout.
+The C export has the same checks of indexes and `NULL`. A `board` function is your C code,
+and nothing checks it.
 
 ## Open questions
 
-1. **Compile step.** Is a compile step on the PC acceptable for everyone who
-   makes screens? The recommendation depends on it.
-2. **`static`.** Option A (every `static` is saved) or option B (`persist`)?
-3. **Old documents.** Can TinyScript be removed, or must both engines stay for
-   a release?
-4. **Field updates.** Must you change screens without new firmware? If not,
-   the C export alone is enough, and the VM isn't needed.
-5. **Target part.** What flash and RAM does the smallest supported part have?
-   It decides `float` and the VM budget.
-6. **Pointers.** Is the limit of no pointer arithmetic and no stored pointers
-   to locals acceptable?
-7. **`float`.** Is it needed in the first version?
+The following additions aren't decided:
+
+- `enum`.
+- Arrays with three or more sizes, and arrays of arrays in a struct.
+- Initializer lists for structs.

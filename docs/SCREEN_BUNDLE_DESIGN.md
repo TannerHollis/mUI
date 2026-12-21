@@ -1,13 +1,8 @@
 # Compiled screens, the bundle, and script scopes
 
-**Status: stages 1 to 4 are built.** See [Stages](#stages). For the
-language, see [A typed script language and a screen bundle](SCRIPT_LANGUAGE_DESIGN.md).
-
-Built: the writer (`rt/tools/mui_bundle_write.c`), the reader
-(`mui_bundle_check()` and `mui_bundle_find()` in `mui/mui_bundle.h`),
-`mui_rt_set_bundle()`, which makes `mui_rt_navigate()` load screens from the
-bundle, in memory or in external storage, and the compiled screen, which is the only
-form of a screen that the board loads.
+This page describes the files that the board loads: the compiled screen, the bundle that
+holds a project, and how scripts share variables. For the script language, see
+[The design of the script language](SCRIPT_LANGUAGE_DESIGN.md).
 
 A project has three outputs:
 
@@ -103,20 +98,20 @@ for the largest screen. `main` holds a CRC-32 of each part, so the engine refuse
 a part from another build.
 
 ```c
-static uint32_t script_memory[1024];
-mui_rt_sc_config_t scripts = {
-    .memory = script_memory, .memory_size = sizeof script_memory,
+static uint32_t script_ram[256];
+const mui_rt_app_t app = {
+    .opened = &ui, .start = "home",
+    .script = MUI_MEM(script_ram),
     .boards = board_api_table, .board_count = BOARD_API_COUNT,
+    .log = uart_puts,
 };
-mui_rt_set_bundle(&ui);
-if (mui_rt_sc_start(&ui, &scripts) == MUI_SC_E_BOARD) {
-    /* The bundle is for other board functions: don't show it. */
+if (!mui_rt_begin(&app)) {
+    /* The log says why: for example, the bundle is for other board functions. */
 }
-mui_rt_navigate("home");
 ```
 
-Your firmware decides what to do with a refused bundle. The runtime doesn't
-unload it for you, and its screens still load without scripts.
+Your firmware decides what to do with a refused bundle, for example keep the one before
+it.
 
 ## The two outputs
 
@@ -149,7 +144,7 @@ provide the access:
 | Memory | What you write |
 |---|---|
 | Memory-mapped | Nothing. Set the address. |
-| SPI flash, SD card, and so on | The `mui_storage_t` driver that the library uses for assets today: `read_async`, and a call to `mui_storage_read_done()` |
+| SPI flash, SD card, and so on | The `mui_storage_t` driver that the library uses for assets: `read_async`, and a call to `mui_storage_read_done()` |
 
 No filesystem is needed. In both outputs, you also write the functions in
 `board_api.h`, and the `load` and `save` hooks if a variable is `persist`.
@@ -211,19 +206,18 @@ another format: the board has one loader, and no fallback.
 
 Each element is `NEW`, then its parts in the order of the table, then its
 children, then `TEXT`, then `END`. Strings end with a zero byte. The tag numbers
-are `MUI_RT_TAG_*` in `mui/mui_rt.h`. A firmware registers only the tags that it
-uses, and a `NEW` with a number that isn't registered fails with
-`MUI_RT_E_TAG` and the tag `#` and the number. Numbers from 128 are for your
+are `MUI_RT_TAG_*` in `mui/mui_rt.h`. A `NEW` whose widget isn't in the firmware fails
+with `MUI_RT_E_TAG` and the tag `#` and the number. Numbers from 128 are for your
 own tags.
 
 The loader allocates nothing. From memory that the processor maps, it reads the
 operations in place. From external storage, it reads each operation through a
-window of `MUI_RT_WINDOW` bytes (288) on the stack, so a screen never sits in
+window of `MUI_MAX_WINDOW` bytes (288) on the stack, so a screen never sits in
 RAM whole. A tag's numbers and bytes stream past the window, and a list's rows
 go straight from storage into the element's memory with `mui_rt_bytes()`. Each
 string stays whole in the window: the compiler puts every string of an
 operation in its first 288 bytes, and refuses an element whose strings are
-longer. The frames of the nesting are on the stack too, `MUI_RT_DEPTH_MAX` (16)
+longer. The frames of the nesting are on the stack too, `MUI_MAX_DEPTH` (16)
 of them. The loader refuses, with `MUI_RT_E_MEMORY`, a screen whose header asks
 for a deeper nesting (tag `depth`) or, in external storage, a larger window
 (tag `window`). It checks every length, the nesting, and every read of an
@@ -245,10 +239,8 @@ markup parser (`rt/tools/mui_xml.c`) are for the computer: Studio, the compiler,
 and the tools use them, and a firmware doesn't link them. The schema lists every
 tag and attribute, with its type, range, and default.
 
-An earlier version stored each attribute as text and parsed it on the board.
-That moved about 4 KB of flash into the loader for parsing, rules, and names.
-For why the board now takes resolved values, and what it measured, see
-[A smaller screen loader](LOADER_STUDY.md).
+The compiler resolves so much for two reasons: the loader stays small, because it needs no
+parser, rules, or names, and a mistake in the markup fails your build and not the board.
 
 ## Script memory
 
@@ -260,14 +252,13 @@ screen. For storage that isn't memory-mapped, you keep the first part in RAM
 (`mui_sc_resident_size()`), and `mui_sc_enter()` reads the current screen's code
 into a buffer of `mui_sc_code_buffer_size()` bytes through your `read` hook. For
 an image that is whole in memory, nothing is copied. The variables of every
-screen stay in RAM in both cases. The VM does this today.
+screen stay in RAM in both cases. With `mui_rt_begin()`, this is automatic.
 
 ## Script scopes
 
 A project has one *root script*, and each screen can have several scripts. The
-scripts of a screen share one scope, and compile in the order of the script
-tree. The compiler and the VM do this today (`screen` in `mui_sc_source_t`, and
-`mui_sc_enter()`).
+scripts of a screen share one scope, and compile in the order that you give them
+(`screen` in `mui_sc_source_t`, and `mui_sc_enter()`).
 
 | | Lives | Who sees it |
 |---|---|---|
@@ -301,24 +292,3 @@ run. All screens' variables take RAM all the time.
   its parts are `#<number>.<id>`, so ids never clash.
 - The C export keeps working from the same screen files.
 - Compression of compiled screens isn't planned.
-
-## Stages
-
-1. The bundle table and the writer library, and `mui_rt_set_bundle()`. Built.
-2. The compiled screen and its loader. Built.
-3. Elements and handlers in the compiler and the VM. Built.
-4. Global and screen scopes. Built.
-5. The two outputs in Studio.
-
-## Open questions
-
-1. **Scope rules.** Are the rules above right? In particular, a `static` in a
-   screen keeps its value, so all screens' `static` variables take RAM all the
-   time.
-2. **Bytecode in external storage.** Is copying the current screen's script into
-   RAM acceptable?
-3. **Events that both define.** Both run, global first.
-
-The second and third questions have working answers, which are in the text
-above: the script of the current screen is copied into RAM, and the global
-function runs first.

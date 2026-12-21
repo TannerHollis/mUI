@@ -56,7 +56,7 @@ these:
 | `e->focus()` | Gives the element the focus. |
 | `e->on("click", f)`, `e->off("click")` | Attaches or detaches the handler of `"click"`, `"change"`, or `"submit"`. `f` takes nothing, or the element. |
 | `e->get(name)`, `e->set(name, value)` | Reads or writes a number member whose name is a text. The compiler can't check the name: a member that the element lacks reads 0. |
-| `e->animate("x", to, ms, "inout")` | Changes `x`, `y`, `w`, `h`, or `opacity` over time. The easing is optional: `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or `"bounce"`. The last two need `MUI_CFG_EASING_EXTRA`. Another name is a build error. |
+| `e->animate("x", to, ms, "inout")` | Changes `x`, `y`, `w`, `h`, or `opacity` over time. The easing is optional: `"linear"`, `"in"`, `"out"` (the default), `"inout"`, `"overshoot"`, or `"bounce"`. Another name is a build error. |
 
 A **template** is a screen with one element. `template("Name")` makes a copy in
 the current screen, and `template("Name", e)` makes it in `e`. It returns a
@@ -82,22 +82,23 @@ as `board int backlight(int percent);`. See
 | `MUI_USE_ASSETS=0` | The `asset` functions |
 | `MUI_USE_STRINGS=0`, `MUI_USE_TEMPLATES=0` | Groups of the language: see [Leave out parts of the language](RUNTIME.md#leave-out-parts-of-the-language) |
 | `MUI_USE_TIMERS=0` | `after()`, `every()`, and `cancel()` |
+| `MUI_USE_ANIM=0` | `animate()` |
 
 `tests/arm_rt`, a Cortex-M0+ firmware at `-Os` with the core, the runtime, a label,
 a button, input, and the engine, links to these sizes. The RAM leaves out the
-buffers that the firmware gives the library: see [Memory](RUNTIME.md#memory). The
+buffers that the firmware gives the library: see [Memory](guide/12-memory.md). The
 "lean" rows also turn off assets, styles, and the touch options.
 
 | Build | Flash | RAM | Test |
 | --- | --- | --- | --- |
-| Full | 46,836 B | 2,204 B | `size_muis_m0` |
-| Lean | 43,136 B | 2,168 B | `size_muis_lean_m0` |
-| Full, no `float` | 41,753 B | 2,204 B | `size_muis_nofloat_m0` |
-| Lean, no `float` | 37,865 B | 2,168 B | `size_muis_lean_nofloat_m0` |
-| Full, groups and assets off | 43,440 B | 2,180 B | `size_muis_groups_off_m0` |
-| Full, groups and assets off, no `float` | 38,853 B | 2,180 B | `size_muis_groups_off_nofloat_m0` |
-| Full, LTO | 41,717 B | 2,125 B | `size_muis_lto_m0` |
-| Full, LTO, no `float` | 36,665 B | 2,125 B | `size_muis_lto_nofloat_m0` |
+| Full | 46,352 B | 2,204 B | `size_muis_m0` |
+| Lean | 42,652 B | 2,168 B | `size_muis_lean_m0` |
+| Full, no `float` | 41,209 B | 2,204 B | `size_muis_nofloat_m0` |
+| Lean, no `float` | 37,321 B | 2,168 B | `size_muis_lean_nofloat_m0` |
+| Full, groups and assets off | 42,956 B | 2,180 B | `size_muis_groups_off_m0` |
+| Full, groups and assets off, no `float` | 38,309 B | 2,180 B | `size_muis_groups_off_nofloat_m0` |
+| Full, LTO | 41,221 B | 2,125 B | `size_muis_lto_m0` |
+| Full, LTO, no `float` | 36,109 B | 2,125 B | `size_muis_lto_nofloat_m0` |
 
 ## The script functions
 

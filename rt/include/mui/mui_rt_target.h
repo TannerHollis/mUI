@@ -74,11 +74,11 @@ uint32_t mui_rt_have_mask(void);
  * The tables below are plain data. They list every tag and every switch that
  * decides what the runtime includes, with the dependencies between them and
  * what each costs in flash on a Cortex-M0+ at `-Os`. A tool such as mUI Studio
- * reads them to offer the choices, to write a registration list and a config
- * header, and to fail a build whose screens use something that it left out.
+ * reads them to offer the choices, to write a configuration header, and to fail a
+ * build whose screens use something that it left out.
  *
  * A switch of a group depends on another when `requires` names it: turning the
- * other off turns this one off. The costs come from `tests/arm_all` and
+ * other off turns this one off. The costs come from `tests/arm_rt` and
  * `rt/tools/size_matrix.py`: the flash that the firmware saves when only this
  * switch is off, not a sum. Two switches that share code save less together. */
 
@@ -92,13 +92,13 @@ typedef struct {
 } mui_rt_target_tag_t;
 
 typedef struct {
-    const char *macro;              /* Such as "MUI_USE_TIMERS". All of them default to 1. */
+    const char *macro;              /* Such as "MUI_USE_TIMERS". Each is on unless you turn it off. */
     const char *group;              /* "display", "runtime", or "script". */
     const char *requires;           /* The switches that it needs, separated by spaces, or "". */
     const char *enables;            /* What a screen or script can use when it is on. */
     uint16_t flash;                 /* Bytes of flash that leaving it out saves. */
     int16_t ram;                    /* Bytes of RAM that it saves. */
-    uint8_t engine;                 /* 1 if the muis engine needs it: the engine fails to build without it. */
+    uint8_t engine;                 /* 1 if scripts need it: without it, they turn off too. */
     uint32_t need;                  /* The `MUI_RT_NEED_*` bits of a screen that it allows, or 0: a screen that uses one fails to load without it. */
     uint16_t script;                /* The `MUI_RT_SCRIPT_*` bits of a script that it allows, or 0: give them to the compiler in `without` when it is off. */
 } mui_rt_target_switch_t;
@@ -132,11 +132,11 @@ typedef struct {
     const char *about;              /* What it is for, in plain words. */
     const char *off;                /* The `MUI_USE_*` and other switches that it turns off, separated by spaces. It includes each switch that needs one that is off. */
     uint8_t engine;                 /* 1 if it has the muis engine, for scripts. */
-    uint32_t flash;                 /* Bytes of flash of `tests/arm_all` on a Cortex-M0+, measured by `rt/tools/size_matrix.py presets`. */
-    uint32_t ram;                   /* Bytes of static RAM of the same firmware, without its pool. */
+    uint32_t flash;                 /* Bytes of flash of `tests/arm_rt` on a Cortex-M0+, measured by `rt/tools/size_matrix.py presets`. */
+    uint32_t ram;                   /* Bytes of static RAM of the same firmware, without the memory that the program gives. */
 } mui_rt_target_preset_t;
 
-/* The tags that a firmware can register. Returns the table, and sets `*count`.
+/* The tags that a firmware can have. Returns the table, and sets `*count`.
  * Any context may call it. */
 const mui_rt_target_tag_t *mui_rt_target_tags(unsigned *count);
 
