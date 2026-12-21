@@ -169,18 +169,19 @@ These are times on the bus, calculated from the bus speed. mUI hasn't been timed
 ### What drawing costs on the CPU
 
 The following table shows the CPU time to draw one full 320 by 240 RGB565 frame in 16-line bands.
-The figures are Cortex-M0+ clock cycles from an instruction simulator with code in RAM and no wait
-states, for the library built with GCC 13 and `-O2`. Divide by your clock: at
-48 MHz, 1.25 million cycles take about 26 milliseconds.
+The figures are Cortex-M0+ clock cycles for the library built with GCC 13.3, `-O2`, and the default
+features. They come from an instruction simulator written for this project, which isn't in the
+repository, with code and data in RAM and no wait states. Divide by your clock: at 48 MHz,
+1.27 million cycles take about 27 milliseconds.
 
 | Frame | Cycles |
 | --- | ---: |
 | Background only | 0.13 million |
-| A typical page: 6 labels, 3 buttons, and a list box | 1.25 million |
-| 10 lines of text | 2.17 million |
+| A typical page: 6 labels, 3 buttons, and a list box | 1.27 million |
+| 10 lines of text | 2.21 million |
 | An image of 116 by 150, plain / run-length compressed / 32-bit with alpha | 0.22 / 1.06 / 1.01 million |
 | The plain image, streamed from external storage | 0.59 million |
-| 4 panels of 130 by 90 with a radius of 12, a border of 2, and a shadow of 8 | 2.67 million |
+| 4 panels of 130 by 90 with a radius of 12, a border of 2, and a shadow of 8 | 2.68 million |
 
 Text, blending, and shadows cost the most. A redraw of one changed label costs a fraction of a
 full frame, because only its area is drawn. Code in flash with wait states runs slower than the

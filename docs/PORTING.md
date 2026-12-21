@@ -260,15 +260,16 @@ buttons, and a list, in RGB565:
 
 | Lines in a slice | 640 by 480: average | 640 by 480: worst slice | 320 by 240: average | 320 by 240: worst slice |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | 15,242 | 104,934 | 24,187 | 104,527 |
-| 2 | 9,000 | 62,463 | 14,069 | 62,052 |
-| 4 | 5,873 | 39,840 | 8,973 | 39,427 |
-| 8 | 4,349 | 28,378 | 6,533 | 27,964 |
-| 16 | 3,718 | 21,984 | 5,582 | 21,390 |
+| 1 | 15,854 | 108,454 | 24,759 | 108,041 |
+| 2 | 9,317 | 64,223 | 14,377 | 63,809 |
+| 4 | 6,054 | 40,878 | 9,170 | 40,463 |
+| 8 | 4,465 | 28,891 | 6,682 | 28,477 |
+| 16 | 3,784 | 22,241 | 5,675 | 21,646 |
 
-The numbers are Cortex-M0+ clock cycles for each line. They come from a simulator
-that ran the compiled library, built with GCC 13 and `-O2`. They assume that code and
-data are in RAM without wait states, and that nothing else runs. They weren't
+The numbers are Cortex-M0+ clock cycles for each line. They come from an instruction
+simulator written for this project, which isn't in the repository. It ran the library
+built with GCC 13.3, `-O2`, `MUI_USE_SCAN=1`, and `MUI_USE_PAGES=0`. The numbers assume
+that code and data are in RAM without wait states, and that nothing else runs. They weren't
 measured on a chip, and flash makes a real one slower.
 
 The table leads to these conclusions:
@@ -292,8 +293,10 @@ are slow, and not how slow they are on your chip.
 
 ### Know what it costs
 
-With every feature on, `MUI_USE_SCAN` adds about 740 bytes of flash and 4 bytes of
-RAM on a Cortex-M0. When it's off, it adds nothing.
+`MUI_USE_SCAN` adds about 560 bytes of flash and 4 bytes of RAM to a Cortex-M0+
+firmware that calls the scan functions, built with GCC 13.3 and `-Os`. About 280 of
+those bytes are there as soon as you turn it on, even if you call none of the
+functions. When it's off, it adds nothing.
 
 ## Handle lost interrupts
 
