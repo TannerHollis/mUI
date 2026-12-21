@@ -350,7 +350,7 @@ To build without scripts, define `MUI_USE_SCRIPTS=0`.
 
 ### Build without float
 
-If your scripts use no `float`, define `MUI_USE_FLOAT=0`. On a Cortex-M0+, this saves about 5 kB of flash, because nothing
+If your scripts use no `float`, define `MUI_USE_FLOAT=0`. On a Cortex-M0+, this saves about 3 kB of flash, because nothing
 else in the firmware needs the floating-point routines.
 
 Tell the compiler too, so that a script with a `float` fails on your computer and
@@ -370,8 +370,8 @@ Three groups of the language are switches. All are on until you turn them off:
 
 | Switch | What it leaves out | Flash saved |
 | --- | --- | --- |
-| `MUI_USE_STRINGS` | `print`, `format`, `parse_int()`, `strlen()`, `strcmp()`, `strcpy()`, `strcat()` | about 1.7 kB |
-| `MUI_USE_TEMPLATES` | `template()`, copies of a template, and their parts | about 1 kB |
+| `MUI_USE_STRINGS` | `print`, `format`, `parse_int()`, `strlen()`, `strcmp()`, `strcpy()`, `strcat()` | about 1.4 kB |
+| `MUI_USE_TEMPLATES` | `template()`, copies of a template, and their parts | about 0.9 kB |
 | `MUI_USE_ASSETS` | `asset()` and the functions that read one | about 0.6 kB |
 
 Like `float`, the image records what it needs. A firmware that lacks a group
@@ -383,7 +383,7 @@ so that the first use is an error on your computer: see
 ### Use link-time optimization
 
 Compile every file with `-flto` and link with `-flto`, both with the same
-optimization level. On a Cortex-M0+ with `-Os`, this saves about 5 kB of flash
+optimization level. On a Cortex-M0+ with `-Os`, this saves about 4 kB of flash
 and loses no feature. With CMake, set `CMAKE_INTERPROCEDURAL_OPTIMIZATION` to
 `ON`. The tests build and run the examples this way on the host, and build a
 Cortex-M0+ firmware. They don't run that firmware on a device, so check yours on

@@ -180,14 +180,14 @@ set_tests_properties(features_contradiction PROPERTIES
 # The Cortex-M0 size check needs clang and llvm-size. It adds a ctest test.
 find_program(MUI_CLANG clang HINTS "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin")
 find_program(MUI_LLVM_SIZE llvm-size HINTS "$ENV{VCINSTALLDIR}/Tools/Llvm/x64/bin" "$ENV{ProgramFiles}/LLVM/bin")
-set(MUI_M0_BUDGET 0 CACHE STRING "Largest allowed flash use, in bytes, with every feature on. 0 only reports the size.")
+set(MUI_M0_BUDGET 51100 CACHE STRING "Largest allowed flash use, in bytes, with every feature on. 0 only reports the size.")
 if(MUI_CLANG AND MUI_LLVM_SIZE)
     add_test(NAME size_m0 COMMAND ${CMAKE_COMMAND}
         -DCLANG=${MUI_CLANG} -DSIZE_TOOL=${MUI_LLVM_SIZE} -DROOT=${PROJECT_SOURCE_DIR}
         -DWORK=${CMAKE_CURRENT_BINARY_DIR}/m0 -DBUDGET=${MUI_M0_BUDGET}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/size_m0.cmake)
     # The same library with every modern feature turned off, to keep the small build small.
-    set(MUI_M0_LEAN_BUDGET 30000 CACHE STRING "Largest allowed flash use, in bytes, for the lean Cortex-M0 build")
+    set(MUI_M0_LEAN_BUDGET 29200 CACHE STRING "Largest allowed flash use, in bytes, for the lean Cortex-M0 build")
     set(lean "")
     foreach(F AA STYLES SHADOW OPACITY ANIM FLICK GESTURES MULTITOUCH TOUCH_EXTRAS IMG_SCALE IMG_NINE PAGES
               FLEX TEXTAREA ARC SPINNER ROLLER CHART DIALOG TABVIEW KEYBOARD)
@@ -355,13 +355,25 @@ add_test(NAME arm_app COMMAND test_arm_app ${CMAKE_CURRENT_SOURCE_DIR}/arm_rt/ap
 
 # The size of a Cortex-M0+ firmware with the runtime and the script engine,
 # with arm-none-eabi-gcc. Set MUI_ARM_GCC if the compiler isn't on the PATH.
-# A budget of 0 only reports the size.
+# A budget of 0 only reports the size. The budgets hold for GCC 13.3, because other versions
+# make code of another size.
 find_program(MUI_ARM_GCC arm-none-eabi-gcc)
 find_program(MUI_ARM_SIZE arm-none-eabi-size HINTS ${MUI_ARM_GCC}/..)
-set(MUI_SC_FLASH_BUDGET 0 CACHE STRING "Largest allowed flash use, in bytes, for the muis firmware")
-set(MUI_SC_RAM_BUDGET 0 CACHE STRING "Largest allowed RAM use, in bytes, for the muis firmware")
-set(MUI_SC_LEAN_FLASH_BUDGET 0 CACHE STRING "Largest allowed flash use, in bytes, for the lean muis firmware")
-set(MUI_SC_LEAN_RAM_BUDGET 0 CACHE STRING "Largest allowed RAM use, in bytes, for the lean muis firmware")
+set(arm_budgets 0 0 0 0)
+if(MUI_ARM_GCC)
+    execute_process(COMMAND ${MUI_ARM_GCC} -dumpfullversion OUTPUT_VARIABLE arm_version OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(arm_version MATCHES "^13\\.3\\.")
+        set(arm_budgets 43000 2200 39300 2168)
+    endif()
+endif()
+list(GET arm_budgets 0 budget)
+set(MUI_SC_FLASH_BUDGET ${budget} CACHE STRING "Largest allowed flash use, in bytes, for the muis firmware")
+list(GET arm_budgets 1 budget)
+set(MUI_SC_RAM_BUDGET ${budget} CACHE STRING "Largest allowed RAM use, in bytes, for the muis firmware")
+list(GET arm_budgets 2 budget)
+set(MUI_SC_LEAN_FLASH_BUDGET ${budget} CACHE STRING "Largest allowed flash use, in bytes, for the lean muis firmware")
+list(GET arm_budgets 3 budget)
+set(MUI_SC_LEAN_RAM_BUDGET ${budget} CACHE STRING "Largest allowed RAM use, in bytes, for the lean muis firmware")
 if(MUI_ARM_GCC AND MUI_ARM_SIZE)
     # tests/arm_rt with two widgets, as a small product has: <name>|<definitions>|<LTO>. The first gives
     # the library buffers. `heap` gives it an allocator.

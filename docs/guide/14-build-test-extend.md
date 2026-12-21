@@ -116,20 +116,20 @@ run the following command:
 ctest --test-dir out/build/release -R size -V
 ```
 
-The lean core has a budget, `MUI_M0_LEAN_BUDGET`, and its test fails when the build grows past it. The firmwares with the runtime have none, so their tests report the size and don't fail. The core with every feature on only
-reports its size, unless you set `MUI_M0_BUDGET`.
+Some tests have a budget, and fail when the build grows past it: the core with every feature (`MUI_M0_BUDGET`), the lean core (`MUI_M0_LEAN_BUDGET`), and the firmwares `size_muis_m0` (`MUI_SC_FLASH_BUDGET`, `MUI_SC_RAM_BUDGET`) and
+`size_muis_lean_m0` (`MUI_SC_LEAN_FLASH_BUDGET`, `MUI_SC_LEAN_RAM_BUDGET`). The budgets of the firmwares hold for GCC 13.3, so with another version they are 0. A budget of 0 only reports the size. The other size tests report the size too.
 
 The following table shows a whole linked firmware: the core, the runtime with labels and buttons, the script VM with one screen, and a small `main()`. The tests named in the table measure it with GCC 13.3 and `-Os` for a Cortex-M0+.
 
 | Build | Flash | Static RAM |
 | --- | ---: | ---: |
-| Every feature on (`size_muis_m0`) | 46,352 bytes | 2,204 bytes |
-| Every feature on, with an allocator instead of buffers (`size_muis_heap_m0`) | 46,392 bytes | 2,208 bytes |
-| `ASSETS`, `STYLES`, and `TOUCH_EXTRAS` off (`size_muis_lean_m0`) | 42,652 bytes | 2,168 bytes |
-| `STRINGS`, `TEMPLATES`, and `ASSETS` off (`size_muis_groups_off_m0`) | 42,956 bytes | 2,180 bytes |
-| `FLOAT` off (`size_muis_nofloat_m0`) | 41,209 bytes | 2,204 bytes |
-| Every feature on, link-time optimization (`size_muis_lto_m0`) | 41,221 bytes | 2,125 bytes |
-| `FLOAT` off, link-time optimization (`size_muis_lto_nofloat_m0`) | 36,109 bytes | 2,125 bytes |
+| Every feature on (`size_muis_m0`) | 42,864 bytes | 2,184 bytes |
+| Every feature on, with an allocator instead of buffers (`size_muis_heap_m0`) | 42,904 bytes | 2,188 bytes |
+| `ASSETS`, `STYLES`, and `TOUCH_EXTRAS` off (`size_muis_lean_m0`) | 39,188 bytes | 2,152 bytes |
+| `STRINGS`, `TEMPLATES`, and `ASSETS` off (`size_muis_groups_off_m0`) | 39,812 bytes | 2,160 bytes |
+| `FLOAT` off (`size_muis_nofloat_m0`) | 39,713 bytes | 2,184 bytes |
+| Every feature on, link-time optimization (`size_muis_lto_m0`) | 39,161 bytes | 2,113 bytes |
+| `FLOAT` off, link-time optimization (`size_muis_lto_nofloat_m0`) | 35,985 bytes | 2,113 bytes |
 
 The RAM doesn't count the buffers that the firmware gives, such as the memory for the screen. For what each widget and feature saves, and for three complete
 firmwares to compare with, see [Choose your features](11-choose-your-features.md). For where the runtime's flash goes, file by file, see the
