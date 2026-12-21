@@ -459,12 +459,6 @@ endif()
 add_test(NAME sc COMMAND test_sc)
 
 # The screen compiler, a host tool: check that it compiles an example.
-add_executable(mui_screen ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen_write.c
-    ${PROJECT_SOURCE_DIR}/rt/src/mui_xml.c ${PROJECT_SOURCE_DIR}/rt/src/mui_rt_target_tables.c)
-target_include_directories(mui_screen PRIVATE ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/rt/include)
-if(MSVC)
-    target_compile_definitions(mui_screen PRIVATE _CRT_SECURE_NO_WARNINGS)
-endif()
 add_test(NAME screen_tool COMMAND mui_screen ${PROJECT_SOURCE_DIR}/examples/runtime/home.screen
     ${CMAKE_CURRENT_BINARY_DIR}/home_screen.h home_screen)
 # With a profile: Full compiles it, and Minimal, which has no scripts or pages, refuses it at its line.
@@ -475,8 +469,6 @@ add_test(NAME screen_tool_minimal COMMAND mui_screen --preset Minimal
 set_tests_properties(screen_tool_minimal PROPERTIES PASS_REGULAR_EXPRESSION "home.screen: line [0-9]+: <[a-z]+>: the firmware is built with `MUI_")
 
 # The C that joins a firmware to its board file: generate it, build it, and use it.
-add_executable(mui_board_api ${PROJECT_SOURCE_DIR}/rt/tools/mui_board_api.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c)
-target_include_directories(mui_board_api PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
 set(BOARD_API ${CMAKE_CURRENT_BINARY_DIR}/board_api)
 add_custom_command(OUTPUT ${BOARD_API}/board_api.c ${BOARD_API}/board_api.h
     COMMAND ${CMAKE_COMMAND} -E make_directory ${BOARD_API}
@@ -487,16 +479,11 @@ add_executable(test_board_api test_board_api.c ${BOARD_API}/board_api.c
 target_include_directories(test_board_api PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc ${BOARD_API})
 target_compile_definitions(test_board_api PRIVATE BOARD_FILE="${CMAKE_CURRENT_SOURCE_DIR}/board.muis")
 if(MSVC)
-    target_compile_definitions(mui_board_api PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_definitions(test_board_api PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 add_test(NAME board_api COMMAND test_board_api)
 
 # The C export of scripts: export a program, build it, and compare it with the VM.
-set(SC_EXPORT_SRC ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_emit.c
-    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c ${PROJECT_SOURCE_DIR}/rt/src/mui_xml.c)
-add_executable(mui_sc_export ${PROJECT_SOURCE_DIR}/rt/tools/mui_sc_export.c ${SC_EXPORT_SRC})
-target_include_directories(mui_sc_export PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc ${PROJECT_SOURCE_DIR}/rt/include)
 set(SC_C ${CMAKE_CURRENT_BINARY_DIR}/sc_export)
 set(SC_IN ${CMAKE_CURRENT_SOURCE_DIR}/sc_export)
 add_custom_command(OUTPUT ${SC_C}/muis_scripts.c ${SC_C}/muis_scripts.h
@@ -513,7 +500,6 @@ add_executable(test_sc_export test_sc_export.c ${SC_C}/muis_scripts.c ${SC_C}/bo
 target_include_directories(test_sc_export PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc ${PROJECT_SOURCE_DIR}/rt/include ${SC_C})
 target_compile_definitions(test_sc_export PRIVATE SOURCE_DIR="${SC_IN}")
 if(MSVC)
-    target_compile_definitions(mui_sc_export PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_definitions(test_sc_export PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 add_test(NAME sc_export COMMAND test_sc_export)

@@ -89,6 +89,22 @@ if(MUI_BUILD_TOOLS)
         target_link_libraries(mui_bake m)
     endif()
 
+    # The runtime's tools: mui_screen compiles a screen, mui_sc_export turns
+    # scripts into C, and mui_board_api writes the C API of a board file.
+    add_executable(mui_screen ${mui_SOURCE_DIR}/rt/tools/mui_screen.c ${mui_SOURCE_DIR}/rt/tools/mui_screen_write.c
+        ${mui_SOURCE_DIR}/rt/src/mui_xml.c ${mui_SOURCE_DIR}/rt/src/mui_rt_target_tables.c)
+    target_include_directories(mui_screen PRIVATE ${mui_SOURCE_DIR}/include ${mui_SOURCE_DIR}/rt/include)
+    add_executable(mui_sc_export ${mui_SOURCE_DIR}/rt/tools/mui_sc_export.c ${mui_SOURCE_DIR}/rt/sc/mui_sc_compile.c
+        ${mui_SOURCE_DIR}/rt/sc/mui_sc_emit.c ${mui_SOURCE_DIR}/rt/sc/mui_sc_xml.c ${mui_SOURCE_DIR}/rt/src/mui_xml.c)
+    target_include_directories(mui_sc_export PRIVATE ${mui_SOURCE_DIR}/rt/sc ${mui_SOURCE_DIR}/rt/include)
+    add_executable(mui_board_api ${mui_SOURCE_DIR}/rt/tools/mui_board_api.c ${mui_SOURCE_DIR}/rt/sc/mui_sc_compile.c)
+    target_include_directories(mui_board_api PRIVATE ${mui_SOURCE_DIR}/rt/sc)
+    if(MSVC)
+        foreach(tool mui_screen mui_sc_export mui_board_api)
+            target_compile_definitions(${tool} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        endforeach()
+    endif()
+
     set(FONT ${PROJECT_SOURCE_DIR}/resources/fonts/Ubuntu-Regular.ttf)
     set(PNG ${PROJECT_SOURCE_DIR}/resources/test_image.png)
 
