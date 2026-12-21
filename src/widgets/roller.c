@@ -35,6 +35,8 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
     const mui_style_t *s = mui_obj_style(o);
     int h = mui_row_height(), mid = r.y + r.h / 2 - h / 2;
     mui_draw_fill(c, r, s->surface);
+    /* the frame first: the items are drawn inside it, and an area that holds only the frame returns early */
+    mui_draw_frame(c, r, mui_widget_color(o, (o->flags & MUI_F_FOCUSED) ? s->accent : s->control));
     mui_rect_t saved = c->clip, inner = mui_rect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
     if (!mui_rect_intersect(&inner, saved)) return;
     c->clip = inner;
@@ -48,7 +50,6 @@ static void draw(mui_obj_t *o, mui_canvas_t *c, mui_rect_t r)
                          middle ? s->surface : s->text, MUI_TEXT_CENTER);
     }
     c->clip = saved;
-    mui_draw_frame(c, r, mui_widget_color(o, (o->flags & MUI_F_FOCUSED) ? s->accent : s->control));
 }
 
 static bool input(mui_obj_t *o, const mui_input_t *in)
