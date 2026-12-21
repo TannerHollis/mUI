@@ -269,7 +269,8 @@ bool mui_rt_begin(const mui_rt_app_t *app);
 
 /* Stops the scripts and the timers, unloads every document, and frees what the
  * runtime took. `mui_rt_begin()` and `mui_deinit()` do this for you. Call it from
- * the main loop. */
+ * the main loop. Don't call it, or `mui_deinit()`, from a `board` function: the script
+ * that called the function is still running. */
 void mui_rt_end(void);
 #endif
 

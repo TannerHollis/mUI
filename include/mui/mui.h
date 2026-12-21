@@ -838,8 +838,8 @@ void mui_input_encoder(int16_t steps, bool button_clicked);
  * call. */
 void mui_tick(uint32_t ms);
 #if MUI_USE_PAGES
-/* For the runtime, which sets it: its part of `mui_tick()`. `end` is true at the
- * start of `mui_deinit()`. */
+/* For the runtime, which sets it when it starts: its part of `mui_tick()`. `end` is
+ * true at the start of `mui_deinit()`, which clears the pointer first. */
 extern void (*mui_rt_hook)(uint32_t ms, bool end);
 #endif
 

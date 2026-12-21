@@ -266,7 +266,9 @@ static void fails(void)
     logged[0] = 0;
     errors[MUI_ERR_NO_MEMORY] = 0;
     a = app_of(ALLOCATOR);
-    CHECK(!mui_rt_begin(&a));
+    const uint16_t screen_failures = mui_mem_failures();
+    CHECK(!mui_rt_begin(&a) && !mui_rt_sc_vm() && !mui_rt_page());
+    CHECK(mui_mem_failures() == screen_failures);       /* it counts the screen's memory only */
     CHECK((strstr(logged, "bytes") && errors[MUI_ERR_NO_MEMORY]) || (printf("%s\n", logged), 0));
     mui_deinit();
     CHECK(live == 0);
@@ -312,6 +314,101 @@ static void sizes(void)
     CHECK(live == 0);
 }
 
+/* The runtime's part of `mui_tick()`, which core calls through `mui_rt_hook` */
+static void (*real_hook)(uint32_t ms, bool end);
+static int ticks, ends;
+static void spy(uint32_t ms, bool end)
+{
+    CHECK(!end || !mui_rt_hook);                /* cleared before the call */
+    if (end) ends++; else ticks++;
+    real_hook(ms, end);
+}
+static void watch(void)
+{
+    real_hook = mui_rt_hook;
+    CHECK(real_hook != NULL);
+    mui_rt_hook = spy;
+    ticks = ends = 0;
+}
+
+static int stopped;
+static void stop_all(mui_obj_t *o, mui_event_t e, void *u)
+{
+    (void)o; (void)u;
+#if MUI_USE_GESTURES
+    if (e != MUI_EV_LONG_PRESS) return;
+#endif
+    (void)e;
+    stopped++;
+    mui_deinit();
+}
+
+static void restarts(void)
+{
+    /* begin, deinit, begin: the runtime ends once, and a start without it doesn't tick it */
+    mui_rt_app_t a = app_of(ALLOCATOR);
+    CHECK(begin(ALLOCATOR) && !mui_rt_hook);
+    CHECK(mui_rt_begin(&a));
+    watch();
+    mui_tick(1);
+    CHECK(ticks == 1 && ends == 0);
+    mui_deinit();
+    CHECK(ends == 1 && !mui_rt_hook && live == 0);
+    CHECK(begin(ALLOCATOR) && !mui_rt_hook);
+    mui_tick(1);
+    CHECK(ticks == 1 && ends == 1);
+
+    /* the runtime again, and `mui_begin()` with no `mui_deinit()` between */
+    CHECK(mui_rt_begin(&a));
+    watch();
+    CHECK(begin(ALLOCATOR) && ends == 1 && !mui_rt_hook);
+    mui_tick(1);
+    CHECK(ticks == 0);
+
+    /* a start that fails leaves nothing that the next ticks could run */
+    a.start = "broken";
+    CHECK(!mui_rt_begin(&a) && !mui_rt_page() && !mui_rt_sc_vm());
+    for (int i = 0; i < 20; i++) mui_tick(1);
+    mui_deinit();
+    CHECK(!mui_rt_hook && live == 0);
+    CHECK(begin(ALLOCATOR) && !mui_rt_hook);
+    a.start = "home";
+    CHECK(mui_rt_begin(&a) && el("n"));
+
+#if MUI_USE_GESTURES
+    /* a callback that ends the library from inside `mui_tick()`: the tick doesn't go on to the runtime */
+    mui_obj_t *b = mui_button_create(mui_screen(), "stop");
+    mui_obj_set_size(b, W, H);
+    mui_obj_set_callback(b, stop_all, NULL);
+    CHECK(b != NULL);
+    watch();
+    mui_input_pointer(W / 2, H / 2, true);
+    for (int i = 0; i < 5000 && !stopped; i++) mui_tick(1);
+    CHECK(stopped == 1 && ends == 1 && !mui_rt_hook && !mui_rt_page());
+    const int before = ticks;
+    mui_tick(1);
+    CHECK(ticks == before);
+    CHECK(live == 0 || (printf("%d blocks\n", live), 0));
+#endif
+    mui_deinit();
+}
+
+/* A callback of a page that ends the library while its event runs */
+static void end_now(mui_obj_t *o, mui_event_t e, void *u) { (void)o; (void)e; (void)u; mui_deinit(); }
+static void ends_in_handler(void)
+{
+    static const mui_rt_handler_entry_t table[] = { { "in_c", end_now } };
+    mui_rt_app_t a = app_of(ALLOCATOR);
+    a.handlers = table;
+    a.handler_count = 1;
+    CHECK(begin(ALLOCATOR) && mui_rt_begin(&a));
+    mui_obj_t *o = el("c");
+    CHECK(o && o->cb);
+    if (o && o->cb) o->cb(o, MUI_EV_CLICKED, o->user);
+    CHECK(!mui_rt_hook && !mui_rt_page() && live == 0);
+    mui_tick(1);
+}
+
 int main(void)
 {
     make(root_fixed);
@@ -321,6 +418,8 @@ int main(void)
     runs(BOTH);
     external();
     fails();
+    restarts();
+    ends_in_handler();
     sizes();
     free(file);
     if (failures) printf("%d failures\n", failures);

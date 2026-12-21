@@ -95,7 +95,9 @@ bool mui_init(const mui_display_t *display)
 void mui_deinit(void)
 {
 #if MUI_USE_PAGES
-    if (mui_rt_hook) mui_rt_hook(0, true);
+    void (*const hook)(uint32_t, bool) = mui_rt_hook;
+    mui_rt_hook = NULL;         /* the runtime sets it again when it starts again */
+    if (hook) hook(0, true);
 #endif
     mui_display_wait();
     mui_2d_sync();
