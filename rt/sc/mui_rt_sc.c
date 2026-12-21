@@ -273,7 +273,7 @@ static void print(const char *text, void *user)
 static const void *screen_code(unsigned screen, uint32_t size, void *user)
 {
     (void)user;
-    char name[8];
+    char name[16];                  /* "@" and any 32-bit number, so that GCC can prove that it fits */
     mui_asset_t a;
     uint32_t n;
     add_number(add_text(name, "@", 1), screen & 255u);
