@@ -37,3 +37,4 @@ void sys_calls(void) {
 }
 void on_open(void) { print("opened"); }
 void on_close(void) { print("closed"); }
+// SPDX-License-Identifier: Apache-2.0

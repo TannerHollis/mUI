@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 set(dir ${CMAKE_CURRENT_BINARY_DIR})
 bake(${dir}/sim_font.c font ${FONT} 15 4 sim_font)
 bake(${dir}/sim_image.c image ${PNG} native rgb565 sim_image)

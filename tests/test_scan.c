@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Line-by-line drawing must give the same pixels as the normal renderer. */
 #include <stdio.h>
 #include <stdlib.h>

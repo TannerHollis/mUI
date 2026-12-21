@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Data assets: files of your project that scripts and firmware read by name.
  * They're in a bundle, or in a list that you give. */
 #ifndef MUI_RT_ASSETS_H

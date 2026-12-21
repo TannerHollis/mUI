@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Builds mUI into a firmware image for a Cortex-M0+. From the repository root:
 #
 #   cmake -S examples/baremetal -B out/baremetal -G Ninja ^

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The tags for more widgets. They have a file of their own because a compiler may
  * keep all the string literals of a file together: the member names of a tag that
  * you don't register would then stay in your firmware. Each `create` reads the

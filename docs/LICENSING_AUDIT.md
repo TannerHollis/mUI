@@ -1,9 +1,12 @@
 # Licensing audit
 
-Status: phase 1, an audit and a plan. It changes no license, header, or file, and it creates,
-publishes, and pushes nothing. Creating the Studio repository, changing the public `LICENSE`, and
+Status: phase 2 is under way on this branch, where the change to Apache-2.0 is made. This note
+records the state before it, which was GPL-3.0, and the plan. Creating the Studio repository and
 pushing each need the owner's explicit OK at that time. Nothing here is legal advice: the points
-marked **Lawyer** need one before phase 2.
+marked **Lawyer** need one.
+
+Changed since the plan was written: the chapter about Studio and the list of its shortcuts moved to the
+Studio repository, under GPL-3.0. The rest of the guide stays here, under Apache-2.0.
 
 The owner has decided the following:
 

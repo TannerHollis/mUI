@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The tables of `mui_rt_target.h`. They are in a file of their own, so that a firmware that
  * doesn't ask for them doesn't link their text: the strings of a file stay together.
  * `rt/tools/size_matrix.py` reads the rows, so each stays on one line. */

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* System services: memory allocation, the clock, and error reporting. */
 #include "mui_internal.h"
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # One library and one test binary for each pixel format.
 
 # sized(<dir> <name>) writes <dir>/<name>_all.c: the baked file plus <name>_size.
@@ -112,6 +113,7 @@ endforeach()
 # once for each widget, so it is off by default: -DMUI_BUILD_MATRIX=ON
 option(MUI_BUILD_MATRIX "Build the library once with each widget turned off" OFF)
 if(MUI_BUILD_MATRIX)
+    file(GLOB MUI_SOURCES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/src/*.c ${PROJECT_SOURCE_DIR}/src/widgets/*.c)
     foreach(W NONE LABEL BUTTON IMAGE PANEL SEPARATOR PROGRESS SLIDER TOGGLE CHECKBOX RADIO
               TEXTFIELD LISTBOX COMBOBOX SCROLLBAR TOOLTIP GRID SCROLLVIEW FLEX TEXTAREA ARC SPINNER ROLLER CHART DIALOG TABVIEW KEYBOARD)
         add_library(mui_no_${W} STATIC ${MUI_SOURCES})
@@ -418,6 +420,8 @@ endif()
 
 # Every relative link in the README, in docs/, and in docs/guide/ points at a
 # file that exists, and every #anchor matches a heading.
+add_test(NAME spdx COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_spdx.cmake)
+
 # Studio checks its own pages with the same script.
 add_test(NAME doc_links COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DFILES=README.md,docs,docs/guide
          -P ${CMAKE_CURRENT_SOURCE_DIR}/check_links.cmake)
@@ -425,7 +429,7 @@ add_test(NAME doc_links COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -D
 # The programs of docs/guide. Each one returns 0 if it does what the text says.
 set(GUIDE_FONT ${CMAKE_CURRENT_BINARY_DIR}/guide_font.c)
 bake(${GUIDE_FONT} font ${FONT} 18 4 guide_font)
-foreach(example ch03_thermostat ch13_level)
+foreach(example ch03_thermostat ch12_level)
     add_executable(guide_${example} ${PROJECT_SOURCE_DIR}/docs/guide/examples/${example}.c)
     target_link_libraries(guide_${example} mui_rgb565)
     if(MSVC)
@@ -455,12 +459,6 @@ endif()
 add_test(NAME sc COMMAND test_sc)
 
 # The screen compiler, a host tool: check that it compiles an example.
-add_executable(mui_screen ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen.c ${PROJECT_SOURCE_DIR}/rt/tools/mui_screen_write.c
-    ${PROJECT_SOURCE_DIR}/rt/src/mui_xml.c ${PROJECT_SOURCE_DIR}/rt/src/mui_rt_target_tables.c)
-target_include_directories(mui_screen PRIVATE ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/rt/include)
-if(MSVC)
-    target_compile_definitions(mui_screen PRIVATE _CRT_SECURE_NO_WARNINGS)
-endif()
 add_test(NAME screen_tool COMMAND mui_screen ${PROJECT_SOURCE_DIR}/examples/runtime/home.screen
     ${CMAKE_CURRENT_BINARY_DIR}/home_screen.h home_screen)
 # With a profile: Full compiles it, and Minimal, which has no scripts or pages, refuses it at its line.
@@ -471,8 +469,6 @@ add_test(NAME screen_tool_minimal COMMAND mui_screen --preset Minimal
 set_tests_properties(screen_tool_minimal PROPERTIES PASS_REGULAR_EXPRESSION "home.screen: line [0-9]+: <[a-z]+>: the firmware is built with `MUI_")
 
 # The C that joins a firmware to its board file: generate it, build it, and use it.
-add_executable(mui_board_api ${PROJECT_SOURCE_DIR}/rt/tools/mui_board_api.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c)
-target_include_directories(mui_board_api PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc)
 set(BOARD_API ${CMAKE_CURRENT_BINARY_DIR}/board_api)
 add_custom_command(OUTPUT ${BOARD_API}/board_api.c ${BOARD_API}/board_api.h
     COMMAND ${CMAKE_COMMAND} -E make_directory ${BOARD_API}
@@ -483,16 +479,11 @@ add_executable(test_board_api test_board_api.c ${BOARD_API}/board_api.c
 target_include_directories(test_board_api PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc ${BOARD_API})
 target_compile_definitions(test_board_api PRIVATE BOARD_FILE="${CMAKE_CURRENT_SOURCE_DIR}/board.muis")
 if(MSVC)
-    target_compile_definitions(mui_board_api PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_definitions(test_board_api PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 add_test(NAME board_api COMMAND test_board_api)
 
 # The C export of scripts: export a program, build it, and compare it with the VM.
-set(SC_EXPORT_SRC ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_compile.c ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_emit.c
-    ${PROJECT_SOURCE_DIR}/rt/sc/mui_sc_xml.c ${PROJECT_SOURCE_DIR}/rt/src/mui_xml.c)
-add_executable(mui_sc_export ${PROJECT_SOURCE_DIR}/rt/tools/mui_sc_export.c ${SC_EXPORT_SRC})
-target_include_directories(mui_sc_export PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc ${PROJECT_SOURCE_DIR}/rt/include)
 set(SC_C ${CMAKE_CURRENT_BINARY_DIR}/sc_export)
 set(SC_IN ${CMAKE_CURRENT_SOURCE_DIR}/sc_export)
 add_custom_command(OUTPUT ${SC_C}/muis_scripts.c ${SC_C}/muis_scripts.h
@@ -509,10 +500,16 @@ add_executable(test_sc_export test_sc_export.c ${SC_C}/muis_scripts.c ${SC_C}/bo
 target_include_directories(test_sc_export PRIVATE ${PROJECT_SOURCE_DIR}/rt/sc ${PROJECT_SOURCE_DIR}/rt/include ${SC_C})
 target_compile_definitions(test_sc_export PRIVATE SOURCE_DIR="${SC_IN}")
 if(MSVC)
-    target_compile_definitions(mui_sc_export PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_definitions(test_sc_export PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 add_test(NAME sc_export COMMAND test_sc_export)
+
+# The first line of each file that a tool writes says which license it has.
+add_test(NAME generated_license COMMAND ${CMAKE_COMMAND} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/generated_license
+         -DTESTS=${CMAKE_CURRENT_SOURCE_DIR} -DEXAMPLES=${PROJECT_SOURCE_DIR}/examples/runtime
+         -DSCREEN=$<TARGET_FILE:mui_screen> -DEXPORT=$<TARGET_FILE:mui_sc_export> -DBOARD=$<TARGET_FILE:mui_board_api>
+         -DBAKE=$<TARGET_FILE:mui_bake> -DFONT=${FONT} -DPNG=${PNG}
+         -P ${CMAKE_CURRENT_SOURCE_DIR}/check_generated.cmake)
 
 # Tests that load screen text compile it first, as a build does.
 foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)

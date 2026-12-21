@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The animator: easing curves, a small pool of running animations, and
  * helpers that animate the properties of an object. */
 #include "mui_internal.h"

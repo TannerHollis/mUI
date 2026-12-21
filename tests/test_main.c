@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Behaviour tests. Built for every pixel format. */
 #include <stdio.h>
 #include <stdlib.h>

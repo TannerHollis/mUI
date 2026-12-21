@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Pixel formats, 2D primitives and accelerator hooks */
 #include "mui_internal.h"
 

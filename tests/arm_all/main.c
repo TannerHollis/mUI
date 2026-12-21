@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The firmware of the switch matrix: the same scripted screen as `arm_sc`, with
  * every tag registered that the switches leave in. Its size is the cost of a
  * full runtime on a Cortex-M0+. */

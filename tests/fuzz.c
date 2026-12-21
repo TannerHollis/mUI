@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Random API use under ASan + UBSan, with allocations that fail and a check
  * that nothing leaks. Callbacks never delete (a known limit). */
 #include <stdio.h>

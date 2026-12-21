@@ -22,7 +22,7 @@ The following table lists the questions that come up in a product with a display
 | How do I change a screen without a new firmware? | Runtime | [7](07-runtime-screens.md) |
 | How do I add behavior to a screen without C? | Runtime | [8](08-script-language.md) |
 | How do I store many screens, fonts, and images? | Runtime and tools | [9](09-screens-and-bundles.md) |
-| How do I draw a screen with the mouse? | Studio | [11](11-studio.md) |
+| How do I draw a screen with the mouse? | Studio | [10](10-two-outputs.md), and [Studio's own guide](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md) |
 
 ## The parts
 
@@ -66,7 +66,6 @@ The following table shows where each part is, and roughly how many lines of C or
 | `src/widgets` | One file for each of the 26 widgets | 2,900 |
 | `rt` | The runtime, the script compiler and VM, and their tools | 10,400 |
 | `tools` | `mui_bake`, the asset converter | 600 |
-| `studio/src` | The editor and its exporters | 19,500 |
 
 The [source map](B-source-map.md) describes every file.
 
@@ -92,7 +91,7 @@ mUI is small, and some things are missing because of that:
 - It isn't a driver. You write the code that talks to your display and touch controller.
 - It has no history in the field. The tests run on a PC, and no physical board has run mUI yet.
 
-[Limits](14-limits.md) has the full list.
+[Limits](13-limits.md) has the full list.
 
 ## What to remember
 

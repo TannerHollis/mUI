@@ -1,39 +1,40 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="660" height="200" viewBox="0 0 660 200" font-family="Segoe UI, sans-serif">
   <title>From Studio to the device</title>
   <desc>Studio keeps the screen main in the project, 661 bytes of markup. The compiler on the computer turns it into a compiled screen of 609 bytes. The device loads it with mui_rt_load_screen() or from a bundle, with no text parser.</desc>
   <defs>
     <marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-      <path d="M0,0 L8,4 L0,8 z" fill="#5f6368"/>
+      <path d="M0,0 L8,4 L0,8 z" fill="#5c6166"/>
     </marker>
   </defs>
 
-  <text x="20" y="22" font-size="10.3" fill="#5f6368">ON THE COMPUTER</text>
-  <text x="480" y="22" font-size="10.3" fill="#5f6368">ON THE DEVICE</text>
+  <text x="20" y="22" font-size="10.3" fill="#5c6166">ON THE COMPUTER</text>
+  <text x="480" y="22" font-size="10.3" fill="#5c6166">ON THE DEVICE</text>
 
-  <rect x="20" y="40" width="130" height="70" rx="6" fill="#f1f3f4" stroke="#5f6368"/>
-  <text x="85" y="66" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Studio project</text>
-  <text x="85" y="84" font-size="10.3" fill="#5f6368" text-anchor="middle">The screen main,</text>
-  <text x="85" y="98" font-size="10.3" fill="#5f6368" text-anchor="middle">662 bytes of markup</text>
+  <rect x="20" y="40" width="130" height="70" rx="6" fill="#f1f2f3" stroke="#5c6166"/>
+  <text x="85" y="66" font-size="12.5" font-weight="600" fill="#1c1e20" text-anchor="middle">Studio project</text>
+  <text x="85" y="84" font-size="10.3" fill="#5c6166" text-anchor="middle">The screen main,</text>
+  <text x="85" y="98" font-size="10.3" fill="#5c6166" text-anchor="middle">662 bytes of markup</text>
 
-  <rect x="180" y="40" width="130" height="70" rx="6" fill="#e8f0fe" stroke="#1a73e8"/>
-  <text x="245" y="66" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Compiler</text>
-  <text x="245" y="84" font-size="10.3" fill="#5f6368" text-anchor="middle">Studio, or the</text>
-  <text x="245" y="98" font-size="10.3" fill="#5f6368" text-anchor="middle">mui_screen tool</text>
+  <rect x="180" y="40" width="130" height="70" rx="6" fill="#eaf0f6" stroke="#24588c"/>
+  <text x="245" y="66" font-size="12.5" font-weight="600" fill="#1c1e20" text-anchor="middle">Compiler</text>
+  <text x="245" y="84" font-size="10.3" fill="#5c6166" text-anchor="middle">Studio, or the</text>
+  <text x="245" y="98" font-size="10.3" fill="#5c6166" text-anchor="middle">mui_screen tool</text>
 
-  <rect x="340" y="40" width="120" height="70" rx="6" fill="#e6f4ea" stroke="#188038"/>
-  <text x="400" y="66" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Compiled screen</text>
-  <text x="400" y="84" font-size="10.3" fill="#5f6368" text-anchor="middle">Operations, 233 bytes,</text>
-  <text x="400" y="98" font-size="10.3" fill="#5f6368" text-anchor="middle">alone or in a bundle</text>
+  <rect x="340" y="40" width="120" height="70" rx="6" fill="#f7f7f8" stroke="#5c6166"/>
+  <text x="400" y="66" font-size="12.5" font-weight="600" fill="#1c1e20" text-anchor="middle">Compiled screen</text>
+  <text x="400" y="84" font-size="10.3" fill="#5c6166" text-anchor="middle">Operations, 233 bytes,</text>
+  <text x="400" y="98" font-size="10.3" fill="#5c6166" text-anchor="middle">alone or in a bundle</text>
 
-  <rect x="490" y="40" width="150" height="70" rx="6" fill="#fef7e0" stroke="#f9ab00"/>
-  <text x="565" y="66" font-size="12.5" font-weight="600" fill="#202124" text-anchor="middle">Loader</text>
-  <text x="565" y="84" font-size="10.3" fill="#5f6368" text-anchor="middle">mui_rt_load_screen(),</text>
-  <text x="565" y="98" font-size="10.3" fill="#5f6368" text-anchor="middle">or a page of a bundle</text>
+  <rect x="490" y="40" width="150" height="70" rx="6" fill="#e4e6e8" stroke="#1c1e20"/>
+  <text x="565" y="66" font-size="12.5" font-weight="600" fill="#1c1e20" text-anchor="middle">Loader</text>
+  <text x="565" y="84" font-size="10.3" fill="#5c6166" text-anchor="middle">mui_rt_load_screen(),</text>
+  <text x="565" y="98" font-size="10.3" fill="#5c6166" text-anchor="middle">or a page of a bundle</text>
 
-  <path d="M150,75 L178,75" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
-  <path d="M310,75 L338,75" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
-  <path d="M460,75 L488,75" fill="none" stroke="#5f6368" marker-end="url(#a)"/>
+  <path d="M150,75 L178,75" fill="none" stroke="#5c6166" marker-end="url(#a)"/>
+  <path d="M310,75 L338,75" fill="none" stroke="#5c6166" marker-end="url(#a)"/>
+  <path d="M460,75 L488,75" fill="none" stroke="#5c6166" marker-end="url(#a)"/>
 
-  <text x="20" y="150" font-size="10.3" fill="#5f6368">A mistake in the markup stops the compiler, which reports the line. The device reads one operation at a time</text>
-  <text x="20" y="165" font-size="10.3" fill="#5f6368">and needs no text parser. A tag that the firmware didn't register still fails on the device, which alone knows its tags.</text>
+  <text x="20" y="150" font-size="10.3" fill="#5c6166">A mistake in the markup stops the compiler, which reports the line. The device reads one operation at a time</text>
+  <text x="20" y="165" font-size="10.3" fill="#5c6166">and needs no text parser. A tag that the firmware didn't register still fails on the device, which alone knows its tags.</text>
 </svg>

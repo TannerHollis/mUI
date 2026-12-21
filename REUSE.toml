@@ -1,0 +1,30 @@
+# The license of files that can't carry an SPDX line of their own, in the format
+# of https://reuse.software. Every other file names its license near its top, or
+# in its last line for a script. tests/check_spdx.cmake checks this.
+version = 1
+
+[[annotations]]
+path = ["**.md", "**.screen", "**.png", "docs/guide/mUI-Guide.pdf", "docs/guide/order.txt",
+        "tests/golden/**", "CMakePresets.json", "NOTICE"]
+SPDX-FileCopyrightText = "2026 TannerHollis"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "resources/fonts/Ubuntu-Regular.ttf"
+SPDX-FileCopyrightText = "2011 Canonical Ltd."
+SPDX-License-Identifier = "LicenseRef-UFL-1.0"
+
+[[annotations]]
+path = "resources/fonts/FiraGO-Regular.ttf"
+SPDX-FileCopyrightText = "2012-2018 bBox Type GmbH, HERE Europe B.V., The Mozilla Foundation, and others named in the file"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["third_party/SDL/**", "third_party/lodepng/**"]
+SPDX-FileCopyrightText = "See the license file in each folder"
+SPDX-License-Identifier = "Zlib"
+
+[[annotations]]
+path = "third_party/libschrift/**"
+SPDX-FileCopyrightText = "2019-2022 Thomas Oltmann and contributors"
+SPDX-License-Identifier = "ISC"

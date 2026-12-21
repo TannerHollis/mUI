@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Data assets by name. A firmware that calls none of this links none of it. */
 #include <string.h>
 

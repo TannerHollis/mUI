@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Compiles a screen on the host, for `mui_rt_load_screen()`.
  *
  *     mui_screen [options] <name.screen> <screen.bin>
@@ -50,7 +51,8 @@ static bool write_out(const char *path, const uint8_t *data, uint32_t size, cons
     FILE *f = fopen(path, name ? "w" : "wb");
     if (!f) return false;
     if (name) {
-        fprintf(f, "/* A compiled screen, made by mui_screen. Don't edit it. */\n#include <stdint.h>\n\n"
+        fprintf(f, "/* SPDX-License-Identifier: Apache-2.0 */\n"
+                   "/* A compiled screen, made by mui_screen. Don't edit it. */\n#include <stdint.h>\n\n"
                    "static const uint8_t %s[] = {", name);
         for (uint32_t i = 0; i < size; i++) fprintf(f, "%s%u,", i % 20 ? " " : "\n    ", (unsigned)data[i]);
         fprintf(f, "\n};\nstatic const uint32_t %s_size = %u;\n", name, (unsigned)size);

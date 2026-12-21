@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Scripts that use timers, animation, or bindings are refused when the firmware
  * leaves them out, with the name of the switch in the log. The test builds twice:
  * with every feature, and with those five off. */

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Baked images and bitmap fonts. The formats are written by tools/mui_bake.c
  * and described in docs/ASSETS.md. */
 #include "mui_internal.h"

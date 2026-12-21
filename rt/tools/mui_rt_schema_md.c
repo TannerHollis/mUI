@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Writes the attribute tables of docs/RUNTIME_TAGS.md from the schema table.
  *
  *   mui_rt_schema_md           Prints the tables.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Build the mUI guide: the Markdown files in this folder become a PDF and a website.
 
     python3 docs/guide/build.py           # writes mUI-Guide.html, mUI-Guide.pdf, and the website
@@ -311,7 +312,7 @@ class Chapter:
             text = re.sub(r"url\(#([^)]+)\)", rf"url(#{own}-\1)", text)
             if "<style" in text:
                 problem(source, "use attributes instead of <style>, which would apply to every picture")
-            inner = text.replace("<svg", f'<svg role="img" aria-label="{html.escape(alt)}"', 1)
+            inner = text[text.index("<svg"):].replace("<svg", f'<svg role="img" aria-label="{html.escape(alt)}"', 1)
         else:
             inner = f'<img src="{source}" alt="{html.escape(alt)}">'
         label = ""

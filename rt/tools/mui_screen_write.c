@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Compiles a screen into the operations that `mui_rt_load_screen()` runs. It
  * runs on the host, and does all the work that doesn't need the board: it finds
  * each tag's number, reads every attribute into its type, applies the `<style>`

@@ -1,1 +1,2 @@
 void row_del(element *self) { print(title.text); title.text = "bye"; Row.remove(); }
+// SPDX-License-Identifier: Apache-2.0

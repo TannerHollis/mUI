@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Rings and arcs, drawn one row at a time from integer geometry. Used by the
  * arc and spinner widgets. */
 #include "mui_internal.h"

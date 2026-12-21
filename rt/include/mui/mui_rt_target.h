@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* What a firmware leaves out, and what a screen needs. A screen records what it
  * uses when a tool compiles it, so a firmware that lacks a feature refuses the
  * screen with a clear error, and a tool such as mUI Studio can fail the build

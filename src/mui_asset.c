@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Asset access: memory-mapped, or streamed from storage by interrupt/DMA.
  * Images and fonts are drawn from here. */
 #include "mui_internal.h"

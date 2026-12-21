@@ -41,3 +41,4 @@ void assets(void) {
   char t[4]; print(asset_text(h, 8, t)); print(t); print(asset_text(h, 99, t)); print(strlen(t));
   struct rec r[2]; print(asset_read(h, 4, r)); print(r[0].a); print(asset_read(0, 0, v));
 }
+// SPDX-License-Identifier: Apache-2.0

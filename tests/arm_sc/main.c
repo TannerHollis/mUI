@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* A firmware that serves a scripted screen from a bundle. The size check links
  * it, so it shows what the runtime and `muis` cost on a Cortex-M0+. */
 #include <string.h>

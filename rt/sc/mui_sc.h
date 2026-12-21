@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* mUI script: a typed, C-like language. A compiler turns source into an image of
  * bytecode, and a small VM runs it. `docs/SCRIPT_LANGUAGE_DESIGN.md` has the design.
  *

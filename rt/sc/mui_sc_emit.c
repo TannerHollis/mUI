@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The C export. It compiles the source to an image, and then writes each function
  * of the image as a C function: every value of the VM's stack becomes a local
  * variable, so a C compiler can put them in registers. The export therefore does
@@ -587,6 +588,7 @@ static const char element_code[] =
     "    if (!muis_element_set(id_(e), \"text\", 0, copy)) trap_(MUIS_E_ELEMENT);\n}\n\n";
 
 static const char header_top[] =
+    "/* SPDX-License-Identifier: Apache-2.0 */\n"
     "/* Made from the scripts. Don't edit it. */\n#ifndef MUIS_SCRIPTS_H\n#define MUIS_SCRIPTS_H\n\n"
     "#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n\n"
     "#ifndef MUIS_CHECKS\n#define MUIS_CHECKS 1    /* 0 removes the checks of indexes. */\n#endif\n"
@@ -651,6 +653,7 @@ static void program(emit_t *e)
             if (op == OP_ASSET) assets = true;
         }
     }
+    str(t, "/* SPDX-License-Identifier: Apache-2.0 */\n/* Made from the scripts. Don't edit it. */\n");
     out(t, "#define MUIS_GLOBALS %uu\n", (unsigned)((e->globals + 3u) & ~3u));
     /* a script without `float` gets no code that could link the soft-float routines */
     out(t, "#define MUIS_FLOAT %d\n", (e->image[5] & MUI_SC_NEEDS_FLOAT) != 0);

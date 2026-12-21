@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* A screen that needs a feature the firmware leaves out is refused with
  * `MUI_RT_E_FEATURE` and the name of the switch, not loaded with the feature
  * missing. The test builds twice: with every feature, and with all of them off. */

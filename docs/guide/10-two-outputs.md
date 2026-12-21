@@ -36,7 +36,7 @@ writes `assets.h` with their addresses.
 > **Note:** The outputs are not exclusive on disk. **Export C Code** runs **Build Resources** too.
 > What you choose is which files you compile and program.
 
-The command-line tool `studio_export_c` in `studio/tools/export_c.cpp` writes two of the outputs
+The command-line tool `studio_export_c` in `mUI-Studio/tools/export_c.cpp` writes two of the outputs
 without the window. With a project file alone, it writes the C code. With `--bundle` or `--split`,
 it builds the bundle. Studio's tests use it to produce the files that this chapter quotes.
 
@@ -132,7 +132,7 @@ A project that still has a script of another type doesn't export. Studio names t
 for `muis`.
 
 For the full list with a way around each limit, see [Export a project as C
-code](../../studio/EXPORT.md) and [The subset for a static
+code](https://github.com/TannerHollis/mUI-Studio/blob/main/EXPORT.md) and [The subset for a static
 export](../RUNTIME_EXPORT.md).
 
 ### Change a screen that is C code
@@ -199,7 +199,7 @@ the generated `board_api.c`. You write the following:
 - The table of the bundle takes no RAM. The loader of a compiled screen uses a buffer of 385 bytes
   on the stack while it loads, with the default limits.
 - Script memory is one block that you size. The test firmware for the fixture in
-  `studio/tests/muis` gives 2,048 bytes for three screens.
+  `mUI-Studio/tests/muis` gives 2,048 bytes for three screens.
 - In flash or storage, a compiled screen is about the size of its markup. In the same fixture,
   three screens of 1,473 bytes of markup are 1,374 bytes compiled.
 
@@ -233,7 +233,7 @@ you link the firmware again.
 
 ### Worked example: one screen in two outputs
 
-The project is Studio's test fixture in `studio/tests/muis`. It has three screens, a global script,
+The project is Studio's test fixture in `mUI-Studio/tests/muis`. It has three screens, a global script,
 and board declarations. The example follows the smallest screen, `plain`: one button, `only`, at 10, 10, of 80 by 30
 pixels, with the text **Only** and `onclick="shared"`.
 
@@ -265,7 +265,7 @@ mui_obj_set_callback(o2, ui_dispatch, (void *)&k_plain_h2);
 void board_report(int32_t value);
 ```
 
-The test `studio/tests/muis/harness.c` compiles these files with the core, clicks the button, and
+The test `mUI-Studio/tests/muis/harness.c` compiles these files with the core, clicks the button, and
 checks what `board_report()` received.
 
 **As a bundle.** `studio_export_c --bundle` writes `bundle/bin/ui.bin`. Its table has an entry for
@@ -288,7 +288,7 @@ the screen number 0, because the screen has no script of its own. Its button sti
 
 `board_api.h` declares the same `board_report()` for you to write, and `board_api.c` holds the
 table that `mui_rt_sc_start()` checks against the image. The test
-`studio/tests/muis/bundle_harness.c` builds a firmware from these files, navigates to
+`mUI-Studio/tests/muis/bundle_harness.c` builds a firmware from these files, navigates to
 `MUI_SCREEN_PLAIN`, clicks the button, and checks what `board_report()` received.
 
 ## Compare the outputs
@@ -326,7 +326,7 @@ Without Studio's outputs, a firmware can still link the runtime and load compile
 one with `mui_rt_load_screen()`, with no scripts.
 [Runtime screens](07-runtime-screens.md#compile-and-load-a-screen) shows how. The size checks
 measure a firmware with the core, the runtime, two tags, and the script VM: 31,477 to 42,276 bytes
-of flash on a Cortex-M0+ at commit `6295bd8`, from [Measure the size](13-build-test-extend.md#measure-the-size).
+of flash on a Cortex-M0+ at commit `6295bd8`, from [Measure the size](12-build-test-extend.md#measure-the-size).
 
 You can change the output during development. Studio's tests run the same screens through the
 runtime and through the exported C code, with the same steps, and compare what they report.
@@ -346,5 +346,6 @@ runtime and through the exported C code, with the same steps, and compare what t
 - `muis` scripts run from a bundle or as exported C, and a script adds copies of templates in
   both.
 
-Next, [mUI Studio](11-studio.md) describes the editor: the window, the canvas, the panels, and the
-commands that build these outputs.
+For the editor itself, see the [Studio user guide](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md).
+
+Next, [Port mUI to your board](11-porting.md) explains how to bring mUI up on your own hardware.

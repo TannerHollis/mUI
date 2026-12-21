@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The script engine for compiled scripts. It runs the bytecode in a bundle:
  * `onclick="name"` and its siblings call script functions, and scripts read and
  * write the elements of the current screen.

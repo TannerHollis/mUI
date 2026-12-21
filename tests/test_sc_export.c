@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Runs one program in the VM and as exported C, and compares what each does. */
 #include <stdio.h>
 #include <string.h>

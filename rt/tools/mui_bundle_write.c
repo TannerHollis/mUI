@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Builds the table and the sections of a bundle. It runs on the host. */
 #include <stdio.h>
 #include <stdlib.h>

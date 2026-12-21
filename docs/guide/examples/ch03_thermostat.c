@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The thermostat screen of the guide, on the core alone. It runs on a PC. The
  * display driver keeps the areas that it receives and throws the pixels away.
  * On a device, replace `flush` with your driver. */

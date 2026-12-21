@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* `mui_sc_export [--no-float] outdir board.muis global.muis [screen.muis name.screen]... [Name=file.screen[,script.muis]]...` writes
  * `muis_scripts.h` and `muis_scripts.c`. The screens are numbered from 1. */
 #include <stdio.h>

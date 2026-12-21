@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Data assets: the bundle section, the lookup, and the script calls */
 #include <stdio.h>
 #include <stdlib.h>

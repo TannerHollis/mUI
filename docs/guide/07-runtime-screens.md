@@ -151,7 +151,7 @@ reads.
 
 Studio compiles your screens when it builds a bundle, which
 [Screens and bundles](09-screens-and-bundles.md) describes. To compile one screen without Studio,
-use the `mui_screen` tool, which the test build makes from `rt/tools/mui_screen.c`. The following
+use the `mui_screen` tool, which the build makes from `rt/tools/mui_screen.c` when `MUI_BUILD_TOOLS` is on. The following
 command writes a C array `home_screen` to `home.h`:
 
 ```sh
@@ -485,7 +485,7 @@ held. For the details, see [Memory](../RUNTIME.md#memory).
 > use `hidden` for rows that come and go.
 
 For flash, the size tests measure one whole firmware: a Cortex-M0+ build with the core, the runtime,
-two tags, and the script VM. [Measure the size](13-build-test-extend.md#measure-the-size)
+two tags, and the script VM. [Measure the size](12-build-test-extend.md#measure-the-size)
 has the figures. The tests compile and measure that firmware, but nothing in this repository has
 run on a physical board.
 

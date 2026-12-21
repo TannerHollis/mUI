@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Pages: named documents that a script or the firmware can switch between. */
 #include <string.h>
 

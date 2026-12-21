@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Builds a firmware with the runtime and a script engine for a Cortex-M0+ with
 # the GNU Arm Embedded toolchain, links it with garbage collection, and fails
 # if it is bigger than the budgets. Run with -P and these variables:

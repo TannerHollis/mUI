@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Tests for the markup parser and the runtime. Built for every pixel format. */
 #include <stdio.h>
 #include <stdlib.h>

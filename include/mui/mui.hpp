@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // A thin, header-only C++ wrapper over the C API.
 //
 // The wrapper doesn't use the heap, STL containers, exceptions, or RTTI.

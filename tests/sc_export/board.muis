@@ -5,3 +5,4 @@ struct Cell { char tag[4]; float v[2]; int n; };
 board void log_cell(const Cell *c);
 board void log_cells(const Cell all[]);
 event void got(const Cell *c, const int nums[], int k);
+// SPDX-License-Identifier: Apache-2.0

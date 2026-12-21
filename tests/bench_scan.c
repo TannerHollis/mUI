@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Measures what each line costs. The numbers are for this computer, and they
  * say nothing about a microcontroller, except which lines are expensive. */
 #include <stdio.h>

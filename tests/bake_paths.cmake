@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Checks that mui_bake reads and writes files in a folder whose name has a
 # space, and that "mui_bake pack" accepts quoted paths in its manifest.
 #

@@ -506,7 +506,7 @@ cost is 0.4 to 0.7 KB of flash. Fonts and images can join the bundle later.
 | `store` | Replaced by `persist`. Saved values don't carry over unless you write a migration. |
 | Handlers | `onclick="f"` stays. The signature of `f` becomes `void f(button *self)`, or no parameter. |
 | Natives | `mui_rt_native_t` goes. Board declarations replace it. |
-| Studio | The script editor, completion, checks, parser, and C generator for TinyScript (`Script*`, `Ts*` in `studio/src/core`) need replacements. It needs a form for the board file. |
+| Studio | The script editor, completion, checks, parser, and C generator for TinyScript (`Script*` and `Ts*` in `src/core` of the mUI Studio repository) need replacements. It needs a form for the board file. |
 | Export subset | [The subset for a static export](RUNTIME_EXPORT.md) gets much simpler, because one compiler defines both. |
 | Tests and budgets | The `rt_ts_*` tests and the TinyScript size checks need new versions, with new budgets. |
 

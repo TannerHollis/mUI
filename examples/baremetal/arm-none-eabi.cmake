@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # CMake toolchain file for a Cortex-M0 or M0+ with the GNU Arm Embedded
 # toolchain. Pass it with -DCMAKE_TOOLCHAIN_FILE=...
 set(CMAKE_SYSTEM_NAME Generic)

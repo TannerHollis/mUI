@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Builds the website of the guide and publishes it on GitHub Pages after each merge.
 # The repository needs the setting Pages > Source > GitHub Actions.
 name: Guide
@@ -5,7 +6,7 @@ name: Guide
 on:
   push:
     branches: [c-rewrite]       # the default branch
-    paths: ["docs/guide/**", "studio/docs/images/**", ".github/workflows/guide.yml"]
+    paths: ["docs/guide/**", ".github/workflows/guide.yml"]
   workflow_dispatch:
 
 permissions:

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Invalid areas and the banded refresh pipeline. */
 #include "mui_internal.h"
 

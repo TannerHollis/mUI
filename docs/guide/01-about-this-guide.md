@@ -15,7 +15,7 @@ The guide is for a firmware developer who wants to understand mUI well enough to
 screen looks or behaves as it does, and to change the library.
 
 You need to read C, and to know what an interrupt and a DMA transfer are. You don't need experience with graphics. If you
-only draw screens in Studio, you can skip the C code and still follow chapters 3, 7, 8, and 11.
+only draw screens in Studio, you can skip the C code and still follow chapters 3, 7, and 8.
 
 ## How the guide is organized
 
@@ -26,9 +26,9 @@ The chapters build on each other, and the following table shows what each part c
 | I: Get oriented | 1 to 3 | What mUI consists of, and a tour of it on your PC |
 | II: The core | 4 to 6 | Objects and events, how pixels reach the display, and widgets with their styles |
 | III: The runtime | 7 to 9 | Compiled screens, the script language, and the files that a device loads |
-| IV: The tools | 10 and 11 | The two outputs of a project, and the editor that makes them |
-| V: Your product | 12 to 14 | Porting, building and extending, and what mUI can't do |
-| Appendixes | A to D | Script reference, source files, shortcuts, and terms |
+| IV: The tools | 10 | The two outputs of a Studio project |
+| V: Your product | 11 to 13 | Porting, building and extending, and what mUI can't do |
+| Appendixes | A to C | Script reference, source files, and terms |
 
 ### Reading paths
 
@@ -37,13 +37,13 @@ If you have limited time, choose one of the following paths:
 - **The whole idea in one sitting.** Read chapters [2](02-mui-at-a-glance.md), [3](03-guided-tour.md), and
   [10](10-two-outputs.md).
 - **Write screens in C.** Read chapters [4](04-core.md), [5](05-rendering.md), and [6](06-widgets-and-style.md), and then
-  [12](12-porting.md).
-- **Draw screens in Studio.** Read chapters [3](03-guided-tour.md), [7](07-runtime-screens.md),
-  [8](08-script-language.md), and [11](11-studio.md).
-- **Change the library.** Read chapters [4](04-core.md), [5](05-rendering.md), and [13](13-build-test-extend.md), and keep
+  [11](11-porting.md).
+- **Draw screens in Studio.** Read chapters [3](03-guided-tour.md), [7](07-runtime-screens.md), and
+  [8](08-script-language.md), and then the [Studio user guide](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md).
+- **Change the library.** Read chapters [4](04-core.md), [5](05-rendering.md), and [12](12-build-test-extend.md), and keep
   the [source map](B-source-map.md) at hand.
 
-Whichever path you take, read [Limits](14-limits.md) before you put mUI in a product.
+Whichever path you take, read [Limits](13-limits.md) before you put mUI in a product.
 
 ### Guide and reference
 
@@ -56,7 +56,7 @@ The guide explains ideas and shows examples. It doesn't repeat the full tables. 
 | Each step of a port, and each feature in C | [Porting guide](../PORTING.md) |
 | Every tag and attribute | [Tags and attributes](../RUNTIME_TAGS.md) |
 | Every script function | [Script language reference](../RUNTIME_LANGUAGE.md) |
-| Every panel and command of the editor | [Studio user guide](../../studio/docs/GUIDE.md) |
+| Every panel and command of the editor | [Studio user guide](https://github.com/TannerHollis/mUI-Studio/blob/main/docs/GUIDE.md) |
 
 ## Conventions
 
@@ -86,14 +86,28 @@ set point, and a label that shows the value. The following picture shows it at t
 
 ![The word Temperature, a slider in the middle of its range, and the number 23.](images/03-thermostat.png "The sample screen")
 
-Studio comes with a larger thermostat as a sample project, `studio/examples/thermostat.muiproj`. The [guided
+Studio comes with a larger thermostat as a sample project, `mUI-Studio/examples/thermostat.muiproj`. The [guided
 tour](03-guided-tour.md) uses both.
 
 ## Run the examples
 
 The C examples are in [`docs/guide/examples`](examples/ch03_thermostat.c), and they run on your PC. The build compiles each one and
 runs it as a test, so the code in the text is code that works. To build and run everything, see
-[Build the library](13-build-test-extend.md#build-the-library).
+[Build the library](12-build-test-extend.md#build-the-library).
+
+## Licenses
+
+What you put into your firmware, you can keep closed:
+
+| Part | License |
+| --- | --- |
+| The library, the runtime, their tools, the examples, and this guide | [Apache License 2.0](../../LICENSE) |
+| The code that the tools and Studio write into your project | Apache License 2.0 |
+| A baked font or image | The license of the file that it came from |
+| mUI Studio, the program | GPL-3.0 |
+
+If you ship the library, include a copy of its license and its [`NOTICE`](../../NOTICE) file. The [README](../../README.md#license) lists the
+fonts and the third-party code, which keep their own licenses.
 
 ## What to remember
 

@@ -1,6 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
 # Checks check_links.cmake itself: it accepts a sample page whose links and
 # anchors are right, and it reports a missing file and a bad anchor. The
-# headings are the ones that studio/tests/test_docs.cpp uses for the same rule.
+# headings are the ones that tests/test_docs.cpp in mUI-Studio uses for the same rule.
 #
 #   cmake -DWORK=<folder> -P tests/check_links_selftest.cmake
 

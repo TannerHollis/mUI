@@ -1,6 +1,6 @@
 # Fonts
 
-The GPL-3.0 license of this repository doesn't cover these fonts. Each keeps its
+The Apache-2.0 license of this repository doesn't cover these fonts. Each keeps its
 own license.
 
 | File | Copyright | License |

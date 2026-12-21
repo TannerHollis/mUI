@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* The script compiler and its VM: programs that must run, errors that must be
  * reported, traps, persistence, board calls, and damaged input. */
 #include <stdio.h>

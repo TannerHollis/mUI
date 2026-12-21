@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* A small streaming markup parser. It needs no heap and no file system. You feed
  * it bytes in chunks of any size, and it calls your handler for each element.
  *

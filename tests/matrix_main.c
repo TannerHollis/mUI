@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 #include <mui/mui.h>
 static void f(void *c, const mui_rect_t *a, const uint8_t *p, uint32_t l)
 {

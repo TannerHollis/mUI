@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // The menu, the theme, the copy buttons, the marker in "On this page", and the search. The site still reads without it.
 (() => {
   const one = (query, root = document) => root.querySelector(query);

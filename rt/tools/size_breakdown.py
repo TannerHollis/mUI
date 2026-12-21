@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Measures what the runtime costs on a Cortex-M0+, and writes the tables of
 docs/RUNTIME_SIZE_BREAKDOWN.md.
 

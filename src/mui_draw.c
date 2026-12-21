@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 */
 /* Shapes drawn into a canvas, built on the 2D operations */
 #include "mui_internal.h"
 

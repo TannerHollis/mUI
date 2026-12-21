@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Writes the guide as a website, one page for each chapter. build.py reads the chapters and calls write()."""
 
 from __future__ import annotations
@@ -17,12 +18,7 @@ ABOUT = "How mUI draws a user interface on a microcontroller, loads screens whil
 
 # Runs before the page is drawn, so that it doesn't flash in the wrong colors.
 THEME = "try{var t=localStorage.getItem('mui-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}"
-WORD = ("M8 52V24.5M8 33C8 22 17.5 22 17.5 33V52M17.5 33C17.5 22 27 22 27 33V52M35 12V40C35 57 47 57 47 40V12M56 12V52")
-MARK = (f'<svg class="mark" viewBox="0 4 64 56" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">'
-        f'<path d="{WORD}" stroke="#d33682" stroke-width="11"/><path d="{WORD}" stroke="#fdf6e3" stroke-width="7"/>'
-        f'<path d="{WORD}" stroke="#268bd2" stroke-width="3"/></svg>')
-ICON = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23fdf6e3'/%3E"
-        "%3Crect x='3' y='3' width='10' height='4' rx='1' fill='%23268bd2'/%3E%3Crect x='3' y='9' width='6' height='4' rx='1' fill='%23d33682'/%3E%3C/svg%3E")
+NO_ICON = "data:,"  # The library has no logo. Without this, a browser asks the server for favicon.ico.
 
 
 def plain(text: str) -> str:
@@ -33,7 +29,7 @@ def plain(text: str) -> str:
 
 
 def page_of(chapter) -> str:
-    """12-porting becomes porting.html, so that an address stays the same when the number changes."""
+    """11-porting becomes porting.html, so that an address stays the same when the number changes."""
     return chapter.key.partition("-")[2] + ".html"
 
 
@@ -137,18 +133,18 @@ def frame(title: str, about: str, address: str, content: str, chapters, pdf: str
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">{head}
 <title>{html.escape(title)}</title><meta name="description" content="{html.escape(about)}">
 <meta property="og:title" content="{html.escape(title)}"><meta property="og:description" content="{html.escape(about)}">
-<link rel="canonical" href="{ADDRESS}{address}"><link rel="icon" href="{ICON}">
+<link rel="canonical" href="{ADDRESS}{address}"><link rel="icon" href="{NO_ICON}">
 <script>{THEME}</script><link rel="stylesheet" href="site.css"><script src="site.js" defer></script></head>
 <body class="{kind}"><a class="skip" href="#site-content">Skip to the content</a>
 <header class="bar">
 <button class="open-menu" type="button" aria-expanded="false" aria-controls="site-menu">Menu</button>
-<a class="name" href="index.html" aria-label="The mUI Guide, start page">{MARK}<span>Guide</span></a>
+<a class="name" href="index.html" aria-label="The mUI Guide, start page"><span>mUI Guide</span></a>
 <button class="open-search" type="button">Search<kbd>/</kbd></button>
 <nav aria-label="Tools"><a href="{pdf}" download>PDF</a><a class="code-link" href="{CODE}">GitHub</a><button class="theme" type="button">Dark</button></nav>
 </header>
 <nav id="site-menu" aria-label="Chapters">{menu(chapters, current)}</nav>
 <main id="site-content">{content}</main>
-<dialog class="search" aria-label="Search the guide"><div class="field"><input type="search" placeholder="Try band, mui_refresh, or Ctrl+Z" aria-label="Search the guide" autocomplete="off" spellcheck="false"><button class="close" type="button">Close</button></div><div class="count" role="status"></div><ol class="results"></ol></dialog>
+<dialog class="search" aria-label="Search the guide"><div class="field"><input type="search" placeholder="Try band or mui_refresh" aria-label="Search the guide" autocomplete="off" spellcheck="false"><button class="close" type="button">Close</button></div><div class="count" role="status"></div><ol class="results"></ol></dialog>
 </body></html>
 '''
 
@@ -170,20 +166,14 @@ def chapter_page(chapters, n: int, body: str, pdf: str) -> str:
 
 
 def start_page(chapters, pdf: str) -> str:
-    cover = (GUIDE / "cover.html").read_text(encoding="utf-8")
-    display = re.search(r'<g transform="translate\(250 560\)">(.*?)</g>\s*<!-- The word', cover, re.S)
-    if not display:
-        raise SystemExit("cover.html: make.py can't find the picture of the display")
-    drawing = ('<svg viewBox="-20 -20 520 400" fill="none" role="img" aria-label="A display that is drawn from top to bottom, one strip at a time">'
-               f"{display.group(1)}</svg>")
     out, part = [], None
     for c in chapters:
         if c.part != part:
             out.append(("</ol></section>" if part is not None else "") + f"<section><h2>{part_name(c.part)}</h2><ol>")
             part = c.part
         out.append(f'<li><a href="{page_of(c)}"><span class="num">{c.label}</span><span>{c.title}</span></a></li>')
-    content = f'''<div class="hero"><div><h1>The mUI Guide</h1><p>{ABOUT}</p>
-<a class="download" href="{pdf}" download>Download the PDF</a></div>{drawing}</div>
+    content = f'''<div class="hero"><h1>The mUI Guide</h1><p>{ABOUT}</p>
+<a class="download" href="{pdf}" download>Download the PDF</a></div>
 <ul class="ways"><li><a href="guided-tour.html"><b>Take the tour</b><span>Draw a screen from C, load one from a file, and edit one in Studio, all on your PC.</span></a></li>
 <li><a href="porting.html"><b>Port it to your board</b><span>Connect your display, your input, and your clock to the library.</span></a></li>
 <li><a href="script-reference.html"><b>Look something up</b><span>Start with the script reference, or search every heading and table.<span class="keys"> Press <kbd>/</kbd> on any page.</span></span></a></li></ul>
@@ -226,7 +216,9 @@ def check(files: dict[str, bytes], problem) -> None:
             problem("search.js", f"the link {link} goes nowhere")
     style = files["site.css"].decode("utf-8").lower()
     for name, text in pages.items():
-        for drawing in re.findall(r'<div class="picture">(<svg.*?</svg>)', text, re.S):
+        for box, drawing in re.findall(r'(<div class="picture">)?(<svg.*?</svg>)', text, re.S):
+            if not box:
+                problem(name, "a figure isn't in a box of the class picture, so it has no dark colors")
             for kind, color in set(re.findall(r'\b(fill|stroke)="(#[0-9a-f]+)"', drawing.lower())):
                 if f'[{kind}="{color}"]' not in style:
                     problem(name, f"site.css has no dark form of {kind} {color}")

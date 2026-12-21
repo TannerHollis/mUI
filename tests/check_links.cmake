@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Fails if a relative link in a Markdown file doesn't resolve: the file that it
 # points at doesn't exist, or its #anchor matches no heading in that file. It
 # checks `[text](target)` links and `src="target"` attributes. It skips web
@@ -7,7 +8,7 @@
 # An anchor is spelled the way GitHub spells it: the heading in lower case,
 # punctuation removed except hyphens and underscores, each space as a hyphen,
 # and -1, -2 added to a heading that repeats. Headings inside code fences don't
-# count. studio/tests/test_docs.cpp uses the same rule for the Studio pages.
+# count. tests/test_docs.cpp in mUI-Studio uses the same rule for the Studio pages.
 #
 # Run with -P and these variables:
 #   ROOT   the repository folder
