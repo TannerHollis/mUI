@@ -1,11 +1,18 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Random API use under ASan + UBSan, with allocations that fail and a check
- * that nothing leaks. Callbacks never delete (a known limit). */
+ * that nothing leaks. Callbacks never delete (a known limit).
+ *
+ *     fuzz <seed> <steps>
+ *     fuzz <seed> <steps> <print every> compare              prints checksums of the pictures
+ *     fuzz <seed> <steps> <print every> compare-no-memory    also with allocations that fail
+ *
+ * The build also makes this program with an older library, and tests/compare compares
+ * the checksums of the two. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "../src/mui_internal.h"
+#include "mui_internal.h"
 
 extern const uint8_t test_font[];
 extern const uint8_t test_image[];
@@ -57,16 +64,46 @@ static void read_async(void *c, uint32_t addr, void *dst, uint32_t len)
     rx.on = true; rx.addr = addr; rx.dst = dst; rx.len = len;
 }
 
+/* When it compares two libraries, objects are never freed. Otherwise a new object could
+ * get the address of a deleted one, which `objs` may still hold, in one of them only. */
+static bool compare;
+typedef union kept { union kept *next; long long align; double align2; } kept_t;
+static kept_t *kept;
+static void *keep(size_t n)
+{
+    kept_t *k = (kept_t *)malloc(sizeof *k * 2 + n);
+    if (!k) return NULL;
+    k->next = kept;
+    kept = k;
+    return k + 2;
+}
+
 static void *fuzz_alloc(size_t n, uint8_t kind, void *c)
 {
-    (void)kind; (void)c;
+    (void)c;
     if (alloc_budget == 0) return NULL;
     if (alloc_budget > 0) alloc_budget--;
     if (alloc_every && ++alloc_count % alloc_every == 0) return NULL;
     alloc_live++;
-    return malloc(n);
+    return compare && kind == MUI_MEM_SCREEN ? keep(n) : malloc(n);
 }
-static void fuzz_free(void *p, uint8_t kind, void *c) { (void)kind; (void)c; if (p) alloc_live--; free(p); }
+static void fuzz_free(void *p, uint8_t kind, void *c)
+{
+    (void)c;
+    if (p) alloc_live--;
+    if (!compare || kind != MUI_MEM_SCREEN) free(p);
+}
+
+static uint64_t sum = 14695981039346656037ull;
+static void add(uint32_t v) { sum = (sum ^ v) * 1099511628211ull; }
+static void on_error(mui_error_t e, void *u) { (void)u; add((uint32_t)e + 1000u); }
+static void add_picture(void)
+{
+    for (size_t i = 0; i < sizeof panel; i++) {
+        const bool last = i % MUI_STRIDE(W) == MUI_STRIDE(W) - 1u;     /* it holds pixels beyond the screen */
+        add(last && W * MUI_BPP % 8 ? panel[i] & (0xFFu << (8 - W * MUI_BPP % 8)) : panel[i]);
+    }
+}
 
 static const mui_font_t font_mem = MUI_FONT_MEM(test_font);
 static const mui_image_t image_mem = MUI_IMAGE_MEM(test_image);
@@ -272,6 +309,7 @@ static void step(void)
 #if MUI_USE_STYLES
         mui_style()->letter_spacing = (int8_t)(pick(9) - 3);
         mui_style()->line_spacing = (int8_t)(pick(9) - 3);
+        mui_invalidate_all();
         if (o) { mui_label_set_spacing(o, (int8_t)(pick(5) - 2), (int8_t)(pick(5) - 2)); mui_textarea_set_spacing(o, (int8_t)(pick(5) - 2), 0); }
 #endif
         break;
@@ -307,7 +345,7 @@ static void step(void)
         break;
     case 34:
 #if MUI_USE_STYLES
-        if (o) { static mui_style_t st; st = *mui_style(); st.radius = (uint8_t)pick(40); st.border = (uint8_t)pick(6); st.shadow = (uint8_t)pick(10); st.shadow_dx = (int8_t)range(-9, 9); st.gradient = pick(2) != 0; st.corners = (uint8_t)pick(16); mui_obj_set_style(o, pick(5) ? &st : NULL); }
+        if (o) { static mui_style_t all[1024]; static int n; mui_style_t st = *mui_style(); st.radius = (uint8_t)pick(40); st.border = (uint8_t)pick(6); st.shadow = (uint8_t)pick(10); st.shadow_dx = (int8_t)range(-9, 9); st.gradient = pick(2) != 0; st.corners = (uint8_t)pick(16); mui_style_t *slot = &all[n++ % 1024]; *slot = st; mui_obj_set_style(o, pick(5) ? slot : NULL); }
 #endif
         break;
     case 35:        /* a flick: the pointer moves while time passes */
@@ -321,6 +359,10 @@ int main(int argc, char **argv)
 {
     uint32_t seed = argc > 1 ? (uint32_t)atoi(argv[1]) : 1;
     int iters = argc > 2 ? atoi(argv[2]) : 20000;
+    const int every = argc > 4 ? atoi(argv[3]) : 0;
+    const bool no_memory = !every || !strcmp(argv[4], "compare-no-memory");
+    compare = every != 0;
+    if (compare) mui_set_error_handler(on_error, NULL);
     rng = seed * 2654435761u + 12345u;
     memcpy(ext, test_image, test_image_size);
     mui_set_allocator(fuzz_alloc, fuzz_free, NULL);
@@ -331,6 +373,7 @@ int main(int argc, char **argv)
         d.width = W; d.height = H; d.band_lines = (uint16_t)range(1, 20);
         d.double_buffer = pick(2); d.shared_bus = pick(2); d.flush = flush; d.idle = irq;
         alloc_budget = pick(3) ? -1 : range(5, 400);       /* sometimes run out of memory */
+        if (!no_memory) alloc_budget = -1;
         if (!mui_init(&d)) {
             mui_deinit();
             if (alloc_live) { puts("a failed mui_init leaked memory"); return 1; }
@@ -340,8 +383,14 @@ int main(int argc, char **argv)
         if (!mui_storage_init(&s, NULL, (uint32_t)range(64, 600))) { alloc_budget = -1; }
         mui_style()->font = &font_mem;
         alloc_every = pick(3) ? 0 : range(2, 60);           /* sometimes fail single allocations */
+        if (!no_memory) alloc_every = 0;
         nobj = 0;
-        for (int i = 0; i < iters; i++) step();
+        for (int i = 0; i < iters; i++) {
+            step();
+            if (!compare) continue;
+            if (i % 5 == 4) { mui_refresh(); irq(NULL); add_picture(); add(rng); }
+            if ((i + 1) % every == 0) printf("round %d, step %d: %016llx\n", round, i, (unsigned long long)sum);
+        }
         alloc_budget = -1;
         alloc_every = 0;
         mui_refresh();
@@ -351,6 +400,6 @@ int main(int argc, char **argv)
         memset(&tx, 0, sizeof tx);
         memset(&rx, 0, sizeof rx);
     }
-    if (argc > 3) printf("rounds=%d flushes=%d created=%d deleted=%d peak_objects=%d\n", n_rounds, n_flush, n_created, n_deleted, n_peak);
+    if (argc == 4) printf("rounds=%d flushes=%d created=%d deleted=%d peak_objects=%d\n", n_rounds, n_flush, n_created, n_deleted, n_peak);
     return 0;
 }

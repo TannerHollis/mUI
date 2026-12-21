@@ -127,10 +127,14 @@ foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
     add_executable(fuzz_${fmt} fuzz.c ${dir}/test_font_all.c ${dir}/test_image_all.c)
     target_link_libraries(fuzz_${fmt} mui_${fmt})
+    target_include_directories(fuzz_${fmt} PRIVATE ${PROJECT_SOURCE_DIR}/src)
     foreach(seed 1 2 3)
         add_test(NAME fuzz_${fmt}_${seed} COMMAND fuzz_${fmt} ${seed} 4000)
     endforeach()
 endforeach()
+
+# The drawing against an older version of the library
+add_subdirectory(compare)
 
 # Turning off any one widget must still build and link. This compiles the library
 # once for each widget, so it is off by default: -DMUI_BUILD_MATRIX=ON
