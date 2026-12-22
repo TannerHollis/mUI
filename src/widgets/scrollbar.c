@@ -26,7 +26,7 @@ static geom_t geom(const bar_t *b)
     g.cap = g.vertical ? b->o.rect.w : b->o.rect.h;
     if (g.cap * 2 > len) g.cap = len / 2;
     g.track = len - 2 * g.cap;
-    g.thumb = b->total > b->page ? (int)((int32_t)g.track * b->page / b->total) : g.track;
+    g.thumb = b->total > b->page && b->total ? (int)((int32_t)g.track * b->page / b->total) : g.track;
     if (g.thumb < 8) g.thumb = g.track < 8 ? g.track : 8;
     int range = b->total - b->page;
     g.pos = range > 0 ? (int)((int32_t)(g.track - g.thumb) * b->value / range) : 0;

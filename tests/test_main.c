@@ -251,6 +251,14 @@ static void test_widgets(void)
     mui_obj_delete(bar);
     mui_input_wheel(10, 10, 100);                       /* bar is gone; back to the top */
 
+    /* a total of 0 with a page below it: the thumb fills the track, with no division by 0 */
+    bar = mui_scrollbar_create(mui_screen());
+    mui_scrollbar_set_range(bar, 0, -5);
+    mui_refresh();
+    mui_input_key(MUI_KEY_DOWN);
+    CHECK(mui_scrollbar_value(bar) == 0);
+    mui_obj_delete(bar);
+
     /* small jitters over many taps must not add up to a scroll */
     mui_obj_t *top = mui_button_create(view, "top");
     mui_obj_set_callback(top, on_event, NULL);
