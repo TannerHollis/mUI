@@ -181,7 +181,7 @@ repository, with code and data in RAM and no wait states. Divide by your clock: 
 | 10 lines of text | 2.21 million |
 | An image of 116 by 150, plain / run-length compressed / 32-bit with alpha | 0.22 / 1.06 / 1.01 million |
 | The plain image, streamed from external storage | 0.59 million |
-| 4 panels of 130 by 90 with a radius of 12, a border of 2, and a shadow of 8 | 2.68 million |
+| 4 panels of 130 by 90 with a radius of 12, a border of 2, and a shadow of 8 | 2.71 million |
 
 Text, blending, and shadows cost the most. A redraw of one changed label costs a fraction of a
 full frame, because only its area is drawn. Code in flash with wait states runs slower than the
