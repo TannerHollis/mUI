@@ -258,6 +258,15 @@ static void test_widgets(void)
     mui_input_key(MUI_KEY_DOWN);
     CHECK(mui_scrollbar_value(bar) == 0);
     mui_obj_delete(bar);
+#if MUI_USE_SCROLLVIEW
+    /* a scroll view with no content and a negative height */
+    mui_obj_t *sv = mui_scrollview_create(mui_screen());
+    mui_obj_set_size(sv, 50, -10);
+    mui_refresh();
+    mui_input_wheel(10, 10, 100);
+    mui_refresh();
+    mui_obj_delete(sv);
+#endif
 
     /* small jitters over many taps must not add up to a scroll */
     mui_obj_t *top = mui_button_create(view, "top");

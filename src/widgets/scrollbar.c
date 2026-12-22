@@ -142,7 +142,10 @@ mui_obj_t *mui_scrollbar_create(mui_obj_t *parent)
 void mui_scrollbar_set_range(mui_obj_t *o, int16_t total, int16_t page)
 {
     bar_t *b = (bar_t *)o;
-    if (!mui_is_scrollbar(o) || (b->total == total && b->page == page)) return;
+    if (!mui_is_scrollbar(o)) return;
+    if (total < 0) total = 0;           /* a view with a negative height gives a negative page */
+    if (page < 0) page = 0;
+    if (b->total == total && b->page == page) return;
     b->total = total;
     b->page = page;
     b->value = mui_clamp16(b->value, 0, total > page ? total - page : 0);
