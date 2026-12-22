@@ -42,6 +42,7 @@ void mui_spinner_set_period(mui_obj_t *o, uint16_t ms)
     if (!mui_is_spinner(o)) return;
     s->period = ms ? ms : 1;
     s->phase_ms = (uint16_t)(s->phase_ms % s->period);
+    mui_obj_invalidate(o);              /* the angle depends on the period */
 }
 
 #else

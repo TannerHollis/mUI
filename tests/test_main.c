@@ -2099,6 +2099,14 @@ static void test_spinner(void)
     mui_tick(750);                                              /* a whole turn: back where it began */
     mui_refresh();
     CHECK(checksum(panel, sizeof panel) == a);
+    mui_tick(250);                                              /* a quarter turn */
+    mui_refresh();
+    mui_spinner_set_period(s, 500);                             /* the same time is now half a turn */
+    mui_refresh();
+    uint32_t c = checksum(panel, sizeof panel);
+    mui_invalidate_all();
+    mui_refresh();
+    CHECK(checksum(panel, sizeof panel) == c);                  /* it drew the new angle at once */
     mui_spinner_set_period(s, 400);
     mui_tick(100);
     mui_spinner_set_period(s, 0);
