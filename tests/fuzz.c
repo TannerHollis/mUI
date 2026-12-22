@@ -2,9 +2,13 @@
 /* Random API use under ASan + UBSan, with allocations that fail and a check
  * that nothing leaks. Callbacks never delete (a known limit).
  *
- *     fuzz <seed> <steps>
+ *     fuzz <seed> <steps> [<check every>]
  *     fuzz <seed> <steps> <print every> compare              prints checksums of the pictures
  *     fuzz <seed> <steps> <print every> compare-no-memory    also with allocations that fail
+ *
+ * Without `compare`, it checks every 5 steps, or every <check every> (0: never), that the
+ * picture is the same as after a redraw of the whole screen. That finds an area that a
+ * widget forgets to draw.
  *
  * The build also makes this program with an older library, and tests/compare compares
  * the checksums of the two. */
@@ -94,15 +98,43 @@ static void fuzz_free(void *p, uint8_t kind, void *c)
     if (!compare || kind != MUI_MEM_SCREEN) free(p);
 }
 
+/* A byte of a picture. The last byte of a row can hold pixels beyond the screen, which nothing draws. */
+static uint8_t seen(const uint8_t *picture, size_t i)
+{
+    const bool last = i % MUI_STRIDE(W) == MUI_STRIDE(W) - 1u;
+    return last && W * MUI_BPP % 8 ? picture[i] & (0xFFu << (8 - W * MUI_BPP % 8)) : picture[i];
+}
+
 static uint64_t sum = 14695981039346656037ull;
 static void add(uint32_t v) { sum = (sum ^ v) * 1099511628211ull; }
 static void on_error(mui_error_t e, void *u) { (void)u; add((uint32_t)e + 1000u); }
 static void add_picture(void)
 {
-    for (size_t i = 0; i < sizeof panel; i++) {
-        const bool last = i % MUI_STRIDE(W) == MUI_STRIDE(W) - 1u;     /* it holds pixels beyond the screen */
-        add(last && W * MUI_BPP % 8 ? panel[i] & (0xFFu << (8 - W * MUI_BPP % 8)) : panel[i]);
-    }
+    for (size_t i = 0; i < sizeof panel; i++) add(seen(panel, i));
+}
+
+/* Draws what is pending, keeps the picture, draws the whole screen again, and compares.
+ * No allocation fails meanwhile, because a failure could draw the two pictures differently. */
+static bool same_as_full_redraw(void)
+{
+    static uint8_t before[sizeof panel];
+    const int budget = alloc_budget, every = alloc_every;
+    alloc_budget = -1;
+    alloc_every = 0;
+    mui_refresh();
+    irq(NULL);
+    memcpy(before, panel, sizeof panel);
+    mui_invalidate_all();
+    mui_refresh();
+    irq(NULL);
+    alloc_budget = budget;
+    alloc_every = every;
+    for (size_t i = 0; i < sizeof panel; i++)
+        if (seen(before, i) != seen(panel, i)) {
+            printf("row %u differs from a full redraw\n", (unsigned)(i / MUI_STRIDE(W)));
+            return false;
+        }
+    return true;
 }
 
 static const mui_font_t font_mem = MUI_FONT_MEM(test_font);
@@ -125,14 +157,21 @@ static bool alive_in(mui_obj_t *p, const mui_obj_t *o)
         if (c == o || alive_in(c, o)) return true;
     return false;
 }
+/* Forgets the objects that were deleted. It runs before each step, before a new object can get
+ * the memory of a deleted one: with a stale address in `objs`, the steps would depend on where
+ * the allocator puts objects, and so differ between builds and between runs. */
+static void forget_deleted(void)
+{
+    for (int i = 0; i < nobj;)
+        if (alive_in(mui_screen(), objs[i])) i++;
+        else { nobj--; objs[i] = objs[nobj]; kinds[i] = kinds[nobj]; }
+}
 static mui_obj_t *any(void)
 {
-    for (int tries = 0; tries < 8 && nobj; tries++) {
-        int i = pick(nobj);
-        if (alive_in(mui_screen(), objs[i])) { cur_kind = kinds[i]; return objs[i]; }
-        objs[i] = objs[nobj - 1]; kinds[i] = kinds[nobj - 1]; nobj--;
-    }
-    return NULL;
+    if (!nobj) return NULL;
+    const int i = pick(nobj);
+    cur_kind = kinds[i];
+    return objs[i];
 }
 static mui_obj_t *note(mui_obj_t *o, int k) { if (o) n_created++; if (nobj > n_peak) n_peak = nobj; if (o && nobj < MAXO) { kinds[nobj] = k; objs[nobj++] = o; } return o; }
 /* Sometimes stops a click, and sometimes deletes the object where it started */
@@ -145,8 +184,10 @@ static void cb(mui_obj_t *o, mui_event_t ev, void *u)
 
 static void step(void)
 {
+    forget_deleted();
     mui_obj_t *o = any(), *parent = o ? o : mui_screen();
     int k = o ? cur_kind : -1;
+    int a, b, c, d, e;      /* the random arguments, drawn in a fixed order: C leaves the order of a call's arguments open */
     switch (pick(49)) {
     case 0: note(mui_label_create(parent, texts[pick(6)]), K_LABEL); break;
     case 1: note(mui_button_create(parent, texts[pick(6)]), K_BUTTON); break;
@@ -158,32 +199,34 @@ static void step(void)
             (void)p;
         } else note(mui_progress_create(parent), K_PROGRESS);
         break;
-    case 4: note(mui_slider_create(parent, (int16_t)range(-50, 50), (int16_t)range(-50, 50)), K_SLIDER); break;
+    case 4: a = range(-50, 50); b = range(-50, 50); note(mui_slider_create(parent, (int16_t)a, (int16_t)b), K_SLIDER); break;
     case 5: note(mui_toggle_create(parent), K_TOGGLE); break;
     case 6: note(mui_checkbox_create(parent, texts[pick(6)]), K_CHECK); break;
-    case 7: note(mui_radio_create(parent, texts[pick(6)], (uint8_t)pick(3)), K_RADIO); break;
+    case 7: a = pick(6); b = pick(3); note(mui_radio_create(parent, texts[a], (uint8_t)b), K_RADIO); break;
     case 8: note(mui_textfield_create(parent, (uint16_t)range(0, 20)), K_TEXT); break;
     case 9: { mui_obj_t *l = note(mui_listbox_create(parent), K_LIST); mui_listbox_set_items(l, items, (uint16_t)pick(9)); break; }
     case 10: { mui_obj_t *c = note(mui_combobox_create(parent), K_COMBO); mui_combobox_set_items(c, items, (uint16_t)pick(9)); break; }
     case 11: note(mui_scrollbar_create(parent), K_BAR); break;
     case 12: note(mui_scrollview_create(parent), K_VIEW); break;
-    case 13: note(mui_grid_create(parent, rows, (uint8_t)range(1, 5), cols, (uint8_t)range(1, 3)), K_GRID); break;
-    case 14: if (o) note(mui_tooltip_create(o, texts[pick(6)], (uint16_t)pick(300)), K_TIP); break;
-    case 15: if (o) mui_grid_place_span(o, (uint8_t)pick(8), (uint8_t)pick(8), (uint8_t)pick(4), (uint8_t)pick(4), (mui_align_t)pick(10)); break;
-    case 16: if (o) mui_obj_set_pos(o, (int16_t)range(-300, 300), (int16_t)range(-300, 300)); break;
-    case 17: if (o) mui_obj_set_size(o, (int16_t)range(-5, 400), (int16_t)range(-5, 300)); break;
+    case 13: a = range(1, 5); b = range(1, 3); note(mui_grid_create(parent, rows, (uint8_t)a, cols, (uint8_t)b), K_GRID); break;
+    case 14: if (o) { a = pick(6); b = pick(300); note(mui_tooltip_create(o, texts[a], (uint16_t)b), K_TIP); } break;
+    case 15: if (o) { a = pick(8); b = pick(8); c = pick(4); d = pick(4); e = pick(10);
+                      mui_grid_place_span(o, (uint8_t)a, (uint8_t)b, (uint8_t)c, (uint8_t)d, (mui_align_t)e); } break;
+    case 16: if (o) { a = range(-300, 300); b = range(-300, 300); mui_obj_set_pos(o, (int16_t)a, (int16_t)b); } break;
+    case 17: if (o) { a = range(-5, 400); b = range(-5, 300); mui_obj_set_size(o, (int16_t)a, (int16_t)b); } break;
     case 18: if (o) { mui_obj_delete(o); n_deleted++; } break;
     case 19: if (o) { mui_obj_set_hidden(o, pick(2)); mui_obj_set_enabled(o, pick(2)); mui_obj_set_touch(o, (mui_touch_t)pick(3)); } break;
     case 20: if (o) mui_obj_set_callback(o, cb, NULL); break;
-    case 21: mui_input_pointer((int16_t)range(-20, W + 20), (int16_t)range(-20, H + 20), pick(2)); break;
-    case 22: mui_input_wheel((int16_t)range(-20, W + 20), (int16_t)range(-20, H + 20), (int16_t)range(-30000, 30000)); break;
+    case 21: a = range(-20, W + 20); b = range(-20, H + 20); c = pick(2); mui_input_pointer((int16_t)a, (int16_t)b, c); break;
+    case 22: a = range(-20, W + 20); b = range(-20, H + 20); c = range(-30000, 30000); mui_input_wheel((int16_t)a, (int16_t)b, (int16_t)c); break;
     case 23: { static const uint32_t keys[] = { 8, 13, 27, 'a', 'Z', 0xE9, 0x20AC, 0x1F600, 0x110000, 0x110001, 0x110002, 0x110003, 0x110004, 0x110005, 0x7FFFFFFF, 0xFFFFFFFF, 0, 9, 127 };
                mui_input_key(keys[pick((int)(sizeof keys / sizeof keys[0]))]); break; }
-    case 24: mui_input_encoder((int16_t)range(-5, 5), pick(2)); break;
+    case 24: a = range(-5, 5); b = pick(2); mui_input_encoder((int16_t)a, b); break;
     case 25: mui_tick((uint32_t)pick(pick(2) ? 30 : 100000)); break;
-    case 26: mui_invalidate((mui_rect_t){ (int16_t)range(-50, 200), (int16_t)range(-50, 150), (int16_t)range(-10, 300), (int16_t)range(-10, 300) }); break;
+    case 26: a = range(-50, 200); b = range(-50, 150); c = range(-10, 300); d = range(-10, 300);
+             mui_invalidate((mui_rect_t){ (int16_t)a, (int16_t)b, (int16_t)c, (int16_t)d }); break;
     case 27: if (pick(2)) mui_refresh(); else for (int i = 0; i < 3; i++) mui_refresh_step(); break;
-    case 28: if (k == K_BAR) { mui_scrollbar_set_range(o, (int16_t)range(-5, 300), (int16_t)range(-5, 300)); mui_scrollbar_set(o, (int16_t)range(-100, 400)); } break;
+    case 28: if (k == K_BAR) { a = range(-5, 300); b = range(-5, 300); mui_scrollbar_set_range(o, (int16_t)a, (int16_t)b); mui_scrollbar_set(o, (int16_t)range(-100, 400)); } break;
     case 29: if (k == K_LABEL) mui_label_set_text(o, texts[pick(6)]);
              if (k == K_BUTTON) mui_button_set_text(o, texts[pick(6)]);
              if (k == K_TEXT) mui_textfield_set(o, texts[pick(6)]); break;
@@ -191,7 +234,7 @@ static void step(void)
              if (k == K_PROGRESS) mui_progress_set(o, (int16_t)range(-100, 300));
              if (k == K_LIST) mui_listbox_select(o, (int16_t)range(-3, 12));
              if (k == K_COMBO) mui_combobox_select(o, (int16_t)range(-3, 12));
-             if (k == K_VIEW) mui_scrollview_set_offset(o, (int16_t)range(-100, 400), (int16_t)range(-100, 400));
+             if (k == K_VIEW) { a = range(-100, 400); b = range(-100, 400); mui_scrollview_set_offset(o, (int16_t)a, (int16_t)b); }
              if (k == K_RADIO) mui_radio_select(o);
              if (k == K_TOGGLE) mui_toggle_set(o, pick(2));
              if (k == K_CHECK) mui_checkbox_set(o, pick(2)); break;
@@ -199,7 +242,8 @@ static void step(void)
         static const char *const btns[] = { "OK", "Cancel", "Retry" };
         switch (pick(3)) {
 #if MUI_USE_DIALOG
-        case 0: note(mui_dialog_create(pick(2) ? "Title" : NULL, pick(2) ? "A message to wrap in the box" : NULL, btns, (uint8_t)pick(4)), K_PANEL); break;
+        case 0: a = pick(2); b = pick(2); c = pick(4);
+            note(mui_dialog_create(a ? "Title" : NULL, b ? "A message to wrap in the box" : NULL, btns, (uint8_t)c), K_PANEL); break;
 #endif
 #if MUI_USE_TABVIEW
         case 1: note(mui_tabview_create(parent), K_PANEL); break;
@@ -224,7 +268,7 @@ static void step(void)
         static const char *const names[] = { "a", "bb", "ccc", "dddd" };
         switch (pick(4)) {
 #if MUI_USE_ARC
-        case 0: note(mui_arc_create(parent, (int16_t)-pick(50), (int16_t)pick(200)), K_PANEL); break;
+        case 0: a = pick(50); b = pick(200); note(mui_arc_create(parent, (int16_t)-a, (int16_t)b), K_PANEL); break;
 #endif
 #if MUI_USE_SPINNER
         case 1: note(mui_spinner_create(parent), K_PANEL); break;
@@ -238,7 +282,7 @@ static void step(void)
         }
 #endif
 #if MUI_USE_CHART
-        case 3: note(mui_chart_create(parent, (uint16_t)pick(40), (uint8_t)pick(5)), K_PANEL); break;
+        case 3: a = pick(40); b = pick(5); note(mui_chart_create(parent, (uint16_t)a, (uint8_t)b), K_PANEL); break;
 #endif
         default: break;
         }
@@ -248,7 +292,8 @@ static void step(void)
         if (o) {
 #if MUI_USE_ARC
             mui_arc_set(o, (int16_t)(pick(300) - 50));
-            mui_arc_set_angles(o, (int16_t)(pick(800) - 200), (int16_t)(pick(500) - 50));
+            a = pick(800); b = pick(500);
+            mui_arc_set_angles(o, (int16_t)(a - 200), (int16_t)(b - 50));
             mui_arc_set_width(o, (uint8_t)pick(40));
             mui_arc_set_readonly(o, pick(2) != 0);
 #endif
@@ -259,22 +304,27 @@ static void step(void)
             mui_roller_select(o, (int16_t)(pick(10) - 3));
 #endif
 #if MUI_USE_CHART
-            mui_chart_push(o, (uint8_t)pick(4), (int16_t)(pick(400) - 150));
-            mui_chart_set(o, (uint8_t)pick(4), (uint16_t)pick(45), (int16_t)pick(200));
+            a = pick(4); b = pick(400);
+            mui_chart_push(o, (uint8_t)a, (int16_t)(b - 150));
+            a = pick(4); b = pick(45); c = pick(200);
+            mui_chart_set(o, (uint8_t)a, (uint16_t)b, (int16_t)c);
             mui_chart_set_type(o, (mui_chart_type_t)pick(2));
             mui_chart_set_grid(o, (uint8_t)pick(6));
-            mui_chart_set_range(o, (int16_t)(pick(100) - 50), (int16_t)(pick(300) - 50));
+            a = pick(100); b = pick(300);
+            mui_chart_set_range(o, (int16_t)(a - 50), (int16_t)(b - 50));
 #endif
         }
         break;
     case 43:
 #if MUI_USE_MULTITOUCH
-        mui_input_pointer2((int16_t)pick(W), (int16_t)pick(H), pick(3) != 0);
+        a = pick(W); b = pick(H); c = pick(3);
+        mui_input_pointer2((int16_t)a, (int16_t)b, c != 0);
 #endif
         break;
     case 44:
         mui_tick((uint32_t)pick(700));
-        mui_input_pointer((int16_t)pick(W), (int16_t)pick(H), pick(3) != 0);
+        a = pick(W); b = pick(H); c = pick(3);
+        mui_input_pointer((int16_t)a, (int16_t)b, c != 0);
         break;
     case 42:
         if (o) {
@@ -282,8 +332,9 @@ static void step(void)
             mui_image_set_scale(o, (uint8_t)pick(5));
 #endif
 #if MUI_USE_IMG_NINE
-            mui_image_set_nine(o, (mui_insets_t){ (uint8_t)pick(40), (uint8_t)pick(40), (uint8_t)pick(40), (uint8_t)pick(40) });
-            if (pick(2)) mui_obj_set_size(o, (int16_t)pick(100), (int16_t)pick(100));
+            a = pick(40); b = pick(40); c = pick(40); d = pick(40);
+            mui_image_set_nine(o, (mui_insets_t){ (uint8_t)a, (uint8_t)b, (uint8_t)c, (uint8_t)d });
+            if (pick(2)) { a = pick(100); b = pick(100); mui_obj_set_size(o, (int16_t)a, (int16_t)b); }
 #endif
         }
         break;
@@ -310,7 +361,7 @@ static void step(void)
         mui_style()->letter_spacing = (int8_t)(pick(9) - 3);
         mui_style()->line_spacing = (int8_t)(pick(9) - 3);
         mui_invalidate_all();
-        if (o) { mui_label_set_spacing(o, (int8_t)(pick(5) - 2), (int8_t)(pick(5) - 2)); mui_textarea_set_spacing(o, (int8_t)(pick(5) - 2), 0); }
+        if (o) { a = pick(5); b = pick(5); mui_label_set_spacing(o, (int8_t)(a - 2), (int8_t)(b - 2)); mui_textarea_set_spacing(o, (int8_t)(pick(5) - 2), 0); }
 #endif
         break;
     case 36:
@@ -330,12 +381,13 @@ static void step(void)
         break;
     case 38:
 #if MUI_USE_FLEX
-        if (o) mui_flex_item(o, (uint8_t)pick(6), (uint8_t)pick(10), (uint8_t)(pick(4) ? pick(4) : MUI_FLEX_SELF_AUTO));
+        if (o) { a = pick(6); b = pick(10); c = pick(4) ? pick(4) : MUI_FLEX_SELF_AUTO; mui_flex_item(o, (uint8_t)a, (uint8_t)b, (uint8_t)c); }
 #endif
         break;
     case 32:
 #if MUI_USE_ANIM
-        if (o) mui_obj_animate(o, (mui_prop_t)pick(5), range(-200, 300), (uint16_t)pick(300), (mui_ease_t)pick(MUI_USE_ANIM ? 6 : 4));
+        if (o) { a = pick(5); b = range(-200, 300); c = pick(300); d = pick(MUI_USE_ANIM ? 6 : 4);
+                 mui_obj_animate(o, (mui_prop_t)a, b, (uint16_t)c, (mui_ease_t)d); }
 #endif
         break;
     case 33:
@@ -361,6 +413,7 @@ int main(int argc, char **argv)
     int iters = argc > 2 ? atoi(argv[2]) : 20000;
     const int every = argc > 4 ? atoi(argv[3]) : 0;
     const bool no_memory = !every || !strcmp(argv[4], "compare-no-memory");
+    const int check = every ? 0 : argc > 3 ? atoi(argv[3]) : 5;
     compare = every != 0;
     if (compare) mui_set_error_handler(on_error, NULL);
     rng = seed * 2654435761u + 12345u;
@@ -387,6 +440,10 @@ int main(int argc, char **argv)
         nobj = 0;
         for (int i = 0; i < iters; i++) {
             step();
+            if (check && (i + 1) % check == 0 && !same_as_full_redraw()) {
+                printf("seed %u, round %d, step %d\n", (unsigned)seed, round, i);
+                return 1;
+            }
             if (!compare) continue;
             if (i % 5 == 4) { mui_refresh(); irq(NULL); add_picture(); add(rng); }
             if ((i + 1) % every == 0) printf("round %d, step %d: %016llx\n", round, i, (unsigned long long)sum);

@@ -65,7 +65,7 @@ The following table describes the groups of tests.
 | Text in bands | That text looks the same in every band height, and from every row and column |
 | Comparison | That random drawing calls and random screens look the same as with an older version |
 | Out of memory | A screen with every widget, with each allocation failing in turn |
-| Fuzzers | Random calls, and random damage to screens and scripts |
+| Fuzzers | Random calls, and random damage to screens and scripts. The random calls also check that each redraw looks like a redraw of the whole screen. |
 | Runtime | The tags, the script VM, templates, compiled screens, and bundles |
 | Script export | That a typed script does the same in the virtual machine and as exported C |
 | Size | The flash and RAM of the library for a Cortex-M0, against a budget |
@@ -74,6 +74,10 @@ The following table describes the groups of tests.
 Studio has tests of its own, which also check that exported code draws the same screen as the library.
 
 Build the fuzzers with a sanitizer, such as `-fsanitize=address,undefined`, to find the most errors.
+
+The fuzz tests named `fuzz_<format>_<seed>` make the same random calls with every compiler and every build, so a seed that fails always fails again. Every 5 steps,
+they also draw the whole screen again and compare it with the picture before. A difference means that a widget didn't mark an area that changed. To compare after
+every step, which takes longer, configure with `-DMUI_FUZZ_LONG=ON`.
 
 ### After a deliberate drawing change
 

@@ -122,6 +122,13 @@ endforeach()
 
 # The random API fuzzer, for each format. Some of its allocations fail, and it
 # checks that nothing leaks. Build with a sanitizer to get the most out of it.
+# Every 5 steps it also checks that the picture equals a redraw of the whole screen.
+option(MUI_FUZZ_LONG "The fuzz tests compare the picture with a full redraw after every step" OFF)
+if(MUI_FUZZ_LONG)
+    set(fuzz_check 1)
+else()
+    set(fuzz_check 5)
+endif()
 foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
     string(TOLOWER ${FMT} fmt)
     set(dir ${CMAKE_CURRENT_BINARY_DIR}/${fmt})
@@ -129,7 +136,7 @@ foreach(FMT MONO1 GRAY4 GRAY8 RGB565 RGB888 ARGB8888)
     target_link_libraries(fuzz_${fmt} mui_${fmt})
     target_include_directories(fuzz_${fmt} PRIVATE ${PROJECT_SOURCE_DIR}/src)
     foreach(seed 1 2 3)
-        add_test(NAME fuzz_${fmt}_${seed} COMMAND fuzz_${fmt} ${seed} 4000)
+        add_test(NAME fuzz_${fmt}_${seed} COMMAND fuzz_${fmt} ${seed} 4000 ${fuzz_check})
     endforeach()
 endforeach()
 
