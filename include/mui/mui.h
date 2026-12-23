@@ -1125,7 +1125,8 @@ bool mui_is_scrollbar(const mui_obj_t *o);
 /* The scrollbar is vertical when it is taller than it is wide. Its value
  * ranges from 0 to `total - page`. */
 mui_obj_t *mui_scrollbar_create(mui_obj_t *parent);
-/* Sets the size of the content (`total`) and of the part in view (`page`). */
+/* Sets the size of the content (`total`) and of the part in view (`page`). A
+ * negative value counts as 0. */
 void mui_scrollbar_set_range(mui_obj_t *o, int16_t total, int16_t page);
 /* Sets the value, limited to the range. It doesn't send an event. */
 void mui_scrollbar_set(mui_obj_t *o, int16_t value);
