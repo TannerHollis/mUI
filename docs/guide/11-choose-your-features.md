@@ -163,7 +163,7 @@ The following table shows three complete firmwares with the runtime, built the s
 | --- | --- | ---: | ---: |
 | Minimal | Panels, labels, buttons, rows, and columns. No scripts. | 23,053 bytes | 568 bytes |
 | Standard | Most widgets, and scripts | 52,377 bytes | 2,372 bytes |
-| Full | Everything except video output | 70,440 bytes | 2,388 bytes |
+| Full | Everything except video output | 70,472 bytes | 2,388 bytes |
 
 Without the runtime, a C program that uses the whole core library takes less: see [Measure the size](14-build-test-extend.md#measure-the-size). The static RAM leaves out the
 memory for your screens and the display, which [Memory](12-memory.md) covers.

@@ -109,7 +109,7 @@ static const mui_rt_target_preset_t g_presets[] = {
     { "Standard", "Most products: scripts with whole numbers, pages, and the common widgets",
       "MUI_USE_ARC MUI_USE_CHART MUI_USE_FLICK MUI_USE_FLOAT MUI_USE_IMG_NINE MUI_USE_IMG_SCALE MUI_USE_KEYBOARD "
       "MUI_USE_ROLLER MUI_USE_SCROLLBAR MUI_USE_SHADOW MUI_USE_SPINNER MUI_USE_TEXTAREA MUI_USE_TOOLTIP", 1, 52377, 2372 },
-    { "Full", "Every widget and feature", "", 1, 70440, 2388 },
+    { "Full", "Every widget and feature", "", 1, 70472, 2388 },
 };
 
 const mui_rt_target_tag_t *mui_rt_target_tags(unsigned *count)
